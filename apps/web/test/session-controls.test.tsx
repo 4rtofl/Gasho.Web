@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EffortLevel } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
@@ -7,6 +8,12 @@ import { setSettingsSectionOpen } from "@/lib/settings-sections";
 import { SessionView } from "@/views/session";
 import { DefaultEffortSection, DefaultModelSection } from "@/views/settings";
 import { connectHub, machine, session } from "./hub";
+
+/** The chat box's editor (CodeMirror), which user-event cannot type into in happy-dom. */
+const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: "メッセージ" }))!;
+function write(text: string): void {
+  act(() => editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: text } }));
+}
 
 test("the effort picked is told, and the button says it is switched when sending until the session uses it", async () => {
   const user = userEvent.setup();
@@ -161,7 +168,7 @@ test("the session picker hides Fable on Pro with or without a catalog and ignore
 
   await hub.say({ type: "machine", machine: { ...pro, models: [{ id: "sonnet", name: "Sonnet 5.5" }, { id: "fable", name: "Fable 5.2" }] } });
   expect(screen.queryByRole("option", { name: /^Fable/ })).toBeNull();
-  await user.type(screen.getByRole("textbox", { name: "メッセージ" }), "続けて");
+  write("続けて");
   await user.click(screen.getByRole("button", { name: "送信" }));
   await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", text: "続けて" }));
   expect(hub.commands().at(-1)).not.toHaveProperty("model");
