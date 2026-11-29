@@ -434,7 +434,7 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
         ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。`
         : s.status === "waiting" && !s.permissionRequests?.length
           ? s.waitingFor === "input needed"
-            ? "この質問は Gasho に届いていないため、ここからは答えられません（質問中の gasho-daemon の再起動や時間切れ、更新前に起動したセッションなど）。端末か公式アプリで答えてください。"
+            ? "この質問は Gasho に届いていないため、端末か公式アプリで答えてください。（質問中の gasho-daemon の再起動や時間切れ、更新前に起動したセッションで起こります）"
             : "確認を待っています。端末か公式アプリで答えてください。"
           : undefined;
 
