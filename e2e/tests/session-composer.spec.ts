@@ -375,6 +375,9 @@ test("古い gasho-daemon では、モデル・Effort・Ultracode・添付のう
 
 test("オフライン・送信待ち・Gasho で答えられない確認待ちのときは、その文を出す", async ({ page, hub }) => {
   const daemon = await openSession(page, hub, { session: { status: "waiting", waitingFor: "input needed" } });
+  // A question that did not reach Gasho says why, and where to answer it.
+  await expect(page.getByText(/この質問は Gasho に届いていないため.*端末か公式アプリで答えてください。/)).toBeVisible();
+  daemon.updateSession(SESSION_ID, { waitingFor: "permission prompt" });
   await expect(page.getByText("確認を待っています。端末か公式アプリで答えてください。")).toBeVisible();
   // A permission Gasho can answer is shown as a card instead.
   daemon.updateSession(SESSION_ID, { permissionRequests: [{ id: "p1", toolName: "Bash", input: '{\n  "command": "npm test"\n}', summary: "npm test", at: Date.now() }] });
