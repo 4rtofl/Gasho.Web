@@ -4,8 +4,8 @@ import { hibernationNote } from "@/lib/sessions";
 import { sendCommand } from "@/lib/store";
 
 /**
- * Above the chat box of a hibernated session: that it is asleep, that it is coming back, or why it could not, with a
- * button to try again. What was sent to it stays on the working server meanwhile.
+ * Above the chat box of a hibernated session: that it is coming back, or why it could not, with a button to try again.
+ * Nothing while it is hibernated. What was sent to it stays on the working server meanwhile.
  */
 export function HibernationNotice({ machine, session: s }: { machine: MachineInfo; session: SessionInfo }) {
   const [error, setError] = useState<string>();

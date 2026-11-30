@@ -429,7 +429,7 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
   const status = offline
     ? "working server がオフラインです。"
     : s.hibernation
-      ? undefined // said above the chat box (HibernationNotice)
+      ? undefined // coming back, or why it could not, is said above the chat box (HibernationNotice)
       : s.pendingInputs
         ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。`
         : s.status === "waiting" && !s.permissionRequests?.length

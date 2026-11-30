@@ -7,22 +7,23 @@ export function shownSessions(m: MachineInfo): SessionInfo[] {
   return m.sessions.filter((s) => s.managed);
 }
 
-/** What a dot shows: a session's state, "hibernated" for one asleep, or "none" for a worktree without sessions. */
-export type DotStatus = SessionStatus | "hibernated" | "none";
+/** What a dot shows: a session's state, or "none" for a worktree without sessions. */
+export type DotStatus = SessionStatus | "none";
 
 /** A session's state for its dot: one coming back counts as working. */
 export function sessionDotStatus(s: SessionInfo): DotStatus {
-  if (s.hibernation === "resuming") return "busy";
-  return s.hibernation === "hibernated" ? "hibernated" : shownStatus(s);
+  return s.hibernation === "resuming" ? "busy" : shownStatus(s);
 }
 
-/** What the chat box says about a hibernated session. Undefined while the session runs. */
+/**
+ * What the chat box says about a session coming back from hibernation, or one that could not. Undefined while it runs,
+ * and while it is hibernated: an input brings it back, so it is shown as idle.
+ */
 export function hibernationNote(s: SessionInfo): string | undefined {
   const waiting = s.pendingInputs ? `送信待ち ${s.pendingInputs} 件は、再開してから送ります。` : "";
   if (s.hibernation === "resuming") return `Claude Code を再開しています。${waiting}`;
-  if (s.hibernation !== "hibernated") return undefined;
-  if (s.resumeError) return `再開できませんでした：${s.resumeError}${s.pendingInputs ? ` 送信待ち ${s.pendingInputs} 件は預かっています。` : ""}`;
-  return "休止中です。発言すると再開します。";
+  if (s.hibernation !== "hibernated" || !s.resumeError) return undefined;
+  return `再開できませんでした：${s.resumeError}${s.pendingInputs ? ` 送信待ち ${s.pendingInputs} 件は預かっています。` : ""}`;
 }
 
 /** A dot, or a bell in its place while its session (one of its worktree's) has a notification not read yet. */
@@ -48,10 +49,11 @@ const hasUnread = (machine: string, s: SessionInfo, unread: ReadonlySet<string>)
 /**
  * The state to show for a session. Its turn has ended (idle) while work it started runs on in the background: it is
  * shown as working, since Claude usually goes on once that work ends. `status` stays idle, which is what decides that
- * input goes in at once.
+ * input goes in at once. A hibernated session runs nothing, though its info can still list such work: it is shown as
+ * idle.
  */
-export function shownStatus(s: Pick<SessionInfo, "status" | "background">): SessionStatus {
-  return s.status === "idle" && (s.background?.length ?? 0) > 0 ? "busy" : s.status;
+export function shownStatus(s: Pick<SessionInfo, "status" | "background" | "hibernation">): SessionStatus {
+  return s.status === "idle" && s.hibernation !== "hibernated" && (s.background?.length ?? 0) > 0 ? "busy" : s.status;
 }
 
 /**
@@ -59,7 +61,7 @@ export function shownStatus(s: Pick<SessionInfo, "status" | "background">): Sess
  * answer), and the inputs waiting to be sent (`pending`). The "×" of its tab asks before removing only when there is
  * either; the conversation itself can be opened again.
  */
-export function workRemovalStops(s: Pick<SessionInfo, "status" | "background" | "pendingInputs">): { working: boolean; pending: number } {
+export function workRemovalStops(s: Pick<SessionInfo, "status" | "background" | "hibernation" | "pendingInputs">): { working: boolean; pending: number } {
   return { working: shownStatus(s) === "busy" || s.status === "waiting", pending: s.pendingInputs ?? 0 };
 }
 
@@ -73,9 +75,7 @@ export function worktreeDot(w: WorktreeSessions, unread: ReadonlySet<string>): D
   const unreadOne = w.sessions.some((s) => hasUnread(w.machine.id, s, unread));
   if (!w.machine.connected) return { status: "unknown", unread: unreadOne };
   if (w.sessions.length === 0) return { status: "none", unread: false };
-  // Asleep only when all of its sessions are: one that runs says more.
-  const asleep = w.sessions.every((s) => s.hibernation === "hibernated");
-  return { status: asleep ? "hibernated" : worktreeStatus(w), unread: unreadOne };
+  return { status: worktreeStatus(w), unread: unreadOne };
 }
 
 const byStart = (a: SessionInfo, b: SessionInfo) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.sessionId.localeCompare(b.sessionId);

@@ -17,11 +17,10 @@ test("a running session shows nothing", async () => {
   expect(container.textContent).toBe("");
 });
 
-test("a hibernated session says that a message brings it back, with no button to press", async () => {
+test("a hibernated session shows nothing, as an idle one", async () => {
   await connectHub();
-  show({ hibernation: "hibernated" });
-  expect(screen.getByRole("status").textContent).toContain("休止中です。発言すると再開します。");
-  expect(screen.queryByRole("button")).toBeNull();
+  const { container } = show({ hibernation: "hibernated" });
+  expect(container.textContent).toBe("");
 });
 
 test("a session coming back says so, and that what was sent follows", async () => {
@@ -42,7 +41,10 @@ test("a session that could not come back says why, keeps what was sent, and can 
   expect(screen.getByRole("alert").textContent).toContain("このセッションは見つかりません。");
 });
 
-test("the state says that a session is hibernated", () => {
-  render(<StatusBadge status="idle" hibernation="hibernated" />);
-  expect(screen.getByText("休止中")).toBeTruthy();
+test("the state of a hibernated session is the dot of an idle one, and one coming back says so", () => {
+  const { rerender } = render(<StatusBadge status="idle" hibernation="hibernated" />);
+  expect(screen.getByRole("img", { name: "待機中" })).toBeTruthy();
+  expect(screen.queryByText("休止中")).toBeNull();
+  rerender(<StatusBadge status="idle" hibernation="resuming" />);
+  expect(screen.getByText("再開中")).toBeTruthy();
 });
