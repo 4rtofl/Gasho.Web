@@ -1,6 +1,6 @@
 // The plugin SDK for the daemon part of a Gasho plugin (daemon.js). gasho-daemon runs the daemon part in a process of
-// its own (plugin-host of gasho-daemon), imports it, and calls its methods for the web part (useRequest, useCall).
-// See docs/plugins.md of Gasho.
+// its own, as `node daemon.js` (host.ts) or in its plugin-host, which imports it, and calls its methods for the web
+// part (useRequest, useCall). See docs/plugins.md of Gasho.
 import type { AgentKind, GitHubRepo } from "@gasho/protocol";
 
 export type { AgentKind, GitHubRepo } from "@gasho/protocol";
