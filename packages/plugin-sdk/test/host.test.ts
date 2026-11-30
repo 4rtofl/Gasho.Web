@@ -4,7 +4,7 @@ import fs from "node:fs";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { before, test } from "node:test";
+import { after, before, test } from "node:test";
 import type { FromHost, SessionWire, ToHost } from "@gasho/protocol";
 
 const sdk = path.resolve(import.meta.dirname, "..");
@@ -65,6 +65,13 @@ export default defineDaemonPlugin({
 /** daemon.js as gasho-daemon has it: the one file the Gasho server hands over, alone in a folder. */
 let daemonJs = "";
 
+// Every process the tests start. A test that times out does not run its finally, and a process left running would keep
+// this file, and node --test, from ending.
+const children = new Set<ChildProcess>();
+after(() => {
+  for (const c of children) c.kill("SIGKILL");
+});
+
 before(() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-host-"));
   fs.mkdirSync(path.join(root, "src/daemon"), { recursive: true });
@@ -121,6 +128,7 @@ const SESSION: SessionWire = { sessionId: "s1", cwd: "/work/zen", managed: true,
 function run(file: string) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-data-"));
   const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  children.add(child);
   const socket = child.stdio[3] as net.Socket;
   const box = inbox();
   lines(socket, (l) => box.put(JSON.parse(l) as FromHost));
@@ -286,8 +294,9 @@ test("stop, and the socket closing (gasho-daemon is gone), run the plugin's stop
   }
 });
 
-test("daemon.js run without gasho-daemon's socket says why and ends", async () => {
+test("daemon.js run without gasho-daemon's socket says why and ends", { timeout: 30_000 }, async () => {
   const child = spawn(process.execPath, [daemonJs], { stdio: ["ignore", "pipe", "pipe"] });
+  children.add(child);
   let stderr = "";
   child.stderr?.on("data", (b: Buffer) => (stderr += b.toString()));
   const code = await new Promise<number | null>((resolve) => child.on("exit", resolve));
@@ -295,11 +304,12 @@ test("daemon.js run without gasho-daemon's socket says why and ends", async () =
   assert.match(stderr, /fd 3/);
 });
 
-test("imported, daemon.js only exports the plugin: gasho-daemon's plugin-host runs it as before", async () => {
+test("imported, daemon.js only exports the plugin: gasho-daemon's plugin-host runs it as before", { timeout: 30_000 }, async () => {
   // plugin-host's fd 3 is its IPC channel: a daemon.js that took it for its socket would break the channel.
   const host = path.join(repo, "apps/daemon/src/plugin-host.ts");
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-data-"));
   const child: ChildProcess = fork(host, [daemonJs], { stdio: ["ignore", "pipe", "pipe", "ipc"], serialization: "json" });
+  children.add(child);
   const box = inbox();
   child.on("message", (m) => box.put(m as FromHost));
   const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
