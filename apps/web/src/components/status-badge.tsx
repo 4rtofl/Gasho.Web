@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils";
 /**
  * A session's state. Working and idle show the dot alone, told apart by its color and by its ping while the session
  * works; their words are left to screen readers and the tooltip. Waiting for an answer, and a state Gasho cannot
- * tell, keep their words.
+ * tell, keep their words. A hibernated session is idle (an input brings it back); one coming back says so.
  */
 export function StatusBadge({ status, hibernation }: { status: SessionStatus; hibernation?: SessionInfo["hibernation"] }) {
-  if (hibernation) {
+  if (hibernation === "resuming") {
     return (
-      <Badge tone="neutral" dot pulse={hibernation === "resuming"}>
-        {hibernation === "resuming" ? "再開中" : "休止中"}
+      <Badge tone="neutral" dot pulse>
+        再開中
       </Badge>
     );
   }
@@ -39,8 +39,6 @@ const DOT: Record<DotStatus, string> = {
   busy: "bg-amber-500",
   waiting: "bg-amber-500",
   idle: "bg-emerald-500",
-  // Hollow: nothing of it runs now.
-  hibernated: "bg-transparent ring-1 ring-inset ring-neutral-500",
   none: "bg-neutral-500",
   unknown: "bg-neutral-700",
 };
@@ -70,7 +68,7 @@ export function StatusDot({ status, unread = false }: { status: DotStatus; unrea
     );
   }
   return (
-    <span className="relative inline-flex size-2.5" {...(status === "hibernated" ? { role: "img", "aria-label": "休止中", title: "休止中" } : {})}>
+    <span className="relative inline-flex size-2.5">
       {(status === "busy" || status === "waiting") && (
         <span className={cn("absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:animate-none", DOT[status])} />
       )}
