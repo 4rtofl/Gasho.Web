@@ -1,0 +1,306 @@
+import assert from "node:assert/strict";
+import { execFileSync, fork, spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import type net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+import { before, test } from "node:test";
+import type { FromHost, SessionWire, ToHost } from "@gasho/protocol";
+
+const sdk = path.resolve(import.meta.dirname, "..");
+const repo = path.resolve(sdk, "../..");
+
+// A daemon part that uses what it is given: start tells what it sees of the settings and the folders whenever that
+// changes (event "seen"); stop writes "stopped" in its folder, and with the setting "stuck" never ends.
+const PLUGIN = `
+import fs from "node:fs";
+import path from "node:path";
+import { defineDaemonPlugin, PluginError } from "@gasho/plugin-sdk/daemon";
+
+let started;
+export default defineDaemonPlugin({
+  start(ctx) {
+    started = ctx;
+    ctx.emit("state", { up: true }, { retain: true });
+    let last;
+    globalThis.watch = setInterval(() => {
+      const now = JSON.stringify([ctx.settings, ctx.folders()]);
+      if (now !== last) { last = now; ctx.emit("seen", { settings: ctx.settings, folders: ctx.folders() }); }
+    }, 20);
+  },
+  async stop() {
+    clearInterval(globalThis.watch);
+    if (started.settings.stuck) return new Promise(() => setInterval(() => {}, 1000));
+    await new Promise((r) => setTimeout(r, 100));
+    fs.writeFileSync(path.join(started.dataDir, "stopped"), "yes");
+  },
+  methods: {
+    echo: (params, ctx) => ({
+      params,
+      machine: ctx.machine,
+      settings: ctx.settings,
+      folders: ctx.folders(),
+      dataDir: ctx.dataDir,
+      cwd: ctx.session?.cwd,
+      app: ctx.session?.repo("app").dir,
+    }),
+    outside: (params, ctx) => ctx.session.repo("../etc"),
+    oops: () => { throw new PluginError("見せてよい理由"); },
+    crash: () => { throw new Error("secret detail"); },
+    slow: (params, ctx) => new Promise((resolve) => ctx.signal.addEventListener("abort", () => resolve("aborted"))),
+    sh: async (params, ctx) => (await ctx.exec("echo", ["hi"])).stdout.trim(),
+    gh: async (params, ctx) => (await ctx.github.read(["pr", "list"], { repo: "o/n", maxAgeSeconds: 0 })).stdout,
+    ghWrite: async (params, ctx) => (await ctx.github.write(["issue", "edit", "1"], { repo: "o/n" })).stdout,
+    ghFail: async (params, ctx) => {
+      try { await ctx.github.read(["fail"]); } catch (e) { return { message: e.message, code: e.code, stderr: e.stderr }; }
+    },
+    burst: (params, ctx) => { ctx.emit("progress", { i: 1 }); return "ok"; },
+    big: (params, ctx) => ctx.emit("big", "a".repeat(300 * 1024)),
+    noTopic: (params, ctx) => ctx.emit("", 1),
+    huge: () => "a".repeat(16 * 1024 * 1024),
+  },
+});
+`;
+
+/** daemon.js as gasho-daemon has it: the one file the Gasho server hands over, alone in a folder. */
+let daemonJs = "";
+
+before(() => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-host-"));
+  fs.mkdirSync(path.join(root, "src/daemon"), { recursive: true });
+  fs.writeFileSync(path.join(root, "gasho-plugin.json"), JSON.stringify({ id: "hello", name: "Hello", version: "0.1.0", api: "1.0", daemon: {} }));
+  fs.writeFileSync(path.join(root, "src/daemon/index.ts"), PLUGIN);
+  fs.symlinkSync(path.join(repo, "node_modules"), path.join(root, "node_modules"));
+  execFileSync(process.execPath, [path.join(sdk, "bin/gasho-plugin.mjs"), "build", root], { stdio: "pipe" });
+  const alone = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-daemon-js-"));
+  daemonJs = path.join(alone, "daemon.mjs");
+  fs.copyFileSync(path.join(root, "dist/daemon.js"), daemonJs);
+});
+
+/** Waits for the messages of a daemon part, in the order they come. */
+function inbox() {
+  const got: FromHost[] = [];
+  let wake = () => undefined as void;
+  return {
+    put(m: FromHost) {
+      got.push(m);
+      wake();
+    },
+    /** The first message (not taken yet) for which `is` holds. */
+    async take(is: (m: FromHost) => boolean, ms = 10_000): Promise<FromHost> {
+      const until = Date.now() + ms;
+      for (;;) {
+        const i = got.findIndex(is);
+        if (i !== -1) return got.splice(i, 1)[0]!;
+        if (Date.now() > until) throw new Error(`no such message; got ${JSON.stringify(got).slice(0, 500)}`);
+        await new Promise<void>((r) => {
+          wake = r;
+          setTimeout(r, 50);
+        });
+      }
+    },
+  };
+}
+
+const SESSION: SessionWire = { sessionId: "s1", cwd: "/work/zen", managed: true, repos: [{ path: "app" }] };
+
+/** Runs daemon.js as `node daemon.js`, with a Unix socket at fd 3 (libuv makes a socketpair for a "pipe"). */
+function run(file: string) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-data-"));
+  const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  const socket = child.stdio[3] as net.Socket;
+  const box = inbox();
+  readline.createInterface({ input: socket }).on("line", (l) => box.put(JSON.parse(l) as FromHost));
+  let stderr = "";
+  child.stderr?.on("data", (b: Buffer) => (stderr += b.toString()));
+  const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
+  let nextId = 1;
+  const send = (m: ToHost) => socket.write(`${JSON.stringify(m)}\n`);
+  return {
+    child,
+    socket,
+    box,
+    send,
+    exited,
+    dataDir,
+    stderr: () => stderr,
+    stopped: () => fs.existsSync(path.join(dataDir, "stopped")),
+    init(settings: Record<string, unknown> = {}) {
+      send({ t: "init", plugin: "hello", machine: { id: "m1", name: "mac" }, settings, local: { folders: ["/work"], dataDir } });
+    },
+    /** Sends a call and returns its id. */
+    call(method: string, params: unknown = null, settings: Record<string, unknown> = {}): number {
+      const id = nextId++;
+      send({ t: "call", id, method, params, session: SESSION, settings });
+      return id;
+    },
+    result(id: number) {
+      return box.take((m) => m.t === "result" && m.id === id) as Promise<Extract<FromHost, { t: "result" }>>;
+    },
+  };
+}
+
+async function started(file = daemonJs, settings: Record<string, unknown> = {}) {
+  const p = run(file);
+  p.init(settings);
+  await p.box.take((m) => m.t === "ready");
+  return p;
+}
+
+async function ask(p: ReturnType<typeof run>, method: string, params: unknown = null, settings: Record<string, unknown> = {}) {
+  return p.result(p.call(method, params, settings));
+}
+
+test("daemon.js run by itself starts the plugin and answers calls over the socket at fd 3", async () => {
+  const p = run(daemonJs);
+  try {
+    p.init({ a: 1 });
+    // What start emitted comes before "ready".
+    assert.deepEqual(await p.box.take((m) => m.t === "event" && m.topic === "state"), { t: "event", topic: "state", data: { up: true }, retain: true });
+    await p.box.take((m) => m.t === "ready");
+
+    const echo = await ask(p, "echo", { x: 1 }, { a: 2 });
+    assert.deepEqual(echo.ok && echo.data, {
+      params: { x: 1 },
+      machine: { id: "m1", name: "mac" },
+      settings: { a: 2 },
+      folders: ["/work"],
+      dataDir: p.dataDir,
+      cwd: "/work/zen",
+      app: "/work/zen/app",
+    });
+    assert.equal((await ask(p, "sh")).ok && "hi", "hi");
+
+    const outside = await ask(p, "outside");
+    assert.deepEqual(outside, { t: "result", id: outside.id, ok: false, error: "このリポジトリは見つかりません。", user: true });
+    assert.deepEqual(await ask(p, "oops").then((r) => !r.ok && [r.error, r.user]), ["見せてよい理由", true]);
+    assert.deepEqual(await ask(p, "crash").then((r) => !r.ok && [r.error, r.user]), ["secret detail", false]);
+    assert.match(p.stderr(), /crash failed:/);
+    assert.deepEqual(await ask(p, "nope").then((r) => !r.ok && [r.error, r.user]), ["hello に nope という処理はありません。", true]);
+    assert.match(await ask(p, "huge").then((r) => (!r.ok && r.user && r.error) || ""), /答えが大きすぎます/);
+  } finally {
+    p.child.kill("SIGKILL");
+  }
+});
+
+const seen = (p: ReturnType<typeof run>, data: unknown) =>
+  p.box.take((m) => m.t === "event" && m.topic === "seen" && JSON.stringify(m.data) === JSON.stringify(data));
+
+test("a change of the settings and the folders reaches what start got, without a call", async () => {
+  const p = await started(daemonJs, { a: 1 });
+  try {
+    await seen(p, { settings: { a: 1 }, folders: ["/work"] });
+    p.send({ t: "settings", settings: { a: 3 } });
+    await seen(p, { settings: { a: 3 }, folders: ["/work"] });
+    p.send({ t: "folders", folders: ["/work", "/home/me"] });
+    await seen(p, { settings: { a: 3 }, folders: ["/work", "/home/me"] });
+  } finally {
+    p.child.kill("SIGKILL");
+  }
+});
+
+test("an aborted call is stopped, and the plugin's events go to gasho-daemon once checked", async () => {
+  const p = await started();
+  try {
+    const slow = p.call("slow");
+    p.send({ t: "abort", id: slow });
+    const r = await p.result(slow);
+    assert.ok(r.ok && r.data === "aborted");
+
+    const burst = p.call("burst");
+    assert.deepEqual(await p.box.take((m) => m.t === "event" && m.topic === "progress"), { t: "event", topic: "progress", data: { i: 1 }, retain: false });
+    assert.equal((await p.result(burst)).ok, true);
+    assert.match(await ask(p, "big").then((r) => (!r.ok && r.user && r.error) || ""), /大きすぎます/);
+    assert.match(await ask(p, "noTopic").then((r) => (!r.ok && r.user && r.error) || ""), /topic/);
+  } finally {
+    p.child.kill("SIGKILL");
+  }
+});
+
+test("what the plugin asks gh for goes to gasho-daemon, and its answer, however long, comes back", async () => {
+  const p = await started();
+  try {
+    const gh = p.call("gh");
+    const asked = await p.box.take((m) => m.t === "github");
+    assert.deepEqual(asked, { t: "github", id: (asked as { id: number }).id, call: gh, write: false, args: ["pr", "list"], repo: "o/n", maxAgeSeconds: 0 });
+    // Many MB, with characters of several bytes, comes in many pieces from the socket.
+    const long = "あい\n".repeat(1024 * 1024);
+    p.send({ t: "github.result", id: (asked as { id: number }).id, ok: true, stdout: long, stderr: "" });
+    const r = await p.result(gh);
+    assert.ok(r.ok && r.data === long);
+
+    const write = p.call("ghWrite");
+    const w = await p.box.take((m) => m.t === "github");
+    assert.ok(w.t === "github" && w.write && w.call === write);
+    p.send({ t: "github.result", id: w.id, ok: true, stdout: "done", stderr: "" });
+    assert.equal((await p.result(write)).ok && "done", "done");
+
+    const fail = p.call("ghFail");
+    const f = await p.box.take((m) => m.t === "github");
+    p.send({ t: "github.result", id: (f as { id: number }).id, ok: false, error: "gh fail: exit code 1", code: 1, stdout: "", stderr: "bad" });
+    const failed = await p.result(fail);
+    assert.deepEqual(failed.ok && failed.data, { message: "gh fail: exit code 1", code: 1, stderr: "bad" });
+  } finally {
+    p.child.kill("SIGKILL");
+  }
+});
+
+test("stop, and the socket closing (gasho-daemon is gone), run the plugin's stop and end the process", { timeout: 60_000 }, async () => {
+  const runs: ReturnType<typeof run>[] = [];
+  try {
+    const told = await started();
+    runs.push(told);
+    told.send({ t: "stop" });
+    assert.equal(await told.exited, 0);
+    assert.ok(told.stopped());
+
+    const gone = await started();
+    runs.push(gone);
+    gone.socket.destroy();
+    assert.equal(await gone.exited, 0);
+    assert.ok(gone.stopped());
+
+    // A stop that never ends, and keeps the process busy: it would run on after gasho-daemon for good.
+    const stuck = await started(daemonJs, { stuck: true });
+    runs.push(stuck);
+    const at = Date.now();
+    stuck.socket.destroy();
+    assert.equal(await stuck.exited, 0);
+    assert.ok(Date.now() - at < 15_000);
+  } finally {
+    for (const r of runs) r.child.kill("SIGKILL");
+  }
+});
+
+test("daemon.js run without gasho-daemon's socket says why and ends", async () => {
+  const child = spawn(process.execPath, [daemonJs], { stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr?.on("data", (b: Buffer) => (stderr += b.toString()));
+  const code = await new Promise<number | null>((resolve) => child.on("exit", resolve));
+  assert.equal(code, 1);
+  assert.match(stderr, /fd 3/);
+});
+
+test("imported, daemon.js only exports the plugin: gasho-daemon's plugin-host runs it as before", async () => {
+  // plugin-host's fd 3 is its IPC channel: a daemon.js that took it for its socket would break the channel.
+  const host = path.join(repo, "apps/daemon/src/plugin-host.ts");
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-data-"));
+  const child: ChildProcess = fork(host, [daemonJs], { stdio: ["ignore", "pipe", "pipe", "ipc"], serialization: "json" });
+  const box = inbox();
+  child.on("message", (m) => box.put(m as FromHost));
+  const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
+  try {
+    child.send({ t: "init", plugin: "hello", machine: { id: "m1", name: "mac" }, settings: { a: 1 }, local: { folders: ["/work"], dataDir } } satisfies ToHost);
+    await box.take((m) => m.t === "ready");
+    child.send({ t: "call", id: 1, method: "echo", params: { x: 1 }, session: SESSION, settings: { a: 1 } } satisfies ToHost);
+    const r = await box.take((m) => m.t === "result");
+    assert.ok(r.t === "result" && r.ok);
+    assert.equal((r.data as { app: string }).app, "/work/zen/app");
+    child.send({ t: "stop" } satisfies ToHost);
+    assert.equal(await exited, 0);
+    assert.ok(fs.existsSync(path.join(dataDir, "stopped")));
+  } finally {
+    child.kill("SIGKILL");
+  }
+});

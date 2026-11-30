@@ -5,22 +5,30 @@
 //
 // The folder holds gasho-plugin.json and the sources: src/web/index.tsx (the web part) and src/daemon/index.ts (the
 // daemon part), as gasho-plugin.json says which there are. dist/ gets the manifest, web.js and web.css (an ES module for
-// the browser) and daemon.js (an ES module for Node.js), each with what it uses inside it, except the modules the web
-// part shares with Gasho's screen (react, react-dom, @gasho/plugin-sdk): their imports read what Gasho puts on
-// globalThis.__gasho, so that one React runs the whole page. A theme alone (gasho-plugin.json's theme) has no sources:
-// dist/ gets only the manifest. With --watch, it builds again whenever a source changes, and the Gasho server reloads
-// the plugin (hot reload) once it has linked the folder (hub:plugin add --link).
+// the browser) and daemon.js (an ES module for Node.js, which also runs by itself as `node daemon.js`), each with what
+// it uses inside it, except the modules the web part shares with Gasho's screen (react, react-dom, @gasho/plugin-sdk):
+// their imports read what Gasho puts on globalThis.__gasho, so that one React runs the whole page. A theme alone
+// (gasho-plugin.json's theme) has no sources: dist/ gets only the manifest. With --watch, it builds again whenever a
+// source changes, and the Gasho server reloads the plugin (hot reload) once it has linked the folder (hub:plugin add
+// --link).
 //
 // Plain JavaScript: Node.js runs it from node_modules, where it strips no TypeScript.
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { SDK_EXPORTS } from "../src/exports.js";
 
 /** The modules a plugin shares with Gasho's screen (GashoGlobal.modules). */
 const SHARED = ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom", "react-dom/client", "@gasho/plugin-sdk"];
 const SHARED_PREFIX = "\0gasho-shared:";
 const IDENT = /^[A-Za-z_$][\w$]*$/;
+/**
+ * What runs the daemon part as `node daemon.js` (src/host.ts): compiled in the npm package, the source in Gasho's
+ * repository. daemon.js gets it inside, as gasho-daemon gets daemon.js alone from the Gasho server.
+ */
+const HOST = ["../lib/host.js", "../src/host.ts"].map((f) => fileURLToPath(new URL(f, import.meta.url))).find((f) => fs.existsSync(f));
+const DAEMON_ENTRY = "\0gasho-daemon-entry";
 
 function fail(message) {
   console.error(`gasho-plugin: ${message}`);
@@ -107,26 +115,50 @@ async function buildWeb(root, manifest, watch) {
   });
 }
 
+/**
+ * daemon.js's own module: exports the plugin's daemon part, and runs it (src/host.ts) when Node.js runs daemon.js itself
+ * (`node daemon.js`). gasho-daemon's plugin-host imports daemon.js, which then only exports it.
+ */
+function daemonEntry(entry) {
+  return {
+    name: "gasho-daemon-entry",
+    resolveId(id) {
+      return id === DAEMON_ENTRY ? id : undefined;
+    },
+    load(id) {
+      if (id !== DAEMON_ENTRY) return undefined;
+      return [
+        `import plugin from ${JSON.stringify(entry)};`,
+        `import { runIfMain } from ${JSON.stringify(HOST)};`,
+        "runIfMain(plugin, import.meta);",
+        "export default plugin;",
+      ].join("\n");
+    },
+  };
+}
+
 async function buildDaemon(root, manifest, watch) {
   const entry = firstExisting(root, ["src/daemon/index.ts", "src/daemon/index.js"]);
   if (!entry) fail("gasho-plugin.json has daemon, but there is no src/daemon/index.ts");
+  if (!HOST) fail("the SDK has no lib/host.js: install it again");
   const { build } = await import("vite");
   return build({
     configFile: false,
     root,
     logLevel: "warn",
     publicDir: false,
+    plugins: [daemonEntry(entry)],
     ssr: { noExternal: true, target: "node" },
     build: {
       outDir: path.join(root, "dist"),
       emptyOutDir: false,
       copyPublicDir: false,
       target: "node24",
-      ssr: entry,
+      ssr: true,
       minify: false,
       sourcemap: false,
       reportCompressedSize: false,
-      rolldownOptions: { output: { entryFileNames: manifest.daemon.js ?? "daemon.js", format: "es" } },
+      rolldownOptions: { input: DAEMON_ENTRY, output: { entryFileNames: manifest.daemon.js ?? "daemon.js", format: "es" } },
       watch: watch ? {} : null,
     },
   });
