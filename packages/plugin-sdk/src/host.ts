@@ -9,7 +9,6 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import readline from "node:readline";
 import { pathToFileURL } from "node:url";
 import type { FromHost, GitHubAnswer, GitHubAsk, SessionWire, ToHost } from "@gasho/protocol";
 import type { DaemonContext, DaemonPluginDefinition, DaemonSession, DaemonStartContext, ExecOptions, ExecResult, SessionStopContext } from "./daemon.ts";
@@ -228,6 +227,19 @@ function receive(m: ToHost): void {
   }
 }
 
+/** A line from gasho-daemon: one message. */
+function take(line: string): void {
+  if (!line.trim()) return;
+  let m: unknown;
+  try {
+    m = JSON.parse(line);
+  } catch {
+    console.error("not a message of gasho-daemon:", line.slice(0, 200));
+    return;
+  }
+  if (typeof m === "object" && m !== null) receive(m as ToHost);
+}
+
 function serve(): void {
   try {
     socket = new net.Socket({ fd: 3, readable: true, writable: true });
@@ -235,16 +247,18 @@ function serve(): void {
     console.error(`daemon.js is run by gasho-daemon, which gives it a Unix socket at fd 3 (${e instanceof Error ? e.message : String(e)})`);
     process.exit(1);
   }
-  readline.createInterface({ input: socket, crlfDelay: Infinity }).on("line", (line) => {
-    if (!line.trim()) return;
-    let m: unknown;
-    try {
-      m = JSON.parse(line);
-    } catch {
-      console.error("not a message of gasho-daemon:", line.slice(0, 200));
-      return;
+  // A line ends at "\n" only. readline also ends one at U+2028 and U+2029, which JSON leaves as they are inside a string
+  // (what gh printed, what the person typed). Only what came now is searched, so that an answer of many MB stays fast.
+  socket.setEncoding("utf8");
+  let head = "";
+  socket.on("data", (chunk: string) => {
+    let from = 0;
+    for (let i = chunk.indexOf("\n"); i !== -1; i = chunk.indexOf("\n", from)) {
+      take(head + chunk.slice(from, i));
+      head = "";
+      from = i + 1;
     }
-    if (typeof m === "object" && m !== null) receive(m as ToHost);
+    head += chunk.slice(from);
   });
   socket.on("error", () => undefined);
   // gasho-daemon is gone: so is this, once the plugin has stopped what it started.

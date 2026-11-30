@@ -4,7 +4,6 @@ import fs from "node:fs";
 import type net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import readline from "node:readline";
 import { before, test } from "node:test";
 import type { FromHost, SessionWire, ToHost } from "@gasho/protocol";
 
@@ -103,6 +102,19 @@ function inbox() {
   };
 }
 
+/** Each line `from` sends, as gasho-daemon reads them: ended by "\n" only (readline also ends one at U+2028). */
+function lines(from: net.Socket, on: (line: string) => void): void {
+  from.setEncoding("utf8");
+  let head = "";
+  from.on("data", (chunk: string) => {
+    const parts = chunk.split("\n");
+    if (parts.length === 1) return void (head += chunk);
+    on(head + parts[0]);
+    for (const l of parts.slice(1, -1)) on(l);
+    head = parts.at(-1)!;
+  });
+}
+
 const SESSION: SessionWire = { sessionId: "s1", cwd: "/work/zen", managed: true, repos: [{ path: "app" }] };
 
 /** Runs daemon.js as `node daemon.js`, with a Unix socket at fd 3 (libuv makes a socketpair for a "pipe"). */
@@ -111,7 +123,7 @@ function run(file: string) {
   const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
   const socket = child.stdio[3] as net.Socket;
   const box = inbox();
-  readline.createInterface({ input: socket }).on("line", (l) => box.put(JSON.parse(l) as FromHost));
+  lines(socket, (l) => box.put(JSON.parse(l) as FromHost));
   let stderr = "";
   child.stderr?.on("data", (b: Buffer) => (stderr += b.toString()));
   const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
@@ -170,7 +182,7 @@ test("daemon.js run by itself starts the plugin and answers calls over the socke
       cwd: "/work/zen",
       app: "/work/zen/app",
     });
-    assert.equal((await ask(p, "sh")).ok && "hi", "hi");
+    assert.equal(await ask(p, "sh").then((r) => r.ok && r.data), "hi");
 
     const outside = await ask(p, "outside");
     assert.deepEqual(outside, { t: "result", id: outside.id, ok: false, error: "このリポジトリは見つかりません。", user: true });
@@ -224,8 +236,9 @@ test("what the plugin asks gh for goes to gasho-daemon, and its answer, however 
     const gh = p.call("gh");
     const asked = await p.box.take((m) => m.t === "github");
     assert.deepEqual(asked, { t: "github", id: (asked as { id: number }).id, call: gh, write: false, args: ["pr", "list"], repo: "o/n", maxAgeSeconds: 0 });
-    // Many MB, with characters of several bytes, comes in many pieces from the socket.
-    const long = "あい\n".repeat(1024 * 1024);
+    // Many MB, with characters of several bytes, comes in many pieces from the socket. U+2028 and U+2029 stay as they
+    // are in JSON, and end no message.
+    const long = "あい\u2028\u2029\n".repeat(1024 * 1024);
     p.send({ t: "github.result", id: (asked as { id: number }).id, ok: true, stdout: long, stderr: "" });
     const r = await p.result(gh);
     assert.ok(r.ok && r.data === long);
@@ -234,7 +247,7 @@ test("what the plugin asks gh for goes to gasho-daemon, and its answer, however 
     const w = await p.box.take((m) => m.t === "github");
     assert.ok(w.t === "github" && w.write && w.call === write);
     p.send({ t: "github.result", id: w.id, ok: true, stdout: "done", stderr: "" });
-    assert.equal((await p.result(write)).ok && "done", "done");
+    assert.equal(await p.result(write).then((r) => r.ok && r.data), "done");
 
     const fail = p.call("ghFail");
     const f = await p.box.take((m) => m.t === "github");
