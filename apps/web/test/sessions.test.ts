@@ -323,21 +323,23 @@ test("an open session reads its unread notifications, those under an id it had b
   assert.deepEqual(unreadOfSession(notes, machines, "mac", "a").map((n) => n.id), ["1"]);
 });
 
-test("a hibernated session has a dot of its own, and a worktree has it only when all of its sessions are hibernated", () => {
+test("a hibernated session has the dot of an idle one, and so has its worktree; one coming back works", () => {
   const worktree = { path: "/repo", repo: "/repo", branch: "main" };
   const asleep = session("s1", { hibernation: "hibernated", worktree });
   const back = session("s2", { hibernation: "resuming", worktree });
-  const awake = session("s3", { worktree });
-  const m = machine("m1", [asleep, back, awake]);
-  assert.equal(sessionDot(m, asleep, new Set()).status, "hibernated");
+  const m = machine("m1", [asleep, back]);
+  assert.equal(sessionDot(m, asleep, new Set()).status, "idle");
   assert.equal(sessionDot(m, back, new Set()).status, "busy");
   assert.equal(sessionDot({ ...m, connected: false }, asleep, new Set()).status, "unknown");
-  assert.equal(worktreeDot({ machine: m, sessions: [asleep] } as never, new Set()).status, "hibernated");
-  assert.equal(worktreeDot({ machine: m, sessions: [asleep, awake] } as never, new Set()).status, "idle");
+  assert.equal(worktreeDot({ machine: m, sessions: [asleep] } as never, new Set()).status, "idle");
 });
 
-test("the dot of a session whose background work runs on says that it works, unless it is hibernated", () => {
+test("a session whose background work runs on is shown as working, unless it is hibernated", () => {
   const session = (extra: Partial<SessionInfo>) => ({ status: "idle", background: [{}], ...extra }) as SessionInfo;
+  const asleep = session({ hibernation: "hibernated" });
   assert.equal(sessionDotStatus(session({})), "busy");
-  assert.equal(sessionDotStatus(session({ hibernation: "hibernated" })), "hibernated");
+  assert.equal(sessionDotStatus(asleep), "idle");
+  // Over a session and on the home page (StatusBadge), and for its worktree.
+  assert.equal(shownStatus(asleep), "idle");
+  assert.equal(worktreeStatus({ machine: machine("m1", [asleep]), sessions: [asleep] }), "idle");
 });
