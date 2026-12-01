@@ -50,6 +50,7 @@ export default defineDaemonPlugin({
     slow: (params, ctx) => new Promise((resolve) => ctx.signal.addEventListener("abort", () => resolve("aborted"))),
     sh: async (params, ctx) => (await ctx.exec("echo", ["hi"])).stdout.trim(),
     gh: async (params, ctx) => (await ctx.github.read(["pr", "list"], { repo: "o/n", maxAgeSeconds: 0 })).stdout,
+    ghOdd: async (params, ctx) => (await ctx.github.read(["pr", "view"], { maxAgeSeconds: 2.5, timeoutMs: 1500.4, maxBuffer: Number.NaN })).stdout,
     ghWrite: async (params, ctx) => (await ctx.github.write(["issue", "edit", "1"], { repo: "o/n" })).stdout,
     ghFail: async (params, ctx) => {
       try { await ctx.github.read(["fail"]); } catch (e) { return { message: e.message, code: e.code, stderr: e.stderr }; }
@@ -256,6 +257,13 @@ test("what the plugin asks gh for goes to gasho-daemon, and its answer, however 
     assert.ok(w.t === "github" && w.write && w.call === write);
     p.send({ t: "github.result", id: w.id, ok: true, stdout: "done", stderr: "" });
     assert.equal(await p.result(write).then((r) => r.ok && r.data), "done");
+
+    // What goes to gasho-daemon is whole: a number with a fraction is rounded, and one that is not finite is left out.
+    const odd = p.call("ghOdd");
+    const o = await p.box.take((m) => m.t === "github");
+    assert.deepEqual(o, { t: "github", id: (o as { id: number }).id, call: odd, write: false, args: ["pr", "view"], maxAgeSeconds: 3, timeoutMs: 1500 });
+    p.send({ t: "github.result", id: (o as { id: number }).id, ok: true, stdout: "odd", stderr: "" });
+    assert.equal(await p.result(odd).then((r) => r.ok && r.data), "odd");
 
     const fail = p.call("ghFail");
     const f = await p.box.take((m) => m.t === "github");

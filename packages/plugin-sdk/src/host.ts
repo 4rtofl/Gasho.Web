@@ -76,6 +76,9 @@ function emit(topic: unknown, data: unknown, options?: { retain?: boolean }): vo
 }
 
 /** ctx.github of a call (`call`: its id), or of `start` (none): gh, run by gasho-daemon. */
+/** A finite number rounded to a whole one (the protocol's counts and lengths are whole numbers); undefined otherwise. */
+const whole = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : undefined);
+
 function githubOf(call?: number, signal?: AbortSignal) {
   const ask =
     (write: boolean) =>
@@ -95,7 +98,8 @@ function githubOf(call?: number, signal?: AbortSignal) {
         if (signal?.aborted) return onAbort();
         asked.set(id, answer);
         signal?.addEventListener("abort", onAbort, { once: true });
-        const { repo, maxAgeSeconds, timeoutMs, maxBuffer } = o ?? {};
+        const { repo } = o ?? {};
+        const [maxAgeSeconds, timeoutMs, maxBuffer] = [o?.maxAgeSeconds, o?.timeoutMs, o?.maxBuffer].map(whole);
         send({ t: "github", id, ...(call !== undefined ? { call } : {}), write, args, repo, maxAgeSeconds, timeoutMs, maxBuffer });
       });
   return { read: ask(false), write: ask(true) };
