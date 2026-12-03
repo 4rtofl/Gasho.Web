@@ -35,7 +35,10 @@ function joinAt(had: readonly TranscriptEntry[], start: number, page: Transcript
  */
 export function takePage(cur: TranscriptState | undefined, page: TranscriptPage): TranscriptState {
   const had = cur?.entries ?? [];
-  if (cur && had.length > 0 && page.start + page.entries.length <= cur.start) {
+  // An empty page where what is loaded starts is no older one: a brand-new session's latest, which live entries may
+  // have come before.
+  const older = page.start + page.entries.length <= (cur?.start ?? 0) && (page.entries.length > 0 || page.start < (cur?.start ?? 0));
+  if (cur && had.length > 0 && older) {
     return { entries: [...page.entries, ...had], start: page.start, total: page.total, loading: false };
   }
   const at = cur ? joinAt(had, cur.start, page) : -1;

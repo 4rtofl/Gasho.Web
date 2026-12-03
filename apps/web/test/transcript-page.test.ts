@@ -50,6 +50,13 @@ test("live entries that came after the latest page was read stay below it", () =
   assert.equal(t.total, 272);
 });
 
+test("a brand-new session's empty latest page, read before the live entries that came, keeps them and counts them", () => {
+  const cur = { entries: range(0, 2), start: 0, total: 2, loading: true };
+  const t = takePage(cur, { entries: [], start: 0, total: 0 });
+  assert.deepEqual(uuids(t.entries), uuids(range(0, 2)));
+  assert.equal(t.total, 2);
+});
+
 test("the latest page that starts with an entry without a uuid shows no entry twice", () => {
   // Two entries are missing from what is loaded: placed by its index, the page would start two entries too far on.
   const plain = { ...entry(190), uuid: "" };
