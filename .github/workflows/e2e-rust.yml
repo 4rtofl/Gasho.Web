@@ -1,6 +1,8 @@
 # The end-to-end tests against the Rust Gasho server (gasho-hub of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
 # 4rtofl/Gasho.Daemon), each built from its repository (main, or the refs given), which e2e/harness/gasho.ts runs in place
-# of the published packages (GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN): step 6 of 4rtofl/Gasho.Hub#4. Neither needs
+# of the published packages (GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN): step 6 of 4rtofl/Gasho.Hub#4. The Gasho server
+# is built under two more versions too, which the tests of its updates install and update between
+# (GASHO_E2E_HUB_VERSIONS, e2e/harness/hub-service-rust.ts). Neither needs
 # GitHub Packages, which ci.yml cannot read. It takes long (two Rust builds and every spec in two browsers): it runs when
 # the harness or this file changes, and by hand.
 name: E2E (Rust)
@@ -61,6 +63,17 @@ jobs:
           mkdir out
           if [ "${{ matrix.app }}" = hub ]; then
             cp src/target/release/gasho-hub out/
+            # The versions the tests of its updates go between (e2e/harness/hub-service-rust.ts), built from the same
+            # source with VERSION changed, as Gasho.Hub's scripts/next-release.ts does.
+            for v in 1.90.0 1.90.1; do
+              sed -i "s/^pub const VERSION: &str = \"[^\"]*\";/pub const VERSION: \&str = \"$v\";/" src/src/lib.rs
+              grep -q "^pub const VERSION: &str = \"$v\";" src/src/lib.rs
+              (cd src && cargo build --release --locked)
+              mkdir -p "out/versions/$v"
+              cp src/target/release/gasho-hub "out/versions/$v/"
+              [ "$("out/versions/$v/gasho-hub" version)" = "$v" ]
+            done
+            git -C src checkout -- src/lib.rs
           else
             cp src/target/release/gasho-daemon src/target/release/gasho-terminal-host out/
             cp -R src/claude-plugin out/
@@ -92,8 +105,9 @@ jobs:
           path: ${{ runner.temp }}/gasho
       - name: the programs
         run: |
-          chmod +x "$RUNNER_TEMP"/gasho/gasho-hub/gasho-hub "$RUNNER_TEMP"/gasho/gasho-daemon/gasho-*
+          chmod +x "$RUNNER_TEMP"/gasho/gasho-hub/gasho-hub "$RUNNER_TEMP"/gasho/gasho-hub/versions/*/gasho-hub "$RUNNER_TEMP"/gasho/gasho-daemon/gasho-*
           echo "GASHO_E2E_HUB_BIN=$RUNNER_TEMP/gasho/gasho-hub/gasho-hub" >> "$GITHUB_ENV"
+          echo "GASHO_E2E_HUB_VERSIONS=$RUNNER_TEMP/gasho/gasho-hub/versions" >> "$GITHUB_ENV"
           echo "GASHO_E2E_DAEMON_BIN=$RUNNER_TEMP/gasho/gasho-daemon/gasho-daemon" >> "$GITHUB_ENV"
           echo "Gasho.Hub $(cat "$RUNNER_TEMP"/gasho/gasho-hub/COMMIT), Gasho.Daemon $(cat "$RUNNER_TEMP"/gasho/gasho-daemon/COMMIT)" >> "$GITHUB_STEP_SUMMARY"
       - run: npx playwright install --with-deps chromium webkit

@@ -12,9 +12,10 @@ import path from "node:path";
 import { FakeDaemon, type FakeDaemonOptions } from "./fake-daemon.ts";
 import { type ClaudeTable, FakeCommand, type FakeAnswer, npmLatestAnswer, catalogAnswer } from "./fakes.ts";
 import { gashoCli, gashoVersion, runsRust } from "./gasho.ts";
-import { HubService, type HubServiceOptions, makeLayout, SERVICE_BIN } from "./hub-service.ts";
+import { HubService, type HubServiceOptions, hubInstallAnswer, makeLayout, SERVICE_BIN } from "./hub-service.ts";
+import { rustReleases, rustService } from "./hub-service-rust.ts";
 import { freePort, GASHO_DIR, isolatedEnv, keepPort, onExit, Proc, runScript } from "./process.ts";
-import { FakeReleases } from "./releases.ts";
+import { FakeReleases, setHubRelease } from "./releases.ts";
 
 /** Generous: the machine that runs the tests may be busy. */
 const START_MS = 60_000;
@@ -264,6 +265,24 @@ export class GashoHub {
     await fsp.writeFile(file, JSON.stringify(data, null, 2));
   }
 
+  /**
+   * How the Gasho server's update to `version` (HubOptions.service) gets it: published, missing, or slow to download.
+   * The TypeScript one installs it with npm (the fake npm's answer to its npm install, beside the latest versions); the
+   * Rust one downloads its release from the fake gasho.4rtofl.org/hub/ (releases.ts).
+   */
+  async offerHubUpdate(version: string, o: { missing?: boolean; delayMs?: number } = {}): Promise<void> {
+    if (runsRust("hub")) {
+      await setHubRelease(this.home, version, o);
+      return;
+    }
+    const latest = ((await this.npm.table()).answers ?? []).filter((a) => a.args[0] === "view");
+    const install = await hubInstallAnswer(version);
+    const answer = o.missing
+      ? { args: install.args, exitCode: 1, stderr: "npm error code E404\nnpm error 404 Not Found - GET https://npm.pkg.github.com/@4rtofl%2fgasho-hub" }
+      : { ...install, ...(o.delayMs ? { delayMs: o.delayMs } : {}) };
+    await this.npm.set({ answers: [...latest, answer] });
+  }
+
   /** Stops the Gasho server, as one that ended; its folder and its port are kept for startServer. */
   async stopServer(): Promise<void> {
     this.releasePort ??= keepPort(this.port);
@@ -328,7 +347,7 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     answers: o.npm ?? [npmLatestAnswer("@4rtofl/gasho-daemon", gashoVersion("daemon")), npmLatestAnswer("@4rtofl/gasho-hub", gashoVersion("hub"))],
   });
   await claude.set(o.claude ?? {});
-  const releases = runsRust("hub") ? await FakeReleases.start(home) : undefined;
+  const releases = runsRust("hub") ? await FakeReleases.start(home, o.service && (await rustReleases()).releases) : undefined;
   const base = isolatedEnv(home, {
     GASHO_HUB_ENV: "off",
     GASHO_HUB_HOST: "127.0.0.1",
@@ -349,16 +368,19 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     // Started again by the service after an update or a crash, while nothing listens on the port.
     const releasePort = service ? keepPort(port) : undefined;
     const env = { ...(service?.env ?? base), GASHO_HUB_PORT: String(port) };
-    const proc = service ? new Proc("gasho-hub (service)", SERVICE_BIN, [service.launcher, service.control], env) : new Proc("gasho-hub", gashoCli("hub"), ["start"], env);
+    const proc = service ? new Proc("gasho-hub (service)", SERVICE_BIN, service.args, env) : new Proc("gasho-hub", gashoCli("hub"), ["start"], env);
     try {
-      await proc.waitForLog(/listening on /, START_MS);
+      // The Rust one is installed now, by its `gasho-hub install`, which has the service start it.
+      await service?.install?.(env);
+      await proc.waitForLog(service?.listening ?? /listening on /, START_MS);
       const hubService = service && new HubService({ root: service.layout, control: service.control, proc });
       return new GashoHub({ root, port, env, proc, fakes: [gh, npm, claude], forget: service?.forget ?? forget, service: hubService, releasePort, releases });
     } catch (e) {
       await proc.stop();
       releasePort?.();
       // Another process took the port after freePort let it go.
-      if (attempt < 3 && PORT_TAKEN.test(proc.log())) continue;
+      // (The Rust one is installed in the layout already: not again.)
+      if (attempt < 3 && PORT_TAKEN.test(proc.log()) && !service?.install) continue;
       await releases?.stop();
       await fsp.rm(root, { recursive: true, force: true });
       (service?.forget ?? forget)();
@@ -373,7 +395,18 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
  */
 async function serviceOf(root: string, o: HubServiceOptions, base: Record<string, string>, forgetRoot: () => void) {
   const layout = path.join(root, "hub", "service");
+  const control = path.join(root, "hub", "service.json");
   await fsp.mkdir(layout, { recursive: true });
+  if (runsRust("hub")) {
+    const rust = await rustService({ root, layout, control, base, options: o });
+    // A Gasho server left running when the test runner ended before the test did: found by its layout's path.
+    const forgetProcs = onExit(() => spawnSync("pkill", ["-f", layout]));
+    const forget = () => {
+      forgetProcs();
+      forgetRoot();
+    };
+    return { layout, control, env: rust.env, args: rust.serviceArgs, install: rust.install, listening: rust.listening, forget };
+  }
   const launcher = await makeLayout(layout, o);
   const env: Record<string, string> = { ...base, GASHO_HUB_HOME: layout };
   // The screen beside the running version (its web/), which a page reloads to after an update.
@@ -387,5 +420,5 @@ async function serviceOf(root: string, o: HubServiceOptions, base: Record<string
     forgetProcs();
     forgetRoot();
   };
-  return { layout, launcher, control: path.join(root, "hub", "service.json"), env, forget };
+  return { layout, control, env, args: [launcher, control], install: undefined, listening: undefined, forget };
 }

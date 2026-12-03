@@ -62,6 +62,7 @@ npm run e2e -- --project chromium   # Chromium だけ。後ろに Playwright の
 
 - `GASHO_E2E_HUB_BIN`：4rtofl/Gasho.Hub の `cargo build --release` の `target/release/gasho-hub`
 - `GASHO_E2E_DAEMON_BIN`：4rtofl/Gasho.Daemon の `gasho-daemon`。リリースの tarball と同じく、同じフォルダーに `gasho-terminal-host` と `claude-plugin/` を置く
+- `GASHO_E2E_HUB_VERSIONS`：Gasho サーバーの更新のテストに使う、版を変えてビルドした gasho-hub のフォルダー。`<フォルダー>/1.90.0/gasho-hub` と `<フォルダー>/1.90.1/gasho-hub`（4rtofl/Gasho.Hub の `src/lib.rs` の `VERSION` を書き換えてビルドしたもの。`scripts/next-release.ts` と同じ作り方）。無いと、そのテストは飛ばす
 
 ```bash
 git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src && cargo build --release)
@@ -71,7 +72,11 @@ GASHO_E2E_HUB_BIN=/tmp/gasho-hub-src/target/release/gasho-hub npm run e2e
 Rust 版の gasho-hub との違い：
 
 - 最新版は npm ではなく `latest.json` で調べる。harness が偽の `gasho.4rtofl.org`（`e2e/harness/releases.ts`）を立てて `GASHO_DAEMON_RELEASES`・`GASHO_HUB_RELEASES` に渡し、偽の npm の `npm view` の答えを `latest.json` にして返す（`E404` の失敗は 404、ほかの失敗は 503）。テストは、どちらの版でも、偽の npm に答えを書けばよい
-- `service` のコマンドと Gasho からの更新がまだ無い（Gasho.Hub#4 の段 5）。`HubOptions.service` を使うテスト（`updates.spec.ts` の Gasho サーバーの更新）は飛ばす（`hubServiceProblem`）
+- Gasho サーバーの更新は npm ではなく GitHub Releases の形（4rtofl/Gasho.Hub の `docs/install.md`）。`HubOptions.service` のテストでは、harness（`e2e/harness/hub-service-rust.ts`）が次のようにする
+  - `GASHO_E2E_HUB_VERSIONS` の 2 つの版から、リリース（`gasho-hub` と、その版のためにビルドした画面の `web/` の tarball、`manifest.json`）を作り、偽の `gasho.4rtofl.org/hub/`（`GASHO_HUB_RELEASES`）で配る
+  - 古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。`systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl が受けた start・restart に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す
+  - 画面から更新し（`hub.update`）、試用・確定・前の版に戻すまでを見る。試用中の版は `gasho-hub service use` で作る
+  - macOS では launchd の偽物を用意していないので、Rust 版のときはこのテストを飛ばす
 - ほかの違いは、4rtofl/Gasho.Hub の `tests/parity/differences.md` にある
 
 ## ライセンス

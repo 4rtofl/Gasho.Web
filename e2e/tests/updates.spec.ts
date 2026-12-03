@@ -1,10 +1,12 @@
 // The 端末 screen's section for updates (apps/web/src/components/daemon-updates.tsx): the latest versions published,
-// as the fake npm says them (to the Rust gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run from the published package, and as `service install` installs it
-// (HubOptions.service) through a whole update, its trial and going back by itself; the working servers' rows, which
+// as the fake npm says them (to the Rust gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run
+// from the published package, and as `service install` installs it (HubOptions.service; the Rust one, as `gasho-hub
+// install` does, updated from its releases: harness/hub-service-rust.ts) through a whole update, its trial and going
+// back by itself; the working servers' rows, which
 // fake daemons drive; and the sidebar's 更新 badge. Times shown relative to now are moved on with Playwright's clock.
 import type { Locator, Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubInstallAnswer, hubServiceProblem, npmLatestAnswer, runsFromClone, runsRust } from "../harness/index.ts";
+import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubServiceProblem, hubServiceVersions, npmLatestAnswer, runsFromClone, runsRust } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
 const DAEMON_PACKAGE = "@4rtofl/gasho-daemon";
@@ -14,6 +16,8 @@ const DAEMON = gashoVersion("daemon");
  * TypeScript gasho-daemon (0.x), 1.99.0 beside the Rust one (1.x, GASHO_E2E_DAEMON_BIN).
  */
 const NEWER = `${DAEMON.split(".")[0]}.99.0`;
+/** The versions of the Gasho server that its updates go between (HubOptions.service): 0.90.x, or 1.90.x for the Rust one. */
+const [OLD, NEW] = hubServiceVersions();
 /** A Gasho server's update gets through a restart, its trial, and a page connecting again. */
 const AFTER_RESTART = { timeout: 90_000 };
 
@@ -136,7 +140,7 @@ test.describe("公開されている最新のバージョンを調べられな�
       const row = serverRow(page);
       if (runsRust("hub")) {
         await expect(row).toContainText(
-          "リポジトリから cargo build で動かしているので、Gasho からは更新できません。git pull して cargo build し直し、Gasho サーバーを動かし直してください。",
+          "リポジトリの clone からビルドして動かしているので、Gasho からは更新できません。git pull して cargo build し直し、Gasho サーバーを動かし直してください。",
         );
       } else {
         await expect(row).toContainText(`${NEWER} が公開されています。`);
@@ -399,8 +403,8 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
   test.skip(!!hubServiceProblem(), hubServiceProblem());
   test.use({
     hubOptions: {
-      service: { version: "0.90.0" },
-      npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, "0.90.1")],
+      service: { version: OLD },
+      npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, NEW)],
       env: { GASHO_HUB_PROBATION_MS: "3000" },
     },
   });
@@ -412,8 +416,6 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     const sessionId = "1d7e4f60-8b2c-4a3e-b0f9-5c6a2e8d9b14";
     // From before updates from Gasho, until it says it can be updated: the badge is the Gasho server's alone.
     const daemon = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId, cwd: "/work/gasho", name: "e2e-session" })] });
-    const latest = (await hub.npm.table()).answers ?? [];
-    const install = await hubInstallAnswer("0.90.1");
     await page.clock.install();
     await page.goto("/");
     const row = serverRow(page);
@@ -426,31 +428,35 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     });
 
     await test.step("Gasho サーバーの行に、動いているバージョンと、更新できるバージョンとボタンが出る", async () => {
-      await expect(row).toContainText("gasho-hub 0.90.0");
-      await expect(row).toContainText("0.90.1 に更新できます。");
-      await expect(row.getByRole("button", { name: "0.90.1 に更新" })).toBeVisible();
+      await expect(row).toContainText(`gasho-hub ${OLD}`);
+      await expect(row).toContainText(`${NEW} に更新できます。`);
+      await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
     });
 
     await test.step("確認のダイアログに、取り込んで確かめることと、変更のリンクが出る", async () => {
-      await row.getByRole("button", { name: "0.90.1 に更新" }).click();
-      await expect(dialog.getByRole("heading")).toHaveText("Gasho サーバーを 0.90.1 に更新しますか？");
+      await row.getByRole("button", { name: `${NEW} に更新` }).click();
+      await expect(dialog.getByRole("heading")).toHaveText(`Gasho サーバーを ${NEW} に更新しますか？`);
       await expect(dialog).toContainText(
-        "0.90.1 を取り込み、起動できるかと、データベースを開けるか（写しで）を確かめてから切り替えて、Gasho サーバーを起動し直します。",
+        `${NEW} を取り込み、起動できるかと、データベースを開けるか（写しで）を確かめてから切り替えて、Gasho サーバーを起動し直します。`,
       );
       await expect(dialog).toContainText("新しいバージョンがうまく起動しなかったとき（1分のうちに止まったとき）は、自動で前のバージョンに戻します。");
-      await expect(dialog.getByRole("link", { name: "0.90.0 からの変更を GitHub で見る" })).toHaveAttribute(
+      await expect(dialog.getByRole("link", { name: `${OLD} からの変更を GitHub で見る` })).toHaveAttribute(
         "href",
-        "https://github.com/4rtofl/Gasho/compare/hub-v0.90.0...hub-v0.90.1",
+        // The TypeScript Gasho server's releases (0.x) are 4rtofl/Gasho's, the Rust one's (1.x) Gasho.Hub's.
+        `https://github.com/${runsRust("hub") ? "4rtofl/Gasho.Hub" : "4rtofl/Gasho"}/compare/hub-v${OLD}...hub-v${NEW}`,
       );
     });
 
     await test.step("取り込めないと、失敗したと理由が出て、何も変えずに、もう一度更新できる", async () => {
-      await hub.npm.set({ answers: [...latest, { args: install.args, exitCode: 1, stderr: "npm error code E404\nnpm error 404 Not Found - GET https://npm.pkg.github.com/@4rtofl%2fgasho-hub" }] });
+      // npm cannot install it (the TypeScript one), or its release is not there (the Rust one).
+      await hub.offerHubUpdate(NEW, { missing: true });
       await dialog.getByRole("button", { name: "更新する" }).click();
       await expect(dialog).toBeHidden();
-      await expect(row).toContainText("0.90.1 への更新に失敗しました（たった今）。何も変えていません。npm で @4rtofl/gasho-hub@0.90.1 を入れられませんでした：");
-      await expect(row).toContainText("gasho-hub 0.90.0");
-      await expect(row.getByRole("button", { name: "0.90.1 に更新" })).toBeVisible();
+      await expect(row).toContainText(
+        `${NEW} への更新に失敗しました（たった今）。何も変えていません。${runsRust("hub") ? `Gasho サーバー ${NEW} のリリースがありません（` : `npm で @4rtofl/gasho-hub@${NEW} を入れられませんでした：`}`,
+      );
+      await expect(row).toContainText(`gasho-hub ${OLD}`);
+      await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
     });
 
     let held: Extract<HubToDaemon, { type: "session.input" }> | undefined;
@@ -467,11 +473,11 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     });
 
     await test.step("取り込みと確かめのあと、処理中の命令が終わるのを待つ", async () => {
-      await hub.npm.set({ answers: [...latest, { ...install, delayMs: 2000 }] });
-      await row.getByRole("button", { name: "0.90.1 に更新" }).click();
+      await hub.offerHubUpdate(NEW, { delayMs: 2000 });
+      await row.getByRole("button", { name: `${NEW} に更新` }).click();
       await dialog.getByRole("button", { name: "更新する" }).click();
-      await expect(row).toContainText("0.90.1 に更新しています：新しいバージョンを取り込んでいます");
-      await expect(row).toContainText("0.90.1 に更新しています：処理中の命令が終わるのを待っています", { timeout: 60_000 });
+      await expect(row).toContainText(`${NEW} に更新しています：新しいバージョンを取り込んでいます`);
+      await expect(row).toContainText(`${NEW} に更新しています：処理中の命令が終わるのを待っています`, { timeout: 60_000 });
       await expect(row.getByText(/への更新に失敗しました/)).toHaveCount(0);
     });
 
@@ -491,7 +497,7 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
       daemon.send(commandResult(held));
       await expect.poll(() => hub.proc.log(), { timeout: 60_000 }).toContain("gasho-hub ended (75)");
       const slow = row.getByText("起動し直してから2分以上たっても、つながりません。");
-      await expect(row).toContainText("0.90.1 に更新しています：切り替えて、起動し直しています");
+      await expect(row).toContainText(`${NEW} に更新しています：切り替えて、起動し直しています`);
       await expect(slow).toHaveCount(0);
       await moveClock(page, 121_000);
       await expect(slow).toBeVisible();
@@ -500,46 +506,46 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     await test.step("起動し直した新しいバージョンにつながると、ページはそのバージョンの画面に読み込み直され、試験のあと確定して、更新したと出て、前のバージョンに戻すボタンが出る", async () => {
       await mark(page);
       await service.allowRestarts();
-      await expect(row).toContainText("gasho-hub 0.90.1", AFTER_RESTART);
+      await expect(row).toContainText(`gasho-hub ${NEW}`, AFTER_RESTART);
       await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
-      await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain("0.90.1 started well; it is no longer on trial");
-      await expect(row).toContainText("0.90.1 に更新しました。");
-      await expect(row.getByRole("button", { name: "0.90.0 に戻す" })).toBeVisible();
+      await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${NEW} started well; it is no longer on trial`);
+      await expect(row).toContainText(`${NEW} に更新しました。`);
+      await expect(row.getByRole("button", { name: `${OLD} に戻す` })).toBeVisible();
       // The steps the screen showed too briefly to be seen, in the Gasho server's log, in order.
       const log = hub.proc.log();
       const order = ["installing", "checking", "waiting for the commands under way", "switched; ending so that the service starts it"].map((s) =>
-        log.lastIndexOf(`update to 0.90.1: ${s}`),
+        log.lastIndexOf(`update to ${NEW}: ${s}`),
       );
       expect(order.every((at, i) => at >= 0 && (i === 0 || at > (order[i - 1] ?? 0)))).toBe(true);
     });
 
     // The badge once updated is seen in the next test: in WebKit, with the page's clock installed, the sidebar's
     // drawer does not close on the page loaded again.
-    await test.step("「0.90.0 に戻す」で、入っている前のバージョンへ切り替えて起動し直し、0.90.0 で確定して、また 0.90.1 に更新できる", async () => {
-      await row.getByRole("button", { name: "0.90.0 に戻す" }).click();
-      await expect(dialog.getByRole("heading")).toHaveText("Gasho サーバーを 0.90.0 に戻しますか？");
-      await expect(dialog).toContainText("入っている 0.90.0 に切り替えて、Gasho サーバーを起動し直します。");
+    await test.step(`「${OLD} に戻す」で、入っている前のバージョンへ切り替えて起動し直し、${OLD} で確定して、また ${NEW} に更新できる`, async () => {
+      await row.getByRole("button", { name: `${OLD} に戻す` }).click();
+      await expect(dialog.getByRole("heading")).toHaveText(`Gasho サーバーを ${OLD} に戻しますか？`);
+      await expect(dialog).toContainText(`入っている ${OLD} に切り替えて、Gasho サーバーを起動し直します。`);
       await expect(dialog.getByRole("link")).toHaveCount(0);
       await dialog.getByRole("button", { name: "戻す", exact: true }).click();
-      await expect(row).toContainText(/0\.90\.0 に更新しています：/);
-      await expect(row).toContainText("gasho-hub 0.90.0", AFTER_RESTART);
-      await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain("0.90.0 started well; it is no longer on trial");
-      await expect(row.getByRole("button", { name: "0.90.1 に更新" })).toBeVisible();
+      await expect(row).toContainText(new RegExp(`${OLD.replaceAll(".", "\\.")} に更新しています：`));
+      await expect(row).toContainText(`gasho-hub ${OLD}`, AFTER_RESTART);
+      await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${OLD} started well; it is no longer on trial`);
+      await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
     });
   });
 
   test("更新して読み込み直したページに、更新したと出る", async ({ page, hub }) => {
     test.slow();
-    await hub.npm.set({ answers: [...((await hub.npm.table()).answers ?? []), await hubInstallAnswer("0.90.1")] });
+    await hub.offerHubUpdate(NEW);
     await page.goto("/#/devices");
     const row = serverRow(page);
     await mark(page);
-    await row.getByRole("button", { name: "0.90.1 に更新" }).click();
+    await row.getByRole("button", { name: `${NEW} に更新` }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "更新する" }).click();
-    await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain("0.90.1 started well; it is no longer on trial");
+    await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${NEW} started well; it is no longer on trial`);
     await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
-    await expect(row).toContainText("gasho-hub 0.90.1");
-    await expect(row).toContainText("0.90.1 に更新しました。");
+    await expect(row).toContainText(`gasho-hub ${NEW}`);
+    await expect(row).toContainText(`${NEW} に更新しました。`);
     // Updated, the Gasho server has nothing to update to: the badge is gone.
     const item = await devicesItem(page);
     await expect(item).not.toContainText("更新");
@@ -551,8 +557,8 @@ test.describe("試験中の Gasho サーバー", () => {
   test.skip(!!hubServiceProblem(), hubServiceProblem());
   test.use({
     hubOptions: {
-      service: { version: "0.90.1", trialFrom: "0.90.0" },
-      npm: [npmLatestAnswer(DAEMON_PACKAGE, DAEMON), npmLatestAnswer(HUB_PACKAGE, "0.90.1")],
+      service: { version: NEW, trialFrom: OLD },
+      npm: [npmLatestAnswer(DAEMON_PACKAGE, DAEMON), npmLatestAnswer(HUB_PACKAGE, NEW)],
       // Long enough for the test to stop it before it is confirmed.
       env: { GASHO_HUB_PROBATION_MS: "600000" },
     },
@@ -567,22 +573,22 @@ test.describe("試験中の Gasho サーバー", () => {
     const row = serverRow(page);
 
     await test.step("試験中は、確かめていることと、前のバージョンに戻すボタンが出る", async () => {
-      await expect(row).toContainText("gasho-hub 0.90.1");
+      await expect(row).toContainText(`gasho-hub ${NEW}`);
       await expect(row).toContainText("新しいバージョンを確かめています（1分ほど。起動できなければ、自動で前のバージョンに戻ります）");
-      await expect(row.getByRole("button", { name: "0.90.0 に戻す" })).toBeVisible();
+      await expect(row.getByRole("button", { name: `${OLD} に戻す` })).toBeVisible();
     });
 
     await test.step("確定する前に止まると、前のバージョンに自動で戻り、そのことと理由が出る", async () => {
       service.crash();
-      await expect(row).toContainText("gasho-hub 0.90.0", AFTER_RESTART);
+      await expect(row).toContainText(`gasho-hub ${OLD}`, AFTER_RESTART);
       await expect(row).toContainText(
-        "0.90.1 がうまく起動しなかったので、0.90.0 に自動で戻しました（たった今）。起動したあと、確かめが済む前に止まりました。",
+        `${NEW} がうまく起動しなかったので、${OLD} に自動で戻しました（たった今）。起動したあと、確かめが済む前に止まりました。`,
       );
     });
 
     await test.step("自動で戻したバージョンは、行では更新できるが、サイドバーのバッジには出ない", async () => {
-      await expect(row).toContainText("0.90.1 に更新できます。");
-      await expect(row.getByRole("button", { name: "0.90.1 に更新" })).toBeVisible();
+      await expect(row).toContainText(`${NEW} に更新できます。`);
+      await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
       const item = await devicesItem(page);
       await expect(item).not.toContainText("更新");
       await openDevices(page, item);
@@ -590,24 +596,27 @@ test.describe("試験中の Gasho サーバー", () => {
 
     await test.step("時計を進めると、自動で戻した時刻が変わる", async () => {
       await moveClock(page, 3600_000);
-      await expect(row).toContainText("0.90.0 に自動で戻しました（1 時間前）。");
+      await expect(row).toContainText(`${OLD} に自動で戻しました（1 時間前）。`);
     });
   });
 });
 
 test.describe("常駐させずに動かしている Gasho サーバー", () => {
   test.skip(!!hubServiceProblem(), hubServiceProblem());
-  test.use({ hubOptions: { service: { version: "0.90.0", asService: false }, npm: [npmLatestAnswer(DAEMON_PACKAGE, DAEMON), npmLatestAnswer(HUB_PACKAGE, "0.90.1")] } });
+  test.use({ hubOptions: { service: { version: OLD, asService: false }, npm: [npmLatestAnswer(DAEMON_PACKAGE, DAEMON), npmLatestAnswer(HUB_PACKAGE, NEW)] } });
 
   test("更新できない理由と、常駐させるコマンドを出し、押すとコピーする", async ({ page }) => {
     await recordCopies(page);
     await page.goto("/#/devices");
     const row = serverRow(page);
-    await expect(row).toContainText("0.90.1 が公開されています。");
+    await expect(row).toContainText(`${NEW} が公開されています。`);
     await expect(row).toContainText("常駐させずに動かしているので、Gasho からは更新できません。");
-    await expect(row.getByRole("button", { name: "0.90.1 に更新" })).toHaveCount(0);
-    await row.getByRole("button", { name: "npx @4rtofl/gasho-hub@latest service install" }).click();
-    await expect.poll(() => copied(page)).toEqual(["npx @4rtofl/gasho-hub@latest service install"]);
+    await expect(row.getByRole("button", { name: `${NEW} に更新` })).toHaveCount(0);
+    // The TypeScript one is set up as a service with npx; the Rust one, with the install.sh of its releases (the fake
+    // gasho.4rtofl.org/hub/ here).
+    const command = runsRust("hub") ? /^curl -fsSL http:\/\/127\.0\.0\.1:\d+\/hub\/install\.sh \| sh$/ : /^npx @4rtofl\/gasho-hub@latest service install$/;
+    await row.getByRole("button", { name: command }).click();
+    await expect.poll(() => copied(page)).toEqual([expect.stringMatching(command)]);
     const item = await devicesItem(page);
     await expect(item).not.toContainText("更新");
     await openDevices(page, item);
