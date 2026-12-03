@@ -125,7 +125,8 @@ function changesLabel(c: NonNullable<GitGraph["changes"]>): string {
 
 /** The branch's page on GitHub, when it is on origin (the remote the GitHub repository comes from). */
 function githubBranchUrl(graph: GitGraph, b: Branch): string | undefined {
-  if (!graph.github) return undefined;
+  // An upstream deleted on the remote is still named (git's %(upstream:short)), and its page is gone.
+  if (!graph.github || (!b.remote && b.upstreamGone)) return undefined;
   const remoteName = b.remote ? b.name : b.upstream;
   if (!remoteName?.startsWith("origin/")) return undefined;
   return githubTreeUrl(graph.github, remoteName.slice("origin/".length));
