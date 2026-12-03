@@ -50,7 +50,10 @@ export function SidePanel({
       aria-label={typeof title === "string" ? title : undefined}
       className="flex h-full min-h-0 flex-col"
       onKeyDown={(e) => {
-        if (docked && closesPanel(e)) onClose();
+        if (!docked || !closesPanel(e)) return;
+        // Taken: the screen's Esc (letting the sidebar's selected rows go) leaves it.
+        e.preventDefault();
+        onClose();
       }}
     >
       {!docked && bar ? (
