@@ -365,6 +365,35 @@ test("編集: 「保存」と ⌘/Ctrl+S で保存し、未保存のまま閉じ
   });
 });
 
+test("編集: 改行を別の文字に置き換えて行が減ると、編集欄が 1 行分縮む", async ({ page, hub }) => {
+  const d = await sessionDaemon(hub);
+  folderOf(d).text("lines.txt", "a\nb\nc\nd\n");
+  await pauseClockAt(page, T0);
+  await page.goto(sessionUrl(d, "/file/lines.txt"));
+  const editor = page.getByRole("textbox", { name: "ファイルの内容" });
+  await page.getByRole("button", { name: "編集" }).click();
+  const select = (start: number, end: number) =>
+    editor.evaluate(
+      (el, [s, e]) => {
+        const box = el as unknown as { focus(): void; setSelectionRange(start: number, end: number): void };
+        box.focus();
+        box.setSelectionRange(s!, e!);
+      },
+      [start, end],
+    );
+  // Changed once already (未保存 is shown), so that nothing else changes the box's width afterwards.
+  await select(8, 8);
+  await page.keyboard.type("e");
+  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  const before = (await editor.boundingBox())?.height ?? 0;
+  // The line break after "a" is typed over: as many characters, one line fewer.
+  await select(1, 2);
+  await page.keyboard.type("x");
+  await expect(editor).toHaveValue("axb\nc\nd\ne");
+  // One line is 20px high (12.5px, line-height 1.6).
+  await expect.poll(async () => (await editor.boundingBox())?.height ?? 0).toBeLessThanOrEqual(before - 15);
+});
+
 test("競合: 読んだあとに変わったファイルの保存は断られ、「上書きして保存」と「編集を捨てて読み込み直す」を選べる", async ({ page, hub }) => {
   const d = await sessionDaemon(hub);
   const f = folderOf(d);

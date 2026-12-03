@@ -659,18 +659,27 @@ function TextView({ text, wrap }: { text: string; wrap: boolean }) {
   );
 }
 
+/** How many line breaks a text has. */
+function lineBreaks(text: string): number {
+  let n = 0;
+  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) n++;
+  return n;
+}
+
 /** The text box of the editor. It grows with its text, so that the panel scrolls rather than the box. */
 function Editor({ value, wrap, onChange }: { value: string; wrap: boolean; onChange: (value: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [width, setWidth] = useState(0);
-  const measured = useRef({ length: -1, wrap, width });
+  const measured = useRef({ length: -1, lines: -1, wrap, width });
   useLayoutEffect(() => {
     const t = ref.current;
     if (!t) return;
-    // Measured from scratch only when it may have to shrink: laying out a long text twice at each key is slow.
+    // Measured from scratch only when it may have to shrink: laying out a long text twice at each key is slow. Fewer
+    // lines (a line break typed over) shrink it too, with as many characters or more.
     const was = measured.current;
-    if (value.length < was.length || wrap !== was.wrap || width !== was.width) t.style.height = "auto";
-    measured.current = { length: value.length, wrap, width };
+    const lines = lineBreaks(value);
+    if (value.length < was.length || lines < was.lines || wrap !== was.wrap || width !== was.width) t.style.height = "auto";
+    measured.current = { length: value.length, lines, wrap, width };
     // Its borders, and a scrollbar for long lines that are not wrapped, take room besides the text.
     const height = t.scrollHeight + t.offsetHeight - t.clientHeight;
     if (t.style.height === "auto" || height > t.offsetHeight) t.style.height = `${height}px`;
