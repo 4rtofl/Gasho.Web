@@ -96,7 +96,8 @@ export function PluginsView() {
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           <UpdateAllButton count={updatable.length} progress={all.progress} disabled={!connected} onClick={() => setAskingAll(true)} />
           {catalog && (
-            <button type="button" className={BUTTON} disabled={catalog.loading} onClick={() => requestCatalog(true)}>
+            // As 「すべて更新」: not connected, the request would not be sent (connecting again reads it without refresh).
+            <button type="button" className={BUTTON} disabled={catalog.loading || !connected} onClick={() => requestCatalog(true)}>
               <RefreshCw className={cn("size-3.5", catalog.loading && "animate-spin")} />
               再読み込み
             </button>
