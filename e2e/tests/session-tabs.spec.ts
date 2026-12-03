@@ -138,6 +138,9 @@ test("タブのメニューが、Chromium では右クリックとコンテキ�
   await expect(openTab(page)).toHaveText("二つ目");
 
   if (!testInfo.project.use.hasTouch) {
+    // The menu gives the focus back to the tab it opened on once it is gone (Radix, after a setTimeout): moved before
+    // that, it would go back there, and the key would open that tab's menu.
+    await expect(tab(page, "一つ目")).toBeFocused();
     await tab(page, "三つ目").focus();
     await page.keyboard.press("ContextMenu");
     await expect(menu).toBeVisible();
