@@ -174,12 +174,14 @@ function writeManifest(root) {
 
 /**
  * Follows a watcher: resolves once its first build has ended; after that, calls onBuilt at the end of each build.
- * Errors are reported and the watcher goes on (the next save builds again).
+ * Errors are reported and the watcher goes on (the next save builds again). `state.built`: whether a build of it has
+ * written its files.
  */
-function follow(watcher, onBuilt) {
+function follow(watcher, state, onBuilt) {
   let first = true;
   return new Promise((resolve) => {
     watcher.on("event", (e) => {
+      if (e.code === "BUNDLE_END") state.built = true;
       if (e.code === "ERROR") {
         console.error(`gasho-plugin: ${e.error?.message ?? e.error}`);
         e.result?.close?.();
@@ -215,8 +217,11 @@ async function main() {
     console.log(`gasho-plugin: built ${manifest.id} ${manifest.version} in ${path.relative(process.cwd(), path.join(root, "dist")) || "dist"}`);
     return;
   }
-  // After each rebuild the manifest is written again (last), so the Gasho server sees the whole build at once.
+  // After each rebuild the manifest is written again (last), so the Gasho server sees the whole build at once. Not
+  // before every part has built once: the Gasho server would find the manifest without the files it names.
+  const states = results.map(() => ({ built: false }));
   const rewrite = () => {
+    if (!states.every((s) => s.built)) return;
     try {
       writeManifest(root);
       console.log(`gasho-plugin: ${new Date().toLocaleTimeString()} built ${manifest.id}`);
@@ -224,8 +229,8 @@ async function main() {
       console.error(`gasho-plugin: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
-  await Promise.all(results.map((w) => follow(w, rewrite)));
-  writeManifest(root);
+  await Promise.all(results.map((w, i) => follow(w, states[i], rewrite)));
+  if (states.every((s) => s.built)) writeManifest(root);
   console.log(`gasho-plugin: watching ${manifest.id}; dist/ is written again on every change`);
   fs.watch(path.join(root, "gasho-plugin.json"), () => rewrite());
 }
