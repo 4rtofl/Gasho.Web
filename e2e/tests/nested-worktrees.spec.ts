@@ -20,8 +20,10 @@ const topLabels = (nav: Locator) => rows(nav).evaluateAll((els) => els.map((e) =
 async function allLabels(nav: Locator): Promise<string[]> {
   return (await nav.getByRole("button").allInnerTexts()).map((t) => t.trim().split("\n")[0]!).filter((t) => /^(feat\/|fix\/|main$)/.test(t));
 }
+/** The name of a worktree's row (its button), by the worktree's name (the branch). */
+const rowName = (label: string) => new RegExp(`^${label.replace(/\//g, "\\/")}( |$)`);
 /** A worktree's row (its button), by its name (the branch). */
-const rowButton = (nav: Locator, label: string) => nav.getByRole("button", { name: new RegExp(`^${label.replace(/\//g, "\\/")}( |$)`) });
+const rowButton = (nav: Locator, label: string) => nav.getByRole("button", { name: rowName(label) });
 /** What is nested under a worktree's row. */
 const under = (nav: Locator, label: string) => nav.getByRole("group", { name: `「${label}」の下`, exact: true });
 /** The mark at the left of a parent's row that folds what is under it, or unfolds it. */
@@ -66,8 +68,10 @@ test.describe("分けない一覧", () => {
       await expect(under(nav, "feat/290-session-footer").getByRole("button", { name: /^feat\/295/ })).toBeVisible();
       await expect(under(nav, "feat/295-footer-plugin-api").getByRole("button", { name: /^feat\/297/ })).toBeVisible();
       const x = async (label: string) => (await rowButton(nav, label).boundingBox())!.x;
-      expect(await x("feat/295-footer-plugin-api")).toBeGreaterThan((await x("feat/290-session-footer")) + 15);
-      expect(await x("feat/297-footer-docs")).toBeGreaterThan((await x("feat/295-footer-plugin-api")) + 15);
+      // Polled: on a phone the drawer may still be sliding in, and the rows are measured one after the other.
+      const step = (child: string, parent: string) => expect.poll(async () => (await x(child)) - (await x(parent)));
+      await step("feat/295-footer-plugin-api", "feat/290-session-footer").toBeGreaterThan(15);
+      await step("feat/297-footer-docs", "feat/295-footer-plugin-api").toBeGreaterThan(15);
       // Only parents have the mark.
       await expect(foldMark(nav, "feat/290-session-footer")).toHaveAttribute("aria-expanded", "true");
       await expect(foldMark(nav, "feat/291-scrollbar")).toHaveCount(0);
@@ -91,6 +95,10 @@ test.describe("分けない一覧", () => {
     await test.step("開いている worktree は、親を畳んでも見える", async () => {
       let nav = await sidebar(page);
       await foldMark(nav, "feat/290-session-footer").click();
+      // The rows below slide down to make room, over the unfolded ones on the way: a press is lost when "main" comes
+      // over "feat/297-footer-docs" between the button going down and up.
+      const bottom = async (label: string) => { const b = (await rowButton(nav, label).boundingBox())!; return b.y + b.height; };
+      await expect.poll(async () => (await rowButton(nav, "main").boundingBox())!.y - (await bottom("feat/297-footer-docs"))).toBeGreaterThanOrEqual(0);
       await rowButton(nav, "feat/297-footer-docs").click();
       await expect(page).toHaveURL(new RegExp(grandchild.sessionId));
       nav = await sidebar(page);
@@ -104,7 +112,9 @@ test.describe("分けない一覧", () => {
 
     await test.step("親をドラッグすると、子と孫もいっしょに動く。子を押してドラッグしても親子で動く", async () => {
       const nav = await sidebar(page);
-      const grip = (label: string) => (isMobile ? rows(nav).filter({ has: rowButton(nav, label) }).locator("[data-sort-handle]").first() : rowButton(nav, label));
+      // `has` looks inside each row: the button by itself, not from the page through the sidebar's list.
+      const grip = (label: string) =>
+        isMobile ? rows(nav).filter({ has: page.getByRole("button", { name: rowName(label) }) }).locator("[data-sort-handle]").first() : rowButton(nav, label);
       const top = async (label: string) => pointOn(rowButton(nav, label), 0, -((await rowButton(nav, label).boundingBox())!.height / 2) + 2);
       let d = await startDrag(page, isMobile, grip("feat/290-session-footer"));
       await d.to(await top("feat/291-scrollbar"));
@@ -112,7 +122,12 @@ test.describe("分けない一覧", () => {
       await d.drop();
       await frames(page);
       expect(await allLabels(nav)).toEqual(["feat/290-session-footer", "feat/295-footer-plugin-api", "feat/297-footer-docs", "feat/291-scrollbar", "main"]);
-      if (isMobile) return;
+      const backToLastUse = async () => {
+        await nav.getByRole("button", { name: "最後に使った順に戻す" }).click();
+        await expect.poll(() => topLabels(nav)).toEqual(["feat/291-scrollbar", "feat/290-session-footer", "main"]);
+      };
+      // The next step expects the order of last use.
+      if (isMobile) return backToLastUse();
       // On a computer, a row is dragged by itself: a child's takes its family.
       d = await startDrag(page, isMobile, grip("feat/297-footer-docs"));
       const main = await rowButton(nav, "main").boundingBox();
@@ -121,8 +136,7 @@ test.describe("分けない一覧", () => {
       await d.drop();
       await frames(page);
       expect(await allLabels(nav)).toEqual(["feat/291-scrollbar", "main", "feat/290-session-footer", "feat/295-footer-plugin-api", "feat/297-footer-docs"]);
-      await nav.getByRole("button", { name: "最後に使った順に戻す" }).click();
-      await expect.poll(() => topLabels(nav)).toEqual(["feat/291-scrollbar", "feat/290-session-footer", "main"]);
+      await backToLastUse();
     });
 
     await test.step("メニューの「表示」で入れ子をやめると、どれも上の段に、最後に使った順に並ぶ。読み込み直しても残る", async () => {
