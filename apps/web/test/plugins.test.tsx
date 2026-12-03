@@ -213,6 +213,22 @@ test("a part that throws shows an error in its place, and the session's other pa
   expect(screen.getByRole("button", { name: "メモ" })).toBeTruthy();
 });
 
+test("a page or panel of a plugin that threw is drawn again once another of the plugin's is opened in its place", async () => {
+  await connectHub({ machines: [m1], plugins: [info()] });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const page = render(<PluginPageView plugin="notes" page="boom" params={{}} />);
+  expect(await screen.findByText(/メモ の表示でエラーが起きました。/)).toBeTruthy();
+  page.rerender(<PluginPageView plugin="notes" page="list" params={{ tag: "todo" }} />);
+  expect(await screen.findByText("ページ todo")).toBeTruthy();
+  page.unmount();
+
+  const panel = (id: string) => <PluginPanelView machine="m1" sessionId="s1" panel={{ kind: "plugin", plugin: "notes", id, params: {} }} docked onClose={() => {}} />;
+  const panels = render(panel("boom"));
+  expect(await screen.findByText(/メモ の表示でエラーが起きました。プラグインの画面で理由を見られます。/)).toBeTruthy();
+  panels.rerender(panel("notes"));
+  expect(await screen.findByRole("button", { name: "続けてと送る" })).toBeTruthy();
+});
+
 const shot = (path: string): FileContent => ({ path, size: 120, mtime: 0, image: { mime: "image/png", data: "iVBORw0KGgo=" }, writable: true });
 
 test("a plugin shows the files of its extensions in the file panel, with the entries of their folder, and opens another there (P20)", async () => {

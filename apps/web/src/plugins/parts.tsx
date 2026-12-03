@@ -50,6 +50,8 @@ interface BoundaryProps {
   name: string;
   /** What to show instead of the part when it throws; by default a short notice with "もう一度". */
   fallback?: ReactNode;
+  /** What the part shows (a page or panel and its params): another is drawn afresh, after one that threw. */
+  shows?: string;
   children: ReactNode;
 }
 
@@ -66,8 +68,9 @@ export class PluginBoundary extends Component<BoundaryProps, { error?: Error }> 
   }
 
   componentDidUpdate(prev: BoundaryProps) {
-    // A new version of the plugin (hot reload) gets another chance.
-    if (prev.children !== this.props.children && this.state.error && prev.name !== this.props.name) this.setState({ error: undefined });
+    // A new version of the plugin (hot reload), or another of its pages or panels, gets another chance.
+    if (!this.state.error) return;
+    if ((prev.children !== this.props.children && prev.name !== this.props.name) || prev.shows !== this.props.shows) this.setState({ error: undefined });
   }
 
   render() {
@@ -90,10 +93,10 @@ export class PluginBoundary extends Component<BoundaryProps, { error?: Error }> 
  * applies to (registry.ts); `bare` leaves that out where Gasho draws the part itself (header items) or nothing is drawn
  * (badges, the sidebar's session list).
  */
-export function Part({ part, fallback, bare, children }: { part: PluginPart; fallback?: ReactNode; bare?: boolean; children: ReactNode }) {
+export function Part({ part, fallback, bare, shows, children }: { part: PluginPart; fallback?: ReactNode; bare?: boolean; shows?: string; children: ReactNode }) {
   return (
     <PluginScope id={part.info.id}>
-      <PluginBoundary key={part.version} plugin={part.info.id} name={part.info.manifest.name} fallback={fallback}>
+      <PluginBoundary key={part.version} plugin={part.info.id} name={part.info.manifest.name} fallback={fallback} shows={shows}>
         {bare ? (
           children
         ) : (
@@ -149,7 +152,7 @@ export function PluginPageView({ plugin, page, params }: { plugin: string; page:
   const Page = Object.hasOwn(part.def.pages ?? {}, page) ? part.def.pages?.[page] : undefined;
   if (!Page) return <Notice title={part.info.manifest.name}>このページはありません。</Notice>;
   return (
-    <Part part={part}>
+    <Part part={part} shows={JSON.stringify([page, params])}>
       <Page params={params} />
     </Part>
   );
@@ -177,6 +180,7 @@ export function PluginPagePanelView({ plugin, panel, docked, onClose }: { plugin
     <PanelScopeContext.Provider value={scope}>
       <Part
         part={part}
+        shows={JSON.stringify([panel.id, panel.params])}
         fallback={
           <SidePanel title={part.info.manifest.name} docked={docked} onClose={onClose} backLabel={scope.backLabel}>
             <p className="text-sm text-red-400">{part.info.manifest.name} の表示でエラーが起きました。プラグインの画面で理由を見られます。</p>
@@ -215,6 +219,7 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
       <SessionScopeContext.Provider value={ctx}>
         <Part
           part={part}
+          shows={JSON.stringify([machine, sessionId, panel.id, panel.params])}
           fallback={
             <SidePanel title={part.info.manifest.name} docked={docked} onClose={onClose}>
               <p className="text-sm text-red-400">{part.info.manifest.name} の表示でエラーが起きました。プラグインの画面で理由を見られます。</p>
@@ -610,7 +615,7 @@ export function PluginWorktreeView({ worktree, view }: { worktree: WorktreeSessi
     );
   }
   return (
-    <Part part={part}>
+    <Part part={part} shows={JSON.stringify([worktree.id, view.id, view.params])}>
       <View machine={worktree.machine} worktree={worktreeInfo(worktree)} params={view.params} />
     </Part>
   );

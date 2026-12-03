@@ -113,13 +113,21 @@ function Word({ text, answer, start, end, session }: AnswerSelectionProps) {
 export default sdk.definePlugin({
   pages: {
     list: ({ params }) => h(sdk.Page, { title: "メモの一覧" }, `ページ ${params.tag ?? ""}`),
+    boom: () => {
+      throw new Error("壊れました");
+    },
   },
   sessionHeader: [
     { id: "notes", label: "メモ", panel: { id: "notes" } },
     // Only for a session with a name: `when` decides.
     { id: "named", label: "名前あり", when: ({ session }) => Boolean(session.name), onClick: () => Promise.reject(new Error("押せませんでした")) },
   ],
-  sessionPanels: { notes: Notes },
+  sessionPanels: {
+    notes: Notes,
+    boom: () => {
+      throw new Error("壊れました");
+    },
+  },
   // With and without the dot, in either case: they are the same.
   fileViewers: [{ id: "shots", extensions: [".PNG", "gif"], component: Shot }],
   // Only for a word: `when` decides.
