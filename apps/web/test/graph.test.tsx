@@ -33,3 +33,12 @@ test("a branch whose upstream was deleted has no link to its page on GitHub, whi
   expect(screen.getByRole("link", { name: "main を GitHub で開く" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "feat/old を GitHub で開く" })).toBeNull();
 });
+
+test("opened while the page connects again to the Gasho server, the graph is read once it has", async () => {
+  const hub = await connectHub({ machines: [machine("mac", [session("s1", { cwd: "/work/app" })])] });
+  hub.drop();
+  render(<GraphPanel machine="mac" sessionId="s1" docked onClose={() => {}} />);
+  await hub.reopen();
+  expect(screen.queryByText("Gasho サーバーにつながっていません。")).toBeNull();
+  expect(screen.getByRole("button", { name: "再読み込み" })).toHaveProperty("disabled", true);
+});

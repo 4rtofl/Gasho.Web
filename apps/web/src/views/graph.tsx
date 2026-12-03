@@ -25,7 +25,7 @@ export function GraphPanel({
   docked: boolean;
   onClose: () => void;
 }) {
-  const { machines, graphs } = useAppState();
+  const { machines, graphs, connected } = useAppState();
   const now = useNow(60_000);
   const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
@@ -34,9 +34,10 @@ export function GraphPanel({
   const g = graphs[graphKey(machine, sessionId, selected?.path)];
   const graph = g?.graph;
 
+  // Read again once the page has connected to the Gasho server again: the machines it had shown stay connected meanwhile.
   useEffect(() => {
-    if (m?.connected) loadGraph(machine, sessionId, selected?.path);
-  }, [machine, sessionId, selected?.path, m?.connected]);
+    if (connected && m?.connected) loadGraph(machine, sessionId, selected?.path);
+  }, [machine, sessionId, selected?.path, connected, m?.connected]);
 
   if (!m || !s) {
     return (

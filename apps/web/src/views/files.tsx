@@ -66,7 +66,7 @@ function Missing({ title, machineName, docked, onClose }: { title: string; machi
 
 /** A folder inside the session's folder: its folders and files, each opened by a link. */
 export function FolderPanel({ machine, sessionId, path, docked, onClose }: PanelProps) {
-  const { machines, dirs } = useAppState();
+  const { machines, dirs, connected } = useAppState();
   const drafts = useFileDrafts();
   const now = useNow(60_000);
   const [creating, setCreating] = useState(false);
@@ -75,9 +75,10 @@ export function FolderPanel({ machine, sessionId, path, docked, onClose }: Panel
   const d = dirs[fileKey(machine, sessionId, path)];
   const dir = d?.dir;
 
+  // Read again once the page has connected to the Gasho server again: the machines it had shown stay connected meanwhile.
   useEffect(() => {
-    if (m?.connected) loadDir(machine, sessionId, path);
-  }, [machine, sessionId, path, m?.connected]);
+    if (connected && m?.connected) loadDir(machine, sessionId, path);
+  }, [machine, sessionId, path, connected, m?.connected]);
 
   if (!m || !s) return <Missing title="ファイル" machineName={m?.name} docked={docked} onClose={onClose} />;
 
@@ -307,7 +308,7 @@ function NewFileForm({ machine, sessionId, dir, onCancel }: { machine: string; s
  * lib/file-drafts.ts) and saved over the version that was read only, so that what Claude wrote meanwhile is not lost.
  */
 export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelProps) {
-  const { machines, files, dirs } = useAppState();
+  const { machines, files, dirs, connected } = useAppState();
   const now = useNow(60_000);
   const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
@@ -335,11 +336,11 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
   const openFile = useCallback((p: string) => go(fileRoute(machine, sessionId, p)), [machine, sessionId]);
 
   useEffect(() => {
-    if (m?.connected) loadFile(machine, sessionId, path);
-  }, [machine, sessionId, path, m?.connected]);
+    if (connected && m?.connected) loadFile(machine, sessionId, path);
+  }, [machine, sessionId, path, connected, m?.connected]);
   useEffect(() => {
-    if (viewer && m?.connected) loadDir(machine, sessionId, folder);
-  }, [machine, sessionId, folder, m?.connected, viewer !== undefined]);
+    if (viewer && connected && m?.connected) loadDir(machine, sessionId, folder);
+  }, [machine, sessionId, folder, connected, m?.connected, viewer !== undefined]);
   // Left without changes, the editor closes: coming back shows the file. Changes not saved stay for later.
   useEffect(
     () => () => {
