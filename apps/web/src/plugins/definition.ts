@@ -13,6 +13,9 @@ export function apiSupported(api: string): boolean {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** A React component: a function, or what memo and forwardRef make (lucide-react's icons are). */
+const isComponent = (v: unknown): boolean => typeof v === "function" || (isRecord(v) && "$$typeof" in v);
+
 /** An extension of a file viewer (P20) as files are matched against it: without the dot, in lower case. */
 const bare = (extension: string) => extension.replace(/^\./, "").toLowerCase();
 
@@ -27,6 +30,12 @@ export function checkDefinition(d: unknown): PluginDefinition {
   }
   for (const k of ["pages", "sessionPanels", "pagePanels", "worktreeViews"] as const) {
     if (d[k] !== undefined && !isRecord(d[k])) throw new Error(`${k} はオブジェクトにしてください。`);
+  }
+  // The sidebar draws its items, and finds the one of the open page, outside the plugin's error boundary.
+  for (const item of (d.sidebar as Record<string, unknown>[] | undefined) ?? []) {
+    if (!isComponent(item.icon)) throw new Error(`sidebar の ${String(item.id)} の icon は部品（lucide-react のアイコンなど）にしてください。`);
+    const page = item.page;
+    if (!isRecord(page) || typeof page.id !== "string" || !page.id) throw new Error(`sidebar の ${String(item.id)} の page には、開くページの id を書いてください。`);
   }
   for (const f of (d.sessionFooter as Record<string, unknown>[] | undefined) ?? []) {
     if (f.side !== undefined && f.side !== "left" && f.side !== "right") throw new Error(`sessionFooter の ${String(f.id)} の side は "left" か "right" にしてください。`);

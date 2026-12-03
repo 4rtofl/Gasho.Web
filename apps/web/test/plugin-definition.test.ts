@@ -18,7 +18,11 @@ test("the screen runs plugins written for its API's major and a minor up to its 
 
 test("a web.js definition of the right shape is taken as it is", () => {
   const def = {
-    sidebar: [{ id: "a" }],
+    sidebar: [
+      { id: "a", label: "メモ", icon: () => null, page: { id: "main" } },
+      // What memo and forwardRef make, as lucide-react's icons are.
+      { id: "b", label: "一覧", icon: { $$typeof: Symbol.for("react.forward_ref"), render: () => null }, page: { id: "main", params: { tag: "todo" } } },
+    ],
     homeTiles: [],
     pages: { main: {} },
     pagePanels: { notes: {} },
@@ -50,6 +54,13 @@ test("a web.js definition that would fail to be drawn is refused, saying what to
   // The file panel matches every file it opens against a viewer's extensions.
   for (const extensions of [undefined, "png", [], ["."], ["png", 3]]) {
     assert.equal(refused({ fileViewers: [{ id: "v", extensions }] }), 'fileViewers の v の extensions は、拡張子（"png" など）の配列にしてください。');
+  }
+  // The sidebar draws an item's icon, and finds the item of the open page, outside the plugin's error boundary.
+  for (const icon of [undefined, null, "", {}, 3]) {
+    assert.equal(refused({ sidebar: [{ id: "a", label: "メモ", icon, page: { id: "main" } }] }), "sidebar の a の icon は部品（lucide-react のアイコンなど）にしてください。");
+  }
+  for (const page of [undefined, "main", {}, { id: "" }, { id: 3 }]) {
+    assert.equal(refused({ sidebar: [{ id: "a", label: "メモ", icon: () => null, page }] }), "sidebar の a の page には、開くページの id を書いてください。");
   }
   assert.equal(refused({ sessionFooter: [{ id: "f", side: "top" }] }), 'sessionFooter の f の side は "left" か "right" にしてください。');
   for (const k of ["pages", "sessionPanels", "pagePanels", "worktreeViews"]) assert.equal(refused({ [k]: [] }), `${k} はオブジェクトにしてください。`);
