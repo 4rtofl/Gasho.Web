@@ -118,7 +118,9 @@ test("Footer に接続・メモリ・コンテキスト・上限を出し、押�
 
   if (isMobile) {
     await test.step("狭い幅では末尾の上限を隠しても、上限ボタンを押せる", async () => {
-      await page.setViewportSize({ width: 240, height: 844 });
+      // Between the widths that show the first limit (about 241px with WebKit's fonts on macOS and Ubuntu: at 240px it
+      // is short by under 1px and wraps out of sight with the button) and the second (about 302px).
+      await page.setViewportSize({ width: 270, height: 844 });
       await expect(limits.getByText("5h", { exact: true }).locator("..")).toBeInViewport({ ratio: 0.99 });
       await expect(limits.getByText("Fable", { exact: true }).locator("..")).not.toBeInViewport();
       await limits.click();
