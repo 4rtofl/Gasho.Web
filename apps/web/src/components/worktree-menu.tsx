@@ -275,7 +275,8 @@ function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClo
     const r = await removeWorktree({ machine: machine.id, path, ...(branch && deleteBranch ? { branch } : {}), ...(changes ? { force: true } : {}) });
     setBusy(false);
     if (!r.ok) {
-      setError(r.error);
+      // A later failure for another reason (the second press, with its changes lost) says that reason.
+      setError(r.changes ? `${changesText(r.changes)}があるため、削除していません。削除すると、これらは失われます。` : r.error);
       if (r.changes) setChanges(r.changes);
       return;
     }
@@ -345,7 +346,7 @@ function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClo
           )}
           {error && (
             <p role="alert" className="mt-3 text-sm text-red-400">
-              {changes ? `${changesText(changes)}があるため、削除していません。削除すると、これらは失われます。` : error}
+              {error}
             </p>
           )}
           <div className="mt-5 flex justify-end gap-2">

@@ -115,6 +115,19 @@ test("the worktrees selected together are removed one by one; those that cannot 
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
+test("when removing with its changes lost fails for another reason, that reason shows, not the changes again", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [worktreeOf().machine] });
+  render(<WorktreeActionDialog request={{ action: "remove", worktree: worktreeOf() }} onClose={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "削除する" }));
+  await hub.answer({ ok: false, error: "未コミットの変更が 2 件あります。", changes: { uncommitted: 2, unpushed: 0 } });
+  expect(screen.getByRole("alert").textContent).toMatch(/未コミットの変更 2 件があるため/);
+  await user.click(screen.getByRole("button", { name: "変更を捨てて削除" }));
+  expect(hub.commands().at(-1)).toMatchObject({ type: "worktree.remove", force: true });
+  await hub.answer({ ok: false, error: "worktree のフォルダーを消せませんでした（使用中です）。" });
+  expect(screen.getByRole("alert").textContent).toBe("worktree のフォルダーを消せませんでした（使用中です）。");
+});
+
 test("the worktrees selected together are renamed by replacing a text, each one's name before and after shown first", async () => {
   const user = userEvent.setup();
   const selected = selectedOf({ "/w/gasho": "本体" });
