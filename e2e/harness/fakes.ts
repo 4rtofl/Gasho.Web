@@ -1,7 +1,7 @@
 // The fake gh, npm and claude that the Gasho server and gasho-daemon run under test (GASHO_GH_BIN, GASHO_NPM_BIN,
 // GASHO_CLAUDE_BIN). Each answers from a table the test writes and records the arguments of every call. The table and
 // the record are files under $HOME/.gasho-e2e: the terminals of the sessions gasho-daemon starts pass Claude Code little
-// more than HOME (cleanEnv in apps/daemon/src/managed.ts), so the fakes find them there. The table is read at every
+// more than HOME (cleanEnv in managed.ts of gasho-daemon), so the fakes find them there. The table is read at every
 // call, so a test can change the answers while it runs.
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -33,7 +33,7 @@ export interface FakeTable {
   answers?: FakeAnswer[];
 }
 
-/** A row of `claude agents --json` (apps/daemon/src/sessions.ts). */
+/** A row of `claude agents --json` (sessions.ts of gasho-daemon). */
 export interface AgentRow {
   pid?: number;
   cwd?: string;
@@ -126,18 +126,18 @@ export function matches(pattern: ArgPattern[], args: string[]): boolean {
   return pattern.length <= args.length && pattern.every((p, i) => (typeof p === "string" ? p === args[i] : new RegExp(p.re).test(args[i] ?? "")));
 }
 
-/** gh release download --output: the answer for the catalog of plugins (apps/hub/src/catalog.ts). */
+/** gh release download --output: the answer for the catalog of plugins (catalog.ts of gasho-hub). */
 export function catalogAnswer(catalog: unknown, repo = "4rtofl/GashoPlugins"): FakeAnswer {
   return { args: ["release", "download", "catalog", "--repo", repo], output: JSON.stringify(catalog) };
 }
 
-/** npm view <package> version: the answer for the latest published version (apps/hub/src/latest.ts). */
+/** npm view <package> version: the answer for the latest published version (latest.ts of gasho-hub). */
 export function npmLatestAnswer(pkg: string, version: string): FakeAnswer {
   return { args: ["view", pkg, "version"], stdout: JSON.stringify(version) };
 }
 
 /**
- * npm install of <package>@<version>, as an update runs it (apps/hub/src/self-update.ts): the answer that puts the
+ * npm install of <package>@<version>, as an update runs it (self-update.ts of gasho-hub): the answer that puts the
  * packages of `nodeModules` (the package and what it needs) in the folder it installs in.
  */
 export function npmInstallAnswer(pkg: string, version: string, nodeModules: string): FakeAnswer {

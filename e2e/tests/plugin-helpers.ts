@@ -2,8 +2,8 @@
 // state a fake gasho-daemon tells of the plugins' daemon parts.
 import type { DaemonPluginStatus } from "@gasho/protocol";
 import type { Locator, Page } from "@playwright/test";
+import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
 import { type FakeDaemon, TEST_PLUGINS } from "../harness/index.ts";
-import { PLUGIN_API } from "../../apps/hub/src/plugins.ts";
 import { expect } from "./fixtures.ts";
 import { onPhone } from "./screen.ts";
 

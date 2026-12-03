@@ -1,14 +1,14 @@
 // The 端末 screen's section for updates (apps/web/src/components/daemon-updates.tsx): the latest versions published,
-// as the fake npm says them; the Gasho server's row, run from this clone, and as `service install` installs it
+// as the fake npm says them; the Gasho server's row, run from the published package, and as `service install` installs it
 // (HubOptions.service) through a whole update, its trial and going back by itself; the working servers' rows, which
 // fake daemons drive; and the sidebar's 更新 badge. Times shown relative to now are moved on with Playwright's clock.
 import type { Locator, Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { checkoutVersion, commandResult, fakeSession, HUB_PACKAGE, hubInstallAnswer, npmLatestAnswer } from "../harness/index.ts";
+import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubInstallAnswer, hubServiceProblem, npmLatestAnswer, runsFromClone } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
 const DAEMON_PACKAGE = "@4rtofl/gasho-daemon";
-const DAEMON = checkoutVersion("daemon");
+const DAEMON = gashoVersion("daemon");
 /** A version of gasho-daemon newer than any published (made up). */
 const NEWER = "0.99.0";
 /** A Gasho server's update gets through a restart, its trial, and a page connecting again. */
@@ -107,7 +107,7 @@ test.describe("公開されている最新のバージョンを調べられな�
           { ...npmLatestAnswer(HUB_PACKAGE, NEWER), delayMs: 3000 },
         ],
       });
-      // The Gasho server looks the versions up again no sooner than 15 s after the last time (apps/hub/src/latest.ts).
+      // The Gasho server looks the versions up again no sooner than 15 s after the last time (latest.ts of gasho-hub).
       await new Promise((r) => setTimeout(r, Math.max(0, 15_500 - (Date.now() - failedAt))));
       await section.getByRole("button", { name: "今すぐ調べる" }).click();
       await expect(section.getByText("公開されている最新のバージョンを調べています…")).toBeVisible();
@@ -122,7 +122,10 @@ test.describe("公開されている最新のバージョンを調べられな�
       await expect(section.getByText("（10 分前に調べました）")).toBeVisible();
     });
 
-    await test.step("clone から動かしている Gasho サーバーは、更新できない理由を出し、更新のボタンもバッジも出さない", async () => {
+    await test.step("clone から動かしている Gasho サーバーは、更新できない理由を出し、更新のボタンもバッジも出さない", async (step) => {
+      // The published package run as it is (the default, harness/gasho.ts) is no clone: it tells how to make it updatable
+      // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho given by GASHO_E2E_HUB_CLI is.
+      step.skip(!runsFromClone("hub"), "公開済みの gasho-hub は clone から動かしていないので、clone のときの表示は出ない");
       const row = serverRow(page);
       await expect(row).toContainText(`${NEWER} が公開されています。`);
       await expect(row).toContainText(
@@ -137,7 +140,7 @@ test.describe("公開されている最新のバージョンを調べられな�
 });
 
 test.describe("gasho-daemon を更新できる working server", () => {
-  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, checkoutVersion("hub"))] } });
+  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, gashoVersion("hub"))] } });
 
   test("確認のダイアログから更新し、段階が出て、つなぎ直すと更新したと出て、前のバージョンに戻せる", async ({ page, hub }) => {
     const sessionId = "6f0c2a8e-3d1b-4b7a-9e55-2b9d6c1a7f30";
@@ -253,7 +256,7 @@ test.describe("gasho-daemon を更新できる working server", () => {
 });
 
 test.describe("gasho-daemon をまとめて更新できる working server", () => {
-  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, checkoutVersion("hub"))] } });
+  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, gashoVersion("hub"))] } });
 
   test("「すべて更新」で確かめてから 1 台ずつ、前の更新が終わってから次を更新し、失敗した行に理由を出す", async ({ page, hub }) => {
     const alpha = await hub.fakeDaemon({ name: "alpha", capabilities: { update: { canUpdate: true } } });
@@ -311,7 +314,7 @@ test.describe("gasho-daemon をまとめて更新できる working server", () =
 });
 
 test.describe("gasho-daemon を更新できない working server", () => {
-  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, checkoutVersion("hub"))] } });
+  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, gashoVersion("hub"))] } });
 
   test("古い・名前が変わる前・前の更新に失敗した・オフラインの working server が、それぞれの理由を出す", async ({ page, hub }) => {
     await recordCopies(page);
@@ -379,6 +382,7 @@ test.describe("gasho-daemon を更新できない working server", () => {
 });
 
 test.describe("Gasho から更新できる Gasho サーバー", () => {
+  test.skip(!!hubServiceProblem(), hubServiceProblem());
   test.use({
     hubOptions: {
       service: { version: "0.90.0" },
@@ -530,6 +534,7 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
 });
 
 test.describe("試験中の Gasho サーバー", () => {
+  test.skip(!!hubServiceProblem(), hubServiceProblem());
   test.use({
     hubOptions: {
       service: { version: "0.90.1", trialFrom: "0.90.0" },
@@ -577,6 +582,7 @@ test.describe("試験中の Gasho サーバー", () => {
 });
 
 test.describe("常駐させずに動かしている Gasho サーバー", () => {
+  test.skip(!!hubServiceProblem(), hubServiceProblem());
   test.use({ hubOptions: { service: { version: "0.90.0", asService: false }, npm: [npmLatestAnswer(DAEMON_PACKAGE, DAEMON), npmLatestAnswer(HUB_PACKAGE, "0.90.1")] } });
 
   test("更新できない理由と、常駐させるコマンドを出し、押すとコピーする", async ({ page }) => {

@@ -1,0 +1,118 @@
+// The Gasho server (gasho-hub) and gasho-daemon the end-to-end tests run: the packages published from 4rtofl/Gasho
+// (GitHub Packages), of the versions of the commit Gasho.Web was moved from (README.md), installed by npm in
+// e2e/.gasho/<hub|daemon>-<version>/ before the tests start (installGasho, the global setup of playwright.config.ts).
+// npm reads the registry of @4rtofl and its token from the user's ~/.npmrc.
+//
+// - GASHO_E2E_HUB_VERSION, GASHO_E2E_DAEMON_VERSION: another published version.
+// - GASHO_E2E_HUB_CLI, GASHO_E2E_DAEMON_CLI: a script Node.js runs in place of the package's lib/cli.js, such as
+//   apps/hub/src/cli.ts or apps/daemon/src/cli.ts of a clone of 4rtofl/Gasho, to try changes not published yet.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { GASHO_DIR, isolatedEnv } from "./process.ts";
+
+export type GashoApp = "hub" | "daemon";
+
+/** The versions published from 4rtofl/Gasho at the commit Gasho.Web was moved from. */
+export const PINNED_VERSIONS: Readonly<Record<GashoApp, string>> = { hub: "0.28.1", daemon: "0.41.0" };
+
+export const GASHO_PACKAGES: Readonly<Record<GashoApp, string>> = { hub: "@4rtofl/gasho-hub", daemon: "@4rtofl/gasho-daemon" };
+
+/** Where the published packages are installed, one npm prefix for each (git ignores it). */
+export const PACKAGES_DIR = path.join(GASHO_DIR, "e2e/.gasho");
+
+const ENV_NAME: Readonly<Record<GashoApp, string>> = { hub: "HUB", daemon: "DAEMON" };
+
+function versionWanted(app: GashoApp): string {
+  return process.env[`GASHO_E2E_${ENV_NAME[app]}_VERSION`] || PINNED_VERSIONS[app];
+}
+
+/** GASHO_E2E_*_CLI, as an absolute path. */
+function cliGiven(app: GashoApp): string | undefined {
+  const cli = process.env[`GASHO_E2E_${ENV_NAME[app]}_CLI`];
+  return cli ? path.resolve(cli) : undefined;
+}
+
+function prefixOf(app: GashoApp): string {
+  return path.join(PACKAGES_DIR, `${app}-${versionWanted(app)}`);
+}
+
+/** The folder of the installed package of `app`. */
+export function packageDir(app: GashoApp): string {
+  return path.join(prefixOf(app), "node_modules", ...GASHO_PACKAGES[app].split("/"));
+}
+
+/** The script Node.js runs as gasho-hub or gasho-daemon: GASHO_E2E_*_CLI, or the installed package's lib/cli.js. */
+export function gashoCli(app: GashoApp): string {
+  const cli = cliGiven(app) ?? path.join(packageDir(app), "lib/cli.js");
+  if (!fs.existsSync(cli)) throw new Error(`${cli} がありません。npm run e2e（playwright test -c e2e）で、先に公開済みの ${GASHO_PACKAGES[app]} を入れてください。`);
+  return cli;
+}
+
+/** A version, not a range or a tag of npm. */
+const EXACT = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+
+const versions = new Map<GashoApp, string>();
+
+/** The version of the Gasho server or gasho-daemon the tests run: its package's, or what GASHO_E2E_*_CLI says it is. */
+export function gashoVersion(app: GashoApp): string {
+  let version = versions.get(app);
+  if (!version) {
+    const cli = cliGiven(app);
+    if (cli) {
+      // `version` prints it and reads nothing of the person's: HOME is a folder of its own.
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), "ge2e-version-"));
+      try {
+        version = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", cli, "version"], { env: isolatedEnv(home), encoding: "utf8" }).trim();
+      } finally {
+        fs.rmSync(home, { recursive: true, force: true });
+      }
+    } else if (EXACT.test(versionWanted(app))) {
+      // The one installed: known before it is, for the test files, which Playwright loads before the global setup.
+      version = versionWanted(app);
+    } else {
+      version = (JSON.parse(fs.readFileSync(path.join(packageDir(app), "package.json"), "utf8")) as { version: string }).version;
+    }
+    versions.set(app, version);
+  }
+  return version;
+}
+
+/** Whether `app` runs from a script GASHO_E2E_*_CLI gives, not from the installed package. */
+export function givenCli(app: GashoApp): boolean {
+  return cliGiven(app) !== undefined;
+}
+
+/** Whether `app` runs from a clone of 4rtofl/Gasho (its TypeScript run as is, which GASHO_E2E_*_CLI gives). */
+export function runsFromClone(app: GashoApp): boolean {
+  return cliGiven(app)?.endsWith(".ts") ?? false;
+}
+
+/**
+ * Installs the published packages the tests run, those not installed yet and not replaced by GASHO_E2E_*_CLI. Each in
+ * a folder of its own, made beside and renamed once npm has installed it all, so that a failed install leaves none.
+ */
+export function installGasho(): void {
+  for (const app of ["hub", "daemon"] as const) {
+    if (cliGiven(app) || fs.existsSync(path.join(packageDir(app), "package.json"))) continue;
+    const prefix = prefixOf(app);
+    const making = `${prefix}.making-${process.pid}`;
+    fs.rmSync(making, { recursive: true, force: true });
+    fs.mkdirSync(making, { recursive: true });
+    const manifest = { private: true, dependencies: { [GASHO_PACKAGES[app]]: versionWanted(app) } };
+    fs.writeFileSync(path.join(making, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    console.log(`installing ${GASHO_PACKAGES[app]}@${versionWanted(app)} in ${path.relative(GASHO_DIR, prefix)}`);
+    try {
+      execFileSync("npm", ["install", "--prefix", making, "--no-audit", "--no-fund", "--loglevel", "error"], { cwd: making, stdio: "inherit" });
+    } catch (e) {
+      fs.rmSync(making, { recursive: true, force: true });
+      throw new Error(
+        `${GASHO_PACKAGES[app]}@${versionWanted(app)} を入れられませんでした。~/.npmrc に GitHub Packages（@4rtofl:registry と、read:packages のあるトークン）の設定が要ります。`,
+        { cause: e },
+      );
+    }
+    fs.rmSync(prefix, { recursive: true, force: true });
+    fs.renameSync(making, prefix);
+  }
+}

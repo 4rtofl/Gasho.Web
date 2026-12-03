@@ -7,12 +7,12 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { CatalogPlugin, PluginManifest } from "@gasho/protocol";
-import { PLUGIN_API } from "../../apps/hub/src/plugins.ts";
+import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
 import { catalogAnswer, type FakeAnswer } from "./fakes.ts";
 import type { GashoHub } from "./hub.ts";
 import { GASHO_DIR } from "./process.ts";
 
-/** The plugins written for the tests of this checkout (e2e/plugins/<id>/). */
+/** The plugins written for the tests (e2e/plugins/<id>/). */
 export const TEST_PLUGINS = path.join(GASHO_DIR, "e2e/plugins");
 
 /** The Gasho server's plugins folder (GASHO_PLUGINS_DIR, as startHub sets it). */
@@ -22,7 +22,7 @@ export function pluginsDir(hub: GashoHub): string {
 
 /**
  * Writes files of a plugin's folder, and gasho-plugin.json after them: the Gasho server takes a linked folder whose
- * gasho-plugin.json is older than another file for one being built (`building` in apps/hub/src/plugins.ts).
+ * gasho-plugin.json is older than another file for one being built (`building` in plugins.ts of gasho-hub).
  */
 export async function writePlugin(dir: string, o: { manifest?: PluginManifest; files?: Record<string, string> }): Promise<void> {
   await fsp.mkdir(dir, { recursive: true });

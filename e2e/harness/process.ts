@@ -6,7 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The Gasho checkout these files are in (GashoPlugins gets one in gasho/). */
+/** The Gasho.Web checkout these files are in. */
 export const GASHO_DIR = fileURLToPath(new URL("../..", import.meta.url));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -90,7 +90,10 @@ function anyPort(): Promise<number> {
   });
 }
 
-/** A TypeScript file of the checkout run by Node.js, with what it prints kept as its log. */
+/**
+ * A script run by Node.js, with what it prints kept as its log: one of the checkout (a path from it), or of the installed
+ * gasho-hub or gasho-daemon (an absolute path, gasho.ts).
+ */
 export class Proc {
   readonly name: string;
   readonly child: ChildProcess;
@@ -99,7 +102,7 @@ export class Proc {
 
   constructor(name: string, script: string, args: string[], env: Record<string, string>) {
     this.name = name;
-    this.child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(GASHO_DIR, script), ...args], {
+    this.child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.resolve(GASHO_DIR, script), ...args], {
       cwd: GASHO_DIR,
       env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -156,7 +159,7 @@ export class Proc {
   }
 }
 
-/** Runs a command of the checkout to its end; throws with what it printed if it fails. */
+/** Runs a script as Proc does, to its end; throws with what it printed if it fails. */
 export async function runScript(name: string, script: string, args: string[], env: Record<string, string>): Promise<string> {
   const p = new Proc(name, script, args, env);
   const code = await p.done();

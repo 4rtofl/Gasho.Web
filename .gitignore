@@ -9,5 +9,4 @@ dist/
 e2e/test-results/
 e2e/playwright-report/
 e2e/results.json
-apps/daemon/native/
-apps/daemon/terminal-host/target/
+e2e/.gasho/

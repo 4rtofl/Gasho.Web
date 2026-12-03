@@ -4,7 +4,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { catalogAnswer, checkoutVersion, npmLatestAnswer } from "../harness/index.ts";
+import { catalogAnswer, gashoVersion, npmLatestAnswer } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { drag, frames, pointOn, REPO, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
 
@@ -41,7 +41,7 @@ test.describe("項目の札", () => {
   // A newer gasho-daemon than any of the fakes, and a newer version of the plugin.
   test.use({
     hubOptions: {
-      npm: [npmLatestAnswer("@4rtofl/gasho-daemon", "99.0.0"), npmLatestAnswer("@4rtofl/gasho-hub", checkoutVersion("hub"))],
+      npm: [npmLatestAnswer("@4rtofl/gasho-daemon", "99.0.0"), npmLatestAnswer("@4rtofl/gasho-hub", gashoVersion("hub"))],
       gh: [
         catalogAnswer({
           plugins: [{ ...plugin, version: "1.1.0", daemon: false, release: `${plugin.id}-v1.1.0`, file: `${plugin.id}-1.1.0.tgz`, sha256: "0".repeat(64), size: 100 }],

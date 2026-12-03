@@ -1,7 +1,7 @@
-// What the end-to-end tests of Gasho, and of GashoPlugins (from its gasho/ checkout), start and drive: a Gasho server
-// of the test's own, fake or real gasho-daemons, and the fake gh, npm and claude. It does not import @playwright/test,
+// What the end-to-end tests of Gasho.Web start and drive: a Gasho server of the test's own (the published gasho-hub,
+// gasho.ts), fake or real gasho-daemons (the published gasho-daemon), and the fake gh, npm and claude. It does not import @playwright/test,
 // which a test runner may load only once: each repository's tests build their fixtures on it (e2e/tests/fixtures.ts).
-export { type BrowserCookie, checkoutVersion, type DaemonOptions, GashoHub, type HubOptions, RealDaemon, startHub } from "./hub.ts";
+export { type BrowserCookie, type DaemonOptions, GashoHub, type HubOptions, RealDaemon, startHub } from "./hub.ts";
 export { type Answer, commandResult, delay, FakeDaemon, type FakeDaemonOptions, fakeSession, textEntry, transcriptPage } from "./fake-daemon.ts";
 export {
   type AgentRow,
@@ -16,5 +16,6 @@ export {
   npmLatestAnswer,
 } from "./fakes.ts";
 export { GASHO_DIR } from "./process.ts";
-export { HUB_PACKAGE, hubInstallAnswer, type HubService, type HubServiceOptions } from "./hub-service.ts";
+export { type GashoApp, gashoCli, gashoVersion, installGasho, PINNED_VERSIONS, runsFromClone } from "./gasho.ts";
+export { HUB_PACKAGE, hubInstallAnswer, type HubService, type HubServiceOptions, hubServiceProblem } from "./hub-service.ts";
 export { addPlugin, catalogWith, copyTestPlugin, listedPlugin, type PluginRelease, pluginsDir, releasePlugin, TEST_PLUGINS, writePlugin } from "./plugins.ts";

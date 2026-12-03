@@ -1,14 +1,15 @@
-// The Gasho server as `gasho-hub service install` installs it, for the tests of its updates (HubOptions.service):
-// this checkout compiled as its npm package (as apps/hub/scripts/pack.ts does, with the screen built for its version
-// as its web/) under made-up versions, each in its folder of a layout in the test's folder (apps/hub/src/install.ts),
-// and started by the layout's launcher under bin/service.ts, which starts it again as the service manager would.
-// Nothing is registered with launchd or systemd.
+// The Gasho server as `gasho-hub service install` installs it, for the tests of its updates (HubOptions.service): the
+// installed package's JavaScript (gasho.ts) under made-up versions, with this checkout's screen built for each version
+// as its web/ (as the release of gasho-hub builds it), each in its folder of a layout in the test's folder (as
+// install.ts of gasho-hub lays them out), and started by the layout's launcher under bin/service.ts, which starts it
+// again as the service manager would. Nothing is registered with launchd or systemd.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type FakeAnswer, npmInstallAnswer } from "./fakes.ts";
+import { gashoCli, givenCli, packageDir } from "./gasho.ts";
 import { GASHO_DIR, onExit, type Proc } from "./process.ts";
 
 const PACKAGE = ["@4rtofl", "gasho-hub"] as const;
@@ -16,7 +17,7 @@ export const HUB_PACKAGE = PACKAGE.join("/");
 export const SERVICE_BIN = "e2e/harness/bin/service.ts";
 
 export interface HubServiceOptions {
-  /** The version it runs (made up: this checkout's code says it is that version). */
+  /** The version it runs (made up: the package's code is made to say it is that version). */
   version: string;
   /** Other versions installed beside it, which an update switches to without npm. */
   installed?: string[];
@@ -38,29 +39,40 @@ function runnerDir(): Promise<string> {
   return runner;
 }
 
-let compiled: Promise<string> | undefined;
-
-/** This checkout's Gasho server compiled to JavaScript (a lib/ folder), made once. */
-function compiledHub(): Promise<string> {
-  compiled ??= (async () => {
-    const lib = path.join(await runnerDir(), "lib");
-    const tsc = path.join(GASHO_DIR, "node_modules/.bin/tsc");
-    await promisify(execFile)(tsc, ["-p", path.join(GASHO_DIR, "apps/hub/tsconfig.build.json"), "--outDir", lib]);
-    return lib;
-  })();
-  return compiled;
+/**
+ * Why HubOptions.service cannot be had, if it cannot: it is made of the installed package's JavaScript, which a script
+ * GASHO_E2E_HUB_CLI gives (a clone's TypeScript) does not replace.
+ */
+export function hubServiceProblem(): string | undefined {
+  return givenCli("hub") ? "GASHO_E2E_HUB_CLI のときは、更新を試す Gasho サーバー（公開済みのパッケージの JavaScript から作る）を作れない" : undefined;
 }
 
-/** What the package of the Gasho server depends on, as apps/hub/scripts/pack.ts lists it (the workspace's are only types). */
-function hubDependencies(): string[] {
-  const own = JSON.parse(fs.readFileSync(path.join(GASHO_DIR, "apps/hub/package.json"), "utf8")) as { dependencies?: Record<string, string> };
-  return Object.keys(own.dependencies ?? {}).filter((name) => !name.startsWith("@gasho/"));
+/** The installed package of the Gasho server (gasho.ts), whose lib/ each made-up version copies. */
+function hubPackageDir(): string {
+  const problem = hubServiceProblem();
+  if (problem) throw new Error(problem);
+  gashoCli("hub");
+  return packageDir("hub");
+}
+
+/** What the package of the Gasho server depends on, and where each is installed beside it (its folder). */
+function hubDependencies(): { name: string; dir: string }[] {
+  const pkg = hubPackageDir();
+  const own = JSON.parse(fs.readFileSync(path.join(pkg, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
+  return Object.keys(own.dependencies ?? {}).map((name) => {
+    // As Node.js finds it from the package: in the node_modules of a folder above.
+    for (let dir = pkg; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+      const found = path.join(dir, "node_modules", ...name.split("/"));
+      if (fs.existsSync(path.join(found, "package.json"))) return { name, dir: found };
+    }
+    throw new Error(`${name}, which the Gasho server depends on, is not installed beside ${pkg}`);
+  });
 }
 
 const screens = new Map<string, Promise<string>>();
 
 /**
- * This checkout's screen built as the package of `version` builds it (hub-<version>, apps/hub/scripts/pack.ts), made
+ * This checkout's screen built as the package of `version` builds it (GASHO_WEB_BUILD=hub-<version>), made
  * once per version: a page of one version's screen reloads once it connects to another version, as after an update.
  * Not a copy of apps/web/dist with another build.json: its scripts would keep their names, which the browser caches.
  */
@@ -84,14 +96,15 @@ function screenOf(version: string): Promise<string> {
 const packages = new Map<string, Promise<string>>();
 
 /**
- * The npm prefix of `version`, as npm installs it there: node_modules with the package (its lib/ says it is `version`,
- * its web/ is the screen built for it) and the ones it depends on (this checkout's).
+ * The npm prefix of `version`, as npm installs it there: node_modules with the package (the installed package's lib/,
+ * which says it is `version`; its web/ is the screen built for it) and the ones it depends on (the installed package's).
  */
 function hubPackage(version: string): Promise<string> {
   let made = packages.get(version);
   if (!made) {
     made = (async () => {
-      const [lib, web] = await Promise.all([compiledHub(), screenOf(version)]);
+      const lib = path.join(hubPackageDir(), "lib");
+      const web = await screenOf(version);
       const prefix = path.join(await runnerDir(), `v${version}`);
       const pkg = path.join(prefix, "node_modules", ...PACKAGE);
       await fsp.cp(lib, path.join(pkg, "lib"), { recursive: true });
@@ -100,10 +113,10 @@ function hubPackage(version: string): Promise<string> {
       await fsp.writeFile(file, said);
       await fsp.symlink(web, path.join(pkg, "web"));
       await fsp.writeFile(path.join(pkg, "package.json"), `${JSON.stringify({ name: HUB_PACKAGE, version, type: "module" }, null, 2)}\n`);
-      for (const name of hubDependencies()) {
+      for (const { name, dir } of hubDependencies()) {
         const to = path.join(prefix, "node_modules", ...name.split("/"));
         await fsp.mkdir(path.dirname(to), { recursive: true });
-        await fsp.symlink(await fsp.realpath(path.join(GASHO_DIR, "node_modules", name)), to);
+        await fsp.symlink(await fsp.realpath(dir), to);
       }
       return prefix;
     })();

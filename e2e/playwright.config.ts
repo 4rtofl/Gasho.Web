@@ -5,6 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
 const CI = !!process.env.CI;
 
 export default defineConfig({
+  // Installs the published gasho-hub and gasho-daemon the tests run (harness/gasho.ts).
+  globalSetup: "./harness/global-setup.ts",
   testDir: "tests",
   outputDir: "test-results",
   // Each test starts a Gasho server, and the machine may be busy.

@@ -2,20 +2,19 @@
 // free port of the loopback, with the fake gh and npm. It serves the screen of apps/web/dist (HubOptions.service: its
 // package's, built for its version), so that the screen and the Gasho server are of one build (a page of another build
 // reloads). Working servers are added to it as fake daemons, or
-// as real gasho-daemons that run the fake claude and gh. Nothing of the person's own Gasho server, gasho-daemon or
-// Claude Code is read or written.
+// as real gasho-daemons that run the fake claude and gh. The Gasho server and the real gasho-daemons are the published
+// packages (gasho.ts). Nothing of the person's own Gasho server, gasho-daemon or Claude Code is read or written.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
-import { Terminals } from "../../apps/daemon/src/terminal.ts";
 import { FakeDaemon, type FakeDaemonOptions } from "./fake-daemon.ts";
 import { type ClaudeTable, FakeCommand, type FakeAnswer, npmLatestAnswer, catalogAnswer } from "./fakes.ts";
+import { gashoCli, gashoVersion } from "./gasho.ts";
 import { HubService, type HubServiceOptions, makeLayout, SERVICE_BIN } from "./hub-service.ts";
 import { freePort, GASHO_DIR, isolatedEnv, keepPort, onExit, Proc, runScript } from "./process.ts";
 
-const HUB_CLI = "apps/hub/src/cli.ts";
-const DAEMON_CLI = "apps/daemon/src/cli.ts";
 /** Generous: the machine that runs the tests may be busy. */
 const START_MS = 60_000;
 /**
@@ -29,7 +28,7 @@ export interface HubOptions {
   plugins?: string[];
   /** The fake gh's answers; by default, an empty catalog of plugins. */
   gh?: FakeAnswer[];
-  /** The fake npm's answers; by default, the versions of this checkout are the latest. */
+  /** The fake npm's answers; by default, the versions the tests run (gasho.ts) are the latest. */
   npm?: FakeAnswer[];
   /** The fake claude's table, for the real gasho-daemons. */
   claude?: ClaudeTable;
@@ -38,8 +37,8 @@ export interface HubOptions {
   /** The screen it serves (apps/web/dist); not with `service`. */
   webDist?: string;
   /**
-   * Run as `gasho-hub service install` installs it, which Gasho can update (hub-service.ts), in place of this
-   * checkout's apps/hub/src/cli.ts. Each version serves its own build of the screen, as the published packages do.
+   * Run as `gasho-hub service install` installs it, which Gasho can update (hub-service.ts), in place of the package's
+   * lib/cli.js run as it is. Each version serves its own build of the screen, as the published packages do.
    */
   service?: HubServiceOptions;
 }
@@ -64,16 +63,35 @@ export interface BrowserCookie {
   sameSite: "Strict";
 }
 
-/** The version of this checkout's gasho-daemon or Gasho server, from its source. */
-export function checkoutVersion(what: "daemon" | "hub"): string {
-  const file = what === "daemon" ? "apps/daemon/src/daemon.ts" : "apps/hub/src/version.ts";
-  const name = what === "daemon" ? "DAEMON_VERSION" : "HUB_VERSION";
-  const m = new RegExp(`export const ${name} = "([^"]+)"`).exec(fs.readFileSync(path.join(GASHO_DIR, file), "utf8"));
-  if (!m?.[1]) throw new Error(`no ${name} in ${file}`);
-  return m[1];
+/**
+ * Closes the terminals a gasho-daemon started, which outlive it: asks each one's host (<stateDir>/terminals/<name>.sock)
+ * to close it, as gasho-daemon does (one line of JSON, {"op":"kill"}): its program gets SIGHUP (then SIGKILL), and the
+ * host ends. One that does not answer is left to the test runner's end (RealDaemon's pkill).
+ */
+async function closeTerminals(stateDir: string): Promise<void> {
+  const dir = path.join(stateDir, "terminals");
+  const sockets = (await fsp.readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".sock"));
+  await Promise.all(
+    sockets.map(
+      (file) =>
+        new Promise<void>((resolve) => {
+          const c = net.connect(path.join(dir, file));
+          const done = () => {
+            clearTimeout(timer);
+            c.destroy();
+            resolve();
+          };
+          const timer = setTimeout(done, 5000);
+          c.on("connect", () => c.write(`${JSON.stringify({ op: "kill" })}\n`));
+          c.on("data", done);
+          c.on("error", done);
+          c.on("close", done);
+        }),
+    ),
+  );
 }
 
-/** A gasho-daemon of this checkout, registered with the Gasho server, running the fake claude and gh. */
+/** A gasho-daemon (gasho.ts), registered with the Gasho server, running the fake claude and gh. */
 export class RealDaemon {
   readonly name: string;
   readonly machineId: string;
@@ -99,14 +117,13 @@ export class RealDaemon {
 
   /** `gasho-daemon session …` against this daemon's control socket. */
   session(...args: string[]): Promise<string> {
-    return runScript("gasho-daemon session", DAEMON_CLI, ["session", ...args], this.env);
+    return runScript("gasho-daemon session", gashoCli("daemon"), ["session", ...args], this.env);
   }
 
-  /** Stops gasho-daemon, and closes the terminals it started, which outlive it (apps/daemon/src/terminal.ts). */
+  /** Stops gasho-daemon, and closes the terminals it started, which outlive it. */
   async stop(): Promise<void> {
     await this.proc.stop();
-    const terminals = new Terminals({ stateDir: this.stateDir, env: {}, scopes: false });
-    for (const name of (await terminals.live()).keys()) await terminals.kill(name);
+    await closeTerminals(this.stateDir);
     this.forget();
   }
 }
@@ -170,7 +187,7 @@ export class GashoHub {
       });
       if (res.status === 201) return ((await res.json()) as { code: string }).code;
     }
-    const out = await runScript("gasho-hub pair", HUB_CLI, ["pair"], this.env);
+    const out = await runScript("gasho-hub pair", gashoCli("hub"), ["pair"], this.env);
     const code = /registration code: (\S+)/.exec(out)?.[1];
     if (!code) throw new Error(`gasho-hub pair printed no code:\n${out}`);
     return code;
@@ -191,14 +208,14 @@ export class GashoHub {
     const name = o.name ?? `e2e-machine-${this.fakeDaemons.length + 1}`;
     const res = await this.pair("machine", name);
     const { deviceId, token } = (await res.json()) as { deviceId: string; token: string };
-    const d = new FakeDaemon({ ...o, name, url: this.url, machineId: deviceId, token, defaultVersion: checkoutVersion("daemon"), fakeDaemons: this.fakeDaemons });
+    const d = new FakeDaemon({ ...o, name, url: this.url, machineId: deviceId, token, defaultVersion: gashoVersion("daemon"), fakeDaemons: this.fakeDaemons });
     this.fakeDaemons.push(d);
     await d.connect();
     return d;
   }
 
   /**
-   * Registers a working server and runs this checkout's gasho-daemon as it, with the fake claude and gh (the tables of
+   * Registers a working server and runs gasho-daemon (gasho.ts) as it, with the fake claude and gh (the tables of
    * this.claude and this.gh), until it has connected to the Gasho server.
    */
   async startDaemon(o: DaemonOptions = {}): Promise<RealDaemon> {
@@ -221,16 +238,16 @@ export class GashoHub {
       XDG_CACHE_HOME: path.join(stateDir, "cache"),
       ...o.env,
     });
-    await runScript("gasho-daemon register", DAEMON_CLI, ["register", "--server", this.url, "--code", await this.pairingCode(), "--name", name], env);
+    await runScript("gasho-daemon register", gashoCli("daemon"), ["register", "--server", this.url, "--code", await this.pairingCode(), "--name", name], env);
     const creds = JSON.parse(await fsp.readFile(path.join(stateDir, "daemon.json"), "utf8")) as { machineId: string };
-    const proc = new Proc(`gasho-daemon ${name}`, DAEMON_CLI, ["run"], env);
+    const proc = new Proc(`gasho-daemon ${name}`, gashoCli("daemon"), ["run"], env);
     const d = new RealDaemon(name, creds.machineId, stateDir, proc, env);
     this.daemons.push(d);
     await proc.waitForLog(/hub: connected to/, START_MS);
     return d;
   }
 
-  /** Makes the folder and records it in ~/.claude.json as one Claude Code trusts (apps/daemon/src/managed.ts). */
+  /** Makes the folder and records it in ~/.claude.json as one Claude Code trusts, where gasho-daemon reads it. */
   async trustFolder(dir: string): Promise<void> {
     await fsp.mkdir(dir, { recursive: true });
     const file = path.join(this.home, ".claude.json");
@@ -250,7 +267,7 @@ export class GashoHub {
     if (this.proc.alive) throw new Error("the Gasho server is running");
     for (let attempt = 1; ; attempt++) {
       this.earlier.push(this.proc);
-      this.proc = new Proc("gasho-hub", HUB_CLI, ["start"], this.env);
+      this.proc = new Proc("gasho-hub", gashoCli("hub"), ["start"], this.env);
       try {
         await this.proc.waitForLog(/listening on /, START_MS);
         break;
@@ -299,7 +316,7 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
   const claude = new FakeCommand<ClaudeTable>("claude", home);
   await gh.set({ answers: o.gh ?? [catalogAnswer({ plugins: [] })] });
   await npm.set({
-    answers: o.npm ?? [npmLatestAnswer("@4rtofl/gasho-daemon", checkoutVersion("daemon")), npmLatestAnswer("@4rtofl/gasho-hub", checkoutVersion("hub"))],
+    answers: o.npm ?? [npmLatestAnswer("@4rtofl/gasho-daemon", gashoVersion("daemon")), npmLatestAnswer("@4rtofl/gasho-hub", gashoVersion("hub"))],
   });
   await claude.set(o.claude ?? {});
   const base = isolatedEnv(home, {
@@ -314,14 +331,14 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     ...o.env,
   });
   await fsp.mkdir(path.join(root, "hub"), { recursive: true });
-  for (const dir of o.plugins ?? []) await runScript("gasho-hub plugin add", HUB_CLI, ["plugin", "add", "--link", path.resolve(dir)], base);
+  for (const dir of o.plugins ?? []) await runScript("gasho-hub plugin add", gashoCli("hub"), ["plugin", "add", "--link", path.resolve(dir)], base);
   const service = o.service && (await serviceOf(root, o.service, base, forget));
   for (let attempt = 1; ; attempt++) {
     const port = await freePort();
     // Started again by the service after an update or a crash, while nothing listens on the port.
     const releasePort = service ? keepPort(port) : undefined;
     const env = { ...(service?.env ?? base), GASHO_HUB_PORT: String(port) };
-    const proc = service ? new Proc("gasho-hub (service)", SERVICE_BIN, [service.launcher, service.control], env) : new Proc("gasho-hub", HUB_CLI, ["start"], env);
+    const proc = service ? new Proc("gasho-hub (service)", SERVICE_BIN, [service.launcher, service.control], env) : new Proc("gasho-hub", gashoCli("hub"), ["start"], env);
     try {
       await proc.waitForLog(/listening on /, START_MS);
       const hubService = service && new HubService({ root: service.layout, control: service.control, proc });

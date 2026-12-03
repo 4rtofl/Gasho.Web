@@ -1,11 +1,37 @@
 // What the panels of a session (the branch graph, the files) read from gasho-daemon, given by a test to a fake daemon:
 // a session to open them from, a branch graph, and a session's folder kept in memory that answers dir.get, file.get
-// and file.write as gasho-daemon does (apps/daemon/src/files.ts), so that a test can change a file as Claude would.
+// and file.write as gasho-daemon does (files.ts of gasho-daemon), so that a test can change a file as Claude would.
 import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 import type { CommandResult, DirEntry, DirListing, FileContent, GitCommit, GitGraph, GitRef, HubToDaemon, SessionInfo } from "@gasho/protocol";
-import { fileNameProblem, MAX_TEXT_BYTES, relPathProblem } from "../../apps/daemon/src/files.ts";
 import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, type GashoHub } from "../harness/index.ts";
+
+// What gasho-daemon takes of a file written (MAX_TEXT_BYTES, relPathProblem and fileNameProblem of files.ts in
+// 4rtofl/Gasho, as of gasho-daemon 0.41.0).
+/** A text file's size, at most (bytes). */
+const MAX_TEXT_BYTES = 1024 * 1024;
+const MAX_PATH = 4096;
+const MAX_NAME_BYTES = 255;
+
+/** What is wrong with a path from the session's folder, if anything ("" is the folder itself). */
+function relPathProblem(rel: unknown): string | undefined {
+  if (typeof rel !== "string" || rel.length > MAX_PATH || rel.includes("\0")) return "パスの指定が正しくありません。";
+  if (rel === "") return undefined;
+  if (rel.startsWith("/") || rel.split("/").some((p) => p === "" || p === "." || p === "..")) {
+    return "セッションのフォルダーの中のパスを指定してください。";
+  }
+  return undefined;
+}
+
+/** What is wrong with the name of a file to make, if anything. */
+function fileNameProblem(name: string): string | undefined {
+  if (!name) return "ファイルの名前を入れてください。";
+  if (name !== name.trim()) return "ファイルの名前の前後に空白は使えません。";
+  if (name === "." || name === ".." || name.includes("/")) return "この名前は使えません。";
+  if (/\p{Cc}/u.test(name)) return "ファイルの名前に改行や制御文字は使えません。";
+  if (Buffer.byteLength(name) > MAX_NAME_BYTES) return "ファイルの名前が長すぎます。";
+  return undefined;
+}
 
 export const SESSION_ID = "5d1e7c2a-3b4f-4e6a-9c8d-2f1a0b9e8d71";
 
@@ -100,7 +126,7 @@ export class FakeFolder {
   }
 
   /**
-   * As writeFileAt (apps/daemon/src/files.ts) answers, in the same order. Links are not followed, so writing through a
+   * As writeFileAt (files.ts of gasho-daemon) answers, in the same order. Links are not followed, so writing through a
    * link that points inside the session's folder (to its file, or into its folder) is not answered as gasho-daemon
    * answers, and a link that loops is answered as a broken one.
    */

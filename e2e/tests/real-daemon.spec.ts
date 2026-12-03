@@ -1,6 +1,13 @@
-// The same way with this checkout's gasho-daemon in place of the fake one: it starts the fake claude in a terminal of
-// its own, types the instruction into its prompt box, and sends the conversation the fake writes to its transcript.
+// The same way with gasho-daemon (the published package, harness/gasho.ts) in place of the fake one: it starts the fake
+// claude in a terminal of its own, types the instruction into its prompt box, and sends the conversation the fake
+// writes to its transcript.
+import fs from "node:fs";
+import path from "node:path";
+import { gashoCli } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
+
+/** The Claude Code plugin of the gasho-daemon the tests run: claude-plugin/ beside the folder of its cli (lib/ or src/). */
+const claudePlugin = () => fs.realpathSync(path.join(path.dirname(gashoCli("daemon")), "..", "claude-plugin"));
 
 test("本物の daemon: 画面から起動したセッションに送った指示が claude に届き、返事が画面に出る", async ({ page, hub }) => {
   // gasho-daemon reads the terminal's screen and `claude agents` every second or so.
@@ -35,7 +42,7 @@ test("本物の daemon: 起動したセッションは gasho のプラグイン�
   const launched = (await hub.claude.calls()).filter((c) => c.args[0]?.startsWith("--remote-control="));
   expect(launched).toHaveLength(1);
   const args = launched[0]?.args ?? [];
-  expect(args[args.indexOf("--plugin-dir") + 1]).toMatch(/apps\/daemon\/claude-plugin$/);
+  expect(fs.realpathSync(args[args.indexOf("--plugin-dir") + 1] ?? "")).toBe(claudePlugin());
   expect(args[args.indexOf("--append-system-prompt") + 1]).toContain("gasho-daemon session launch");
   const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
   expect(settings.hooks.PreToolUse[0].matcher).toBe("Agent|Task|EnterWorktree");

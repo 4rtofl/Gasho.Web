@@ -2,7 +2,7 @@
 // The fake claude (fakes.ts). Besides the table, it answers `claude agents --json` and the control requests of
 // `claude -p --input-format stream-json` (the Agent SDK's initialize and get_usage, which the usage plugin sends). Run in
 // a terminal of gasho-daemon (`claude --remote-control=<name> …`), it is a session: it draws a prompt box as Claude
-// Code does (what apps/daemon/src/managed.ts reads), is listed by `claude agents` while it runs, and answers each text
+// Code does (what managed.ts of gasho-daemon reads), is listed by `claude agents` while it runs, and answers each text
 // sent to it, writing both into its transcript (~/.claude/projects/<folder>/<session>.jsonl).
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -131,7 +131,7 @@ function session(args: string[]): Promise<number> {
   };
 
   process.stdin.setRawMode(true);
-  // Pastes come between the bracketed-paste markers (apps/daemon/src/terminal.ts).
+  // Pastes come between the bracketed-paste markers (terminal.ts of gasho-daemon).
   process.stdout.write("\x1b[?2004h");
   let pending = "";
   process.stdin.on("data", (chunk) => {
