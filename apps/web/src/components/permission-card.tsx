@@ -3,7 +3,7 @@
 // Claude's questions (AskUserQuestion) and a plan to approve (ExitPlanMode) have cards of their own: Claude Code takes
 // them only with the answers, or the plan, so that "allow" alone would leave its dialog open.
 import { ChevronRight, ClipboardList, MessageCircleQuestion, ShieldAlert } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { AgentKind, AskedQuestion, MachineInfo, PermissionRequestInfo, QuestionAnswer, SessionCommand, SessionInfo } from "@gasho/protocol";
 import { MarkdownText } from "@/components/markdown";
 import { AGENT_SPEAKER, sessionAgent } from "@/lib/agents";
@@ -318,6 +318,14 @@ function PlanCard({ machine, sessionId, request: r, plan }: CardProps & { plan: 
   const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
   const [revising, setRevising] = useState(false);
   const [feedback, setFeedback] = useState("");
+  // Back from the field, the button that opened it has the focus: the field and 戻る that had it are gone.
+  const reviseButton = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
+  useEffect(() => {
+    if (revising || !back.current) return;
+    back.current = false;
+    reviseButton.current?.focus();
+  }, [revising]);
   const revise = () => {
     if (!disabled && feedback.trim()) void send("revise", { decision: "deny", message: feedback.trim() });
   };
@@ -349,7 +357,15 @@ function PlanCard({ machine, sessionId, request: r, plan }: CardProps & { plan: 
             <button type="button" disabled={disabled || !feedback.trim()} onClick={revise} className={PRIMARY}>
               {sending === "revise" ? "送信中…" : "送る"}
             </button>
-            <button type="button" disabled={disabled} onClick={() => setRevising(false)} className={QUIET}>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                back.current = true;
+                setRevising(false);
+              }}
+              className={QUIET}
+            >
               戻る
             </button>
             {error && <span className="text-xs text-red-400">{error}</span>}
@@ -369,7 +385,7 @@ function PlanCard({ machine, sessionId, request: r, plan }: CardProps & { plan: 
           >
             {sending === "default" ? "送信中…" : "はい、編集はその都度承認する"}
           </button>
-          <button type="button" disabled={disabled} onClick={() => setRevising(true)} className={SECONDARY}>
+          <button ref={reviseButton} type="button" disabled={disabled} onClick={() => setRevising(true)} className={SECONDARY}>
             直してほしいところを伝える
           </button>
           <button

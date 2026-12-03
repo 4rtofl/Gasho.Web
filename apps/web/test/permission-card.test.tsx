@@ -154,6 +154,19 @@ test("a question answered waits to leave, and can be answered again if it is sti
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "回答する" }).disabled).toBe(false);
 });
 
+test("back from writing what to change in a plan, the focus is on the button that opened the field", async () => {
+  const user = userEvent.setup();
+  await connectHub();
+  show(request({ id: "plan-1", toolName: "ExitPlanMode", plan: "## 計画\n\n1. テストを足す" }));
+  await user.click(screen.getByRole("button", { name: "直してほしいところを伝える" }));
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "計画の直してほしいところ" }));
+  // 送る is disabled while nothing is written.
+  await user.keyboard("{Tab}");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "戻る" }));
+  await user.keyboard("{Enter}");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "直してほしいところを伝える" }));
+});
+
 test("a plan is approved in the mode chosen, or sent back with what to change", async () => {
   const user = userEvent.setup();
   const hub = await connectHub();
