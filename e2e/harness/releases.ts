@@ -4,11 +4,39 @@
 // versions once, as npm answers, for either Gasho server: a version is latest.json's `version`; an npm error that says
 // E404 is 404 (none published yet), any other a 503 with npm's message. The calls are recorded beside npm's
 // (releases.calls.jsonl), with the path asked for as their only argument.
+//
+// With the releases of the Rust Gasho server (hub-service-rust.ts), it serves them too, as gasho.4rtofl.org/hub/ does:
+// /hub/<version>/manifest.json and /hub/<version>/<tarball>, which an update downloads. A test makes one missing or
+// slow (setHubRelease), in releases.json beside the fakes' tables, read at each request.
 import fs from "node:fs/promises";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import http from "node:http";
 import type net from "node:net";
 import path from "node:path";
 import { FAKES_DIR, matches, readTable } from "./fakes.ts";
+
+/** How the fake serves a release of the Rust Gasho server: as it is, missing (404), or after a while. */
+export interface HubReleaseAnswer {
+  missing?: boolean;
+  /** How long its tarball takes to start (ms). */
+  delayMs?: number;
+}
+
+const CONTROL = "releases.json";
+
+export async function setHubRelease(home: string, version: string, answer: HubReleaseAnswer): Promise<void> {
+  const file = path.join(home, FAKES_DIR, CONTROL);
+  const all = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}")) as Record<string, HubReleaseAnswer>;
+  all[version] = answer;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(`${file}.tmp`, JSON.stringify(all));
+  await fs.rename(`${file}.tmp`, file);
+}
+
+async function hubReleaseAnswer(home: string, version: string): Promise<HubReleaseAnswer> {
+  const all = JSON.parse(await fs.readFile(path.join(home, FAKES_DIR, CONTROL), "utf8").catch(() => "{}")) as Record<string, HubReleaseAnswer>;
+  return all[version] ?? {};
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -29,11 +57,21 @@ export class FakeReleases {
     this.env = { GASHO_DAEMON_RELEASES: `${base}/daemon`, GASHO_HUB_RELEASES: `${base}/hub` };
   }
 
-  /** Listens on a free port of the loopback, answering from the fake npm's table under `home`. */
-  static async start(home: string): Promise<FakeReleases> {
+  /**
+   * Listens on a free port of the loopback, answering from the fake npm's table under `home`, and with the releases of
+   * the Rust Gasho server in `hubReleases` (<version>/manifest.json and the tarball), if given.
+   */
+  static async start(home: string, hubReleases?: string): Promise<FakeReleases> {
     const server = http.createServer((req, res) => {
-      void answer(home, req.url ?? "/").then(
-        ({ status, body }) => res.writeHead(status, { "content-type": "application/json" }).end(body),
+      void answer(home, req.url ?? "/", hubReleases).then(
+        (a) => {
+          if ("file" in a) {
+            res.writeHead(200, { "content-type": "application/octet-stream", "content-length": statSync(a.file).size });
+            createReadStream(a.file).pipe(res);
+          } else {
+            res.writeHead(a.status, { "content-type": "application/json" }).end(a.body);
+          }
+        },
         (e: unknown) => res.writeHead(500).end(String(e)),
       );
     });
@@ -50,11 +88,22 @@ export class FakeReleases {
   }
 }
 
-async function answer(home: string, url: string): Promise<{ status: number; body: string }> {
+const RELEASE_PATH = /^\/hub\/(\d{1,9}\.\d{1,9}\.\d{1,9})\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+
+async function answer(home: string, url: string, hubReleases: string | undefined): Promise<{ status: number; body: string } | { file: string }> {
   const at = Date.now();
   const urlPath = new URL(url, "http://fake").pathname;
   // As the fakes record theirs (bin/run.ts); not made when the test's folder is gone.
   await fs.appendFile(path.join(home, FAKES_DIR, "releases.calls.jsonl"), `${JSON.stringify({ args: [urlPath], cwd: "", at })}\n`).catch(() => undefined);
+  const release = RELEASE_PATH.exec(urlPath);
+  if (release && hubReleases) {
+    const [, version = "", name = ""] = release;
+    const file = path.join(hubReleases, version, name);
+    const how = await hubReleaseAnswer(home, version);
+    if (how.missing || !existsSync(file)) return { status: 404, body: JSON.stringify({ error: "not found" }) };
+    if (how.delayMs && name.endsWith(".tar.gz")) await sleep(how.delayMs);
+    return { file };
+  }
   const pkg = PACKAGE_OF[urlPath];
   if (!pkg) return { status: 404, body: JSON.stringify({ error: "not found" }) };
   const table = await readTable(home, "npm");

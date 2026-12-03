@@ -1,0 +1,4 @@
+#!/bin/sh
+# The fake loginctl: `gasho-hub install` asks whether the user lingers (to tell how to keep the service running when
+# logged out). Says yes, and changes nothing.
+echo yes
