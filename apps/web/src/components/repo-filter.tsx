@@ -89,7 +89,8 @@ export function RepoFilter({
   nested: boolean;
   onNest: (on: boolean) => void;
 }) {
-  // Focus goes back to the button when the menu closes, unless the dialog is opening from it.
+  // The dialog opens once the menu has closed and given the focus back to the button: the dialog then gives it back
+  // there too once it closes.
   const registering = useRef(false);
   const narrowing = picked.length > 0 ? picked.map((r) => r.name).join("、") : undefined;
   const grouped = groupings.find((g) => g.key === grouping)?.label;
@@ -115,8 +116,10 @@ export function RepoFilter({
           sideOffset={4}
           collisionPadding={8}
           className={cn(MENU, "flex max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-y-auto")}
-          onCloseAutoFocus={(e) => {
-            if (registering.current) e.preventDefault();
+          onCloseAutoFocus={() => {
+            if (!registering.current) return;
+            registering.current = false;
+            onRegister();
           }}
         >
           <DropdownMenu.Label className={cn(LABEL, "shrink-0")}>リポジトリで絞り込む</DropdownMenu.Label>
@@ -182,7 +185,6 @@ export function RepoFilter({
             <DropdownMenu.Item
               onSelect={() => {
                 registering.current = true;
-                onRegister();
               }}
               className={cn(MENU_ITEM, "[&>svg]:text-muted-foreground")}
             >

@@ -7,6 +7,7 @@ import { CircleMinus } from "lucide-react";
 import { AlertDialog, ContextMenu } from "radix-ui";
 import { useRef, useState, type ReactElement } from "react";
 import { BUTTON_DANGER, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
+import { useFocusBack } from "@/lib/focus-back";
 import { unregisterRepoPlan, unregisterRepoProblem } from "@/lib/repo-unregister";
 import { useRememberedWorktrees } from "@/lib/remembered-worktrees";
 import { getAppState, sendCommand, useAppState } from "@/lib/store";
@@ -29,7 +30,8 @@ export interface RepoActionRequest {
 export function RepoContextMenu({ repo, onPick, children }: { repo: RepoActionRequest; onPick: (request: RepoActionRequest) => void; children: ReactElement }) {
   const { machines } = useAppState();
   const machine = machines.find((m) => m.id === repo.machine);
-  // Focus goes back to the heading when the menu closes, unless a dialog is opening from it.
+  // What was picked opens once the menu has closed and given the focus back to the heading: the dialog then gives it
+  // back there too once it closes.
   const picked = useRef(false);
   if (!machine) return children;
   const problem = unregisterRepoProblem(machine, repo.path);
@@ -44,8 +46,10 @@ export function RepoContextMenu({ repo, onPick, children }: { repo: RepoActionRe
         <ContextMenu.Content
           collisionPadding={8}
           className={MENU}
-          onCloseAutoFocus={(e) => {
-            if (picked.current) e.preventDefault();
+          onCloseAutoFocus={() => {
+            if (!picked.current) return;
+            picked.current = false;
+            onPick(repo);
           }}
         >
           <ContextMenu.Label className="max-w-72 px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
@@ -59,7 +63,6 @@ export function RepoContextMenu({ repo, onPick, children }: { repo: RepoActionRe
             disabled={problem !== undefined}
             onSelect={() => {
               picked.current = true;
-              onPick(repo);
             }}
             className={cn(MENU_ITEM, "text-red-400 data-[highlighted]:bg-red-500/10")}
           >
@@ -84,6 +87,7 @@ export function RepoActionDialog({ request, onClose }: { request: RepoActionRequ
  * (those without), as they are when the dialog opens. Its folders and files stay.
  */
 function UnregisterDialog({ repo, onClose }: { repo: RepoActionRequest; onClose: () => void }) {
+  const back = useFocusBack();
   const remembered = useRememberedWorktrees();
   const [plan] = useState(() => unregisterRepoPlan(getAppState().machines, remembered, repo.machine, repo.path));
   const machine = useAppState().machines.find((m) => m.id === repo.machine);
@@ -109,7 +113,7 @@ function UnregisterDialog({ repo, onClose }: { repo: RepoActionRequest; onClose:
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">リポジトリの登録を外しますか？</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">

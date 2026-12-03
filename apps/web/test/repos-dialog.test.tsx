@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { MachineInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
+import { RepoFilter } from "@/components/repo-filter";
 import { ReposDialog } from "@/components/repos-dialog";
 import { connectHub, machine } from "./hub";
 
@@ -18,6 +20,28 @@ const linux = (extra: Partial<MachineInfo> = {}) =>
   });
 
 const draw = () => render(<ReposDialog open onClose={() => {}} />);
+
+test("opened from the sidebar's menu, the dialog gives the focus back to the menu's button once it closes", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [linux()] });
+  function Sidebar() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <RepoFilter choices={[]} picked={[]} onPick={() => {}} onRegister={() => setOpen(true)} machineNames={false} nested onNest={() => {}} />
+        <ReposDialog open={open} onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+  render(<Sidebar />);
+  const button = screen.getByRole("button", { name: "リポジトリで絞り込む" });
+  await user.click(button);
+  await user.click(await screen.findByRole("menuitem", { name: "リポジトリを登録・解除…" }));
+  await screen.findByRole("dialog", { name: "リポジトリの登録" });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(button));
+});
 
 test("the repositories offered are those of the trusted folders but the registered ones, and picking one registers it", async () => {
   const user = userEvent.setup();

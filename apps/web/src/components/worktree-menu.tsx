@@ -10,6 +10,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent, type ReactElement }
 import type { RemoveWorktreeInput, RemoveWorktreeResult, WorktreeChanges } from "@gasho/plugin-sdk";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { StatusDot } from "@/components/status-badge";
+import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { forgetWorktree } from "@/lib/remembered-worktrees";
@@ -77,8 +78,9 @@ export function WorktreeContextMenu({
   onPick: (request: WorktreeActionRequest) => void;
   children: ReactElement;
 }) {
-  // Focus goes back to the row when the menu closes, unless a dialog is opening from it.
-  const picked = useRef(false);
+  // What was picked opens once the menu has closed and given the focus back to the row: the dialog then gives it back
+  // there too once it closes.
+  const picked = useRef<WorktreeActionRequest | null>(null);
   // Several can be removed while one of them can be; those that cannot are left out (the dialog tells why).
   const problem = selection
     ? selection.every((w) => problemOf(w) !== undefined)
@@ -86,13 +88,12 @@ export function WorktreeContextMenu({
       : undefined
     : problemOf(worktree);
   const pick = (action: WorktreeAction) => {
-    picked.current = true;
-    onPick({ action, worktree, ...(selection ? { worktrees: selection } : {}) });
+    picked.current = { action, worktree, ...(selection ? { worktrees: selection } : {}) };
   };
   return (
     <ContextMenu.Root
       onOpenChange={(open) => {
-        if (open) picked.current = false;
+        if (open) picked.current = null;
       }}
     >
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
@@ -100,8 +101,10 @@ export function WorktreeContextMenu({
         <ContextMenu.Content
           collisionPadding={8}
           className={MENU}
-          onCloseAutoFocus={(e) => {
-            if (picked.current) e.preventDefault();
+          onCloseAutoFocus={() => {
+            const request = picked.current;
+            picked.current = null;
+            if (request) onPick(request);
           }}
         >
           <ContextMenu.Label className="max-w-72 px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
@@ -157,6 +160,7 @@ export function WorktreeActionDialog({ request, onClose }: { request: WorktreeAc
  * browser shows the same, also while its working server is offline.
  */
 function NameDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose: () => void }) {
+  const back = useFocusBack();
   const current = worktree.name ?? "";
   const [name, setName] = useState(current);
   const [busy, setBusy] = useState(false);
@@ -195,10 +199,12 @@ function NameDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose
           className={DIALOG_PANEL}
           onEscapeKeyDown={keepOpenWhileComposing}
           onOpenAutoFocus={(e) => {
+            back.opened();
             e.preventDefault();
             input.current?.focus();
             input.current?.select();
           }}
+          onCloseAutoFocus={back.closed}
         >
           <Dialog.Title className="text-base font-semibold tracking-tight">名前を変更</Dialog.Title>
           <form onSubmit={submit}>
@@ -257,6 +263,7 @@ function NameDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose
  * press ("変更を捨てて削除") removes it all the same.
  */
 function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose: () => void }) {
+  const back = useFocusBack();
   const { machine, path, branch } = worktree;
   // As listed when the dialog opened: those that end leave the list before the answer comes. Those it ended before it
   // failed are left out then.
@@ -296,7 +303,7 @@ function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClo
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">worktree を削除しますか？</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
@@ -398,6 +405,7 @@ const FIELD =
  * Each one's name now and what it becomes show before anything is sent; only those that change are.
  */
 function BatchNameDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]; onClose: () => void }) {
+  const back = useFocusBack();
   // The names as the Gasho server has them now: once some were given and others failed, those given show as they are.
   const { machines } = useAppState();
   const [search, setSearch] = useState("");
@@ -444,9 +452,11 @@ function BatchNameDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]
           className={DIALOG_PANEL}
           onEscapeKeyDown={keepOpenWhileComposing}
           onOpenAutoFocus={(e) => {
+            back.opened();
             e.preventDefault();
             input.current?.focus();
           }}
+          onCloseAutoFocus={back.closed}
         >
           <Dialog.Title className="text-base font-semibold tracking-tight">{worktrees.length} 件の worktree の名前を変更</Dialog.Title>
           <form onSubmit={(e) => void submit(e)}>
@@ -532,6 +542,7 @@ function BatchNameDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]
  * 捨てて削除") removes them all the same.
  */
 function BatchRemoveDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]; onClose: () => void }) {
+  const back = useFocusBack();
   // As listed when the dialog opened: those that end leave the list before the answers come.
   const [targets] = useState(() =>
     worktrees.map((w) => {
@@ -580,7 +591,7 @@ function BatchRemoveDialog({ worktrees, onClose }: { worktrees: WorktreeSessions
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">{removable.length} 件の worktree を削除しますか？</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">

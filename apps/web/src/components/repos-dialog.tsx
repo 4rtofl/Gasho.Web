@@ -6,6 +6,7 @@ import { useId, useMemo, useState } from "react";
 import type { FolderRepo, MachineInfo, SessionCommand } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { ComboboxList, type ComboboxListOption } from "@/components/ui/combobox-list";
+import { useFocusBack } from "@/lib/focus-back";
 import { folderRepoName, registeredRepoName } from "@/lib/sessions";
 import { sendCommand, useAppState } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
@@ -38,6 +39,7 @@ function repoOptions(m: MachineInfo): ComboboxListOption[] | undefined {
 
 export function ReposDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { machines } = useAppState();
+  const back = useFocusBack();
   return (
     <Dialog.Root
       open={open}
@@ -50,6 +52,8 @@ export function ReposDialog({ open, onClose }: { open: boolean; onClose: () => v
         <Dialog.Content
           className={cn(DIALOG_PANEL, "w-[min(36rem,calc(100vw-2rem))] space-y-5")}
           onEscapeKeyDown={keepOpenWhileComposing}
+          onOpenAutoFocus={back.opened}
+          onCloseAutoFocus={back.closed}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">

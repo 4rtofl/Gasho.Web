@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { MachineInfo } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
 import { SessionActionDialog, SessionContextMenu, type SessionActionRequest } from "@/components/session-menu";
@@ -29,6 +30,32 @@ test("the menu of a session's tab opens with a right-click and picks what to do 
   await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "API の修正" }) });
   await user.click(screen.getByRole("menuitem", { name: "フォーク…" }));
   expect(onPick).toHaveBeenCalledWith({ action: "fork", machine: expect.objectContaining({ id: "mac" }), session: tab });
+});
+
+test("a dialog opened from the menu gives the focus back to the tab once it closes", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [mac()] });
+  function Tab() {
+    const [request, setRequest] = useState<SessionActionRequest | null>(null);
+    return (
+      <>
+        <SessionContextMenu machine={mac()} session={tab} onPick={setRequest}>
+          <button type="button">API の修正</button>
+        </SessionContextMenu>
+        <SessionActionDialog request={request} onClose={() => setRequest(null)} />
+      </>
+    );
+  }
+  render(<Tab />);
+  const button = screen.getByRole("button", { name: "API の修正" });
+  button.focus();
+  await user.pointer({ keys: "[MouseRight]", target: button });
+  await user.keyboard("{ArrowDown}{Enter}");
+  const dialog = await screen.findByRole("dialog", { name: "名前を変更" });
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(button));
 });
 
 test.each([

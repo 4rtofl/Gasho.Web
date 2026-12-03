@@ -1,5 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { WorktreeActionDialog, WorktreeContextMenu, type WorktreeActionRequest } from "@/components/worktree-menu";
 import { worktreesByLastUse } from "@/lib/sessions";
@@ -22,6 +23,33 @@ test("a worktree's menu names its branch under the name given to it, where the p
   expect(screen.getByText("ブランチ feat/255-worktree-name")).toBeTruthy();
   await user.click(screen.getByRole("menuitem", { name: "名前を変更…" }));
   expect(onPick).toHaveBeenCalledWith({ action: "rename", worktree });
+});
+
+test("a dialog opened from the menu gives the focus back to the row once it closes", async () => {
+  const user = userEvent.setup();
+  const worktree = worktreeOf();
+  await connectHub({ machines: [worktree.machine] });
+  function Row() {
+    const [request, setRequest] = useState<WorktreeActionRequest | null>(null);
+    return (
+      <>
+        <WorktreeContextMenu worktree={worktree} onPick={setRequest}>
+          <button type="button">feat/255</button>
+        </WorktreeContextMenu>
+        {request && <WorktreeActionDialog request={request} onClose={() => setRequest(null)} />}
+      </>
+    );
+  }
+  render(<Row />);
+  const row = screen.getByRole("button", { name: "feat/255" });
+  row.focus();
+  await user.pointer({ keys: "[MouseRight]", target: row });
+  await user.keyboard("{ArrowDown}{Enter}");
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(row));
 });
 
 test("a name is given to a worktree with the dialog open until the Gasho server answers, and taken away to show its branch again", async () => {

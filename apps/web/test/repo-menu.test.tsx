@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { RegisteredRepo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { RepoActionDialog, RepoContextMenu, type RepoActionRequest } from "@/components/repo-menu";
@@ -38,6 +39,30 @@ test("once taken off, its worktrees with sessions stay in the list, and those wi
   expect(unregisterRepoPlan([mac()], [gone], "mac", "/w/gasho")).toEqual({ staying: 1, sessions: 2, leaving: 2 });
   // Another working server's repository of the same folder is not this one.
   expect(unregisterRepoPlan([mac(), machine("pc", [], { repos: [GASHO] })], [], "pc", "/w/gasho")).toEqual({ staying: 0, sessions: 0, leaving: 3 });
+});
+
+test("the dialog opened from a category's menu gives the focus back to its heading once it closes", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [mac()] });
+  function Heading() {
+    const [picked, setPicked] = useState<RepoActionRequest | null>(null);
+    return (
+      <>
+        <RepoContextMenu repo={request} onPick={setPicked}>
+          <button type="button">Gasho</button>
+        </RepoContextMenu>
+        <RepoActionDialog request={picked} onClose={() => setPicked(null)} />
+      </>
+    );
+  }
+  render(<Heading />);
+  const heading = screen.getByRole("button", { name: "Gasho" });
+  heading.focus();
+  await user.pointer({ keys: "[MouseRight]", target: heading });
+  await user.click(screen.getByRole("menuitem", { name: "登録を外す…" }));
+  await user.click(await screen.findByRole("button", { name: "キャンセル" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
 test("a category's menu names the repository and its folder, and picks taking it off; it cannot while the server is offline", async () => {

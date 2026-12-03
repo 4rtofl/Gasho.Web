@@ -8,6 +8,7 @@ import { useRef, useState, type FormEvent, type ReactElement, type ReactNode } f
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { canDo, sessionAgent } from "@/lib/agents";
+import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { go, parseHash, useRoute } from "@/lib/route";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
@@ -87,17 +88,17 @@ export function SessionContextMenu({
   onPick: (request: SessionActionRequest) => void;
   children: ReactElement;
 }) {
-  // Focus goes back to the item when the menu closes, unless a dialog is opening from it.
-  const picked = useRef(false);
+  // What was picked opens once the menu has closed and given the focus back to the item: the dialog then gives it back
+  // there too once it closes.
+  const picked = useRef<SessionActionRequest | null>(null);
   const unavailable = sessionActionsUnavailable(machine);
   const pick = (action: SessionAction) => {
-    picked.current = true;
-    onPick({ action, machine, session });
+    picked.current = { action, machine, session };
   };
   return (
     <ContextMenu.Root
       onOpenChange={(open) => {
-        if (open) picked.current = false;
+        if (open) picked.current = null;
       }}
     >
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
@@ -105,8 +106,10 @@ export function SessionContextMenu({
         <ContextMenu.Content
           collisionPadding={8}
           className={MENU}
-          onCloseAutoFocus={(e) => {
-            if (picked.current) e.preventDefault();
+          onCloseAutoFocus={() => {
+            const request = picked.current;
+            picked.current = null;
+            if (request) onPick(request);
           }}
         >
           <ContextMenu.Label className="truncate px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">{sessionLabel(session)}</ContextMenu.Label>
@@ -162,6 +165,7 @@ interface DialogProps {
 
 /** Renaming a session, or forking it under a new name. */
 function NameDialog({ request: { action, machine, session }, onClose }: DialogProps) {
+  const back = useFocusBack();
   const fork = action === "fork";
   const current = sessionLabel(session);
   const [name, setName] = useState(() => (fork ? forkName(current) : current));
@@ -212,10 +216,12 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
           className={DIALOG_PANEL}
           onEscapeKeyDown={keepOpenWhileComposing}
           onOpenAutoFocus={(e) => {
+            back.opened();
             e.preventDefault();
             input.current?.focus();
             input.current?.select();
           }}
+          onCloseAutoFocus={back.closed}
         >
           <Dialog.Title className="text-base font-semibold tracking-tight">{fork ? "フォーク" : "名前を変更"}</Dialog.Title>
           {notice ? (
@@ -288,6 +294,7 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
 
 /** Removing a session: its Claude Code ends, and its conversation stays on the working server. */
 function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: DialogProps & { rowAfter?: RowAfterRemoval }) {
+  const back = useFocusBack();
   const route = useRoute();
   const { machines } = useAppState();
   const tabsHidden = hidesSessionTabs(useSessionListMode());
@@ -351,7 +358,7 @@ function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: Dial
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">セッションを削除しますか？</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
