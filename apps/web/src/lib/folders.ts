@@ -1,5 +1,5 @@
 // The folders of the launcher: the names a new folder or a clone may have and the folder a clone goes into, as
-// gasho-daemon decides them (apps/daemon/src/folders.ts), and the folders offered to start a session in.
+// gasho-daemon decides them (folders.ts of gasho-daemon), and the folders offered to start a session in.
 
 /** How long to wait for a clone's answer, a little longer than the Gasho server does: gasho-daemon stops a clone after 10 minutes. */
 export const CLONE_WAIT_MS = 660_000;

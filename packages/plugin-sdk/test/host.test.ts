@@ -10,6 +10,36 @@ import type { FromHost, SessionWire, ToHost } from "@gasho/protocol";
 const sdk = path.resolve(import.meta.dirname, "..");
 const repo = path.resolve(sdk, "../..");
 
+/**
+ * What gasho-daemon's plugin-host (plugin-host.ts in 4rtofl/Gasho, as of gasho-daemon 0.41.0) does with a daemon.js:
+ * forked with Node.js's IPC channel (at fd 3), it imports daemon.js on "init" and takes its default export, runs
+ * `start`, answers a "call" with what the method returned, and runs `stop` on "stop" before it ends. Only what the test
+ * below needs of it: a session's repo(), and no gh nor events.
+ */
+const PLUGIN_HOST = `
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+let def;
+let ctx;
+process.on("message", async (m) => {
+  if (m.t === "init") {
+    def = (await import(pathToFileURL(process.argv[2]).href)).default;
+    if (!def || typeof def !== "object" || typeof def.methods !== "object" || def.methods === null) throw new Error("daemon.js does not export a plugin");
+    ctx = { machine: m.machine, settings: m.settings, dataDir: m.local.dataDir, folders: () => [...m.local.folders], log: console.log, emit() {} };
+    await def.start?.(ctx);
+    process.send({ t: "ready" });
+  } else if (m.t === "call") {
+    const w = m.session;
+    const session = { ...w, repo: (p) => ({ dir: path.join(w.cwd, w.repos.find((r) => r.path === p).path) }) };
+    const data = await def.methods[m.method](m.params, { ...ctx, settings: m.settings, session, signal: new AbortController().signal });
+    process.send({ t: "result", id: m.id, ok: true, data });
+  } else if (m.t === "stop") {
+    await def.stop?.();
+    process.exit(0);
+  }
+});
+`;
+
 // A daemon part that uses what it is given: start tells what it sees of the settings and the folders whenever that
 // changes (event "seen"); stop writes "stopped" in its folder, and with the setting "stuck" never ends.
 const PLUGIN = `
@@ -314,7 +344,8 @@ test("daemon.js run without gasho-daemon's socket says why and ends", { timeout:
 
 test("imported, daemon.js only exports the plugin: gasho-daemon's plugin-host runs it as before", { timeout: 30_000 }, async () => {
   // plugin-host's fd 3 is its IPC channel: a daemon.js that took it for its socket would break the channel.
-  const host = path.join(repo, "apps/daemon/src/plugin-host.ts");
+  const host = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-plugin-host-")), "plugin-host.mjs");
+  fs.writeFileSync(host, PLUGIN_HOST);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-sdk-data-"));
   const child: ChildProcess = fork(host, [daemonJs], { stdio: ["ignore", "pipe", "pipe", "ipc"], serialization: "json" });
   children.add(child);

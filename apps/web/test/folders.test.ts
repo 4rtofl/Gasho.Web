@@ -1,31 +1,49 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import * as daemon from "../../daemon/src/folders.ts";
 import { childPath, clonePath, cloneProblem, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "../src/lib/folders.ts";
 
+// What gasho-daemon answers (folderNameProblem, repoProblem and repoFolderName of folders.ts in 4rtofl/Gasho, as of
+// gasho-daemon 0.41.0): the launcher must take what it takes, and name a clone's folder as it does.
+const OWNER_NAME = "リポジトリは「owner/name」か、GitHub のリポジトリの URL で指定してください。";
+
 test("the launcher takes the folder names and repositories gasho-daemon takes, and names a clone's folder as it does", () => {
-  for (const name of ["ws", "", " ws", ".", "..", "a/b", "-x", "a\nb", "日本語", ".config", "x".repeat(255), "x".repeat(256), "あ".repeat(85), "あ".repeat(86)]) {
-    assert.equal(folderNameProblem(name), daemon.folderNameProblem(name), JSON.stringify(name));
-  }
-  const repos = [
-    "cli/cli",
-    "cli",
-    "github.com/cli/cli",
-    "https://github.com/cli/cli.git",
-    "https://github.com/cli/cli/",
-    "git@github.com:cli/go-gh.git",
-    "ssh://git@github.com/cli/go-gh.git",
-    "",
-    "-c",
-    "owner/repo extra",
-    "http://github.com/cli/cli",
-    "owner/..",
-    "a/b/c/d",
-    "owner/.git",
+  const names: [string, string | undefined][] = [
+    ["ws", undefined],
+    ["", "フォルダーの名前を入れてください。"],
+    [" ws", "フォルダーの名前の前後に空白は使えません。"],
+    [".", "この名前は使えません。"],
+    ["..", "この名前は使えません。"],
+    ["a/b", "フォルダーの名前に / は使えません。"],
+    ["-x", "「-」で始まる名前は使えません。"],
+    ["a\nb", "フォルダーの名前に改行や制御文字は使えません。"],
+    ["日本語", undefined],
+    [".config", undefined],
+    ["x".repeat(255), undefined],
+    ["x".repeat(256), "フォルダーの名前が長すぎます。"],
+    ["あ".repeat(85), undefined],
+    ["あ".repeat(86), "フォルダーの名前が長すぎます。"],
   ];
-  for (const repo of repos) {
-    assert.equal(repoProblem(repo), daemon.repoProblem(repo), repo);
-    assert.equal(repoFolderName(repo), daemon.repoFolderName(repo), repo);
+  for (const [name, problem] of names) assert.equal(folderNameProblem(name), problem, JSON.stringify(name));
+  // The repository, what is wrong with it, and the folder a clone of it goes to.
+  const repos: [string, string | undefined, string | undefined][] = [
+    ["cli/cli", undefined, "cli"],
+    ["cli", undefined, "cli"],
+    ["github.com/cli/cli", undefined, "cli"],
+    ["https://github.com/cli/cli.git", undefined, "cli"],
+    ["https://github.com/cli/cli/", undefined, "cli"],
+    ["git@github.com:cli/go-gh.git", undefined, "go-gh"],
+    ["ssh://git@github.com/cli/go-gh.git", undefined, "go-gh"],
+    ["", "clone するリポジトリを入れてください。", undefined],
+    ["-c", OWNER_NAME, undefined],
+    ["owner/repo extra", OWNER_NAME, "repo extra"],
+    ["http://github.com/cli/cli", OWNER_NAME, "cli"],
+    ["owner/..", OWNER_NAME, undefined],
+    ["a/b/c/d", OWNER_NAME, "d"],
+    ["owner/.git", undefined, undefined],
+  ];
+  for (const [repo, problem, folder] of repos) {
+    assert.equal(repoProblem(repo), problem, repo);
+    assert.equal(repoFolderName(repo), folder, repo);
   }
 });
 

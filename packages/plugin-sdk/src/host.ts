@@ -1,6 +1,6 @@
 // What runs a plugin's daemon part when Node.js runs its daemon.js itself (`node daemon.js`, docs/plugins.md):
 // gasho-plugin build puts it into daemon.js. It does what gasho-daemon's plugin-host does for a daemon.js it imports
-// (apps/daemon/src/plugin-host.ts of Gasho), over a Unix socket at fd 3 instead of Node.js's IPC: gasho-daemon tells
+// (plugin-host.ts of gasho-daemon), over a Unix socket at fd 3 instead of Node.js's IPC: gasho-daemon tells
 // it the plugin and its settings ("init") and sends it the calls of the plugin's web part ("call"), one message per
 // line of JSON (ToHost, FromHost of @gasho/protocol). It runs `start`, answers each call with what the method returned,
 // and runs `stop` before it ends, also when the socket closes (gasho-daemon is gone). What the plugin asks gh for

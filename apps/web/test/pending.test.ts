@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TranscriptEntry } from "@gasho/protocol";
-import { safeFileName } from "../../daemon/src/managed.ts";
 import { notRecordedYet, pendingShown, recorded, recordedAsSent, savedName, SENT_GRACE_MS, type PendingMessage, type SentAs } from "../src/lib/pending.ts";
 
 const message = (text: string, extra: Partial<PendingMessage> = {}): PendingMessage => ({
@@ -110,9 +109,22 @@ test("one sent again with the same text is found neither by the entry of the one
 });
 
 test("a file's name is matched as gasho-daemon saves it", () => {
-  const names = ["notes.txt", "my notes.txt", "画面 1.png", "Cafe\u0301.txt", "🙏.png", "../../etc/passwd", "..\\secret.txt"];
-  names.push(".env", "a;b|c$(d).sh", "", `${"x".repeat(150)}.pdf`);
-  for (const name of names) assert.equal(savedName(name), safeFileName(name), JSON.stringify(name));
+  // The name sent, and the name gasho-daemon saves it under (safeFileName of managed.ts in 4rtofl/Gasho, as of
+  // gasho-daemon 0.41.0).
+  const names: [string, string][] = [
+    ["notes.txt", "notes.txt"],
+    ["my notes.txt", "my_notes.txt"],
+    ["画面 1.png", "画面_1.png"],
+    ["Cafe\u0301.txt", "Caf\u00e9.txt"],
+    ["🙏.png", "png"],
+    ["../../etc/passwd", "passwd"],
+    ["..\\secret.txt", "secret.txt"],
+    [".env", "env"],
+    ["a;b|c$(d).sh", "a_b_c_d_.sh"],
+    ["", "file"],
+    [`${"x".repeat(150)}.pdf`, `${"x".repeat(96)}.pdf`],
+  ];
+  for (const [name, saved] of names) assert.equal(savedName(name), saved, JSON.stringify(name));
 });
 
 test("a message waiting on the working server is shown while the session has messages waiting there", () => {

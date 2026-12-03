@@ -65,7 +65,7 @@ export function recorded(p: Pick<PendingMessage, "text" | "after">, entries: rea
 /** A file sent with a message, as gasho-daemon mentions it after the text: "@<attachments>/<session>/<time>-<n>-<name>". */
 const ATTACHED_RE = /@(\S*\/gasho\/attachments\/\S+)/g;
 
-/** A file's name as gasho-daemon saves it (safeFileName in apps/daemon/src/managed.ts). */
+/** A file's name as gasho-daemon saves it (safeFileName in managed.ts of gasho-daemon). */
 export function savedName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? "";
   const cleaned = base.normalize("NFC").replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^[._]+/, "");
