@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Download, FileText, Film, ImageIcon, ImageOf
 import { Dialog } from "radix-ui";
 import { createContext, useContext, useEffect, useState, type KeyboardEvent } from "react";
 import type { SentFile, SentFiles as Sent } from "@gasho/protocol";
+import { useFocusBack } from "@/lib/focus-back";
 import { fileName, mediaUrl, sentFilesLayout } from "@/lib/sent-files";
 import { cn } from "@/lib/utils";
 
@@ -190,6 +191,8 @@ function Viewer({
     setActual(false);
     setFailed(false);
   }, [index]);
+  // It has no Dialog.Trigger, which Radix would give the focus back to: the picture it was opened from gets it.
+  const back = useFocusBack();
   if (!file) return null;
   const name = fileName(file.path);
   const src = url(file);
@@ -210,6 +213,8 @@ function Viewer({
         <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/90 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
           onKeyDown={onKeyDown}
+          onOpenAutoFocus={back.opened}
+          onCloseAutoFocus={back.closed}
           className="fixed inset-0 z-[91] flex flex-col text-white outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0"
           style={{ padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" }}
         >

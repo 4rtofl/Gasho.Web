@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SentFiles as Sent } from "@gasho/protocol";
 import { expect, test } from "vitest";
@@ -45,6 +45,18 @@ test("images are read from the session's working server, and open in a viewer th
 
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the viewer opened with the keyboard gives the focus back to the image once it closes", async () => {
+  const user = userEvent.setup();
+  show({ files: [shot, plan] });
+  const button = screen.getByRole("button", { name: "shot.png" });
+  button.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("dialog", { name: "shot.png" })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(button));
 });
 
 test("an image that cannot be read says so in its place", () => {
