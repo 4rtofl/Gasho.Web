@@ -39,6 +39,16 @@ test("how long ago something was: just now within 45 seconds, then minutes, hour
   assert.equal(relativeTime(now - 3 * 86400_000, now), "3 日前");
 });
 
+test("in days, it counts the dates of the calendar: 昨日 is yesterday's date, whatever the hour", () => {
+  const morning = new Date(2026, 11, 4, 9, 0).getTime();
+  assert.equal(relativeTime(new Date(2026, 11, 3, 0, 30).getTime(), morning), "昨日");
+  assert.equal(relativeTime(new Date(2026, 11, 2, 23, 0).getTime(), morning), "一昨日");
+  assert.equal(relativeTime(new Date(2026, 11, 5, 23, 0).getTime(), morning), "明日");
+  const midnight = new Date(2026, 11, 4, 0, 30).getTime();
+  assert.equal(relativeTime(new Date(2026, 11, 2, 23, 0).getTime(), midnight), "一昨日");
+  assert.equal(relativeTime(new Date(2026, 10, 30, 12, 0).getTime(), midnight), "4 日前");
+});
+
 test("a time of day is shown as hours and minutes, and nothing for a time that is not one", () => {
   assert.match(clockTime("2026-11-14T16:05:00Z"), /^\d{2}:\d{2}$/);
   assert.equal(clockTime(undefined), "");

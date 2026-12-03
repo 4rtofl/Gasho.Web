@@ -10,7 +10,14 @@ export function relativeTime(ms: number | undefined, now = Date.now()): string {
   if (abs < 45) return "たった今";
   if (abs < 3600) return rtf.format(Math.round(sec / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(sec / 3600), "hour");
-  return rtf.format(Math.round(sec / 86400), "day");
+  // In days, the dates of the calendar: 「昨日」 is yesterday's date, whatever the hour.
+  return rtf.format(dayNumber(ms) - dayNumber(now), "day");
+}
+
+/** The local date of `ms` as a number of days, one more each day (also over a change of summer time). */
+function dayNumber(ms: number): number {
+  const d = new Date(ms);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
 }
 
 /** How long ago `since` was, for something still going on: "40秒", "12分", "1時間5分", "2日". */
