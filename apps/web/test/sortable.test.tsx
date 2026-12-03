@@ -73,6 +73,20 @@ test("an item dragged past the middle of the others goes there, and the order is
   expect(onClick).not.toHaveBeenCalled();
 });
 
+test("a drop where the drag began tells nothing, though items went or came meanwhile", async () => {
+  const onCommit = vi.fn();
+  const { rerender } = render(<List ids={["a", "b", "c"]} onCommit={onCommit} />);
+  press("c", 100);
+  moveTo(110);
+  await waitFor(() => expect(screen.getByText("ドラッグ中")).toBeTruthy());
+  // b's session ended, and n's started.
+  rerender(<List ids={["n", "a", "c"]} onCommit={onCommit} />);
+  expect(shown()).toEqual(["n", "a", "c"]);
+  fireEvent.pointerUp(window, { pointerId: 1 });
+  expect(onCommit).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
 test("Esc while dragging puts the order back and tells nothing", async () => {
   const onCommit = vi.fn();
   const onClick = vi.fn();

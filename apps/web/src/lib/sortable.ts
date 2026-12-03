@@ -543,7 +543,12 @@ class Sorter {
     swallowClick(!keep);
     // What is on screen now is what the drop keeps.
     const next = keep ? this.order : d.before;
-    const changed = next.some((id, i) => id !== d.before[i]);
+    // Against the order the items would show in had the dragged one stayed: one that came meanwhile goes first, and
+    // one that went is left out (useSortable), which is no move of the person's.
+    const placed = new Set(d.before);
+    const now = new Set(next);
+    const stayed = [...next.filter((id) => !placed.has(id)), ...d.before.filter((id) => now.has(id))];
+    const changed = !same(next, stayed);
     this.settling = { id: d.id, shown: d.shown };
     this.set.dragging(false);
     this.set.preview(null);
