@@ -8,20 +8,22 @@ import { sendCommand } from "@/lib/store";
  * Nothing while it is hibernated. What was sent to it stays on the working server meanwhile.
  */
 export function HibernationNotice({ machine, session: s }: { machine: MachineInfo; session: SessionInfo }) {
-  const [error, setError] = useState<string>();
+  // With the state of the session it was asked in: once the session comes back or fails again, that shows instead.
+  const [error, setError] = useState<{ text: string; state: string }>();
   const [asking, setAsking] = useState(false);
   const note = hibernationNote(s);
   if (!note || !machine.connected) return null;
   const failed = s.hibernation === "hibernated" && s.resumeError !== undefined;
+  const state = `${s.hibernation}\n${s.resumeError}`;
 
   const wake = async () => {
     setAsking(true);
     setError(undefined);
     try {
       const r = await sendCommand(machine.id, { type: "session.wake", sessionId: s.sessionId });
-      if (!r.ok) setError(r.error);
+      if (!r.ok && r.error !== undefined) setError({ text: r.error, state });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError({ text: e instanceof Error ? e.message : String(e), state });
     } finally {
       setAsking(false);
     }
@@ -29,7 +31,7 @@ export function HibernationNotice({ machine, session: s }: { machine: MachineInf
 
   return (
     <div role={failed ? "alert" : "status"} className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs">
-      <p className={failed ? "min-w-0 flex-1 text-red-400" : "min-w-0 flex-1 text-muted-foreground"}>{error ?? note}</p>
+      <p className={failed ? "min-w-0 flex-1 text-red-400" : "min-w-0 flex-1 text-muted-foreground"}>{error?.state === state ? error.text : note}</p>
       {failed && (
         <button
           type="button"

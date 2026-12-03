@@ -41,6 +41,23 @@ test("a session that could not come back says why, keeps what was sent, and can 
   expect(screen.getByRole("alert").textContent).toContain("このセッションは見つかりません。");
 });
 
+test("an answer that could not wake it shows only while the session stays as it was", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub();
+  const { rerender } = show({ hibernation: "hibernated", resumeError: "A" });
+  await user.click(screen.getByRole("button", { name: "もう一度再開" }));
+  await hub.answer({ ok: false, error: "応答がありませんでした。" });
+  expect(screen.getByRole("alert").textContent).toContain("応答がありませんでした。");
+
+  // Woken from elsewhere: coming back, then failing again for another reason.
+  const resuming = session("s1", { hibernation: "resuming" });
+  rerender(<HibernationNotice machine={machine("m1", [resuming])} session={resuming} />);
+  expect(screen.getByRole("status").textContent).toContain("Claude Code を再開しています。");
+  const failedAgain = session("s1", { hibernation: "hibernated", resumeError: "B" });
+  rerender(<HibernationNotice machine={machine("m1", [failedAgain])} session={failedAgain} />);
+  expect(screen.getByRole("alert").textContent).toContain("再開できませんでした：B");
+});
+
 test("the state of a hibernated session is the dot of an idle one, and one coming back says so", () => {
   const { rerender } = render(<StatusBadge status="idle" hibernation="hibernated" />);
   expect(screen.getByRole("img", { name: "待機中" })).toBeTruthy();
