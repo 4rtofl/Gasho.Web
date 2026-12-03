@@ -82,9 +82,12 @@ export function newFileNameProblem(name: string): string | undefined {
   return undefined;
 }
 
-/** How many lines a text has, as an editor counts them (a last line break does not start one more). */
+/**
+ * How many lines a text has, as an editor counts them (a last line break does not start one more), with any of the line
+ * breaks the file view splits it by (CRLF, CR, LF).
+ */
 export function lineCount(text: string): number {
   if (text === "") return 0;
-  const breaks = text.match(/\n/g)?.length ?? 0;
-  return text.endsWith("\n") ? breaks : breaks + 1;
+  const breaks = text.match(/\r\n|\r|\n/g)?.length ?? 0;
+  return /[\r\n]$/.test(text) ? breaks : breaks + 1;
 }

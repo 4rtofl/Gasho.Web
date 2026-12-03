@@ -62,6 +62,10 @@ test("sizes and line counts read naturally", () => {
   assert.equal(lineCount("a"), 1);
   assert.equal(lineCount("a\n"), 1);
   assert.equal(lineCount("a\nb"), 2);
+  // Lines as the text shows them, with whichever line breaks the file has.
+  assert.equal(lineCount("a\r\nb\r\n"), 2);
+  assert.equal(lineCount("a\rb\rc\r"), 3);
+  assert.equal(lineCount("a\rb"), 2);
 });
 
 test("a new file's name is one name, without spaces around it or control characters", () => {
