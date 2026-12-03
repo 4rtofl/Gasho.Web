@@ -1,0 +1,61 @@
+# Gasho.Web
+
+[Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）、プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）と gasho-daemon は、4rtofl/Gasho に残っている。
+
+| 場所 | 中身 |
+|---|---|
+| `apps/web` | Gasho の画面（React と Vite）。Gasho サーバーが配る |
+| `packages/plugin-sdk` | プラグインを書くための SDK。型、Gasho の部品、ビルドのコマンド（`gasho-plugin build`） |
+| `packages/protocol` | 画面・Gasho サーバー・gasho-daemon がやりとりする型。4rtofl/Gasho の `packages/protocol` の写し（下を参照） |
+| `e2e` | Playwright の E2E テスト。公開済みの gasho-hub と gasho-daemon を起動して、ビルドした画面を Chromium と WebKit で操作する |
+
+## Gasho から移したこと
+
+4rtofl/Gasho の main の `3cbef57854c286c84fca5d03974444d7735f223f`（2026-12-03）から、`apps/web`・`packages/plugin-sdk`・`packages/protocol`・`e2e` と、ワークスペースに要るルートのファイル（`package.json`・`package-lock.json`・`tsconfig.base.json`・`.gitignore`）を、`git filter-repo` で履歴ごと移した（4rtofl/Gasho.Web#2、4rtofl/Gasho.Epic#2）。
+
+- 移した履歴は、このリポジトリの最初のコミット（`69d60dd`、LICENSE だけ）の上につないだ。LICENSE は Gasho と同じ MPL 2.0 なので、Gasho からは持ってきていない
+- コミットの文の `#123` は Gasho の Issue と PR を指すので、`4rtofl/Gasho#123` に書き換えた
+- SDK の公開のタグ（`plugin-sdk-v*`）も持ってきた
+- `packages/protocol` は写しで、4rtofl/Gasho の `packages/protocol` を正とする。届け方が 4rtofl/Gasho.Hub#1 で決まったら、それに置き換える
+- 画面の中には、まだ 4rtofl/Gasho を指す文字列とリンクがある（「端末」の画面に出す登録のコマンド、更新の差分へのリンク）。4rtofl/Gasho.Web#2 で直す
+
+## 開発
+
+Node.js 24 以上で動かす。
+
+```bash
+npm ci
+npm run typecheck   # 型の検査
+npm test            # 単体テスト（画面の部品は Vitest、ほかは node --test）
+npm run web:build   # 画面を apps/web/dist にビルドする
+npm run web:dev     # Vite。/ws・/api・/plugins・/media は Gasho サーバー（既定は 127.0.0.1:7740、GASHO_HUB_DEV で変える）に中継する
+```
+
+Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
+
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` を流す。E2E は CI では流さない。
+
+### E2E テスト
+
+E2E は、4rtofl/Gasho から公開済みの `@4rtofl/gasho-hub` と `@4rtofl/gasho-daemon`（GitHub Packages）を起動する。初回だけ、GitHub Packages から入れられるようにし、ブラウザーを入れる。
+
+```bash
+gh auth refresh -s read:packages
+npm config set @4rtofl:registry https://npm.pkg.github.com
+npm config set //npm.pkg.github.com/:_authToken "$(gh auth token)"
+npx playwright install chromium webkit
+```
+
+```bash
+npm run e2e                         # 画面をビルドしてから、全部のテストを流す
+npm run e2e -- --project chromium   # Chromium だけ。後ろに Playwright の引数を付けられる
+```
+
+- 起動する版は、移したときの Gasho の版（gasho-hub 0.28.1、gasho-daemon 0.41.0）に固定している（`e2e/harness/gasho.ts`）。テストの始めに `e2e/.gasho/` へ npm で入れる
+- 別の版で流すときは `GASHO_E2E_HUB_VERSION`・`GASHO_E2E_DAEMON_VERSION` に版を入れる
+- まだ公開していない Gasho の変更で流すときは、`GASHO_E2E_HUB_CLI`・`GASHO_E2E_DAEMON_CLI` に、Node.js で動かすファイル（4rtofl/Gasho の clone の `apps/hub/src/cli.ts`・`apps/daemon/src/cli.ts`）を入れる
+- テストごとに `/tmp/ge2e-*` に置き場を作り、Gasho サーバーを 127.0.0.1 の空いているポートで起動する。ふだん使う Gasho サーバー・gasho-daemon・Claude Code の設定と会話には触れない
+
+## ライセンス
+
+[Mozilla Public License 2.0](LICENSE)
