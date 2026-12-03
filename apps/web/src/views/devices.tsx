@@ -53,7 +53,7 @@ function CodePanel({ code }: { code: PairingCode }) {
 }
 
 export function DevicesView() {
-  const { machines } = useAppState();
+  const { machines, connected } = useAppState();
   const now = useNow();
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [code, setCode] = useState<PairingCode>();
@@ -68,9 +68,10 @@ export function DevicesView() {
     }
   }, []);
 
+  // Read again as working servers come and go, and as the page connects to the Gasho server again.
   useEffect(() => {
     void reload();
-  }, [reload, machines.length]);
+  }, [reload, machines.length, connected]);
 
   const online = useMemo(() => new Set(machines.filter((m) => m.connected).map((m) => m.id)), [machines]);
 
