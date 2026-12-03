@@ -50,6 +50,14 @@ test("live entries that came after the latest page was read stay below it", () =
   assert.equal(t.total, 272);
 });
 
+test("a live entry recorded in the same millisecond as the latest page's last one, after it was read, stays below it", () => {
+  const same = { ...entry(270), ts: entry(269).ts };
+  const cur = { entries: [...range(100, 270), same], start: 100, total: 271, loading: true };
+  const t = takePage(cur, { entries: range(190, 270), start: 190, total: 270 });
+  assert.deepEqual(uuids(t.entries), uuids(range(100, 271)));
+  assert.equal(t.total, 271);
+});
+
 test("a brand-new session's empty latest page, read before the live entries that came, keeps them and counts them", () => {
   const cur = { entries: range(0, 2), start: 0, total: 2, loading: true };
   const t = takePage(cur, { entries: [], start: 0, total: 0 });

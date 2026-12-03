@@ -47,8 +47,9 @@ export function takePage(cur: TranscriptState | undefined, page: TranscriptPage)
   // Keep live entries that arrived after the page was read.
   const extra = had.slice(Math.max(at, 0)).filter((e) => e.uuid && !page.entries.some((p) => sameEntry(p, e)));
   const lastTs = page.entries.at(-1)?.ts;
-  // With an empty page (a brand-new session) every live entry is newer than the page.
-  const tail = lastTs ? extra.filter((e) => e.ts && e.ts > lastTs) : extra;
+  // With an empty page (a brand-new session) every live entry is newer than the page. One not in the page that was
+  // recorded in the same millisecond as its last entry came after the page was read.
+  const tail = lastTs ? extra.filter((e) => e.ts && e.ts >= lastTs) : extra;
   return {
     entries: [...kept, ...page.entries, ...tail],
     start: cur && kept.length > 0 ? cur.start : page.start,
