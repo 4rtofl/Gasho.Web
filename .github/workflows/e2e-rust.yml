@@ -1,0 +1,106 @@
+# The end-to-end tests against the Rust Gasho server (gasho-hub of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
+# 4rtofl/Gasho.Daemon), each built from its repository (main, or the refs given), which e2e/harness/gasho.ts runs in place
+# of the published packages (GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN): step 6 of 4rtofl/Gasho.Hub#4. Neither needs
+# GitHub Packages, which ci.yml cannot read. It takes long (two Rust builds and every spec in two browsers): it runs when
+# the harness or this file changes, and by hand.
+name: E2E (Rust)
+
+on:
+  workflow_dispatch:
+    inputs:
+      hub-ref:
+        description: 4rtofl/Gasho.Hub のブランチ・タグ・コミット
+        default: main
+      daemon-ref:
+        description: 4rtofl/Gasho.Daemon のブランチ・タグ・コミット
+        default: main
+  pull_request:
+    paths:
+      - e2e/harness/**
+      - .github/workflows/e2e-rust.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-rust-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        include:
+          - app: hub
+            repo: 4rtofl/Gasho.Hub
+          - app: daemon
+            repo: 4rtofl/Gasho.Daemon
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ (matrix.app == 'hub' && inputs.hub-ref) || (matrix.app == 'daemon' && inputs.daemon-ref) || 'main' }}
+          path: src
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/target
+          key: e2e-rust-${{ matrix.app }}-${{ runner.os }}-${{ hashFiles('src/Cargo.lock') }}
+          restore-keys: e2e-rust-${{ matrix.app }}-${{ runner.os }}-
+      # Gasho.Daemon's rust-toolchain.toml picks its Rust; Gasho.Hub builds with the runner's stable, as its CI does.
+      - run: cargo build --release --locked
+        working-directory: src
+      # As the releases lay them out: gasho-daemon beside gasho-terminal-host and claude-plugin/ (Gasho.Daemon's README).
+      - name: lay out the program
+        run: |
+          mkdir out
+          if [ "${{ matrix.app }}" = hub ]; then
+            cp src/target/release/gasho-hub out/
+          else
+            cp src/target/release/gasho-daemon src/target/release/gasho-terminal-host out/
+            cp -R src/claude-plugin out/
+          fi
+          git -C src rev-parse HEAD > out/COMMIT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gasho-${{ matrix.app }}
+          path: out
+          retention-days: 3
+
+  e2e:
+    name: e2e
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gasho-*
+          path: ${{ runner.temp }}/gasho
+      - name: the programs
+        run: |
+          chmod +x "$RUNNER_TEMP"/gasho/gasho-hub/gasho-hub "$RUNNER_TEMP"/gasho/gasho-daemon/gasho-*
+          echo "GASHO_E2E_HUB_BIN=$RUNNER_TEMP/gasho/gasho-hub/gasho-hub" >> "$GITHUB_ENV"
+          echo "GASHO_E2E_DAEMON_BIN=$RUNNER_TEMP/gasho/gasho-daemon/gasho-daemon" >> "$GITHUB_ENV"
+          echo "Gasho.Hub $(cat "$RUNNER_TEMP"/gasho/gasho-hub/COMMIT), Gasho.Daemon $(cat "$RUNNER_TEMP"/gasho/gasho-daemon/COMMIT)" >> "$GITHUB_STEP_SUMMARY"
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/results.json
+          retention-days: 7

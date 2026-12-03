@@ -1,16 +1,19 @@
 // The 端末 screen's section for updates (apps/web/src/components/daemon-updates.tsx): the latest versions published,
-// as the fake npm says them; the Gasho server's row, run from the published package, and as `service install` installs it
+// as the fake npm says them (to the Rust gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run from the published package, and as `service install` installs it
 // (HubOptions.service) through a whole update, its trial and going back by itself; the working servers' rows, which
 // fake daemons drive; and the sidebar's 更新 badge. Times shown relative to now are moved on with Playwright's clock.
 import type { Locator, Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubInstallAnswer, hubServiceProblem, npmLatestAnswer, runsFromClone } from "../harness/index.ts";
+import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubInstallAnswer, hubServiceProblem, npmLatestAnswer, runsFromClone, runsRust } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
 const DAEMON_PACKAGE = "@4rtofl/gasho-daemon";
 const DAEMON = gashoVersion("daemon");
-/** A version of gasho-daemon newer than any published (made up). */
-const NEWER = "0.99.0";
+/**
+ * A version of gasho-daemon newer than any published (made up), of the major version the tests run: 0.99.0 beside the
+ * TypeScript gasho-daemon (0.x), 1.99.0 beside the Rust one (1.x, GASHO_E2E_DAEMON_BIN).
+ */
+const NEWER = `${DAEMON.split(".")[0]}.99.0`;
 /** A Gasho server's update gets through a restart, its trial, and a page connecting again. */
 const AFTER_RESTART = { timeout: 90_000 };
 
@@ -95,7 +98,9 @@ test.describe("公開されている最新のバージョンを調べられな�
 
     await test.step("調べられないと、まだわからないと出て、その理由が出る", async () => {
       await expect(section.getByText("公開されている最新のバージョンは、まだわかりません。")).toBeVisible();
-      await expect(section.getByText("最新の版を調べられませんでした：npm error code ETIMEDOUT")).toBeVisible();
+      // The Rust gasho-hub reads latest.json, which the fake npm's error makes a 503 (harness/releases.ts).
+      const reason = runsRust("hub") ? /^最新の版を調べられませんでした：http:\/\/127\.0\.0\.1:\d+\/daemon\/latest\.json を読めませんでした：HTTP 503/ : "最新の版を調べられませんでした：npm error code ETIMEDOUT";
+      await expect(section.getByText(reason)).toBeVisible();
       await expect(section.getByText("Gasho サーバーの版は、まだ公開されていません。")).toBeVisible();
     });
     const failedAt = Date.now();
@@ -124,13 +129,21 @@ test.describe("公開されている最新のバージョンを調べられな�
 
     await test.step("clone から動かしている Gasho サーバーは、更新できない理由を出し、更新のボタンもバッジも出さない", async (step) => {
       // The published package run as it is (the default, harness/gasho.ts) is no clone: it tells how to make it updatable
-      // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho given by GASHO_E2E_HUB_CLI is.
-      step.skip(!runsFromClone("hub"), "公開済みの gasho-hub は clone から動かしていないので、clone のときの表示は出ない");
+      // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho given by GASHO_E2E_HUB_CLI is,
+      // and the Rust gasho-hub (GASHO_E2E_HUB_BIN), which says so of its cargo build until it installs as gasho-daemon
+      // does (step 5 of 4rtofl/Gasho.Hub#4; tests/parity/differences.md of Gasho.Hub).
+      step.skip(!runsFromClone("hub") && !runsRust("hub"), "公開済みの gasho-hub は clone から動かしていないので、clone のときの表示は出ない");
       const row = serverRow(page);
-      await expect(row).toContainText(`${NEWER} が公開されています。`);
-      await expect(row).toContainText(
-        "リポジトリの clone から動かしているので、Gasho からは更新できません。git pull して画面をビルドし直し（npm run web:build）、Gasho サーバーを動かし直してください。",
-      );
+      if (runsRust("hub")) {
+        await expect(row).toContainText(
+          "リポジトリから cargo build で動かしているので、Gasho からは更新できません。git pull して cargo build し直し、Gasho サーバーを動かし直してください。",
+        );
+      } else {
+        await expect(row).toContainText(`${NEWER} が公開されています。`);
+        await expect(row).toContainText(
+          "リポジトリの clone から動かしているので、Gasho からは更新できません。git pull して画面をビルドし直し（npm run web:build）、Gasho サーバーを動かし直してください。",
+        );
+      }
       await expect(row.getByRole("button")).toHaveCount(0);
       const item = await devicesItem(page);
       await expect(item).not.toContainText("更新");

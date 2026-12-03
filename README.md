@@ -33,7 +33,7 @@ npm run web:dev     # Vite。/ws・/api・/plugins・/media は Gasho サーバ�
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` を流す。E2E は CI では流さない。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
 
 ### E2E テスト
 
@@ -55,6 +55,24 @@ npm run e2e -- --project chromium   # Chromium だけ。後ろに Playwright の
 - 別の版で流すときは `GASHO_E2E_HUB_VERSION`・`GASHO_E2E_DAEMON_VERSION` に版を入れる
 - まだ公開していない Gasho の変更で流すときは、`GASHO_E2E_HUB_CLI`・`GASHO_E2E_DAEMON_CLI` に、Node.js で動かすファイル（4rtofl/Gasho の clone の `apps/hub/src/cli.ts`・`apps/daemon/src/cli.ts`）を入れる
 - テストごとに `/tmp/ge2e-*` に置き場を作り、Gasho サーバーを 127.0.0.1 の空いているポートで起動する。ふだん使う Gasho サーバー・gasho-daemon・Claude Code の設定と会話には触れない
+
+#### Rust 版で流す
+
+`GASHO_E2E_HUB_BIN`・`GASHO_E2E_DAEMON_BIN` に、Rust 版のバイナリを入れると、公開済みのパッケージの代わりにそれを起動する（4rtofl/Gasho.Hub#4 の段 6）。片方だけでもよい。もう片方は公開済みのパッケージを使う。
+
+- `GASHO_E2E_HUB_BIN`：4rtofl/Gasho.Hub の `cargo build --release` の `target/release/gasho-hub`
+- `GASHO_E2E_DAEMON_BIN`：4rtofl/Gasho.Daemon の `gasho-daemon`。リリースの tarball と同じく、同じフォルダーに `gasho-terminal-host` と `claude-plugin/` を置く
+
+```bash
+git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src && cargo build --release)
+GASHO_E2E_HUB_BIN=/tmp/gasho-hub-src/target/release/gasho-hub npm run e2e
+```
+
+Rust 版の gasho-hub との違い：
+
+- 最新版は npm ではなく `latest.json` で調べる。harness が偽の `gasho.4rtofl.org`（`e2e/harness/releases.ts`）を立てて `GASHO_DAEMON_RELEASES`・`GASHO_HUB_RELEASES` に渡し、偽の npm の `npm view` の答えを `latest.json` にして返す（`E404` の失敗は 404、ほかの失敗は 503）。テストは、どちらの版でも、偽の npm に答えを書けばよい
+- `service` のコマンドと Gasho からの更新がまだ無い（Gasho.Hub#4 の段 5）。`HubOptions.service` を使うテスト（`updates.spec.ts` の Gasho サーバーの更新）は飛ばす（`hubServiceProblem`）
+- ほかの違いは、4rtofl/Gasho.Hub の `tests/parity/differences.md` にある
 
 ## ライセンス
 

@@ -9,7 +9,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type FakeAnswer, npmInstallAnswer } from "./fakes.ts";
-import { gashoCli, givenCli, packageDir } from "./gasho.ts";
+import { gashoCli, givenCli, packageDir, runsRust } from "./gasho.ts";
 import { GASHO_DIR, onExit, type Proc } from "./process.ts";
 
 const PACKAGE = ["@4rtofl", "gasho-hub"] as const;
@@ -44,6 +44,9 @@ function runnerDir(): Promise<string> {
  * GASHO_E2E_HUB_CLI gives (a clone's TypeScript) does not replace.
  */
 export function hubServiceProblem(): string | undefined {
+  // The Rust gasho-hub has no `service` yet (step 5 of 4rtofl/Gasho.Hub#4), and installs and updates as gasho-daemon
+  // does (GitHub Releases), not with npm.
+  if (runsRust("hub")) return "Rust 版の gasho-hub は、まだ service と Gasho からの更新が無い（4rtofl/Gasho.Hub#4 の段 5）";
   return givenCli("hub") ? "GASHO_E2E_HUB_CLI のときは、更新を試す Gasho サーバー（公開済みのパッケージの JavaScript から作る）を作れない" : undefined;
 }
 

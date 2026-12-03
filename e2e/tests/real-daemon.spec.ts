@@ -2,12 +2,11 @@
 // claude in a terminal of its own, types the instruction into its prompt box, and sends the conversation the fake
 // writes to its transcript.
 import fs from "node:fs";
-import path from "node:path";
-import { gashoCli } from "../harness/index.ts";
+import { claudePluginDir } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
-/** The Claude Code plugin of the gasho-daemon the tests run: claude-plugin/ beside the folder of its cli (lib/ or src/). */
-const claudePlugin = () => fs.realpathSync(path.join(path.dirname(gashoCli("daemon")), "..", "claude-plugin"));
+/** The Claude Code plugin of the gasho-daemon the tests run (harness/gasho.ts). */
+const claudePlugin = claudePluginDir;
 
 test("本物の daemon: 画面から起動したセッションに送った指示が claude に届き、返事が画面に出る", async ({ page, hub }) => {
   // gasho-daemon reads the terminal's screen and `claude agents` every second or so.

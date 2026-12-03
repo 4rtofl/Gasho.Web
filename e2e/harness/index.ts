@@ -16,6 +16,6 @@ export {
   npmLatestAnswer,
 } from "./fakes.ts";
 export { GASHO_DIR } from "./process.ts";
-export { type GashoApp, gashoCli, gashoVersion, installGasho, PINNED_VERSIONS, runsFromClone } from "./gasho.ts";
+export { claudePluginDir, type GashoApp, gashoCli, gashoVersion, installGasho, PINNED_VERSIONS, runsFromClone, runsRust } from "./gasho.ts";
 export { HUB_PACKAGE, hubInstallAnswer, type HubService, type HubServiceOptions, hubServiceProblem } from "./hub-service.ts";
 export { addPlugin, catalogWith, copyTestPlugin, listedPlugin, type PluginRelease, pluginsDir, releasePlugin, TEST_PLUGINS, writePlugin } from "./plugins.ts";
