@@ -48,7 +48,8 @@ export function worktreeParents(worktrees: readonly WorktreeSessions[], folders:
       seen.add(at);
       at = parents.get(at);
     }
-    if (at !== undefined) parents.delete(id);
+    // Only a worktree in the loop: one whose parents lead into it keeps its parent, the loop is cut at its own.
+    if (at === id) parents.delete(id);
   }
   return parents;
 }

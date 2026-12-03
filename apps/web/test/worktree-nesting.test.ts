@@ -63,6 +63,12 @@ test("a worktree is never its own parent, and a loop is cut", () => {
   // p and q name each other: the loop is cut at one of them, and r still goes under q.
   assert.equal([parents.has(key("mac", "/r/p")), parents.has(key("mac", "/r/q"))].filter(Boolean).length, 1);
   assert.equal(parents.get(key("mac", "/r/r")), key("mac", "/r/q"));
+  // So too when r comes before them in the list.
+  const first = worktreesByLastUse([
+    machine("mac", [session("r", "/r/r", { lastActivityAt: 9, ...from("q", "/r/q") }), session("p", "/r/p", from("q", "/r/q")), session("q", "/r/q", from("p", "/r/p"))]),
+  ]);
+  assert.equal(first[0]?.path, "/r/r");
+  assert.equal(worktreeParents(first, launchFolders(first)).get(key("mac", "/r/r")), key("mac", "/r/q"));
 });
 
 test("the folders kept by the browser tell the parent of a worktree whose sessions are gone", () => {
