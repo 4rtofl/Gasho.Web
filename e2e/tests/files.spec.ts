@@ -257,6 +257,36 @@ test("表示: テキスト・5000 行までと 5000 行を超えるテキスト�
   });
 });
 
+test("表示: 空の行を含めて選んだテキストは、ファイルのとおりの空の行になり、空の行もほかの行と同じ高さ", async ({ page, hub }) => {
+  const d = await sessionDaemon(hub);
+  folderOf(d).text("gap.txt", "one\n\ntwo\n");
+  await pauseClockAt(page, T0);
+  await page.goto(sessionUrl(d, "/file/gap.txt"));
+  const panel = page.getByRole("region", { name: "gap.txt" });
+  const first = panel.getByText("one", { exact: true });
+  await expect(first).toBeVisible();
+  const lines = first.locator("xpath=../..");
+  // What a copy of the whole text would take (the line numbers are not selected).
+  const selected = await lines.evaluate((el) => {
+    type Range = { selectNodeContents(node: unknown): void };
+    const w = globalThis as unknown as {
+      document: { createRange(): Range };
+      getSelection(): { removeAllRanges(): void; addRange(range: Range): void; toString(): string };
+    };
+    const range = w.document.createRange();
+    range.selectNodeContents(el);
+    const sel = w.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return sel.toString();
+  });
+  expect(selected.split(/\r?\n/)).toEqual(["one", "", "two"]);
+  const rows = lines.locator(":scope > div");
+  const heights = await rows.evaluateAll((rs) => rs.map((r) => r.getBoundingClientRect().height));
+  expect(heights).toHaveLength(3);
+  expect(heights[1]).toBeCloseTo(heights[0]!, 0);
+});
+
 test("「折り返す」: スマホの幅では最初から折り返し、切り替えた設定は読み込み直しても残る", async ({ page, hub, isMobile }) => {
   const d = await sessionDaemon(hub);
   const long = `${"x".repeat(400)}の終わり`;

@@ -650,8 +650,8 @@ function TextView({ text, wrap }: { text: string; wrap: boolean }) {
             >
               {i + 1}
             </span>
-            {/* An empty line keeps its height. */}
-            <span className={cn("min-w-0 pr-4", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>{line || " "}</span>
+            {/* An empty line keeps its height, and is copied as an empty line (a space would be copied with it). */}
+            <span className={cn("min-w-0 pr-4", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>{line || <br />}</span>
           </div>
         ))}
       </div>
