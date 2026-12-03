@@ -94,6 +94,20 @@ test("files sent from Gasho are shown as chips by their names, and the text arou
   expect(screen.getByText("<Foo> を使う")).toBeTruthy();
 });
 
+test("what Claude told a subagent is shown as the subagent's, not as what the person said", () => {
+  render(
+    <Transcript
+      state={loaded([said("user", "テストを足して"), entry("user", [{ type: "text", text: "a.ts を読んで要約して" }], { isSidechain: true })])}
+      onLoadOlder={() => {}}
+    />,
+  );
+  // The person's own message is in a bubble.
+  expect(screen.getByText("テストを足して").closest(".rounded-2xl")).toBeTruthy();
+  const told = screen.getByText("a.ts を読んで要約して");
+  expect(told.closest(".rounded-2xl")).toBeNull();
+  expect(within(told.closest(".space-y-2")! as HTMLElement).getByText("サブエージェント")).toBeTruthy();
+});
+
 test("older pages are asked for one at a time while near the top, and when one fails it says why and can be asked again", async () => {
   const user = userEvent.setup();
   const onLoadOlder = vi.fn();

@@ -289,7 +289,8 @@ function EntryView({ entry }: { entry: TranscriptEntry }) {
     return <div className="text-xs italic text-muted-foreground">{entry.blocks.map((b, i) => <BlockView key={i} block={b} />)}</div>;
   }
   const onlyResults = entry.blocks.every((b) => b.type === "tool_result");
-  if (entry.role === "user" && !onlyResults) {
+  // What Claude told a subagent comes as a user's entry of its sidechain: it goes with the subagent's, labelled so.
+  if (entry.role === "user" && !onlyResults && !entry.isSidechain) {
     return (
       <div className="flex justify-end">
         <div className="max-w-[85%] space-y-2 rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-2.5 text-sm">
