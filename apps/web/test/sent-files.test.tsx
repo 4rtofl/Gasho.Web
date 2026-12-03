@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { SentFiles as Sent } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
+import { connectHub } from "./hub";
 
 const online: MediaSource = { machine: "m 1", sessionId: "s1", online: true };
 
@@ -83,4 +84,16 @@ test("images Claude offered as files are listed by name and still open in the vi
 
   await user.click(screen.getByRole("button", { name: "shot.png" }));
   expect(screen.getByRole("dialog", { name: "shot.png" })).toBeTruthy();
+});
+
+test("an image that could not be read while the Gasho server was away is read again once it is connected again", async () => {
+  const hub = await connectHub({});
+  show({ files: [shot] });
+  hub.drop();
+  // Read meanwhile (it came into view): the Gasho server does not answer.
+  fireEvent.error(screen.getByRole("img", { name: "shot.png" }));
+  expect(screen.getByText(/表示できません/)).toBeTruthy();
+  await hub.reopen();
+  await waitFor(() => expect(screen.getByRole("img", { name: "shot.png" })).toBeTruthy());
+  expect(screen.queryByText(/表示できません/)).toBeNull();
 });

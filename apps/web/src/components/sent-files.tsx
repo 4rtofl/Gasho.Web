@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useState, type KeyboardEvent } fr
 import type { SentFile, SentFiles as Sent } from "@gasho/protocol";
 import { useFocusBack } from "@/lib/focus-back";
 import { fileName, mediaUrl, sentFilesLayout } from "@/lib/sent-files";
+import { useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** The session whose conversation is shown, to read its images and videos from. Absent where none are read (a sample). */
@@ -102,7 +103,9 @@ function Unavailable({ file, cell = "" }: { file: SentFile; cell?: string }) {
  */
 function Picture({ file, src, slot, cell = false, onOpen }: { file: SentFile; src: string; slot: string; cell?: boolean; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  // Read again once the Gasho server is connected again: it may have failed only because the server was away.
+  const { connected } = useAppState();
+  useEffect(() => setFailed(false), [src, connected]);
   if (failed) return <Unavailable file={file} cell={cell ? slot : ""} />;
   const name = fileName(file.path);
   return (
@@ -123,7 +126,9 @@ function Picture({ file, src, slot, cell = false, onOpen }: { file: SentFile; sr
  */
 function Video({ file, src }: { file: SentFile; src: string }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  // Read again once the Gasho server is connected again: it may have failed only because the server was away.
+  const { connected } = useAppState();
+  useEffect(() => setFailed(false), [src, connected]);
   if (failed) return <Unavailable file={file} />;
   return (
     <div className={cn("flex items-center", SLOT)}>
