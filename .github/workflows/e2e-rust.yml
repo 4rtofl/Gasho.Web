@@ -70,6 +70,8 @@ jobs:
         with:
           name: gasho-${{ matrix.app }}
           path: out
+          # claude-plugin/.claude-plugin/plugin.json: without it, sessions do not get the skills.
+          include-hidden-files: true
           retention-days: 3
 
   e2e:
