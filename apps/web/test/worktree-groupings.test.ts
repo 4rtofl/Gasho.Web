@@ -131,6 +131,15 @@ test("the order dragged into is kept per category; what is new since comes first
   ]);
 });
 
+test("a category whose id every object has a property of (constructor, toString) is one like the others", () => {
+  const prefs = withSessionOrder({}, "idle", ["z", "y"], ["idle"]);
+  assert.deepEqual(shown(arrangeWorktreeCategories([cat("constructor", ["a"]), cat("toString", ["b"]), cat("idle", ["y", "z"])], prefs)), [
+    "constructor: a",
+    "toString: b",
+    "idle: z,y",
+  ]);
+});
+
 test("while held, a worktree stays in the category it showed in; what came meanwhile comes first; what is gone goes", () => {
   const before = [cat("waiting", ["w"]), cat("busy", ["a", "b"]), cat("idle", ["x"])];
   const held = holdWorktreeList("p/status", arrangeWorktreeCategories(before, {}));

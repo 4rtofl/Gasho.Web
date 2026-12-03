@@ -176,10 +176,15 @@ export function arrangeCategories(
     if (!c) return [];
     const byKey = new Map(c.sessions.map((s) => [s.key, s]));
     let keys = c.sessions.map((s) => s.key);
-    if (held) keys = arrangeSessions(keys, follow(held.sessions[id]));
-    keys = arrangeSessions(keys, follow(prefs.sessions?.[id]));
+    if (held) keys = arrangeSessions(keys, follow(savedKeys(held.sessions, id)));
+    keys = arrangeSessions(keys, follow(savedKeys(prefs.sessions, id)));
     return [{ ...c, sessions: keys.flatMap((k) => byKey.get(k) ?? []) }];
   });
+}
+
+/** The keys saved for the category `id`: the record's own only, as a plugin's category may be named "constructor". */
+export function savedKeys(saved: Readonly<Record<string, string[]>> | undefined, id: string): string[] | undefined {
+  return saved && Object.hasOwn(saved, id) ? saved[id] : undefined;
 }
 
 /** The order the list shows now, to hold while the pointer is over it. */
@@ -197,7 +202,7 @@ export function withCategoryOrder(prefs: CategoryPrefs, ids: readonly string[]):
 
 /** The preferences once the rows of a category were dragged into the order `keys`. `current`: the categories now. */
 export function withSessionOrder(prefs: CategoryPrefs, category: string, keys: readonly string[], current: readonly string[]): CategoryPrefs {
-  const sessions = { ...prefs.sessions, [category]: rememberSessions(keys, prefs.sessions?.[category]) };
+  const sessions = { ...prefs.sessions, [category]: rememberSessions(keys, savedKeys(prefs.sessions, category)) };
   const saved = Object.keys(sessions);
   if (saved.length > MAX_SAVED_CATEGORIES) {
     const now = new Set(current);

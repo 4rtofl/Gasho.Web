@@ -9,7 +9,7 @@
 import type { WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
 import type { MachineInfo } from "@gasho/protocol";
 import { arrangeSessions } from "./order.ts";
-import { isRecord, listWorktreeOf, MAX_CATEGORIES, MAX_HINT, MAX_ID, MAX_TITLE, OTHER_CATEGORY, text, type CategoryPrefs } from "./session-list.ts";
+import { isRecord, listWorktreeOf, MAX_CATEGORIES, MAX_HINT, MAX_ID, MAX_TITLE, OTHER_CATEGORY, savedKeys, text, type CategoryPrefs } from "./session-list.ts";
 import { worktreeLastUsed, worktreeStatus, type WorktreeSessions } from "./sessions.ts";
 
 /** The grouping picked in a browser: none ("分けない"), or one of a plugin. */
@@ -250,7 +250,7 @@ export function arrangeWorktreeCategories(
     const byKey = new Map(c.worktrees.map((w) => [w.key, w]));
     const keys = arrangeSessions(
       c.worktrees.map((w) => w.key),
-      prefs.sessions?.[id],
+      savedKeys(prefs.sessions, id),
     );
     return [{ ...c, worktrees: keys.flatMap((k) => byKey.get(k) ?? []) }];
   });

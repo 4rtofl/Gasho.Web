@@ -136,6 +136,19 @@ test("the order dragged into is kept per category; what is new since comes first
   assert.deepEqual(withFolded(reset, "y", false), { folded: [] });
 });
 
+test("a category whose id every object has a property of (constructor, toString, __proto__) is one like the others", () => {
+  const plugin = [cat("constructor", ["a", "b"]), cat("toString", ["c"]), cat("__proto__", ["d"]), cat("x", ["e"])];
+  // Some order saved, for another category.
+  let prefs = withSessionOrder({}, "x", [key("e")], ["x"]);
+  assert.deepEqual(order(arrangeCategories(plugin, prefs)), ["constructor:a,b", "toString:c", "__proto__:d", "x:e"]);
+  prefs = withSessionOrder(prefs, "constructor", [key("b"), key("a")], ["constructor", "toString", "__proto__", "x"]);
+  prefs = withSessionOrder(prefs, "__proto__", [key("d")], ["constructor", "toString", "__proto__", "x"]);
+  assert.deepEqual(order(arrangeCategories(plugin, prefs)), ["constructor:b,a", "toString:c", "__proto__:d", "x:e"]);
+  // Held, with a category that came since.
+  const held = holdOrder(arrangeCategories([cat("x", ["e"])], {}));
+  assert.deepEqual(order(arrangeCategories(plugin, {}, held)), ["constructor:a,b", "toString:c", "__proto__:d", "x:e"]);
+});
+
 test("while held, the list keeps the order it showed; what came meanwhile comes first, and dragging still counts", () => {
   const shown = arrangeCategories([cat("x", ["a", "b"]), cat("y", ["c"])], {});
   const held = holdOrder(shown);
