@@ -16,6 +16,10 @@ export function PushSettingsSection() {
   const [open, setOpen] = useSettingsSectionOpen("push");
   const mine = endpoint ? push?.subscriptions.find((s) => s.endpoint === endpoint) : undefined;
   const on = Boolean(mine);
+  // The kinds last sent, shown and changed further while the Gasho server's list is still the one they were made from:
+  // a second switch turned before its new list comes keeps the first change.
+  const [sent, setSent] = useState<{ from?: NotificationKind[]; kinds: NotificationKind[] }>();
+  const kinds = sent && sent.from === mine?.kinds ? sent.kinds : (mine?.kinds ?? []);
 
   const run = async (f: () => Promise<string | undefined>) => {
     setBusy(true);
@@ -38,8 +42,13 @@ export function PushSettingsSection() {
   };
   const toggleKind = (kind: NotificationKind, next: boolean) => {
     if (!push || !mine) return;
-    const kinds = next ? [...mine.kinds, kind] : mine.kinds.filter((k) => k !== kind);
-    void run(() => enablePush(push, kinds));
+    const changed = next ? [...kinds, kind] : kinds.filter((k) => k !== kind);
+    setSent({ from: mine.kinds, kinds: changed });
+    void run(async () => {
+      const failed = await enablePush(push, changed);
+      if (failed) setSent(undefined);
+      return failed;
+    });
   };
 
   let why: string | undefined;
@@ -80,7 +89,7 @@ export function PushSettingsSection() {
                   <span className="block text-sm">{label}</span>
                   <span className="block text-xs text-muted-foreground">{note}</span>
                 </span>
-                <Switch checked={mine.kinds.includes(kind)} disabled={busy || !connected} onCheckedChange={(v) => toggleKind(kind, v)} />
+                <Switch checked={kinds.includes(kind)} disabled={busy || !connected} onCheckedChange={(v) => toggleKind(kind, v)} />
               </label>
             </li>
           ))}
