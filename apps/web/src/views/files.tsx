@@ -476,7 +476,8 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
         onKeyDown={(e: KeyboardEvent) => {
           if (draft && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
             e.preventDefault();
-            void save();
+            // When 保存 can be pressed (it writes nothing unchanged, and not to an offline working server).
+            if (dirty && m.connected) void save();
           }
         }}
       >

@@ -49,3 +49,22 @@ test("the form of a new file, closed with Esc or キャンセル, gives the focu
   await user.click(screen.getByRole("button", { name: "キャンセル" }));
   expect(document.activeElement).toBe(open);
 });
+
+test("Ctrl+S saves only what 保存 would: nothing while nothing has changed, or while the working server is offline", async () => {
+  const user = userEvent.setup();
+  const s1 = session("s1", { cwd: "/work/app" });
+  const hub = await connectHub({ machines: [machine("mac", [s1])] });
+  render(<FilePanel machine="mac" sessionId="s1" path="a.ts" docked onClose={() => {}} />);
+  await hub.say({ type: "file", machine: "mac", sessionId: "s1", path: "a.ts", file: { path: "a.ts", size: 2, mtime: 1, hash: "h1", text: "a\n", writable: true } });
+  await user.click(screen.getByRole("button", { name: "編集" }));
+  const field = screen.getByRole("textbox");
+  await user.click(field);
+  await user.keyboard("{Control>}s{/Control}");
+  expect(hub.commands().filter((c) => c.type === "file.write")).toHaveLength(0);
+
+  await user.type(field, "b");
+  await hub.say({ type: "machine", machine: machine("mac", [s1], { connected: false }) });
+  expect(screen.getByRole("button", { name: "保存" })).toHaveProperty("disabled", true);
+  await user.keyboard("{Control>}s{/Control}");
+  expect(hub.commands().filter((c) => c.type === "file.write")).toHaveLength(0);
+});
