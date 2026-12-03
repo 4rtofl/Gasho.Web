@@ -19,6 +19,11 @@ test("a shell-mode command and its output are read from what Claude Code records
   // gasho-daemon cuts long texts: "<bash-stdout>…… (+120 chars)".
   assert.deepEqual(shellOutput("<bash-stdout>aaaa… (+120 chars)"), { stdout: "aaaa… (+120 chars)", stderr: "" });
   assert.deepEqual(shellOutput("<bash-stdout>out</bash-stdout><bash-stderr>err… (+9 chars)"), { stdout: "out", stderr: "err… (+9 chars)" });
+  // What was printed has the closing tag in it (cat of a file that names it): the output goes on past it.
+  const printed = 'const CLOSE = "</bash-stdout>";\nline after';
+  assert.deepEqual(shellOutput(`<bash-stdout>${printed}</bash-stdout><bash-stderr>warn</bash-stderr>`), { stdout: printed, stderr: "warn" });
+  assert.deepEqual(shellOutput(`<bash-stdout>${printed}</bash-stdout>`), { stdout: printed, stderr: "" });
+  assert.deepEqual(shellOutput("<bash-stdout>out</bash-stdout><bash-std… (+20 chars)"), { stdout: "out", stderr: "" });
   for (const other of ["echo hi", "I typed <bash-input>x</bash-input> here", "<local-command-stdout>x</local-command-stdout>"]) {
     assert.equal(shellCommand(other), undefined, other);
     assert.equal(shellOutput(other), undefined, other);

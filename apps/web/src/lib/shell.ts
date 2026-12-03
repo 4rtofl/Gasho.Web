@@ -6,7 +6,9 @@
 const INPUT_RE = /^\s*<bash-input>([\s\S]*?)(?:<\/bash-input>\s*)?$/;
 const STDOUT_OPEN = "<bash-stdout>";
 const STDOUT_CLOSE = "</bash-stdout>";
-const STDERR_RE = /^<bash-stderr>([\s\S]*?)(?:<\/bash-stderr>)?$/;
+// The stdout part ends at the last "</bash-stdout>" that only the stderr part follows: what was printed may have the
+// tag in it (cat of a file that names it), and Claude Code records it as it is.
+const OUTPUT_RE = /^([\s\S]*)<\/bash-stdout>\s*(?:<bash-stderr>([\s\S]*?)(?:<\/bash-stderr>)?)?$/;
 
 /** Whether an input is a shell command for Claude Code's shell mode. */
 export function isShellInput(text: string): boolean {
@@ -28,8 +30,9 @@ export function shellOutput(text: string): { stdout: string; stderr: string } | 
   const t = text.trim();
   if (!t.startsWith(STDOUT_OPEN)) return undefined;
   const rest = t.slice(STDOUT_OPEN.length);
+  const m = OUTPUT_RE.exec(rest);
+  if (m) return { stdout: m[1]!, stderr: m[2] ?? "" };
+  // Cut short past the stdout part ("</bash-stdout><bash-std… (+20 chars)"), or within it.
   const end = rest.indexOf(STDOUT_CLOSE);
-  if (end < 0) return { stdout: rest, stderr: "" };
-  const err = STDERR_RE.exec(rest.slice(end + STDOUT_CLOSE.length).trim());
-  return { stdout: rest.slice(0, end), stderr: err?.[1] ?? "" };
+  return { stdout: end < 0 ? rest : rest.slice(0, end), stderr: "" };
 }
