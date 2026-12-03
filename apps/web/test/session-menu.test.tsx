@@ -139,6 +139,21 @@ test("removing the open session opens the tab next to it, and the dialog tells a
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+test("the open session's page goes once gasho-daemon takes it off the list, before the answer comes", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [mac()] });
+  location.hash = "#/s/mac/s1";
+  const onClose = vi.fn();
+  render(<SessionActionDialog request={{ action: "remove", machine: mac(), session: tab }} onClose={onClose} />);
+  await user.click(screen.getByRole("button", { name: "削除する" }));
+  // It waits for Claude Code to end with the session off the list: its page would say it is not found meanwhile.
+  await hub.say({ type: "machine", machine: machine("mac", [next], { name: "Mac", daemonVersion: "0.21.4", canResume: true }) });
+  expect(location.hash).toBe("#/s/mac/s2");
+  await hub.answer({ ok: true });
+  expect(location.hash).toBe("#/s/mac/s2");
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 test("a session that cannot be removed stays, with why", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [mac()] });

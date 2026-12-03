@@ -10,7 +10,7 @@ import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG
 import { canDo, sessionAgent } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
-import { go, parseHash, useRoute } from "@/lib/route";
+import { go, parseHash } from "@/lib/route";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { daemonAtLeast, tabAfterRemoval, workRemovalStops, worktreeId, worktreesByLastUse } from "@/lib/sessions";
@@ -295,7 +295,6 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
 /** Removing a session: its Claude Code ends, and its conversation stays on the working server. */
 function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: DialogProps & { rowAfter?: RowAfterRemoval }) {
   const back = useFocusBack();
-  const route = useRoute();
   const { machines } = useAppState();
   const tabsHidden = hidesSessionTabs(useSessionListMode());
   const [busy, setBusy] = useState(false);
@@ -311,15 +310,11 @@ function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: Dial
     const m = machines.find((x) => x.id === machine.id);
     const worktree = m && worktreesByLastUse([m]).find((w) => w.id === worktreeId(machine.id, live));
     const row = rowAfter?.(machine.id, session.sessionId);
-    const r = await sendCommand(machine.id, { type: "session.remove", sessionId: session.sessionId }, REMOVE_WAIT_MS);
-    setBusy(false);
-    if (!r.ok) {
-      setError(r.error ?? "削除できませんでした。");
-      return;
-    }
     // The open session is gone: the row after it in the sidebar's category, or the tab next to it, opens in place of
     // its page, or the worktree once there is none.
-    if (route.name === "session" && route.machine === machine.id && route.sessionId === session.sessionId) {
+    const leave = () => {
+      const now = parseHash(location.hash);
+      if (now.name !== "session" || now.machine !== machine.id || now.sessionId !== session.sessionId) return;
       const tab = worktree && tabAfterRemoval(worktree, session.sessionId);
       const next = rowAfter ? row : tab && { machine: machine.id, sessionId: tab.sessionId };
       go(
@@ -328,7 +323,24 @@ function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: Dial
           : { name: "worktree", machine: machine.id, path: worktree?.path ?? live.worktree?.path ?? live.cwd },
         { replace: true },
       );
+    };
+    // gasho-daemon takes it off the list before it waits for Claude Code to end (as with removeSession).
+    const stop = subscribeAppState(() => {
+      const listed = getAppState().machines.find((x) => x.id === machine.id)?.sessions.some((s) => s.sessionId === session.sessionId);
+      if (listed === false) leave();
+    });
+    let r: Awaited<ReturnType<typeof sendCommand>>;
+    try {
+      r = await sendCommand(machine.id, { type: "session.remove", sessionId: session.sessionId }, REMOVE_WAIT_MS);
+    } finally {
+      stop();
     }
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.error ?? "削除できませんでした。");
+      return;
+    }
+    leave();
     onClose();
   };
 
