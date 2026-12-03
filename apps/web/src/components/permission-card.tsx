@@ -99,9 +99,12 @@ function PermissionCard({ machine, sessionId, request: r, agent = "claude" }: Ca
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-400" />
         <div className="min-w-0 flex-1">
           <div className="text-xs text-amber-300">{r.toolName === "AskUserQuestion" ? `${AGENT_SPEAKER[agent]} からの質問` : r.toolName === "ExitPlanMode" ? "計画の承認" : "権限の確認"}</div>
+          {/* A long name (an MCP tool's) is cut with "…" as in the conversation's folds (ToolLabel), not past a phone's width. */}
           <div className="mt-0.5 flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0 font-mono font-medium text-foreground">{r.toolName}</span>
-            {r.summary && <span className="truncate font-mono text-xs text-muted-foreground">{r.summary}</span>}
+            <span className="min-w-0 truncate font-mono font-medium text-foreground" title={r.toolName}>
+              {r.toolName}
+            </span>
+            {r.summary && <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{r.summary}</span>}
           </div>
         </div>
       </div>

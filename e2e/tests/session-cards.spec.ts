@@ -243,6 +243,17 @@ test("計画の直してほしいところを書いている途中でオフラ�
   for (const c of controls) await expect(c).toBeDisabled();
 });
 
+test("MCP のツールの長い名前は、権限の確認のカードからはみ出さずに「…」で切れ、全体はポインターを載せると出る", async ({ page, hub }) => {
+  const tool = "mcp__plugin_playwright_playwright__browser_navigate_to_the_page_of_the_long_name";
+  await openCards(page, hub, { status: "waiting", permissionRequests: [request({ toolName: tool, summary: "https://example.com" })] });
+  const name = page.getByText(tool, { exact: true });
+  await expect(name).toBeVisible();
+  const [right, cardRight] = await name.evaluate((el) => [el.getBoundingClientRect().right, el.closest('[class*="border-amber"]')!.getBoundingClientRect().right]);
+  expect(right).toBeLessThanOrEqual(cardRight!);
+  await expect(name).toHaveAttribute("title", tool);
+  await expect(page.getByRole("button", { name: "許可", exact: true })).toBeInViewport();
+});
+
 test("確認カードが会話の欄より高くても、上の部分と入力欄が見え、下の部分はスクロールして見られる（#109）", async ({ page, hub }) => {
   // Short, as a phone on its side; the width stays the project's (a computer's, or an iPhone's).
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 420 });
