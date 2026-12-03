@@ -16,6 +16,8 @@ const ICON: Record<AgentKind, { path: string; color: string }> = {
 };
 
 export function AgentMark({ agent, className }: { agent: AgentKind; className?: string }) {
+  // A newer gasho-daemon may run an agent this page has no icon for.
+  if (!Object.hasOwn(ICON, agent)) return null;
   const { path, color } = ICON[agent];
   return (
     <svg
