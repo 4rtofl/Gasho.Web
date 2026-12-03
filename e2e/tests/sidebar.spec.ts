@@ -289,17 +289,25 @@ test.describe("絞り込み", () => {
       expect(r.top).toBeGreaterThanOrEqual(b.top - 0.5);
       expect(r.bottom).toBeLessThanOrEqual(b.bottom + 0.5);
     };
-    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
+    /**
+     * Presses `key`, and waits for `to` to have the focus. Radix moves it after the key (in a timeout): keys pressed
+     * sooner than that all move from the same row, as one.
+     */
+    const move = async (key: string, to: Locator) => {
+      await page.keyboard.press(key);
+      await expect(to).toBeFocused();
+    };
+    const repo = (n: number) => box.getByRole("menuitemcheckbox", { name: `repo-${String(n).padStart(2, "0")}` });
+    for (let n = 1; n <= 12; n++) await move("ArrowDown", repo(n));
     await shown("repo-12");
-    for (let i = 12; i < 21; i++) await page.keyboard.press("ArrowDown");
+    for (let n = 13; n <= 21; n++) await move("ArrowDown", repo(n));
     await shown("repo-21");
     // Past the last row, "worktree を入れ子にする" and "リポジトリを登録・解除…", always shown.
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitemcheckbox", { name: "worktree を入れ子にする" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: "リポジトリを登録・解除…" })).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowUp");
+    const nest = menu.getByRole("menuitemcheckbox", { name: "worktree を入れ子にする" });
+    await move("ArrowDown", nest);
+    await move("ArrowDown", menu.getByRole("menuitem", { name: "リポジトリを登録・解除…" }));
+    await move("ArrowUp", nest);
+    await move("ArrowUp", repo(21));
     await shown("repo-21");
     await page.keyboard.press("Home");
     await expect(menu.getByRole("menuitemcheckbox", { name: "すべて" })).toBeFocused();
