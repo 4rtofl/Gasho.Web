@@ -85,7 +85,8 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
           align="start"
           sideOffset={4}
           collisionPadding={12}
-          className="z-50 w-96 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-surface p-1.5 text-sm shadow-xl"
+          // No taller than the room beside the button (a phone held sideways): the list scrolls in it.
+          className="z-50 flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-surface p-1.5 text-sm shadow-xl"
         >
           <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">過去の会話</p>
           {notice ? (
@@ -112,7 +113,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
           ) : list && list.length === 0 ? (
             <p className="px-2 py-1.5 text-muted-foreground">開いていない過去の会話はありません。</p>
           ) : (
-            <ul className="max-h-96 overflow-y-auto">
+            <ul className="max-h-96 min-h-0 overflow-y-auto">
               {(list ?? []).map((c) => {
                 const sub = where(c.cwd);
                 return (

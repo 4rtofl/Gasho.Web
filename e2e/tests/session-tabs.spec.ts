@@ -369,6 +369,22 @@ test("過去の会話は開くたびに読み直し、読み込み中・各行�
   expect(daemon.received.filter((m) => m.type === "session.history")).toHaveLength(3);
 });
 
+test("過去の会話は、低い画面（iPhone の横向き）でも画面の中に収まり、最後の会話までスクロールして選べる", async ({ page, hub }) => {
+  await page.setViewportSize({ width: 852, height: 393 });
+  const daemon = await openTabs(page, hub);
+  const history = Array.from({ length: 12 }, (_, i) => past(id(20 + i), `過去の会話 ${i + 1}`, (i + 1) * HOUR));
+  daemon.handle("session.history", (m) => commandResult(m, { ok: true, history }));
+  await tabsOf(page).getByRole("button", { name: "過去の会話" }).click();
+  const popover = page.getByRole("dialog");
+  const last = popover.getByRole("button", { name: /過去の会話 12/ });
+  await expect(last).toBeVisible();
+  const box = await popover.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(393);
+  await last.scrollIntoViewIfNeeded();
+  const lastBox = await last.boundingBox();
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(393);
+});
+
 test("過去の会話を押すと開き直し、警告が返ったときは「開く」で開く", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub);
   const first = past(id(21), "前の会話", HOUR);
