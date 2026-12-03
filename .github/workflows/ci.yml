@@ -1,0 +1,37 @@
+# Checks every pull request and every push to main: the types, the tests and the build of the screen, each as a check of
+# its own, so that a pull request shows which of them failed. npm ci installs only public packages: the end-to-end
+# tests, which run the gasho-hub and gasho-daemon published to GitHub Packages, do not run here.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request makes its older run useless; on main, every commit keeps its own result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.script }}
+    runs-on: ubuntu-latest
+    # Each takes a few minutes. A test file whose process does not end (a child process or a timer left running) keeps
+    # node --test waiting for good, and --test-timeout does not cover it: the check is stopped here, not after 6 hours.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [typecheck, test, "web:build"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.script }}
