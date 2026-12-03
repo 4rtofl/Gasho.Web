@@ -12,6 +12,7 @@ import { forgetWorktree } from "@/lib/remembered-worktrees";
 import { go, type WorktreeView as PluginView } from "@/lib/route";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionToOpen, worktreeOrigin, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
+import { useAppState } from "@/lib/store";
 import { PluginWorktreeView } from "@/plugins/parts";
 import { useSessionListMode } from "@/plugins/session-list";
 import type { LaunchInitial } from "@/views/launch";
@@ -27,6 +28,7 @@ export function WorktreeView({
   onSessionAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
+  const { synced } = useAppState();
   // Without a plugin's screen, once it has a session (started here, or elsewhere), that session opens instead.
   const open = worktree && !view ? sessionToOpen(worktree) : undefined;
   useEffect(() => {
@@ -37,7 +39,8 @@ export function WorktreeView({
     return (
       <div className="mx-auto max-w-3xl p-6 text-sm text-muted-foreground">
         <HomeLink />
-        <p className="mt-4">この worktree はサイドバーにありません。</p>
+        {/* Before the Gasho server's first snapshot, no worktree is known yet. */}
+        <p className="mt-4">{synced ? "この worktree はサイドバーにありません。" : "読み込み中…"}</p>
       </div>
     );
   }
