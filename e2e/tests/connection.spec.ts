@@ -330,7 +330,12 @@ test("結果を待つあいだに別の会話へ移っても、戻ると「入�
   await expect(c.attached).toHaveCount(1);
 });
 
-test("結果が分からない指示が 2 件あると、古いものから 1 件ずつ、入力欄に書いた文の後ろに戻る（#106）", async ({ page, hub }) => {
+test("結果が分からない指示が 2 件あると、古いものから 1 件ずつ、入力欄に書いた文の後ろに戻る（#106）", async ({ page, hub, browserName }) => {
+  // WebKit on Linux, under load, at times does not empty the box with fill(""): what it had stays, whole or without its
+  // first letter, and the second instruction goes after it. Most likely the Delete that fill presses comes before the
+  // editor has seen all its text selected. 4 runs in 24 with 8 workers in Playwright's Docker image (v1.64.1-noble,
+  // arm64), none in 5 there alone, none in 24 with 8 workers on macOS.
+  test.fixme(process.platform === "linux" && browserName === "webkit", "Linux の WebKit では、負荷が高いと fill(\"\") で入力欄が空にならないことがある");
   const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: "/work/gasho", name: "e2e-session" })] });
   d.handle("session.input", () => undefined);
   const conn = await routeConnection(page);
