@@ -13,3 +13,12 @@ test("the catalog cannot be read again while the page is not connected to the Ga
   hub.drop();
   expect(reload.disabled).toBe(true);
 });
+
+test("before the Gasho server's first snapshot, the screen says it is loading the plugins, as a plugin's part does", async () => {
+  render(<PluginsView />);
+  const installed = screen.getByRole("region", { name: "入れたもの" });
+  expect(installed.textContent).toContain("読み込み中…");
+  expect(installed.textContent).not.toContain("まだプラグインは入っていません。");
+  await connectHub();
+  expect(installed.textContent).toContain("まだプラグインは入っていません。");
+});

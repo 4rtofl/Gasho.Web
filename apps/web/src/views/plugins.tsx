@@ -48,7 +48,7 @@ const permissionsText = (permissions: readonly string[] | undefined) =>
 const needsApi = (api: string) => `この Gasho では使えません（プラグインの API ${api} が要ります）。`;
 
 export function PluginsView() {
-  const { infos, parts, errors, loading } = usePluginRegistry();
+  const { infos, parts, errors, loading, synced } = usePluginRegistry();
   const { machines, catalog, connected } = useAppState();
   const [adding, setAdding] = useState<CatalogPlugin>();
   const [removing, setRemoving] = useState<PluginInfo>();
@@ -109,7 +109,10 @@ export function PluginsView() {
         <h2 id="installed" className="text-sm font-medium">
           入れたもの
         </h2>
-        {sorted.length === 0 ? (
+        {/* Before the Gasho server's first snapshot, what is installed is not known yet (as a plugin's part says it). */}
+        {!synced ? (
+          <p className="rounded-2xl border border-border bg-surface/40 p-4 text-sm text-muted-foreground">読み込み中…</p>
+        ) : sorted.length === 0 ? (
           <p className="rounded-2xl border border-border bg-surface/40 p-4 text-sm text-muted-foreground">まだプラグインは入っていません。</p>
         ) : (
           <ul className="space-y-3">
