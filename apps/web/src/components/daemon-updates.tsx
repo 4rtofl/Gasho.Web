@@ -327,7 +327,8 @@ function MachineRow({
 
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 p-3" aria-current={updating || undefined}>
-      <div className="min-w-0 flex-1">
+      {/* A long path with no space or hyphen (in an error) breaks where it reaches the edge. */}
+      <div className="min-w-0 flex-1 break-words">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{m.name}</span>
           <span className="font-mono text-xs text-muted-foreground">{m.daemonVersion ? `gasho-daemon ${m.daemonVersion}` : "バージョンは不明"}</span>

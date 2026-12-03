@@ -59,6 +59,17 @@ test("登録コードと残り時間は、iPhone の幅でもそれぞれ 1 行�
   expect((await left.boundingBox())?.height).toBeLessThan(24);
 });
 
+test("gasho-daemon の更新の失敗の文は、空白やハイフンの無い長いパスも、更新の欄の中で折り返す", async ({ page, hub }) => {
+  const error = "Error: Cannot find module '/Users/me/.nvm/versions/node/v24.11.1/lib/node_modules/@4rtofl/gasho_daemon_cli/dist/cli.js'";
+  await hub.fakeDaemon({ name: "mac", capabilities: { update: { canUpdate: true, failed: { version: "0.99.0", error, at: Date.now() } } } });
+  await page.goto("/#/devices/updates");
+  const failed = page.getByText(/^0\.99\.0 への更新に失敗しました/);
+  await expect(failed).toContainText(error);
+  expect(await failed.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const main = page.getByRole("main");
+  expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("working server を登録するコマンドを押すと、そのコマンドがコピーされる", async ({ page, hub }) => {
   // The clipboard is the browser's: what the page hands it is kept here instead.
   await page.addInitScript(() => {
