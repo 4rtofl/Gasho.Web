@@ -203,6 +203,13 @@ async function ask(p: ReturnType<typeof run>, method: string, params: unknown = 
   return p.result(p.call(method, params, settings));
 }
 
+/** Until what the child wrote to stderr matches `text`: it comes by a pipe of its own, at times after the answer. */
+async function inStderr(p: ReturnType<typeof run>, text: RegExp, ms = 10_000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!text.test(p.stderr()) && Date.now() < until) await new Promise((r) => setTimeout(r, 10));
+  assert.match(p.stderr(), text);
+}
+
 test("daemon.js run by itself starts the plugin and answers calls over the socket at fd 3", async () => {
   const p = run(daemonJs);
   try {
@@ -227,7 +234,7 @@ test("daemon.js run by itself starts the plugin and answers calls over the socke
     assert.deepEqual(outside, { t: "result", id: outside.id, ok: false, error: "このリポジトリは見つかりません。", user: true });
     assert.deepEqual(await ask(p, "oops").then((r) => !r.ok && [r.error, r.user]), ["見せてよい理由", true]);
     assert.deepEqual(await ask(p, "crash").then((r) => !r.ok && [r.error, r.user]), ["secret detail", false]);
-    assert.match(p.stderr(), /crash failed:/);
+    await inStderr(p, /crash failed:/);
     assert.deepEqual(await ask(p, "nope").then((r) => !r.ok && [r.error, r.user]), ["hello に nope という処理はありません。", true]);
     assert.match(await ask(p, "huge").then((r) => (!r.ok && r.user && r.error) || ""), /答えが大きすぎます/);
   } finally {
