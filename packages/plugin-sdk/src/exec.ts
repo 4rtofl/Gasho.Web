@@ -34,13 +34,16 @@ export function exec(command: string, args: string[], opts: ExecOptions = {}, si
     let tooMuch = false;
     let killTimer: NodeJS.Timeout | undefined;
     const stop = () => {
-      if (killed || child.pid === undefined || child.exitCode !== null) return;
-      killed = true;
+      if (killed || child.pid === undefined) return;
+      // The command may have ended while what it started keeps its output open (`sh -c "sleep 3 &"`): its group is
+      // stopped all the same, as the output is not closed until then.
       try {
         process.kill(-child.pid, "SIGTERM");
       } catch {
+        if (child.exitCode !== null) return;
         child.kill("SIGTERM");
       }
+      killed = true;
       killTimer = setTimeout(() => {
         try {
           if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");

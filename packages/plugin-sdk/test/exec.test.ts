@@ -16,3 +16,22 @@ test("a signal aborted already stops the command before it starts, as ctx.github
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a command that has ended is stopped when it took too long, with what it started that keeps its output open", async () => {
+  const started = Date.now();
+  await assert.rejects(exec("sh", ["-c", "sleep 3 &"], { timeoutMs: 300 }), (e: { killed?: boolean }) => e.killed === true);
+  assert.ok(Date.now() - started < 2000, `stopped after ${Date.now() - started} ms`);
+});
+
+test("a command that has ended is stopped when aborted, with what it started that keeps its output open", async () => {
+  const abort = new AbortController();
+  const started = Date.now();
+  const run = exec("sh", ["-c", "sleep 3 &"], {}, abort.signal);
+  setTimeout(() => abort.abort(), 300);
+  await assert.rejects(run, (e: { killed?: boolean }) => e.killed === true);
+  assert.ok(Date.now() - started < 2000, `stopped after ${Date.now() - started} ms`);
+});
+
+test("output over maxBuffer fails once the command has ended, from what it started", async () => {
+  await assert.rejects(exec("sh", ["-c", "(sleep 0.3; head -c 2000 /dev/zero) &"], { maxBuffer: 1000 }), /output too large/);
+});
