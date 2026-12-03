@@ -26,7 +26,9 @@ export function GraphPanel({
   onClose: () => void;
 }) {
   const { machines, graphs, connected } = useAppState();
-  const now = useNow(60_000);
+  // Drawn again each minute; drawn for something else (a file or graph read again), the time then: the last minute's
+  // would make what was just changed "1 分後".
+  const now = Math.max(useNow(60_000), Date.now());
   const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   // In a folder that holds repositories, show the one picked in the tabs (the first one by default).

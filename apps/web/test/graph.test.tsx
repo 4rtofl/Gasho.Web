@@ -1,9 +1,13 @@
 // The branch graph of the repository a session works in (GraphPanel).
 import { render, screen } from "@testing-library/react";
 import type { GitGraph } from "@gasho/protocol";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { GraphPanel } from "@/views/graph";
 import { connectHub, machine, session } from "./hub";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const graph = (extra: Partial<GitGraph> = {}): GitGraph => ({
   root: "/work/app",
@@ -41,4 +45,16 @@ test("opened while the page connects again to the Gasho server, the graph is rea
   await hub.reopen();
   expect(screen.queryByText("Gasho サーバーにつながっていません。")).toBeNull();
   expect(screen.getByRole("button", { name: "再読み込み" })).toHaveProperty("disabled", true);
+});
+
+test("a commit made less than a minute after the panel was drawn, read again, was made just now", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const t0 = Date.UTC(2026, 11, 4, 3, 0, 0);
+  vi.setSystemTime(t0);
+  const hub = await connectHub({ machines: [machine("mac", [session("s1", { cwd: "/work/app" })])] });
+  render(<GraphPanel machine="mac" sessionId="s1" docked onClose={() => {}} />);
+  vi.setSystemTime(t0 + 50_000);
+  const commit = { hash: "a1", parents: [], subject: "テストを足す", author: "dev", at: t0 + 50_000, refs: [] };
+  await hub.say({ type: "git.graph", machine: "mac", sessionId: "s1", graph: graph({ commits: [commit] }) });
+  expect(screen.getByText("テストを足す").closest("li")?.textContent).toContain("たった今");
 });

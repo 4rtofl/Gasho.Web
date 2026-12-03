@@ -68,7 +68,9 @@ function Missing({ title, machineName, docked, onClose }: { title: string; machi
 export function FolderPanel({ machine, sessionId, path, docked, onClose }: PanelProps) {
   const { machines, dirs, connected } = useAppState();
   const drafts = useFileDrafts();
-  const now = useNow(60_000);
+  // Drawn again each minute; drawn for something else (a file or graph read again), the time then: the last minute's
+  // would make what was just changed "1 分後".
+  const now = Math.max(useNow(60_000), Date.now());
   const [creating, setCreating] = useState(false);
   const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
@@ -309,7 +311,9 @@ function NewFileForm({ machine, sessionId, dir, onCancel }: { machine: string; s
  */
 export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelProps) {
   const { machines, files, dirs, connected } = useAppState();
-  const now = useNow(60_000);
+  // Drawn again each minute; drawn for something else (a file or graph read again), the time then: the last minute's
+  // would make what was just changed "1 分後".
+  const now = Math.max(useNow(60_000), Date.now());
   const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   const key = fileKey(machine, sessionId, path);
