@@ -36,6 +36,24 @@ test("a task is stopped by its id, all of them without one, and nothing else can
   expect(screen.getByText("セッションが見つかりません。")).toBeTruthy();
 });
 
+test("what a stop said goes once nothing runs: tasks started later do not show it", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub();
+  const { rerender } = show([shell]);
+  const draw = (background: BackgroundTask[]) => {
+    const s = session("s1", { background });
+    rerender(<BackgroundTasks machine={machine("m1", [s])} session={s} />);
+  };
+  await user.click(screen.getByRole("button", { name: "止める" }));
+  await hub.answer({ ok: false, error: "止められませんでした（タイムアウト）。" });
+  expect(screen.getByText("止められませんでした（タイムアウト）。")).toBeTruthy();
+  // The task ended by itself; another started.
+  draw([]);
+  draw([agent]);
+  expect(screen.getByText("テストを調べる")).toBeTruthy();
+  expect(screen.queryByText("止められませんでした（タイムアウト）。")).toBeNull();
+});
+
 test("a single task has no button to stop them all", async () => {
   await connectHub();
   show([shell]);

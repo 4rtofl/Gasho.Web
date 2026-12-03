@@ -5,7 +5,7 @@
 // (BackgroundToggle); this browser remembers which. Its look is that of EasyUI's panels (the model picker, the slash menu).
 import { motion, useReducedMotion } from "framer-motion";
 import { Bot, Radio, SquareTerminal, Workflow, type LucideIcon } from "lucide-react";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { BackgroundTask, BackgroundTaskKind, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { elapsedTime } from "@/lib/format";
 import { sendCommand } from "@/lib/store";
@@ -66,6 +66,11 @@ export function BackgroundTasks({ machine, session, open = true }: { machine: Ma
   // Which stop is on its way: a task's id, or "all".
   const [stopping, setStopping] = useState<string>();
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
+  // What a stop said is about the tasks of then: once none runs, the tasks started later do not show it.
+  const idle = tasks.length === 0;
+  useEffect(() => {
+    if (idle) setMessage(undefined);
+  }, [idle]);
   // Hidden at once, as EasyUI's panels close; it glides in when shown.
   if (!open || tasks.length === 0) return null;
 
