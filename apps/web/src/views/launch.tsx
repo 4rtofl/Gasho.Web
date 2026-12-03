@@ -573,10 +573,13 @@ function TrustQuestion({ cwd, warnings, onTrust, onCancel }: { cwd: string; warn
 
 /** The form on the home screen, under its "新しいセッション" button. */
 export function LaunchPanel({ onClose }: { onClose: () => void }) {
+  // As the dialog: while something waits for its answer, it stays open to show it.
+  const [busy, setBusy] = useState(false);
   return (
     <LaunchForm
       className="rounded-2xl border border-border bg-surface/50 p-4"
       onLaunched={onClose}
+      onBusyChange={setBusy}
       header={
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -585,7 +588,7 @@ export function LaunchPanel({ onClose }: { onClose: () => void }) {
               <Description />
             </p>
           </div>
-          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground" aria-label="閉じる">
+          <button type="button" onClick={onClose} disabled={busy} className="text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label="閉じる">
             <X className="size-4" />
           </button>
         </div>

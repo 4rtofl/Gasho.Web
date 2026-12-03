@@ -1,7 +1,7 @@
 // The form that starts a session (views/launch.tsx).
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { LaunchPanel } from "@/views/launch";
 import { connectHub, machine } from "./hub";
 
@@ -31,4 +31,18 @@ test("「やめる」on the question whether to trust the folder gives the focus
   await user.keyboard("{Enter}");
   expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "起動する" }));
+});
+
+test("the home screen's form cannot be closed while its launch waits for the answer, as the dialog's cannot", async () => {
+  const user = userEvent.setup();
+  const onClose = vi.fn();
+  const hub = await connectHub({ machines: [a] });
+  render(<LaunchPanel onClose={onClose} />);
+  await user.click(screen.getByRole("button", { name: "起動する" }));
+  const close = screen.getByRole<HTMLButtonElement>("button", { name: "閉じる" });
+  expect(close.disabled).toBe(true);
+  await user.click(close);
+  expect(onClose).not.toHaveBeenCalled();
+  await hub.answer({ ok: false, error: "起動できませんでした。" });
+  expect(close.disabled).toBe(false);
 });
