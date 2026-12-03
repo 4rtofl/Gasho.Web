@@ -31,6 +31,13 @@ test("the Gasho server's update is offered only for a newer version, when it can
   assert.equal(hubChangesUrl("0.1.0", "0.2.0"), "https://github.com/4rtofl/Gasho/compare/hub-v0.1.0...hub-v0.2.0");
 });
 
+test("the changes of the Gasho server are 4rtofl/Gasho's for 0.x, Gasho.Hub's for 1.x and later, and the newer release's between them", () => {
+  assert.equal(hubChangesUrl("1.0.0", "1.1.0"), "https://github.com/4rtofl/Gasho.Hub/compare/hub-v1.0.0...hub-v1.1.0");
+  assert.equal(hubChangesUrl("1.1.0", "1.0.0"), "https://github.com/4rtofl/Gasho.Hub/compare/hub-v1.1.0...hub-v1.0.0");
+  assert.equal(hubChangesUrl("0.28.1", "1.0.0"), "https://github.com/4rtofl/Gasho.Hub/releases/tag/hub-v1.0.0");
+  assert.equal(hubChangesUrl("1.0.0", "0.28.1"), "https://github.com/4rtofl/Gasho.Hub/releases/tag/hub-v1.0.0");
+});
+
 test("a page is out of date when the Gasho server serves another build of the screen; never under the dev server", () => {
   assert.equal(outOfDate(server(), "hub-0.1.0"), false);
   assert.equal(outOfDate(server({ web: "hub-0.2.0" }), "hub-0.1.0"), true);
