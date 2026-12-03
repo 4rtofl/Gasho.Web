@@ -105,7 +105,9 @@ export function SessionContextMenu({
       <ContextMenu.Portal>
         <ContextMenu.Content
           collisionPadding={8}
-          className={MENU}
+          // It opens beside the point pressed, on its left or right, never moved along: no wider than the room on that
+          // side (the middle of a phone's width has less than the menu's 18rem on either).
+          className={cn(MENU, "max-w-[min(18rem,var(--radix-context-menu-content-available-width))] min-w-[min(13rem,var(--radix-context-menu-content-available-width))]")}
           onCloseAutoFocus={() => {
             const request = picked.current;
             picked.current = null;

@@ -330,6 +330,36 @@ test("オフラインと gasho-daemon 0.9 未満では、メニューの項目�
 });
 
 /** A conversation of session.history, last written `ago` ms before now. */
+test("タブのメニューは、狭い画面のどこで開いても画面の中に収まる", async ({ page, hub }, testInfo) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  const long = "とても長い名前のセッションで、メニューの見出しが幅いっぱいまで広がる";
+  await openTabs(page, hub, { sessions: [tabSession(ONE, long, 1 * HOUR), tabSession(TWO, "二つ目", 2 * HOUR)], open: TWO });
+  const target = tab(page, long);
+  const menu = page.getByRole("menu");
+  const box = (await target.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // Taken before the menu opens, which hides the rest of the page from getByRole (as longPress).
+  const el = await target.elementHandle();
+  for (const x of [box.x + 10, box.x + box.width / 2, box.x + box.width - 10]) {
+    // Opened where the finger or the pointer is (the menu opens at that point).
+    if (testInfo.project.use.hasTouch) {
+      const at = { pointerType: "touch", isPrimary: true, bubbles: true, clientX: x, clientY: y };
+      await el.dispatchEvent("pointerdown", at);
+      await expect(menu).toBeVisible();
+      await el.dispatchEvent("pointerup", at);
+    } else {
+      await page.mouse.click(x, y, { button: "right" });
+    }
+    await expect(menu).toBeVisible();
+    const at = (await menu.boundingBox())!;
+    expect(at.x, `opened at ${x}`).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width, `opened at ${x}`).toBeLessThanOrEqual(393);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  }
+  await el.dispose();
+});
+
 const past = (sessionId: string, title: string | undefined, ago: number, cwd = WORKTREE.path) => ({ sessionId, ...(title ? { title } : {}), cwd, lastActivityAt: Date.now() - ago });
 
 test("過去の会話は開くたびに読み直し、読み込み中・各行の題と時刻とフォルダー・0 件・エラーを出す", async ({ page, hub }) => {
