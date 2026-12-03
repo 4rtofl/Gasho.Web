@@ -253,11 +253,14 @@ test.describe("操作", () => {
     });
 
     await test.step("開発中のプラグインを外すと、リンクだけを消す", async () => {
-      await parts.getByRole("button", { name: "E2E 部品 を外す" }).click();
+      // Opened with the keyboard: closed, the focus is on its button again.
+      await parts.getByRole("button", { name: "E2E 部品 を外す" }).focus();
+      await page.keyboard.press("Enter");
       let dialog = page.getByRole("alertdialog", { name: "E2E 部品 を外しますか？" });
       await expect(dialog.getByText("Gasho サーバーに置いたリンクだけを消します。作っているプラグインのフォルダーは、そのまま残ります。")).toBeVisible();
       await dialog.getByRole("button", { name: "キャンセル" }).click();
       await expect(dialog).toBeHidden();
+      await expect(parts.getByRole("button", { name: "E2E 部品 を外す" })).toBeFocused();
       await expect(parts).toBeVisible();
       await parts.getByRole("button", { name: "E2E 部品 を外す" }).click();
       dialog = page.getByRole("alertdialog", { name: "E2E 部品 を外しますか？" });
@@ -325,11 +328,13 @@ test.describe("すべて更新", () => {
 
     const dialog = page.getByRole("alertdialog", { name: "2 個のプラグインを更新しますか？" });
     await test.step("押すと、更新するプラグインとバージョンを出して確かめる。キャンセルすると何もしない", async () => {
-      await main.getByRole("button", { name: "すべて更新（2）" }).click();
+      await main.getByRole("button", { name: "すべて更新（2）" }).focus();
+      await page.keyboard.press("Enter");
       const items = dialog.getByRole("list", { name: "更新するもの" }).getByRole("listitem");
       await expect(items).toHaveText([/E2E daemon\s*1\.0\.0 → 1\.1\.0/, /E2E 入れ替え\s*1\.0\.0 → 1\.2\.0/]);
       await dialog.getByRole("button", { name: "キャンセル" }).click();
       await expect(dialog).toBeHidden();
+      await expect(main.getByRole("button", { name: "すべて更新（2）" })).toBeFocused();
       await expect(daemon.getByText("（1.1.0 に更新できる）")).toBeVisible();
     });
 
@@ -411,6 +416,18 @@ test.describe("GashoPlugins にあるもの", () => {
       await expect(future.getByText("この Gasho では使えません（プラグインの API 1.99 が要ります）。")).toBeVisible();
       await expect(future.getByRole("button", { name: "追加" })).toBeDisabled();
       await expect(card(available, "E2E 道具").getByRole("button", { name: "追加" })).toBeEnabled();
+    });
+
+    await test.step("キーボードで開いた追加のダイアログを閉じると、押した「追加」にフォーカスが戻る", async () => {
+      const add = card(available, "E2E 道具").getByRole("button", { name: "追加" });
+      await add.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "E2E 道具 を追加" });
+      await dialog.getByRole("button", { name: "やめる" }).click();
+      await expect(dialog).toBeHidden();
+      // The dialog gives the focus back on a timer of 0 ms, which the paused clock holds.
+      await page.clock.runFor(1);
+      await expect(add).toBeFocused();
     });
 
     await test.step("追加のダイアログは、すること・権限を出し、追加しているあいだは閉じられず、入れると閉じる", async () => {

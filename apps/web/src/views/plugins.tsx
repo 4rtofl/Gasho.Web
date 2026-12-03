@@ -12,6 +12,7 @@ import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/update-all";
+import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { byGenre, genreName, genreOf } from "@/lib/plugin-genres";
@@ -373,6 +374,7 @@ function CatalogCard({ plugin, genre, onAdd }: { plugin: CatalogPlugin; genre?: 
 
 /** Adding a plugin of the catalog: what it may do, asked before it is added. */
 function AddDialog({ plugin, onClose }: { plugin: CatalogPlugin; onClose: () => void }) {
+  const back = useFocusBack();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const add = async () => {
@@ -395,7 +397,7 @@ function AddDialog({ plugin, onClose }: { plugin: CatalogPlugin; onClose: () => 
     >
       <Dialog.Portal>
         <Dialog.Overlay className={DIALOG_OVERLAY} />
-        <Dialog.Content className={DIALOG_PANEL}>
+        <Dialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <Dialog.Title className="text-base font-semibold tracking-tight">{plugin.name} を追加</Dialog.Title>
           <Dialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
@@ -427,6 +429,7 @@ function AddDialog({ plugin, onClose }: { plugin: CatalogPlugin; onClose: () => 
 
 /** Removing a plugin: its files and the settings the Gasho server keeps; only the link for one being developed. */
 function RemoveDialog({ info, onClose }: { info: PluginInfo; onClose: () => void }) {
+  const back = useFocusBack();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const name = info.manifest.name;
@@ -450,7 +453,7 @@ function RemoveDialog({ info, onClose }: { info: PluginInfo; onClose: () => void
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">{name} を外しますか？</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">

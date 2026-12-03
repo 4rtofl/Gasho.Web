@@ -5,6 +5,7 @@ import { ArrowUpCircle, LoaderCircle } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { useFocusBack } from "@/lib/focus-back";
 
 /** One thing 「すべて更新」 updates: its id, and its name as the button says it while it is being updated. */
 export type UpdateAllItem = { id: string; name: string };
@@ -96,6 +97,7 @@ export function ConfirmUpdateAll({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const back = useFocusBack();
   return (
     <AlertDialog.Root
       open
@@ -105,7 +107,7 @@ export function ConfirmUpdateAll({
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">{title}</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-3 text-sm text-muted-foreground">
