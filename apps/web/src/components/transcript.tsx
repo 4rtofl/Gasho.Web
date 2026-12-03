@@ -113,13 +113,14 @@ function resultLabel(r: ToolResult): string {
 /**
  * A call's tool and what it worked on, on one line of a fold. A long name (an MCP tool's,
  * mcp__claude-in-chrome__list_connected_browsers) would push the line past a phone's width, so both are cut with "…":
- * what it worked on first (its shrink outweighs the name's), then the name, once nothing of the other is left.
+ * what it worked on first (it takes only the room the name leaves), then the name, once nothing of the other is left.
+ * A shrink that only outweighs the name's still takes a part of a pixel from the name, which then ends in "…".
  */
 function ToolLabel({ call }: { call: ToolUse }) {
   return (
     <>
       <span className="min-w-0 truncate font-mono font-medium text-foreground/90">{call.name}</span>
-      <span className="min-w-0 shrink-[1000] truncate font-mono">{call.summary ?? toolSummary(call.input)}</span>
+      <span className="min-w-0 flex-1 truncate font-mono">{call.summary ?? toolSummary(call.input)}</span>
     </>
   );
 }
