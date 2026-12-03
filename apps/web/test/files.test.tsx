@@ -1,5 +1,6 @@
 // The panels of the files in a session's folder (FolderPanel, FilePanel).
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { FilePanel, FolderPanel } from "@/views/files";
 import { connectHub, machine, session } from "./hub";
@@ -31,4 +32,20 @@ test("a file read again less than a minute after the panel was drawn was changed
   vi.setSystemTime(t0 + 50_000);
   await hub.say({ type: "file", machine: "mac", sessionId: "s1", path: "a.ts", file: { path: "a.ts", size: 2, mtime: t0 + 50_000, text: "a\n", writable: true } });
   expect(screen.getByText(/^更新 /).textContent).toBe("更新 たった今");
+});
+
+test("the form of a new file, closed with Esc or キャンセル, gives the focus back to the button that opened it", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [machine("mac", [session("s1", { cwd: "/work/app" })])] });
+  render(<FolderPanel machine="mac" sessionId="s1" path="" docked onClose={() => {}} />);
+  const open = screen.getByRole("button", { name: "新しいファイル" });
+  await user.click(open);
+  expect(document.activeElement).toBe(screen.getByPlaceholderText("memo.md"));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByPlaceholderText("memo.md")).toBeNull();
+  expect(document.activeElement).toBe(open);
+
+  await user.click(open);
+  await user.click(screen.getByRole("button", { name: "キャンセル" }));
+  expect(document.activeElement).toBe(open);
 });

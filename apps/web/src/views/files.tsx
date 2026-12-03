@@ -72,6 +72,15 @@ export function FolderPanel({ machine, sessionId, path, docked, onClose }: Panel
   // would make what was just changed "1 分後".
   const now = Math.max(useNow(60_000), Date.now());
   const [creating, setCreating] = useState(false);
+  // The form closed without making a file: its button has the focus again (the form's field that had it is gone, and
+  // the button cannot take it while the form is open).
+  const newFileButton = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (creating || !cancelled.current) return;
+    cancelled.current = false;
+    newFileButton.current?.focus();
+  }, [creating]);
   const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   const d = dirs[fileKey(machine, sessionId, path)];
@@ -93,6 +102,7 @@ export function FolderPanel({ machine, sessionId, path, docked, onClose }: Panel
       actions={
         <>
           <button
+            ref={newFileButton}
             type="button"
             onClick={() => setCreating(true)}
             disabled={!m.connected || creating}
@@ -116,7 +126,17 @@ export function FolderPanel({ machine, sessionId, path, docked, onClose }: Panel
       }
     >
       <Breadcrumbs root={basename(s.cwd)} path={path} routeOf={(p) => folderRoute(machine, sessionId, p)} />
-      {creating && <NewFileForm machine={machine} sessionId={sessionId} dir={path} onCancel={() => setCreating(false)} />}
+      {creating && (
+        <NewFileForm
+          machine={machine}
+          sessionId={sessionId}
+          dir={path}
+          onCancel={() => {
+            cancelled.current = true;
+            setCreating(false);
+          }}
+        />
+      )}
       <div className="space-y-3">
         {!m.connected && <p className="text-sm text-muted-foreground">{m.name} はオフラインです。</p>}
         {d?.error && <p className="text-sm text-red-400">{d.error}</p>}
