@@ -258,8 +258,9 @@ function NameDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose
  */
 function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose: () => void }) {
   const { machine, path, branch } = worktree;
-  // As listed when the dialog opened: those that end leave the list before the answer comes.
-  const [sessions] = useState(() => {
+  // As listed when the dialog opened: those that end leave the list before the answer comes. Those it ended before it
+  // failed are left out then.
+  const [sessions, setSessions] = useState(() => {
     const live = getAppState().machines.find((m) => m.id === machine.id) ?? machine;
     return sessionsInWorktree(live, path);
   });
@@ -275,6 +276,8 @@ function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClo
     const r = await removeWorktree({ machine: machine.id, path, ...(branch && deleteBranch ? { branch } : {}), ...(changes ? { force: true } : {}) });
     setBusy(false);
     if (!r.ok) {
+      const ended = r.sessions;
+      if (ended) setSessions((ss) => ss.filter((s) => !ended.includes(s.sessionId)));
       // A later failure for another reason (the second press, with its changes lost) says that reason.
       setError(r.changes ? `${changesText(r.changes)}があるため、削除していません。削除すると、これらは失われます。` : r.error);
       if (r.changes) setChanges(r.changes);

@@ -128,6 +128,19 @@ test("when removing with its changes lost fails for another reason, that reason 
   expect(screen.getByRole("alert").textContent).toBe("worktree のフォルダーを消せませんでした（使用中です）。");
 });
 
+test("when removing fails after its sessions ended, they no longer show as sessions that end with it", async () => {
+  const user = userEvent.setup();
+  const worktree = worktreeOf();
+  const hub = await connectHub({ machines: [worktree.machine] });
+  render(<WorktreeActionDialog request={{ action: "remove", worktree }} onClose={vi.fn()} />);
+  expect(within(screen.getByRole("list", { name: "一緒に終了するセッション" })).getAllByRole("listitem")).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "削除する" }));
+  await hub.answer({ ok: false, error: "worktree のフォルダーを消せませんでした（使用中です）。", ended: worktree.sessions.map((s) => s.sessionId) });
+  expect(screen.getByRole("alert").textContent).toBe("worktree のフォルダーを消せませんでした（使用中です）。");
+  expect(screen.queryByRole("list", { name: "一緒に終了するセッション" })).toBeNull();
+  expect(screen.getByText(/^worktree のフォルダーを削除します/)).toBeTruthy();
+});
+
 test("once some of the worktrees selected together are renamed and others are not, a second press renames only the others", async () => {
   const user = userEvent.setup();
   const selected = selectedOf();
