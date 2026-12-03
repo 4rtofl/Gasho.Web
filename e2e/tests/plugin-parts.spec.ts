@@ -73,7 +73,8 @@ test.describe("部品", () => {
       await expect(page).toHaveURL(/#\/w\/.+\/p\/e2e-parts\/view\?n=1$/);
       await expect(main.getByText("worktree の画面 feat/1-x 1")).toBeVisible();
       await expect(tab).toHaveAttribute("aria-current", "page");
-      await expect(tabs.getByRole("button", { name: "作業" })).toBeVisible();
+      // exact: the tab's button that removes the session is named "作業 を削除".
+      await expect(tabs.getByRole("button", { name: "作業", exact: true })).toBeVisible();
       // The button that hides a session's header is there only while a session is open.
       await expect(page.getByRole("button", { name: /^ヘッダーを(隠す|表示)$/ })).toHaveCount(0);
     });
