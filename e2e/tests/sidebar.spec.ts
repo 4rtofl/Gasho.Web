@@ -120,6 +120,9 @@ test.describe("worktree の行", () => {
 
     // Opened from home, without leaving the page: the row opens it from now on.
     await item(await sidebar(page, isMobile), "ホーム").click();
+    // Home first: until it shows, the session's tabs are still there, and "a-older" names its tab and the tab's
+    // button that removes it.
+    await expect(page.getByRole("main").getByRole("heading", { name: "ホーム" })).toBeVisible();
     await page.getByRole("main").getByRole("button", { name: /\ba-older\b/ }).click();
     await expect(page.getByRole("heading", { name: "a-older", exact: true })).toBeVisible();
     await item(await sidebar(page, isMobile), "ホーム").click();
