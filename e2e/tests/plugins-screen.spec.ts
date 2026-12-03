@@ -24,6 +24,19 @@ const GENRES = [
 ];
 const READ_CATALOG = ["release", "download", "catalog"];
 
+test.describe("長い説明", () => {
+  const description = "詳しくは https://github.com/4rtofl/GashoPlugins/tree/main/plugins/e2e_plugin_with_a_long_name を見てください。";
+  test.use({ hubOptions: { gh: catalogWith({ plugins: [listedPlugin({ id: "e2e-first", name: "E2E 最初", description })] }) } });
+
+  test("GashoPlugins にあるもののカードは、説明の長い URL もカードの中で折り返す", async ({ page }) => {
+    await page.goto("/#/plugins");
+    const text = page.getByText(description);
+    await expect(text).toBeVisible();
+    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.getByRole("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+});
+
 test.describe("一覧の出どころ", () => {
   test.use({ hubOptions: { gh: catalogWith({ plugins: [listedPlugin({ id: "e2e-first", name: "E2E 最初" })] }) } });
 
@@ -198,6 +211,15 @@ test.describe("入れたもの", () => {
         await expect(states.getByRole("listitem").filter({ hasText: name }).getByText(state, { exact: true })).toBeVisible();
       }
       await expect(daemon.getByText("m-failed：daemon.js の start が失敗しました")).toBeVisible();
+    });
+
+    await test.step("空白やハイフンの無い長いパスのエラー文も、カードの中で折り返す", async () => {
+      const failed = await hub.fakeDaemon({ name: "m-long" });
+      const error = "Cannot find module '/Users/me/.gasho/plugins/e2edaemon/1.0.0/daemon/dist/index.js'";
+      pluginStatus(failed, [{ id: "e2e-daemon", state: "failed", error }]);
+      const line = daemon.getByText(`m-long：${error}`);
+      await expect(line).toBeVisible();
+      expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     });
   });
 });

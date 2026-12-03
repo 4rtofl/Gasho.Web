@@ -280,7 +280,8 @@ function PluginCard({
   // While 「すべて更新」 updates it, it is busy as when its own 「更新」 was pressed.
   const state = busy ?? (updating ? "update" : undefined);
   return (
-    <li className="space-y-3 rounded-2xl border border-border bg-surface/40 p-4" aria-current={updating || undefined}>
+    // A long URL or path with no space or hyphen (in a description or an error) breaks where it reaches the edge.
+    <li className="space-y-3 rounded-2xl border border-border bg-surface/40 p-4 break-words" aria-current={updating || undefined}>
       {/* The switch and the buttons stay at the top right, below the text only on a phone. */}
       <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="min-w-0 sm:flex-1">
@@ -356,7 +357,7 @@ function PluginCard({
 function CatalogCard({ plugin, genre, onAdd }: { plugin: CatalogPlugin; genre?: string; onAdd: () => void }) {
   const problem = apiSupported(plugin.api) ? undefined : needsApi(plugin.api);
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-surface/40 p-4">
+    <li className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-surface/40 p-4 break-words">
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
           <Puzzle className="size-4 text-muted-foreground" />
