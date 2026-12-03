@@ -275,6 +275,33 @@ test("確認カードが会話の欄より高くても、上の部分と入力�
   await expect(chatBox(page)).toBeInViewport();
 });
 
+test("確認カードとバックグラウンドの一覧が会話の欄に収まらないときも、一覧の最後の「止める」までスクロールして押せる", async ({ page, hub }) => {
+  await openCards(page, hub, {
+    status: "waiting",
+    permissionRequests: [request({ always: "Bash(npm test:*)" }), request({ toolName: "AskUserQuestion", summary: undefined, questions: QUESTIONS.slice(0, 1) })],
+    background: [
+      { id: "b1", kind: "shell", title: "テストを流す", command: "npm test", startedAt: Date.now() },
+      { id: "b2", kind: "monitor", title: "tail -f hub.log", command: "tail -f hub.log", startedAt: Date.now() },
+      { id: "b3", kind: "agent", title: "原因を調べる", startedAt: Date.now() },
+    ],
+  });
+  const list = page.getByRole("region", { name: "バックグラウンドで実行中" });
+  const last = list.getByRole("listitem").filter({ hasText: "原因を調べる" }).getByRole("button", { name: "止める", exact: true });
+  await expect(page.getByRole("button", { name: "許可", exact: true })).toBeVisible();
+  // The rows are not cut off by the region's box (which a finger cannot scroll): what does not fit scrolls in the list.
+  // Again until the cards above have their heights.
+  const rows = list.getByRole("list");
+  await expect(async () => {
+    const [box, region] = [(await rows.boundingBox())!, (await list.boundingBox())!];
+    expect(box.y + box.height).toBeLessThanOrEqual(region.y + region.height + 0.5);
+    // Scrolled to its end, as with a finger: the last row's button is pressed, not the chat box under it.
+    await rows.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await last.click({ trial: true, timeout: 3_000 });
+  await expect(chatBox(page)).toBeInViewport();
+});
+
 test("バックグラウンドの一覧に、種類ごとの行・経過時間が出て、1 件ずつか、すべてを止められる。Effort の右のボタンが件数を出し、一覧を隠したり出したりする", async ({ page, hub }) => {
   await page.clock.install();
   // The page's clock stops here once the session is open: the times below are from it.

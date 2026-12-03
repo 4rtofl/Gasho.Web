@@ -98,9 +98,10 @@ export function BackgroundTasks({ machine, session, open = true }: { machine: Ma
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.16, ease: EASE_OUT }}
       style={{ transformOrigin: "bottom left" }}
-      className="mb-2 overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-white/[0.1]"
+      // Shrinks with the cards above the chat box when they are taller than the conversation's box: the rows scroll.
+      className="mb-2 flex min-h-0 flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-white/[0.1]"
     >
-      <div className="flex min-h-10 items-center gap-2 py-1 pr-1.5 pl-3.5">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 py-1 pr-1.5 pl-3.5">
         <span aria-hidden className="relative flex size-2 shrink-0">
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-sky-400/60 motion-reduce:hidden" />
           <span className="relative inline-flex size-2 rounded-full bg-sky-400" />
@@ -122,7 +123,7 @@ export function BackgroundTasks({ machine, session, open = true }: { machine: Ma
           </button>
         )}
       </div>
-      <ul className="max-h-44 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
+      <ul className="max-h-44 min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
         {tasks.map((t) => {
           const { label, icon: Icon } = KIND[t.kind] ?? KIND.shell;
           const since = t.startedAt ? `${elapsedTime(t.startedAt, now)}前から` : undefined;
