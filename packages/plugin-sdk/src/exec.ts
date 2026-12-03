@@ -15,6 +15,11 @@ export function exec(command: string, args: string[], opts: ExecOptions = {}, si
       reject(new Error("exec: give the command and its arguments as strings"));
       return;
     }
+    // Aborted already (no "abort" event comes again): not started, as ctx.github sends nothing then.
+    if (signal?.aborted) {
+      reject(Object.assign(new Error(`Command failed: ${command} ${args.join(" ")} (stopped (took too long or was aborted))`), { killed: true, stdout: "", stderr: "" }));
+      return;
+    }
     const max = opts.maxBuffer ?? EXEC_MAX_BUFFER;
     const child = spawn(command, args, {
       cwd: opts.cwd,
