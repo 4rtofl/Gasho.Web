@@ -28,5 +28,7 @@ export function unregisterRepoPlan(machines: MachineInfo[], remembered: Remember
   const before = of(machines);
   const after = of(machines.map((m) => (m.id === machine && m.repos ? { ...m, repos: m.repos.filter((r) => r.path !== path) } : m)));
   const staying = after.filter((w) => w.sessions.length > 0);
-  return { staying: staying.length, sessions: staying.reduce((n, w) => n + w.sessions.length, 0), leaving: before.length - after.length };
+  // Not a difference of counts: those this browser keeps that git no longer lists come back to the list.
+  const leaving = before.filter((w) => !after.some((a) => a.id === w.id)).length;
+  return { staying: staying.length, sessions: staying.reduce((n, w) => n + w.sessions.length, 0), leaving };
 }

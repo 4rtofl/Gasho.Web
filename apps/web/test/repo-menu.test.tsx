@@ -32,6 +32,10 @@ test("once taken off, its worktrees with sessions stay in the list, and those wi
   // A worktree this browser keeps since its sessions went comes back to the list.
   const kept = { machine: "mac", path: "/w/issue-2", label: "feat/2", subfolders: true, repoFolder: "/w/gasho", branch: "feat/2" };
   expect(unregisterRepoPlan([mac()], [kept], "mac", "/w/gasho")).toEqual({ staying: 1, sessions: 2, leaving: 1 });
+  // One this browser keeps that git no longer lists (removed in a terminal) shows again once taken off: the two
+  // without sessions still leave.
+  const gone = { ...kept, path: "/w/issue-9", label: "feat/9", branch: "feat/9" };
+  expect(unregisterRepoPlan([mac()], [gone], "mac", "/w/gasho")).toEqual({ staying: 1, sessions: 2, leaving: 2 });
   // Another working server's repository of the same folder is not this one.
   expect(unregisterRepoPlan([mac(), machine("pc", [], { repos: [GASHO] })], [], "pc", "/w/gasho")).toEqual({ staying: 0, sessions: 0, leaving: 3 });
 });
