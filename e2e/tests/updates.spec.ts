@@ -269,6 +269,21 @@ test.describe("gasho-daemon を更新できる working server", () => {
   });
 });
 
+test.describe("前のバージョンに戻せて、新しいバージョンにも更新できる working server", () => {
+  test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, gashoVersion("hub"))] } });
+
+  test("「戻す」と「更新」が並んでも、名前と文の幅が狭まらず、ボタンは狭い画面では下に回る", async ({ page, hub }) => {
+    await hub.fakeDaemon({ name: "macbook-air", capabilities: { update: { canUpdate: true, previous: "0.20.0" } } });
+    await page.goto("/#/devices/updates");
+    const row = machineRow(page, "macbook-air");
+    await expect(row.getByRole("button", { name: "0.20.0 に戻す" })).toBeVisible();
+    await expect(row.getByRole("button", { name: `${NEWER} に更新` })).toBeVisible();
+    // On one line: 20px high (text-sm).
+    expect((await row.getByText("macbook-air", { exact: true }).boundingBox())!.height).toBeLessThan(30);
+    expect((await row.getByText(`${NEWER} に更新できます。`).boundingBox())!.height).toBeLessThan(24);
+  });
+});
+
 test.describe("gasho-daemon をまとめて更新できる working server", () => {
   test.use({ hubOptions: { npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, gashoVersion("hub"))] } });
 

@@ -327,8 +327,9 @@ function MachineRow({
 
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 p-3" aria-current={updating || undefined}>
-      {/* A long path with no space or hyphen (in an error) breaks where it reaches the edge. */}
-      <div className="min-w-0 flex-1 break-words">
+      {/* A long path with no space or hyphen (in an error) breaks where it reaches the edge. At least 10rem wide: the
+          buttons go below it on a phone when both of them are there. */}
+      <div className="min-w-0 flex-1 basis-40 break-words">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{m.name}</span>
           <span className="font-mono text-xs text-muted-foreground">{m.daemonVersion ? `gasho-daemon ${m.daemonVersion}` : "バージョンは不明"}</span>
@@ -594,7 +595,8 @@ function ServerRow({
 
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 p-3">
-      <div className="min-w-0 flex-1">
+      {/* At least 10rem wide, as a gasho-daemon's row. */}
+      <div className="min-w-0 flex-1 basis-40">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">Gasho サーバー</span>
           <span className="font-mono text-xs text-muted-foreground">{server ? `gasho-hub ${server.version}` : "バージョンは不明"}</span>
