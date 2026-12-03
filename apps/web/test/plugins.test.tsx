@@ -69,6 +69,15 @@ test.each([
   expect(await screen.findByText(why)).toBeTruthy();
 });
 
+test("a page of a plugin without a web part says it cannot be loaded, rather than loading for ever", async () => {
+  // Another plugin than the other tests': what they leave of "notes" (an error of its loading) stays in the registry.
+  const { web: _, ...manifest } = info().manifest;
+  await connectHub({ machines: [m1], plugins: [info({ id: "watcher", manifest: { ...manifest, id: "watcher", name: "見張り" }, web: undefined })] });
+  render(<PluginPageView plugin="watcher" page="list" params={{}} />);
+  expect(await screen.findByText("読み込めません。")).toBeTruthy();
+  expect(screen.queryByText("読み込み中…")).toBeNull();
+});
+
 test("a header item opens the plugin's panel and shows as pressed while it is open, and one that fails says why", async () => {
   const user = userEvent.setup();
   await connectHub({ machines: [m1], plugins: [info()] });

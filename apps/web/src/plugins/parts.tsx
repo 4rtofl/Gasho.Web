@@ -133,7 +133,8 @@ function unavailable(info: PluginInfo | undefined, part: PluginPart | undefined,
   if (part) return undefined;
   if (errors[info.id]) return errors[info.id];
   if (info.error && !info.hash) return info.error;
-  return loading[info.id] || info.hash ? "読み込み中…" : "読み込めません。";
+  // A plugin without a web part (a daemon part alone) is never loaded (registry.ts).
+  return loading[info.id] || (info.hash && info.web) ? "読み込み中…" : "読み込めません。";
 }
 
 export function PluginPageView({ plugin, page, params }: { plugin: string; page: string; params: Params }) {
