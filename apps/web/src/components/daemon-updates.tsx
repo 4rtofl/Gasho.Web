@@ -23,6 +23,7 @@ import {
   updateTo,
   updateToTell,
 } from "@/lib/daemon-update";
+import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
 import { HUB_INSTALL_COMMAND, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, hubUpdateTo } from "@/lib/server-update";
 import { useRoute } from "@/lib/route";
@@ -436,6 +437,8 @@ function ConfirmUpdateAllDaemons({
 }
 
 function ConfirmUpdate({ machine, version, onClose, onStarted }: { machine: MachineInfo; version: string; onClose: () => void; onStarted: () => void }) {
+  // Opened by its row's button, with no Dialog.Trigger: the focus goes back to it once closed.
+  const focusBack = useFocusBack();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const from = machine.daemonVersion;
@@ -479,7 +482,7 @@ function ConfirmUpdate({ machine, version, onClose, onStarted }: { machine: Mach
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={focusBack.opened} onCloseAutoFocus={focusBack.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">
             「{machine.name}」の gasho-daemon を {version} に{back ? "戻しますか" : "更新しますか"}？
           </AlertDialog.Title>
@@ -633,6 +636,8 @@ function ServerRow({
 }
 
 function ConfirmServerUpdate({ server, version, onClose, onStarted }: { server: ServerInfo; version: string; onClose: () => void; onStarted: () => void }) {
+  // As ConfirmUpdate.
+  const focusBack = useFocusBack();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const from = server.version;
@@ -670,7 +675,7 @@ function ConfirmServerUpdate({ server, version, onClose, onStarted }: { server: 
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={focusBack.opened} onCloseAutoFocus={focusBack.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">
             Gasho サーバーを {version} に{back ? "戻しますか" : "更新しますか"}？
           </AlertDialog.Title>

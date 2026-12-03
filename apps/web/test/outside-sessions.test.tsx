@@ -43,3 +43,18 @@ test("× closes the banner while only the conversations open then are open, and 
     "Gasho の外で 1 件の会話が開いています",
   ]);
 });
+
+test("the question whether to move the conversations, closed without moving them, gives the focus back to 「Gasho に移す」", async () => {
+  const user = userEvent.setup();
+  // A session the test above has not closed the banner for, on a working server that can end it.
+  const open = session("m1", { cwd: app.path, worktree: app, managed: undefined, pid: 100 });
+  const worktree = worktreesByLastUse([{ ...machine("mac", [open], { canEnd: true }), repos }]).find((w) => w.path === app.path)!;
+  render(<OutsideSessions worktree={worktree} />);
+  const move = screen.getByRole("button", { name: "Gasho に移す" });
+  move.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(document.activeElement).toBe(move);
+});

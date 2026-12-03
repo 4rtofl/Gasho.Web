@@ -8,6 +8,7 @@ import { AlertDialog } from "radix-ui";
 import { useState } from "react";
 import { BUTTON_DANGER, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { StatusDot } from "@/components/status-badge";
+import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime, sessionLabel } from "@/lib/format";
 import { useDismissedOutside } from "@/lib/outside-dismissed";
 import { shownStatus, type WorktreeSessions } from "@/lib/sessions";
@@ -67,6 +68,8 @@ function EndDialog({ worktree, onClose, onEnded }: { worktree: WorktreeSessions;
   const { machine } = worktree;
   // As listed when the dialog opened: those that end leave the worktree's list before the answer comes.
   const [outside] = useState(worktree.outside);
+  // Opened by 「Gasho に移す」, with no AlertDialog.Trigger: the focus goes back to it once closed.
+  const back = useFocusBack();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const working = outside.some((s) => shownStatus(s) === "busy" || s.status === "waiting");
@@ -94,7 +97,7 @@ function EndDialog({ worktree, onClose, onEnded }: { worktree: WorktreeSessions;
     >
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL}>
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">この worktree の会話を Gasho に移しますか？</AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">

@@ -48,6 +48,21 @@ test("a working server is updated after its dialog says what the update does to 
   expect(within(row("Linux")).getByText("0.22.0 に更新しました。")).toBeTruthy();
 });
 
+test("a confirmation closed without updating gives the focus back to the button that opened it", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [linux()], latest, server });
+  render(<DaemonUpdates />);
+  for (const name of ["0.22.0 に更新", "0.21.3 に戻す", "0.8.0 に更新"]) {
+    const button = screen.getByRole("button", { name });
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement, name).toBe(button);
+  }
+});
+
 test("a working server goes back to the version it was updated from, and an update refused says why", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux({ update: { canUpdate: true, previous: "0.21.3", installed: ["0.21.3"] } })], latest, server });
