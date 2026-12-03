@@ -15,7 +15,7 @@ import {
 import { relativeTime } from "@/lib/format";
 import { becomeUnregistered, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
-import { copyToClipboard } from "@/lib/utils";
+import { cn, copyToClipboard } from "@/lib/utils";
 
 const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server" };
 
@@ -26,9 +26,10 @@ function CodePanel({ code }: { code: PairingCode }) {
   const command = `node apps/daemon/src/cli.ts register --server ${location.origin} --code ${code.code}`;
   return (
     <div className="space-y-3 rounded-xl border border-border bg-background p-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-mono text-3xl tracking-[0.2em]">{code.code}</span>
-        <span className={left > 0 ? "text-xs text-muted-foreground" : "text-xs text-red-400"}>
+      {/* On a phone the time left goes under the code, rather than either breaking in two. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="font-mono text-3xl tracking-[0.2em] whitespace-nowrap">{code.code}</span>
+        <span className={cn("text-xs whitespace-nowrap", left > 0 ? "text-muted-foreground" : "text-red-400")}>
           {left > 0 ? `あと ${Math.floor(left / 60)} 分 ${left % 60} 秒` : "期限切れ"}
         </span>
       </div>

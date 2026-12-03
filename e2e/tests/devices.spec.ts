@@ -49,6 +49,16 @@ test("「コードを発行」で残り時間が 1 秒ごとに減り、0 で「
   await expect(codeOf(page)).not.toHaveText(code);
 });
 
+test("登録コードと残り時間は、iPhone の幅でもそれぞれ 1 行に収まる", async ({ page }) => {
+  await page.goto("/#/devices");
+  await page.getByRole("button", { name: "コードを発行", exact: true }).click();
+  const left = page.getByText(/^あと \d+ 分 \d+ 秒$/);
+  await expect(left).toBeVisible();
+  // One line each: the code is 36px high (text-3xl), the time 16px (text-xs).
+  expect((await codeOf(page).boundingBox())?.height).toBeLessThan(50);
+  expect((await left.boundingBox())?.height).toBeLessThan(24);
+});
+
 test("working server を登録するコマンドを押すと、そのコマンドがコピーされる", async ({ page, hub }) => {
   // The clipboard is the browser's: what the page hands it is kept here instead.
   await page.addInitScript(() => {
