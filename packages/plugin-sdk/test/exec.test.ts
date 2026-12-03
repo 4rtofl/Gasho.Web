@@ -35,3 +35,13 @@ test("a command that has ended is stopped when aborted, with what it started tha
 test("output over maxBuffer fails once the command has ended, from what it started", async () => {
   await assert.rejects(exec("sh", ["-c", "(sleep 0.3; head -c 2000 /dev/zero) &"], { maxBuffer: 1000 }), /output too large/);
 });
+
+test("output over maxBuffer fails, also when all of the command has ended before it is read", async () => {
+  const run = exec("sh", ["-c", "(sleep 0.3; head -c 2000 /dev/zero) &"], { maxBuffer: 1000 });
+  // The shell has ended (and is gone); then, with nothing read meanwhile, what it started writes and ends: there is
+  // nothing left to stop once the output is read.
+  await new Promise((r) => setTimeout(r, 100));
+  const until = Date.now() + 1000;
+  while (Date.now() < until);
+  await assert.rejects(run, /output too large/);
+});

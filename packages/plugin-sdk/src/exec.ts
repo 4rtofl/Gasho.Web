@@ -78,7 +78,8 @@ export function exec(command: string, args: string[], opts: ExecOptions = {}, si
       signal?.removeEventListener("abort", onAbort);
       const stdout = Buffer.concat(out).toString("utf8");
       const stderr = Buffer.concat(err).toString("utf8");
-      if (code === 0 && !killed) {
+      // Output over maxBuffer was cut short: a failure, also when nothing of the command was left to stop by then.
+      if (code === 0 && !killed && !tooMuch) {
         resolve({ stdout, stderr });
         return;
       }
