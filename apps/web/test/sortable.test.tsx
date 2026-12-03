@@ -84,10 +84,17 @@ test("Esc while dragging puts the order back and tells nothing", async () => {
   const esc = fireEvent.keyDown(document.body, { key: "Escape" });
   expect(esc).toBe(false); // kept from what else Esc would close
   expect(shown()).toEqual(["a", "b", "c"]);
+  // The button goes up a while after the Esc, over the item put back: still no click on it.
+  await new Promise((r) => setTimeout(r, 10));
   fireEvent.pointerUp(window, { pointerId: 1 });
   fireEvent.click(screen.getByText("c").closest("li")!);
   expect(onCommit).not.toHaveBeenCalled();
   expect(onClick).not.toHaveBeenCalled();
+  // The next click is one again.
+  press("a", 20);
+  fireEvent.pointerUp(window, { pointerId: 1 });
+  fireEvent.click(screen.getByText("a").closest("li")!);
+  expect(onClick).toHaveBeenCalledWith("a");
 });
 
 test("a press that moves only a little is a click, and only the main button and the first finger drag", async () => {

@@ -250,14 +250,38 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The click that ends a drag (the mouse button goes up over the dragged item) is not a click on the item. */
-function swallowClick(): void {
+/**
+ * The click that ends a drag (the mouse button goes up over the dragged item) is not a click on the item. A drag put
+ * back with Esc ends with the button still down (`untilUp`): its click comes once the button goes up, later.
+ */
+function swallowClick(untilUp = false): void {
   const stop = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
   };
   window.addEventListener("click", stop, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 0);
+  const end = () => {
+    setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 0);
+  };
+  if (!untilUp) {
+    end();
+    return;
+  }
+  // Gone up outside the window, the next press starts anew: its click is one.
+  const off = () => {
+    window.removeEventListener("pointerup", up, true);
+    window.removeEventListener("pointerdown", down, true);
+  };
+  const up = () => {
+    off();
+    end();
+  };
+  const down = () => {
+    off();
+    window.removeEventListener("click", stop, { capture: true });
+  };
+  window.addEventListener("pointerup", up, true);
+  window.addEventListener("pointerdown", down, true);
 }
 
 /** The drag itself, outside React: it follows the pointer every frame and tells React only when the order changes. */
@@ -516,7 +540,7 @@ class Sorter {
     cancelAnimationFrame(d.frame);
     this.removeListeners();
     if (!d.started) return;
-    swallowClick();
+    swallowClick(!keep);
     // What is on screen now is what the drop keeps.
     const next = keep ? this.order : d.before;
     const changed = next.some((id, i) => id !== d.before[i]);
