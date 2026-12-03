@@ -94,7 +94,14 @@ function LaunchForm({
   const folders = useMemo(() => folderChoices(machine?.folders ?? [], madeHere, canMake), [machine, madeHere, canMake]);
   // The folder it opened for is picked from the list when it is there, else typed in.
   const opened = initial && initial.machine === machine?.id ? initial.folder : undefined;
-  const [folder, setFolder] = useState(opened === undefined ? (machine?.folders?.[0] ?? OTHER) : folders.includes(opened) ? opened : OTHER);
+  // The folder picked is one of the working server it was picked on: once the form shows another (the one picked went
+  // offline, or none was connected when it opened), that one's first folder is shown and used.
+  const [picked, setPicked] = useState(() => ({
+    machine: machine?.id,
+    folder: opened === undefined ? (machine?.folders?.[0] ?? OTHER) : folders.includes(opened) ? opened : OTHER,
+  }));
+  const folder = picked.machine === machine?.id ? picked.folder : (machine?.folders?.[0] ?? OTHER);
+  const setFolder = (next: string, on = machine?.id) => setPicked({ machine: on, folder: next });
   const [custom, setCustom] = useState(opened !== undefined && !folders.includes(opened) ? opened : "");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -258,7 +265,7 @@ function LaunchForm({
                   setMachineId(e.target.value);
                   setPickedAgent(undefined);
                   const next = candidates.find((m) => m.id === e.target.value);
-                  setFolder(next?.folders?.[0] ?? OTHER);
+                  setFolder(next?.folders?.[0] ?? OTHER, next?.id);
                   setTrustAsk(undefined);
                   setError(undefined);
                   setToolError(undefined);
