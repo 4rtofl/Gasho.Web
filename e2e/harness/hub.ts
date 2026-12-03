@@ -3,7 +3,7 @@
 // package's, built for its version), so that the screen and the Gasho server are of one build (a page of another build
 // reloads). Working servers are added to it as fake daemons, or
 // as real gasho-daemons that run the fake claude and gh. The Gasho server and the real gasho-daemons are the published
-// packages (gasho.ts). Nothing of the person's own Gasho server, gasho-daemon or Claude Code is read or written.
+// packages, or the Rust ones (gasho.ts), whose Gasho server reads the latest versions from a fake of its own (releases.ts). Nothing of the person's own Gasho server, gasho-daemon or Claude Code is read or written.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -11,9 +11,10 @@ import net from "node:net";
 import path from "node:path";
 import { FakeDaemon, type FakeDaemonOptions } from "./fake-daemon.ts";
 import { type ClaudeTable, FakeCommand, type FakeAnswer, npmLatestAnswer, catalogAnswer } from "./fakes.ts";
-import { gashoCli, gashoVersion } from "./gasho.ts";
+import { gashoCli, gashoVersion, runsRust } from "./gasho.ts";
 import { HubService, type HubServiceOptions, makeLayout, SERVICE_BIN } from "./hub-service.ts";
 import { freePort, GASHO_DIR, isolatedEnv, keepPort, onExit, Proc, runScript } from "./process.ts";
+import { FakeReleases } from "./releases.ts";
 
 /** Generous: the machine that runs the tests may be busy. */
 const START_MS = 60_000;
@@ -28,7 +29,10 @@ export interface HubOptions {
   plugins?: string[];
   /** The fake gh's answers; by default, an empty catalog of plugins. */
   gh?: FakeAnswer[];
-  /** The fake npm's answers; by default, the versions the tests run (gasho.ts) are the latest. */
+  /**
+   * The fake npm's answers; by default, the versions the tests run (gasho.ts) are the latest. The Rust gasho-hub reads
+   * the answers to `npm view` as latest.json (releases.ts).
+   */
   npm?: FakeAnswer[];
   /** The fake claude's table, for the real gasho-daemons. */
   claude?: ClaudeTable;
@@ -143,6 +147,8 @@ export class GashoHub {
   readonly daemons: RealDaemon[] = [];
   /** HubOptions.service: what the Gasho server runs under. */
   readonly service: HubService | undefined;
+  /** Where the Rust gasho-hub reads the latest versions (releases.ts). */
+  private releases: FakeReleases | undefined;
   private env: Record<string, string>;
   private forget: () => void;
   /** The Gasho server's processes before startServer, for logs(). */
@@ -161,8 +167,10 @@ export class GashoHub {
     forget: () => void;
     service?: HubService;
     releasePort?: () => void;
+    releases?: FakeReleases;
   }) {
     this.root = o.root;
+    this.releases = o.releases;
     this.service = o.service;
     this.releasePort = o.releasePort;
     this.forget = o.forget;
@@ -291,6 +299,7 @@ export class GashoHub {
     await Promise.all(this.fakeDaemons.map((d) => d.disconnect()));
     await Promise.all(this.daemons.map((d) => d.stop()));
     await this.proc.stop();
+    await this.releases?.stop();
     this.releasePort?.();
     await fsp.rm(this.root, { recursive: true, force: true, maxRetries: 5 });
     this.forget();
@@ -319,6 +328,7 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     answers: o.npm ?? [npmLatestAnswer("@4rtofl/gasho-daemon", gashoVersion("daemon")), npmLatestAnswer("@4rtofl/gasho-hub", gashoVersion("hub"))],
   });
   await claude.set(o.claude ?? {});
+  const releases = runsRust("hub") ? await FakeReleases.start(home) : undefined;
   const base = isolatedEnv(home, {
     GASHO_HUB_ENV: "off",
     GASHO_HUB_HOST: "127.0.0.1",
@@ -328,6 +338,7 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     GASHO_WEB_DIST: webDist,
     GASHO_GH_BIN: gh.bin,
     GASHO_NPM_BIN: npm.bin,
+    ...releases?.env,
     ...o.env,
   });
   await fsp.mkdir(path.join(root, "hub"), { recursive: true });
@@ -342,12 +353,13 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     try {
       await proc.waitForLog(/listening on /, START_MS);
       const hubService = service && new HubService({ root: service.layout, control: service.control, proc });
-      return new GashoHub({ root, port, env, proc, fakes: [gh, npm, claude], forget: service?.forget ?? forget, service: hubService, releasePort });
+      return new GashoHub({ root, port, env, proc, fakes: [gh, npm, claude], forget: service?.forget ?? forget, service: hubService, releasePort, releases });
     } catch (e) {
       await proc.stop();
       releasePort?.();
       // Another process took the port after freePort let it go.
       if (attempt < 3 && PORT_TAKEN.test(proc.log())) continue;
+      await releases?.stop();
       await fsp.rm(root, { recursive: true, force: true });
       (service?.forget ?? forget)();
       throw e;

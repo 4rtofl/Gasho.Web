@@ -90,9 +90,14 @@ function anyPort(): Promise<number> {
   });
 }
 
+/** A script Node.js runs (JavaScript or TypeScript), not a program run as it is. */
+export function isScript(file: string): boolean {
+  return /\.[cm]?[jt]s$/.test(file);
+}
+
 /**
- * A script run by Node.js, with what it prints kept as its log: one of the checkout (a path from it), or of the installed
- * gasho-hub or gasho-daemon (an absolute path, gasho.ts).
+ * A script run by Node.js, or a program (the Rust gasho-hub or gasho-daemon, gasho.ts), with what it prints kept as its
+ * log: one of the checkout (a path from it), or of the installed gasho-hub or gasho-daemon (an absolute path).
  */
 export class Proc {
   readonly name: string;
@@ -102,7 +107,9 @@ export class Proc {
 
   constructor(name: string, script: string, args: string[], env: Record<string, string>) {
     this.name = name;
-    this.child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.resolve(GASHO_DIR, script), ...args], {
+    const file = path.resolve(GASHO_DIR, script);
+    const [command, argv] = isScript(file) ? [process.execPath, ["--disable-warning=ExperimentalWarning", file, ...args]] : [file, args];
+    this.child = spawn(command, argv, {
       cwd: GASHO_DIR,
       env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -159,7 +166,7 @@ export class Proc {
   }
 }
 
-/** Runs a script as Proc does, to its end; throws with what it printed if it fails. */
+/** Runs a script or a program as Proc does, to its end; throws with what it printed if it fails. */
 export async function runScript(name: string, script: string, args: string[], env: Record<string, string>): Promise<string> {
   const p = new Proc(name, script, args, env);
   const code = await p.done();

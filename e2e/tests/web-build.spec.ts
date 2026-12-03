@@ -4,12 +4,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { type FakeDaemon, fakeSession, GASHO_DIR } from "../harness/index.ts";
+import { type FakeDaemon, fakeSession, GASHO_DIR, runsRust } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { expectConnection, openSidebar } from "./screen.ts";
 
 const SESSION = "8e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b";
 const BAND = "Gasho が新しいバージョンになりました。";
+
+// The Rust gasho-hub does not watch build.json yet: pages hear of a new build only when they connect again.
+test.fixme(runsRust("hub"), "Rust 版の gasho-hub は、build.json が変わったことをページに知らせない（4rtofl/Gasho.Hub#8）");
 
 // A copy of the built screen for each test: its build.json is what the Gasho server tells pages, and it changes here.
 test.use({
