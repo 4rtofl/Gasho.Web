@@ -24,14 +24,18 @@ export function parseChatTextSize(saved: string | null): number {
 
 const listeners = new Set<() => void>();
 let current: number | undefined;
+// What storage held when `current` was read from it: another tab may have picked a size while nothing here listened.
+let readFrom: string | null | undefined;
 
 function read(): number {
-  if (current === undefined) {
-    try {
-      current = parseChatTextSize(localStorage.getItem(KEY));
-    } catch {
-      current = CHAT_TEXT_DEFAULT; // storage unavailable
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (current === undefined || saved !== readFrom) {
+      readFrom = saved;
+      current = parseChatTextSize(saved);
     }
+  } catch {
+    current ??= CHAT_TEXT_DEFAULT; // storage unavailable
   }
   return current;
 }
@@ -42,6 +46,7 @@ function write(size: number): void {
     // The default is not saved, so that it is followed if it changes.
     if (current === CHAT_TEXT_DEFAULT) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, String(current));
+    readFrom = localStorage.getItem(KEY);
   } catch {
     // keep it for this page view only
   }
