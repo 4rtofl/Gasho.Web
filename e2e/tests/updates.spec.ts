@@ -198,7 +198,8 @@ test.describe("gasho-daemon を更新できる working server", () => {
       await expect(dialog).toContainText("権限の確認を待っているものが 1 件あります。");
       await expect(dialog.getByRole("link", { name: `${DAEMON} からの変更を GitHub で見る` })).toHaveAttribute(
         "href",
-        `https://github.com/4rtofl/Gasho/compare/daemon-v${DAEMON}...daemon-v${NEWER}`,
+        // The TypeScript gasho-daemon's releases (0.x) are 4rtofl/Gasho's, the Rust one's (1.x) Gasho.Daemon's.
+        `https://github.com/${runsRust("daemon") ? "4rtofl/Gasho.Daemon" : "4rtofl/Gasho"}/compare/daemon-v${DAEMON}...daemon-v${NEWER}`,
       );
     });
 

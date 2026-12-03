@@ -2,7 +2,7 @@
 // serves another build of the screen than its own (after an update, or a clone's npm run web:build): it reloads, unless
 // something not sent or not saved is being written in it, which reloading would lose; then a band says so.
 import type { HubUpdateStep, LatestVersions, ServerInfo } from "@gasho/protocol";
-import { compareVersions } from "./daemon-update.ts";
+import { compareVersions, releaseChangesUrl } from "./daemon-update.ts";
 
 /** What makes the Gasho server updatable from Gasho, when it was started otherwise. */
 export const HUB_INSTALL_COMMAND = "npx @4rtofl/gasho-hub@latest service install";
@@ -38,9 +38,9 @@ export function hubNewerPublished(server: ServerInfo | undefined, latest: Latest
   return Boolean(to && server && compareVersions(to, server.version) > 0);
 }
 
-/** The changes between two versions of the Gasho server, on GitHub (each release is tagged hub-v<version>). */
+/** The changes between two versions of the Gasho server, on GitHub (releaseChangesUrl). */
 export function hubChangesUrl(from: string, to: string): string {
-  return `https://github.com/4rtofl/Gasho/compare/hub-v${from}...hub-v${to}`;
+  return releaseChangesUrl("hub", from, to);
 }
 
 /** Whether this page (of build `own`) is out of date: the Gasho server serves another build. Never under the dev server. */

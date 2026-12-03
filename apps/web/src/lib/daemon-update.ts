@@ -59,9 +59,30 @@ export function newerPublished(m: MachineInfo, latest: LatestVersions | undefine
   return Boolean(to && m.daemonVersion && compareVersions(to, m.daemonVersion) > 0);
 }
 
-/** The changes between two versions of gasho-daemon, on GitHub (each release is tagged daemon-v<version>). */
+/** Where each program's Rust versions (1.x and later) are released; its TypeScript versions (0.x) are 4rtofl/Gasho's. */
+const RUST_REPOSITORY = { daemon: "4rtofl/Gasho.Daemon", hub: "4rtofl/Gasho.Hub" } as const;
+
+const isRust = (version: string) => (Number.parseInt(version.split(".")[0] ?? "", 10) || 0) >= 1;
+
+/**
+ * The changes between two versions of gasho-daemon (`daemon`) or of the Gasho server (`hub`), on GitHub: each release is
+ * tagged <program>-v<version>, the TypeScript ones (0.x) in 4rtofl/Gasho and the Rust ones (1.x and later) in the
+ * program's own repository. Between a TypeScript and a Rust version, which GitHub cannot compare (two repositories), the
+ * newer one's release.
+ */
+export function releaseChangesUrl(program: keyof typeof RUST_REPOSITORY, from: string, to: string): string {
+  const repository = (v: string) => (isRust(v) ? RUST_REPOSITORY[program] : "4rtofl/Gasho");
+  const tag = (v: string) => `${program}-v${v}`;
+  if (isRust(from) !== isRust(to)) {
+    const newer = compareVersions(from, to) > 0 ? from : to;
+    return `https://github.com/${repository(newer)}/releases/tag/${tag(newer)}`;
+  }
+  return `https://github.com/${repository(to)}/compare/${tag(from)}...${tag(to)}`;
+}
+
+/** The changes between two versions of gasho-daemon, on GitHub (releaseChangesUrl). */
 export function changesUrl(from: string, to: string): string {
-  return `https://github.com/4rtofl/Gasho/compare/daemon-v${from}...daemon-v${to}`;
+  return releaseChangesUrl("daemon", from, to);
 }
 
 /** What waits on a working server that an update would affect: inputs still to send, and permission requests. */
