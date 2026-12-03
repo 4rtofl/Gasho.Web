@@ -74,6 +74,7 @@ export function GasshoOverlay({ from, logo, href, onClose }: { from: GasshoFrom;
   const [start] = useState(() => ({ x: from.x - window.innerWidth / 2, y: from.y - window.innerHeight / 2, scale: from.size / size }));
 
   const root = useRef<HTMLDivElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
   /** How far apart the hands are: 0, together; 1, at the screen's edges. */
   const spread = useMotionValue(0);
   const edge = useRef(0);
@@ -227,6 +228,10 @@ export function GasshoOverlay({ from, logo, href, onClose }: { from: GasshoFrom;
           // Only this screen: a phone's drawer under it stays open.
           e.stopPropagation();
           close();
+        } else if (e.key === "Tab") {
+          // Kept on this screen, as on any modal one: between the screen itself (pressed with Space) and 「閉じる」.
+          e.preventDefault();
+          (e.target === closer.current ? e.currentTarget : closer.current)?.focus({ preventScroll: true });
         } else if ((e.key === " " || e.key === "Enter") && e.target === e.currentTarget) {
           e.preventDefault();
           if (!e.repeat && holder.current === null) press("key");
@@ -280,6 +285,7 @@ export function GasshoOverlay({ from, logo, href, onClose }: { from: GasshoFrom;
         長押しして離すと、拍手をして Gasho のサイトへ移ります。Esc で閉じます。
       </p>
       <motion.button
+        ref={closer}
         type="button"
         aria-label="閉じる"
         initial={{ opacity: 0 }}
