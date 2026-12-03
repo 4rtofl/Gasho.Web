@@ -1,5 +1,5 @@
 // The palette opened with ⌘K (components/ui/command-palette): what it finds, and what Enter runs.
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
@@ -81,4 +81,16 @@ test("the key that opens it closes it, without running a row, and the focus goes
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(chat));
   expect(run).not.toHaveBeenCalled();
+});
+
+test("the Esc that cancels a conversion in the search box leaves the palette open, and Esc closes it", () => {
+  const onOpenChange = vi.fn();
+  render(<CommandPalette open onOpenChange={onOpenChange} items={[item("a", "worktree", "feat/325-shortcuts")]} />);
+  const box = screen.getByRole("combobox");
+  // Chromium sends the Esc while the conversion is on; Safari sends an input method's keys with keyCode 229.
+  fireEvent.keyDown(box, { key: "Escape", isComposing: true });
+  fireEvent.keyDown(box, { key: "Escape", keyCode: 229 });
+  expect(onOpenChange).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, { key: "Escape", keyCode: 27 });
+  expect(onOpenChange).toHaveBeenCalledWith(false);
 });

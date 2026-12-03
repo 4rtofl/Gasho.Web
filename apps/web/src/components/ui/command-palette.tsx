@@ -11,7 +11,7 @@ import { Dialog } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DIALOG_OVERLAY } from "@/components/dialog-styles";
 import { appleBrowser, shortcutKeys, shortcutOf } from "@/lib/shortcuts";
-import { composing, typingIn } from "@/lib/text-input";
+import { composing, keepOpenWhileComposing, typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
 export interface CommandPaletteItem {
@@ -57,6 +57,7 @@ export function CommandPalette({ open, onOpenChange, items }: { open: boolean; o
         <Dialog.Overlay className={DIALOG_OVERLAY} />
         <Dialog.Content
           aria-describedby={undefined}
+          onEscapeKeyDown={keepOpenWhileComposing}
           // ⌘K closes it as it opened it: the screen's shortcuts leave the keys of a dialog to it.
           onKeyDown={(e) => {
             if (shortcutOf(e.nativeEvent, appleBrowser(), typingIn(e.target)) !== "palette") return;
