@@ -83,7 +83,8 @@ test("the files panel keeps a folder's or a file's path in the URL, slashes and 
   assert.equal(hrefOf({ name: "session", machine: "m", sessionId: "s", panel: { kind: "files" } }), "#/s/m/s/files");
   assert.equal(hrefOf({ name: "session", machine: "m", sessionId: "s", panel: { kind: "files", path: "" } }), "#/s/m/s/files");
   assert.equal(hrefOf({ name: "session", machine: "m", sessionId: "s", panel: { kind: "file", path: "src/a b.ts" } }), "#/s/m/s/file/src/a%20b.ts");
-  for (const bad of ["#/s/m/s/file", "#/s/m/s/file/", "#/s/m/s/files/../x", "#/s/m/s/file/a//b", "#/s/m/s/file/a/./b", "#/s/m/s/file/%E0%A4%A", "#/s/m/s/file/a%2F..%2Fb"]) {
+  // A broken escape in the working server or the session goes home too, as in their other links.
+  for (const bad of ["#/s/m/s/file", "#/s/m/s/file/", "#/s/m/s/files/../x", "#/s/m/s/file/a//b", "#/s/m/s/file/a/./b", "#/s/m/s/file/%E0%A4%A", "#/s/m/s/file/a%2F..%2Fb", "#/s/m/%/files/a", "#/s/%E0%A4/s/files", "#/s/m/%/file/a.txt"]) {
     assert.deepEqual(parseHash(bad), { name: "home" }, bad);
   }
   // An encoded slash is just another way of writing the path.

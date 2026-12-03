@@ -138,11 +138,15 @@ export function parseHash(hash: string): Route {
   // The files of the session's folder: …/files (the folder itself), …/files/<folder>, …/file/<file>; paths keep their slashes.
   const f = hash.match(/^#\/s\/([^/]+)\/([^/]+)\/(files|file)(?:\/(.+))?$/);
   if (f?.[1] && f[2] && f[3]) {
-    const ids = { machine: decodeURIComponent(f[1]), sessionId: decodeURIComponent(f[2]) };
-    const path = f[4] === undefined ? undefined : decodePath(f[4]);
-    if (f[4] !== undefined && path === undefined) return { name: "home" };
-    if (f[3] === "file") return path ? { name: "session", ...ids, panel: { kind: "file", path } } : { name: "home" };
-    return { name: "session", ...ids, panel: path ? { kind: "files", path } : { kind: "files" } };
+    try {
+      const ids = { machine: decodeURIComponent(f[1]), sessionId: decodeURIComponent(f[2]) };
+      const path = f[4] === undefined ? undefined : decodePath(f[4]);
+      if (f[4] !== undefined && path === undefined) return { name: "home" };
+      if (f[3] === "file") return path ? { name: "session", ...ids, panel: { kind: "file", path } } : { name: "home" };
+      return { name: "session", ...ids, panel: path ? { kind: "files", path } : { kind: "files" } };
+    } catch {
+      return { name: "home" };
+    }
   }
   // …/graph (with /<repo>). Before the git plugin (first named github), Gasho itself had …/issues and …/pulls (with /<repo>), and one
   // issue or pull request at …/issue/<number> and …/pull/<number> (with /<repo>): those links open the plugin's panels.
