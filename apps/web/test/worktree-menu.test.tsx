@@ -128,6 +128,29 @@ test("when removing with its changes lost fails for another reason, that reason 
   expect(screen.getByRole("alert").textContent).toBe("worktree のフォルダーを消せませんでした（使用中です）。");
 });
 
+test("once some of the worktrees selected together are renamed and others are not, a second press renames only the others", async () => {
+  const user = userEvent.setup();
+  const selected = selectedOf();
+  const hub = await connectHub({ machines: [selected[0]!.machine] });
+  render(<WorktreeActionDialog request={{ action: "rename", worktree: selected[0]!, worktrees: selected }} onClose={vi.fn()} />);
+  const rows = () => within(screen.getByRole("list", { name: "変更前と変更後" })).getAllByRole("listitem").map((li) => li.textContent);
+  await user.click(screen.getByRole("textbox", { name: "検索文字列" }));
+  await user.paste("feat/");
+  await user.click(screen.getByRole("textbox", { name: "置換文字列" }));
+  // What it is replaced with has what is searched for in it.
+  await user.paste("feat/wip-");
+  await user.click(screen.getByRole("button", { name: "2 件を変更する" }));
+  const [first, second] = hub.sent.filter((m) => m.type === "worktree.name");
+  await hub.answer({ ok: true }, first);
+  await hub.say({ type: "machine", machine: { ...selected[0]!.machine, worktreeNames: { "/w/issue-255": "feat/wip-255-worktree-name" } } });
+  await hub.answer({ ok: false, error: "保存できませんでした。" }, second);
+
+  await screen.findByText("保存できませんでした。");
+  expect(rows()[0]).toBe("feat/wip-255-worktree-nameは変わりません");
+  await user.click(screen.getByRole("button", { name: "1 件を変更する" }));
+  expect(hub.sent.filter((m) => m.type === "worktree.name").slice(2)).toMatchObject([{ path: "/w/issue-264", name: "feat/wip-264-sidebar-sticky-menu" }]);
+});
+
 test("the worktrees selected together are renamed by replacing a text, each one's name before and after shown first", async () => {
   const user = userEvent.setup();
   const selected = selectedOf({ "/w/gasho": "本体" });

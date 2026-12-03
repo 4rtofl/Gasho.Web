@@ -401,13 +401,18 @@ function BatchNameDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]
   const [replacement, setReplacement] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<ReadonlyMap<string, string>>(new Map());
+  // Those renamed by this replacing: a second press, for the others, does not replace in their new names again.
+  const [renamed, setRenamed] = useState<ReadonlySet<string>>(new Set());
   const input = useRef<HTMLInputElement>(null);
   const nameOf = (w: WorktreeSessions) => machines.find((m) => m.id === w.machine.id)?.worktreeNames?.[w.path];
-  const plan = worktrees.map((w): PlannedName => (search ? planName(w, nameOf(w), search, replacement) : { worktree: w, before: nameOf(w) ?? w.label }));
+  const plan = worktrees.map((w): PlannedName =>
+    search && !renamed.has(w.id) ? planName(w, nameOf(w), search, replacement) : { worktree: w, before: nameOf(w) ?? w.label },
+  );
   const changes = plan.filter((p) => p.name !== undefined);
   const edit = (set: (value: string) => void) => (e: ChangeEvent<HTMLInputElement>) => {
     set(e.target.value);
     setFailed(new Map());
+    setRenamed(new Set());
   };
 
   const submit = async (e: FormEvent) => {
@@ -418,8 +423,9 @@ function BatchNameDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]
     const results = await Promise.all(changes.map((p) => setWorktreeName(p.worktree.machine.id, p.worktree.path, p.name ?? "")));
     setBusy(false);
     const errors = new Map(changes.flatMap((p, i) => (results[i]!.ok ? [] : [[p.worktree.id, results[i]!.error ?? "名前を変えられませんでした。"] as const])));
-    if (errors.size === 0) onClose();
-    else setFailed(errors);
+    if (errors.size === 0) return onClose();
+    setFailed(errors);
+    setRenamed(new Set([...renamed, ...changes.flatMap((p, i) => (results[i]!.ok ? [p.worktree.id] : []))]));
   };
 
   return (
