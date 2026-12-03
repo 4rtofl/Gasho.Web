@@ -19,3 +19,16 @@ test("when the working server picked goes offline, the form starts the session i
   await user.click(screen.getByRole("button", { name: "起動する" }));
   expect(hub.commands().at(-1)).toMatchObject({ type: "session.launch", machine: "b", cwd: "/b/one" });
 });
+
+test("「やめる」on the question whether to trust the folder gives the focus to 「起動する」, which comes back in its place", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [a] });
+  render(<LaunchPanel onClose={() => {}} />);
+  await user.click(screen.getByRole("button", { name: "起動する" }));
+  await hub.answer({ ok: false, needsTrust: true, trustWarnings: [] });
+  const cancel = screen.getByRole("button", { name: "やめる" });
+  expect(document.activeElement).toBe(cancel);
+  await user.keyboard("{Enter}");
+  expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "起動する" }));
+});

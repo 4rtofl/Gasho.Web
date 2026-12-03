@@ -5,7 +5,7 @@
 // told to trust a folder only once the person has read why it asks and said so.
 import { Check, FolderGit2, FolderPlus, LoaderCircle, Plus, TriangleAlert, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { AgentKind } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { AGENT_NAME, codexOffered, codexProblem, codexUsable, launchAgentFor } from "@/lib/agents";
@@ -116,6 +116,14 @@ function LaunchForm({
   useEffect(() => {
     if (trustAsked && trustAsked.machine !== machine?.id) setTrustAsk(undefined);
   }, [trustAsked, machine?.id]);
+  // 「やめる」 on the question: 「起動する」 comes back in its place and takes the focus the question's button had.
+  const launchButton = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (trustAsk || !cancelled.current) return;
+    cancelled.current = false;
+    launchButton.current?.focus();
+  }, [trustAsk]);
   // A session that started with something to tell, shown before it opens.
   const [started, setStarted] = useState<{ machine: string; sessionId: string; warning: string }>();
   const [tool, setTool] = useState<Tool>();
@@ -499,10 +507,14 @@ function LaunchForm({
               cwd={trustAsk.cwd}
               warnings={trustAsk.warnings}
               onTrust={() => void launch(trustAsk.cwd, true)}
-              onCancel={() => setTrustAsk(undefined)}
+              onCancel={() => {
+                cancelled.current = true;
+                setTrustAsk(undefined);
+              }}
             />
           ) : (
             <button
+              ref={launchButton}
               type="submit"
               disabled={pending || !cwd}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
