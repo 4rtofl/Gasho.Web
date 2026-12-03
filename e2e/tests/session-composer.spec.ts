@@ -158,7 +158,11 @@ test("作業中は、入力欄が空なら送信ボタンが「停止」にな�
   await expect(sendButton(page)).toBeEnabled();
 });
 
-test("「!」で始めるとシェルモードになる（札・枠・「実行」・添付できない）", async ({ page, hub }) => {
+test("「!」で始めるとシェルモードになる（札・枠・「実行」・添付できない）", async ({ page, hub, browserName }) => {
+  // WebKit on Linux at times drops the text put in the box after the file chooser: "!pwd" never gets in (the box stays
+  // empty; fill and typing the keys one by one alike), while the key that sends still arrives, and the files go alone.
+  // 3 to 4 runs in 10 in Playwright's Docker image (v1.64.1-noble, arm64), none in 10 on macOS.
+  test.fixme(process.platform === "linux" && browserName === "webkit", "Linux の WebKit では、ファイルを選んだあとに入力欄へ入れた文字が届かないことがある");
   const daemon = await openSession(page, hub);
   const box = chatBox(page);
   const shellMark = page.getByTitle("「!」で始まる入力は、Claude Code のシェルモードで、そのままシェルのコマンドとして実行します");
