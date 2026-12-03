@@ -509,7 +509,8 @@ function DaemonStates({ info, machines }: { info: PluginInfo; machines: MachineI
               <li key={m.id} className="inline-flex min-w-0 items-center gap-1.5">
                 <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", s?.dot ?? "bg-muted-foreground/50")} />
                 <span className="truncate">{m.name}</span>
-                {s && <span className={s.className}>{s.label}</span>}
+                {/* Whole, on one line: a long name is the one cut short. */}
+                {s && <span className={cn("shrink-0 whitespace-nowrap", s.className)}>{s.label}</span>}
               </li>
             );
           })}

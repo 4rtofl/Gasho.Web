@@ -221,6 +221,17 @@ test.describe("入れたもの", () => {
       await expect(line).toBeVisible();
       expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     });
+
+    await test.step("working server の名前が長くても、状態は 1 行で出る（名前のほうを「…」で切る）", async () => {
+      const name = "mac-studio-of-the-office-on-the-third-floor";
+      const running = await hub.fakeDaemon({ name });
+      pluginStatus(running, [{ id: "e2e-daemon", state: "running" }]);
+      const item = daemon.getByRole("list", { name: "working server ごとの状態" }).getByRole("listitem").filter({ hasText: name });
+      const state = item.getByText("動いている", { exact: true });
+      await expect(state).toBeVisible();
+      // One line: 16px high (text-xs).
+      expect((await state.boundingBox())!.height).toBeLessThan(20);
+    });
   });
 });
 
