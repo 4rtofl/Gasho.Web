@@ -2,7 +2,7 @@
 // part that uses one sees a change at once, another tab's change comes in, and blocked storage still works for the page.
 import { EditorView } from "@codemirror/view";
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, useChatTextSize } from "@/lib/chat-text";
 import { hasDrafts, promptDraft, useDraftBox, usePicks, useUnsent } from "@/lib/drafts";
 import { getFileDraft, hasUnsavedFiles, setFileDraft } from "@/lib/file-drafts";
@@ -136,11 +136,17 @@ function noSelectionChange(): void {
   });
 }
 
-/** A chat box on the page, with the text of its draft in its editor. */
+/**
+ * A chat box on the page, with the text of its draft in its editor. The editor is destroyed once the test ends: else
+ * the update CodeMirror makes 10 ms after its focus changes may come after the page is taken down at the file's end,
+ * and fail there (requestAnimationFrame is gone).
+ */
 function chatBox(text: string): { current: HTMLDivElement; editor: EditorView } {
   const box = document.createElement("div");
   document.body.append(box);
-  return { current: box, editor: new EditorView({ doc: text, parent: box }) };
+  const editor = new EditorView({ doc: text, parent: box });
+  onTestFinished(() => editor.destroy());
+  return { current: box, editor };
 }
 
 test("after /clear, a session's chat box, the messages sent from it not typed yet and the files being written in it go on under its new id, with the cursor where it was, also while the session is not on screen", async () => {
