@@ -248,10 +248,11 @@ test("会話の読み込み中・まだ会話が無い・読み込めなかっ�
       fakeSession({ sessionId: OTHER_SESSION_ID, cwd: "/work/gasho", name: "broken" }),
       fakeSession({ sessionId: EMPTY, cwd: "/work/gasho", name: "new" }),
     ],
-    transcripts: { [SESSION_ID]: [textEntry("assistant", "やっと読めました")] },
+    transcripts: { [SESSION_ID]: [textEntry("assistant", "やっと読めました")], [OTHER_SESSION_ID]: [textEntry("assistant", "読み直せました")] },
   });
+  let broken = true;
   daemon.handle("transcript.get", async (msg) => {
-    if (msg.sessionId === OTHER_SESSION_ID) {
+    if (msg.sessionId === OTHER_SESSION_ID && broken) {
       return { type: "transcript.page", requestId: msg.requestId, sessionId: msg.sessionId, entries: [], start: 0, total: 0, error: "会話のファイルを読めません" };
     }
     if (msg.sessionId === SESSION_ID) await answer.wait;
@@ -266,6 +267,11 @@ test("会話の読み込み中・まだ会話が無い・読み込めなかっ�
 
   await page.goto(sessionPath(daemon, OTHER_SESSION_ID));
   await expect(page.getByText("会話を読み込めませんでした：会話のファイルを読めません")).toBeVisible();
+  // Asked for once as the session opens: read again with 「もう一度」, once the working server can.
+  broken = false;
+  await page.getByRole("button", { name: "もう一度" }).click();
+  await expect(page.getByText("読み直せました")).toBeVisible();
+  await expect(page.getByText("会話を読み込めませんでした：会話のファイルを読めません")).toHaveCount(0);
 
   await page.goto(sessionPath(daemon, EMPTY));
   await expect(page.getByText("まだ会話がありません")).toBeVisible();

@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 import { Transcript } from "@/components/transcript";
 import type { PendingMessage } from "@/lib/pending";
 import type { TranscriptState } from "@/lib/store";
+import { connectHub, machine, session } from "./hub";
 
 let n = 0;
 const entry = (role: TranscriptEntry["role"], blocks: TranscriptBlock[], extra: Partial<TranscriptEntry> = {}): TranscriptEntry => ({
@@ -124,6 +125,16 @@ test("older pages are asked for one at a time while near the top, and when one f
   expect(onLoadOlder).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "もう一度" }));
   expect(onLoadOlder).toHaveBeenCalledTimes(2);
+});
+
+test("when the latest page fails to load, it says why and can be asked for again", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
+  const user = userEvent.setup();
+  const source = { machine: "m1", sessionId: "s1", online: true };
+  render(<Transcript state={loaded([], { error: "時間切れです" })} onLoadOlder={() => {}} source={source} />);
+  expect(screen.getByText("会話を読み込めませんでした：時間切れです")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "もう一度" }));
+  expect(hub.sent.filter((m) => m.type === "transcript.get")).toEqual([{ type: "transcript.get", machine: "m1", sessionId: "s1", before: undefined, limit: expect.any(Number) }]);
 });
 
 test("the start of a conversation asks for nothing older", () => {

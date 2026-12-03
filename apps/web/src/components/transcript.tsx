@@ -12,7 +12,7 @@ import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
-import type { TranscriptState } from "@/lib/store";
+import { loadTranscript, type TranscriptState } from "@/lib/store";
 import { transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import { cn } from "@/lib/utils";
 
@@ -731,7 +731,21 @@ export function Transcript({
               ) : null}
             </div>
           )}
-          {state?.error && all.length === 0 && <p className="text-center text-sm text-red-400">会話を読み込めませんでした：{state.error}</p>}
+          {state?.error && all.length === 0 && (
+            <p className="text-center text-sm text-red-400">
+              会話を読み込めませんでした：{state.error}
+              {/* The latest page is asked for once, as the session opens or its working server connects. */}
+              {source && (
+                <button
+                  type="button"
+                  onClick={() => loadTranscript(source.machine, source.sessionId)}
+                  className="ml-2 rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  もう一度
+                </button>
+              )}
+            </p>
+          )}
           {!state && source?.online === false ? (
             // Not asked for while offline (see SessionView): it is read once the working server connects.
             <p className="text-center text-sm text-muted-foreground">working server がオフラインなので、会話を読めません。つながったら読み込みます。</p>
