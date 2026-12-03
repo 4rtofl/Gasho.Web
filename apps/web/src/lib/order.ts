@@ -78,11 +78,11 @@ export function arrangeSessions(ids: readonly string[], saved: readonly string[]
 
 /**
  * What to save after the sessions shown were put in the order `ids`: that order, then the saved sessions not shown
- * now, at most MAX_SAVED in all.
+ * now, at most MAX_SAVED in all. Those shown are all kept: one left out would come first next time (arrangeSessions).
  */
 export function rememberSessions(ids: readonly string[], saved: readonly string[] | undefined): string[] {
   const shown = new Set(ids);
-  return [...ids, ...(saved ?? []).filter((id) => !shown.has(id))].slice(0, MAX_SAVED);
+  return [...ids, ...(saved ?? []).filter((id) => !shown.has(id)).slice(0, Math.max(0, MAX_SAVED - ids.length))];
 }
 
 /**

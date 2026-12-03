@@ -42,6 +42,12 @@ test("saving the sessions' order keeps the saved sessions not shown now, after t
   const many = Array.from({ length: 300 }, (_, i) => `old${i}`);
   assert.equal(rememberSessions(["a"], many).length, 200);
   assert.equal(rememberSessions(["a"], many)[0], "a");
+  // More shown than that: all of them are saved, in the order dragged into, and show in it again.
+  const shown = Array.from({ length: 250 }, (_, i) => `s${i}`);
+  const dragged = [shown[249]!, ...shown.slice(0, 249)];
+  const saved = rememberSessions(dragged, many);
+  assert.deepEqual(saved, dragged);
+  assert.deepEqual(arrangeSessions(shown, saved), dragged);
 });
 
 test("dragging in the sidebar narrowed to one repository leaves the other repositories' worktrees where they were", () => {
