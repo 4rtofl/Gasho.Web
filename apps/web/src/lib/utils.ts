@@ -9,6 +9,8 @@ export function copyToClipboard(text: string): Promise<boolean> {
   if (navigator.clipboard && window.isSecureContext) {
     return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
   } else {
+    // The textarea takes the focus to be copied from: it goes back to where it was (the copy button) after.
+    const before = document.activeElement;
     const textArea = document.createElement("textarea");
     textArea.value = text;
     textArea.style.position = "fixed";
@@ -20,6 +22,7 @@ export function copyToClipboard(text: string): Promise<boolean> {
     return new Promise((resolve) => {
       const successful = document.execCommand('copy');
       textArea.remove();
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
       resolve(successful);
     });
   }
