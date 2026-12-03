@@ -125,7 +125,7 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div
-                      className="flex items-start gap-2.5 min-w-0"
+                      className="flex items-start gap-2.5 min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                       onPointerDown={(e) => {
                         pressedAt.current = { x: e.clientX, y: e.clientY };
                       }}
@@ -136,6 +136,13 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
                         onSelect?.(item.id);
                       }}
                       role={onSelect ? 'button' : undefined}
+                      // Reached with Tab and pressed with Enter or Space, as a button is (it holds a heading).
+                      tabIndex={onSelect ? 0 : undefined}
+                      onKeyDown={(e) => {
+                        if (!onSelect || e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                        e.preventDefault();
+                        onSelect(item.id);
+                      }}
                     >
                       <div className="mt-0.5 shrink-0">{getIcon(item.type)}</div>
                       <div className="min-w-0">
