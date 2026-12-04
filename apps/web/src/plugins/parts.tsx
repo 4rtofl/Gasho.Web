@@ -801,11 +801,12 @@ function SettingRow({ settingKey, spec }: { settingKey: string; spec: PluginSett
   const [value, setValue] = useSetting<unknown>(settingKey);
   const saved = { value, set: setValue };
   const [draft, setDraft] = useState<string>();
-  const commit = async (value: unknown) => {
+  // `typed`: the text saved. What was typed on while it was being saved stays (a draft of its own).
+  const commit = async (value: unknown, typed?: string) => {
     setError(undefined);
     try {
       await saved.set(value);
-      setDraft(undefined);
+      setDraft((d) => (d === typed ? undefined : d));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -833,8 +834,8 @@ function SettingRow({ settingKey, spec }: { settingKey: string; spec: PluginSett
           setError("数を入れてください。");
           return;
         }
-        void commit(n);
-      } else void commit(draft);
+        void commit(n, draft);
+      } else void commit(draft, draft);
     };
     control = (
       <input

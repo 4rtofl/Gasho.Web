@@ -442,3 +442,19 @@ test("the settings of a plugin are kept on the Gasho server or in this browser, 
   expect(localStorage.getItem("gasho.plugin.notes.mine")).toBe('"仕事用"');
   expect(hub.sent).toHaveLength(sent);
 });
+
+test("what is typed in a setting while the value before it is being saved stays once that save is done", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  render(<PluginSettingsSections />);
+  const section = screen.getByRole("region", { name: "メモ" });
+  await user.click(within(section).getByRole("button", { name: "メモ" }));
+  const limit = within(section).getByRole("spinbutton", { name: "上限" });
+  await user.clear(limit);
+  await user.type(limit, "7{Enter}");
+  expect(hub.sent.at(-1)).toMatchObject({ type: "plugin.setting", key: "limit", value: 7 });
+  // Typed on while the Gasho server has not answered yet.
+  await user.type(limit, "8");
+  await hub.answer({ ok: true });
+  expect(limit).toHaveProperty("value", "78");
+});
