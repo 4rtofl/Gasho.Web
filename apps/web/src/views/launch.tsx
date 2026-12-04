@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { AgentKind } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { AGENT_NAME, codexOffered, codexProblem, codexUsable, launchAgentFor } from "@/lib/agents";
+import { useFocusBack } from "@/lib/focus-back";
 import { childPath, CLONE_WAIT_MS, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "@/lib/folders";
 import { go } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
@@ -605,6 +606,10 @@ export function LaunchPanel({ onClose }: { onClose: () => void }) {
 /** `initial`: the working server and folder it opens for, and why starting there did not work (see LaunchInitial). */
 export function LaunchDialog({ open, onClose, onLaunched, initial }: { open: boolean; onClose: () => void; onLaunched?: () => void; initial?: LaunchInitial }) {
   const [busy, setBusy] = useState(false);
+  // Closed without starting a session, the focus goes back to what opened the dialog (it has no Dialog.Trigger); once
+  // one has started, its screen opens instead.
+  const back = useFocusBack();
+  const launched = useRef(false);
   return (
     <Dialog.Root
       open={open}
@@ -618,6 +623,8 @@ export function LaunchDialog({ open, onClose, onLaunched, initial }: { open: boo
           className={cn(DIALOG_PANEL, "w-[min(36rem,calc(100vw-2rem))]")}
           onEscapeKeyDown={keepOpenWhileComposing}
           onOpenAutoFocus={(e) => {
+            launched.current = false;
+            back.opened();
             // The first field rather than the close button; a select does not bring up a phone's keyboard.
             const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("select, input");
             if (first) {
@@ -625,11 +632,15 @@ export function LaunchDialog({ open, onClose, onLaunched, initial }: { open: boo
               first.focus();
             }
           }}
+          onCloseAutoFocus={(e) => {
+            if (!launched.current) back.closed(e);
+          }}
         >
           <LaunchForm
             initial={initial}
             onBusyChange={setBusy}
             onLaunched={() => {
+              launched.current = true;
               onClose();
               onLaunched?.();
             }}

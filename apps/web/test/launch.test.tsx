@@ -1,8 +1,9 @@
 // The form that starts a session (views/launch.tsx).
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
-import { LaunchPanel } from "@/views/launch";
+import { LaunchDialog, LaunchPanel } from "@/views/launch";
 import { connectHub, machine } from "./hub";
 
 const a = machine("a", [], { name: "A", canLaunch: true, daemonVersion: "0.21.4", folders: ["/a/one"] });
@@ -45,4 +46,29 @@ test("the home screen's form cannot be closed while its launch waits for the ans
   expect(onClose).not.toHaveBeenCalled();
   await hub.answer({ ok: false, error: "起動できませんでした。" });
   expect(close.disabled).toBe(false);
+});
+
+function OpensLaunch() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        新しいセッション
+      </button>
+      <LaunchDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+test("the dialog closed without starting a session gives the focus back to what opened it", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [a] });
+  render(<OpensLaunch />);
+  const button = screen.getByRole("button", { name: "新しいセッション" });
+  button.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("dialog", { name: "新しいセッションを起動する" })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(button);
 });
