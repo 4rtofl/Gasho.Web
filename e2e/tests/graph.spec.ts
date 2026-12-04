@@ -305,3 +305,14 @@ test("読み込みの途中で working server が切れても、英語のエラ�
   await expect(panel.getByText("working server との接続が切れました。")).toBeVisible();
   await expect(panel.getByText("machine disconnected")).toHaveCount(0);
 });
+
+test("読み込めなかった理由に空白の無い長いパスがあっても、パネルの端で折り返し、はみ出さない", async ({ page, hub }) => {
+  const path = "/Users/me/.local/share/gasho/worktrees/gasho/feature_with_a_very_long_name_that_has_no_spaces_or_hyphens_in_it_at_all";
+  const d = await sessionDaemon(hub);
+  serveGraph(d, () => ({ error: `fatal: not a git repository (or any of the parent directories): '${path}'` }));
+  await page.goto(sessionUrl(d, "/graph"));
+  const reason = page.getByText(path, { exact: false });
+  await expect(reason).toBeVisible();
+  const { scroll, client } = await reason.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(scroll).toBeLessThanOrEqual(client);
+});

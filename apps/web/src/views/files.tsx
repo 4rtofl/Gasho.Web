@@ -143,7 +143,7 @@ export function FolderPanel({ machine, sessionId, path, docked, onClose }: Panel
       )}
       <div className="space-y-3">
         {!m.connected && <p className="text-sm text-muted-foreground">{m.name} はオフラインです。</p>}
-        {d?.error && <p className="text-sm text-red-400">{d.error}</p>}
+        {d?.error && <p className="text-sm break-words text-red-400">{d.error}</p>}
         {!dir && d?.loading && <p className="text-sm text-muted-foreground">読み込み中…</p>}
         {dir &&
           (dir.entries.length === 0 ? (
@@ -514,12 +514,12 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
         )}
         <div className="space-y-3">
           {!m.connected && <p className="text-sm text-muted-foreground">{m.name} はオフラインです。</p>}
-          {f?.error && <p className="text-sm text-red-400">{f.error}</p>}
+          {f?.error && <p className="text-sm break-words text-red-400">{f.error}</p>}
           {!file && !draft && f?.loading && <p className="text-sm text-muted-foreground">読み込み中…</p>}
           {draft && (conflict || stale) && (
             <ConflictNotice refused={conflict} saving={saving} onOverwrite={() => void save(true)} onReload={discardAndReload} />
           )}
-          {draft && error && <p className="text-sm text-red-400">{error}</p>}
+          {draft && error && <p className="text-sm break-words text-red-400">{error}</p>}
           {draft && savedAt !== undefined && !dirty && !error && <p className="text-xs text-emerald-400">保存しました（{clock(savedAt)}）</p>}
           {draft ? (
             <Editor

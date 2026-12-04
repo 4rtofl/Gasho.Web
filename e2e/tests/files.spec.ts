@@ -493,3 +493,17 @@ test("gasho-daemon 0.11 未満では、ファイルを開けず、古いため�
     expect(d.received.filter((m) => m.type === "dir.get" || m.type === "file.get")).toHaveLength(0);
   });
 });
+
+test("フォルダーとファイルを読み込めなかった理由に空白の無い長いパスがあっても、パネルの端で折り返し、はみ出さない", async ({ page, hub }) => {
+  const path = "/Users/me/.local/share/gasho/worktrees/gasho/feature_with_a_very_long_name_that_has_no_spaces_or_hyphens_in_it_at_all";
+  const d = await sessionDaemon(hub);
+  d.handle("dir.get", (msg) => ({ type: "dir", requestId: msg.requestId, sessionId: msg.sessionId, path: msg.path, error: `EACCES: permission denied, scandir '${path}'` }));
+  d.handle("file.get", (msg) => ({ type: "file", requestId: msg.requestId, sessionId: msg.sessionId, path: msg.path, error: `EACCES: permission denied, open '${path}/README.md'` }));
+  for (const panel of ["/files", "/file/README.md"]) {
+    await page.goto(sessionUrl(d, panel));
+    const reason = page.getByText(path, { exact: false });
+    await expect(reason).toBeVisible();
+    const { scroll, client } = await reason.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(scroll, panel).toBeLessThanOrEqual(client);
+  }
+});

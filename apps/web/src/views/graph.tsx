@@ -97,7 +97,7 @@ export function GraphPanel({
           </div>
         )}
         {!m.connected && <p className="text-sm text-muted-foreground">{m.name} はオフラインです。</p>}
-        {g?.error && <p className="text-sm text-red-400">{g.error}</p>}
+        {g?.error && <p className="text-sm break-words text-red-400">{g.error}</p>}
         {!graph && g?.loading && <p className="text-sm text-muted-foreground">読み込み中…</p>}
         {graph && (
           <>
