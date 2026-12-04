@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MachineInfo } from "@gasho/protocol";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { CloneRepoDialog } from "@/components/clone-repo-dialog";
 import { connectHub, machine } from "./hub";
@@ -321,4 +322,29 @@ test("without a working server that can clone, says so", async () => {
   render(<CloneRepoDialog open onClose={() => {}} />);
   expect(screen.getByText(/^clone できる working server がありません。/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "clone する" })).toBeNull();
+});
+
+function OpensClone() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        リポジトリを clone
+      </button>
+      <CloneRepoDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+test("the dialog closed gives the focus back to what opened it", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [server("linux")] });
+  render(<OpensClone />);
+  const button = screen.getByRole("button", { name: "リポジトリを clone" });
+  button.focus();
+  await user.keyboard("{Enter}");
+  expect(repoField()).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(button);
 });

@@ -5,6 +5,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import type { CommandResult, MachineInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { useFocusBack } from "@/lib/focus-back";
 import { CLONE_WAIT_MS, cloneProblem, clonePath, folderChoices, repoFolderName } from "@/lib/folders";
 import { daemonAtLeast } from "@/lib/sessions";
 import { getAppState, sendCommand, subscribeAppState, useAppState } from "@/lib/store";
@@ -59,6 +60,8 @@ function answerUnlessLost(sent: Promise<CommandResult>): Promise<CommandResult |
  */
 export function CloneRepoDialog({ open, onClose, onCloned }: { open: boolean; onClose: () => void; onCloned?: (machine: string, path: string) => void }) {
   const [busy, setBusy] = useState(false);
+  // Closed, the focus goes back to what opened the dialog (it has no Dialog.Trigger).
+  const back = useFocusBack();
   return (
     <Dialog.Root
       open={open}
@@ -71,7 +74,9 @@ export function CloneRepoDialog({ open, onClose, onCloned }: { open: boolean; on
         <Dialog.Content
           className={cn(DIALOG_PANEL, "w-[min(32rem,calc(100vw-2rem))] space-y-4")}
           onEscapeKeyDown={keepOpenWhileComposing}
+          onCloseAutoFocus={back.closed}
           onOpenAutoFocus={(e) => {
+            back.opened();
             // The repository is what is typed first; the working server is usually the one already chosen.
             const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("input");
             if (first) {
