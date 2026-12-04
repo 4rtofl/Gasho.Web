@@ -249,6 +249,18 @@ test("削除で、作業中・送信待ちの件数・開き直し方の文が�
   await expect(page).toHaveURL(new RegExp(`#/w/${daemon.machineId}/`));
 });
 
+test("削除できなかった理由に空白の無い長いパスがあっても、確認のダイアログの中で折り返し、横にはみ出さない", async ({ page, hub }) => {
+  const daemon = await openTabs(page, hub, { open: ONE, sessions: [tabSession(ONE, "一つ目", 2 * HOUR), tabSession(TWO, "二つ目", HOUR, { status: "busy" })] });
+  const path = "/Users/me/.local/share/gasho/worktrees/gasho/feature_with_a_very_long_name_that_has_no_spaces_or_hyphens_in_it_at_all/session.jsonl";
+  daemon.handle("session.remove", (m) => commandResult(m, { ok: false, error: `EACCES: permission denied, open '${path}'` }));
+  await tabsOf(page).getByRole("button", { name: "二つ目 を削除" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "セッションを削除しますか？" });
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog).toContainText(path);
+  const { scroll, client } = await dialog.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(scroll).toBeLessThanOrEqual(client);
+});
+
 test("タブの × は、作業中と送信待ちのあるセッションでだけ確認を出し、ほかはすぐ削除して、削除できなければ理由を出す", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub, {
     open: ONE,
