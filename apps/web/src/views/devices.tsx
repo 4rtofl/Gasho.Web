@@ -55,7 +55,8 @@ function CodePanel({ code }: { code: PairingCode }) {
 export function DevicesView() {
   const { machines, connected } = useAppState();
   const now = useNow();
-  const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  // Undefined until first read: the list is not "none" before then, nor when reading it failed.
+  const [devices, setDevices] = useState<DeviceInfo[]>();
   const [code, setCode] = useState<PairingCode>();
   const [error, setError] = useState<string>();
 
@@ -200,16 +201,20 @@ export function DevicesView() {
 
       {error && <p className="text-sm text-red-400">{error}</p>}
 
-      <DataTable
-        rows={devices}
-        columns={columns}
-        defaultSort={{ key: "createdAt", dir: "asc" }}
-        selectable={false}
-        cardBreakpoint={640}
-        pageSize={Infinity}
-        ariaLabel="登録済みの端末"
-        emptyState={<p className="text-sm text-neutral-500">登録済みの端末はありません。</p>}
-      />
+      {devices ? (
+        <DataTable
+          rows={devices}
+          columns={columns}
+          defaultSort={{ key: "createdAt", dir: "asc" }}
+          selectable={false}
+          cardBreakpoint={640}
+          pageSize={Infinity}
+          ariaLabel="登録済みの端末"
+          emptyState={<p className="text-sm text-neutral-500">登録済みの端末はありません。</p>}
+        />
+      ) : (
+        !error && <p className="text-sm text-neutral-500">読み込み中…</p>
+      )}
     </div>
   );
 }

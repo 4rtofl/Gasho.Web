@@ -24,3 +24,22 @@ test("an answer cut off before its end is a failure: the screen says so and stay
   expect(await screen.findByText("Gasho サーバーにつながりません。")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "端末" })).toBeTruthy();
 });
+
+test("until the devices are read, the list says it is reading them; once reading them failed, it does not say there are none", async () => {
+  await connectHub({ machines: [machine("m1", [])] });
+  let answer!: (r: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>((r) => (answer = r)));
+  const { unmount } = render(<DevicesView />);
+  expect(screen.getByText("読み込み中…")).toBeTruthy();
+  expect(screen.queryByText("登録済みの端末はありません。")).toBeNull();
+  answer(Response.json([{ id: "m1", kind: "machine", name: "macbook", createdAt: 0 }]));
+  expect(await screen.findByText("macbook")).toBeTruthy();
+  expect(screen.queryByText("読み込み中…")).toBeNull();
+  unmount();
+
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+  render(<DevicesView />);
+  expect(await screen.findByText("Gasho サーバーにつながりません。")).toBeTruthy();
+  expect(screen.queryByText("登録済みの端末はありません。")).toBeNull();
+  expect(screen.queryByText("読み込み中…")).toBeNull();
+});
