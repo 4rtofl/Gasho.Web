@@ -120,7 +120,7 @@ function AgentState({ agent, info }: { agent: AgentKind; info: AgentInfo }) {
 }
 
 export function DaemonUpdates() {
-  const { machines, latest, connected, server } = useAppState();
+  const { machines, latest, connected, server, synced } = useAppState();
   const now = useNow(5000);
   // The update the dialog asks about.
   const [asking, setAsking] = useState<{ machine: MachineInfo; version: string }>();
@@ -200,7 +200,8 @@ export function DaemonUpdates() {
       </ul>
 
       {machines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">登録された working server はありません。</p>
+        // Before the Gasho server's first snapshot, no working server is known yet.
+        <p className="text-sm text-muted-foreground">{synced ? "登録された working server はありません。" : "読み込み中…"}</p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-background">
           {machines.map((m) => (
