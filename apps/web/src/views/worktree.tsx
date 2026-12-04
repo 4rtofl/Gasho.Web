@@ -108,7 +108,7 @@ function NoSession({ worktree, onAskTrust }: { worktree: WorktreeSessions; onAsk
           </button>
         </LaunchMenu>
         {error && (
-          <p role="alert" className="text-red-400">
+          <p role="alert" className="min-w-0 break-words text-red-400">
             {error}
           </p>
         )}

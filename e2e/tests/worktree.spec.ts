@@ -159,6 +159,21 @@ test.describe("プラグインがセッションのタブを隠すとき", () =>
     await expectSessionOpen(page, daemon, "/work/app");
   });
 
+  test("起動できなかった理由に空白の無い長いパスがあっても、本文の端で折り返し、はみ出さない", async ({ page, hub }) => {
+    const path = "/Users/me/.local/share/gasho/worktrees/gasho/feature_with_a_very_long_name_that_has_no_spaces_or_hyphens_in_it_at_all";
+    const daemon = await hub.fakeDaemon({ name: "mac", repos: [APP] });
+    daemon.handle("session.launch", (msg) => commandResult(msg, { ok: false, error: `ENOENT: no such file or directory, chdir '${path}'` }));
+    await openHome(page, 1);
+    await openWorktree(page, daemon, "/work/app");
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: LAUNCH_HERE }).click();
+    const reason = main.getByRole("alert");
+    await expect(reason).toContainText(path);
+    // Within the row it is in, below the button.
+    const { right, edge } = await reason.evaluate((el) => ({ right: el.getBoundingClientRect().right, edge: el.parentElement!.getBoundingClientRect().right }));
+    expect(right).toBeLessThanOrEqual(edge);
+  });
+
   test("起動できない working server では、本文の起動のボタンを押せない", async ({ page, hub }) => {
     const daemon = await hub.fakeDaemon({ name: "mac", capabilities: { canLaunch: false }, repos: [APP] });
     await openHome(page, 1);
