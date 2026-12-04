@@ -732,7 +732,7 @@ export function Transcript({
             </div>
           )}
           {state?.error && all.length === 0 && (
-            <p className="text-center text-sm text-red-400">
+            <p className="text-center text-sm break-words text-red-400">
               会話を読み込めませんでした：{state.error}
               {/* The latest page is asked for once, as the session opens or its working server connects. */}
               {source && (

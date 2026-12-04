@@ -365,3 +365,24 @@ test("設定で選んだ文字の大きさが、会話の文字に出る", async
   await page.reload();
   await expect(reply).toHaveCSS("font-size", "16px");
 });
+
+test("会話を読み込めなかった理由に空白の無い長いパスがあっても、会話の欄の端で折り返し、はみ出さない", async ({ page, hub }) => {
+  const path = "/Users/me/.claude/projects/feature_with_a_very_long_name_that_has_no_spaces_or_hyphens_in_it_at_all/session.jsonl";
+  const daemon = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION_ID, cwd: "/work/gasho", name: "broken" })] });
+  daemon.handle("transcript.get", (msg) => ({
+    type: "transcript.page",
+    requestId: msg.requestId,
+    sessionId: msg.sessionId,
+    entries: [],
+    start: 0,
+    total: 0,
+    error: `EACCES: permission denied, open '${path}'`,
+  }));
+  await page.goto(sessionPath(daemon));
+  const reason = page.getByText(path, { exact: false });
+  await expect(reason).toBeVisible();
+  const { right, edge } = await reason.evaluate((el) => ({ right: el.getBoundingClientRect().right, edge: el.parentElement!.getBoundingClientRect().right }));
+  expect(right).toBeLessThanOrEqual(edge);
+  const { scroll, client } = await reason.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(scroll).toBeLessThanOrEqual(client);
+});
