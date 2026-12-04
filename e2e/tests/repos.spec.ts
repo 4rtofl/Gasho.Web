@@ -235,3 +235,25 @@ test("フォルダーの中に複数のリポジトリがあるセッション�
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
 });
+
+test("「複数のリポジトリ…」は、低い画面（iPhone の横向き）でも画面の中に収まり、最後のリポジトリまでスクロールして選べる", async ({ page, hub }) => {
+  await page.setViewportSize({ width: 852, height: 393 });
+  const sessionId = randomUUID();
+  const repos = Array.from({ length: 12 }, (_, i) => ({ path: `repo${i + 1}`, branch: "main", github: { owner: "octo", name: `repo${i + 1}`, url: `https://github.com/octo/repo${i + 1}` } }));
+  const daemon = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId, cwd: "/work/space", name: "e2e-space", repos })] });
+  await openHome(page, 1);
+  await page.goto(`/#/s/${encodeURIComponent(daemon.machineId)}/${sessionId}`);
+  await expect(chatBox(page)).toBeVisible();
+  // A screen this low opens a session with its header closed.
+  const toggle = page.getByRole("button", { name: /^ヘッダーを(表示|隠す)$/ });
+  if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
+  await page.getByRole("button", { name: "複数のリポジトリ…" }).click();
+  const popup = page.getByRole("dialog").filter({ hasText: "リポジトリ（12）" });
+  await expect(popup).toBeVisible();
+  const box = await popup.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(393);
+  const last = popup.getByRole("link", { name: /repo12/ });
+  await last.scrollIntoViewIfNeeded();
+  const lastBox = await last.boundingBox();
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(393);
+});

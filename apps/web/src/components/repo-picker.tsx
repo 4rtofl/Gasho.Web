@@ -22,10 +22,11 @@ export function RepoPicker({ repos }: { repos: SessionRepo[] }) {
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          className="z-50 w-80 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-surface p-1.5 text-sm shadow-xl"
+          // No taller than the room beside the button (a phone held sideways): the list scrolls in it.
+          className="z-50 flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-surface p-1.5 text-sm shadow-xl"
         >
           <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">リポジトリ（{repos.length}）</p>
-          <ul className="max-h-80 overflow-y-auto">
+          <ul className="max-h-80 min-h-0 overflow-y-auto">
             {repos.map((r) => (
               <li key={r.path}>
                 {r.github ? (
