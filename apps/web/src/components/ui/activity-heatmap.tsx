@@ -162,7 +162,12 @@ export function ActivityHeatmap({ data, endDate, weeks = 53, unit, format = (n) 
     setActive(byKey.has(`${c}:${r}`) ? { c, r } : null);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") return setActive(null);
+    if (e.key === "Escape") {
+      // One Esc does one thing: once it lets the day go, the screen does not take it too (the sidebar's selected rows).
+      if (!active) return;
+      e.preventDefault();
+      return setActive(null);
+    }
     const dc = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     const dr = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (!dc && !dr) return;

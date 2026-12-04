@@ -93,3 +93,22 @@ test("the days of a working server taken off are no longer counted", async () =>
 test("a browser that saved its order before the tile existed gets the tile too", () => {
   expect(arrangeTiles(["tokens", "tokenBreakdown", "tokenHeatmap", "operations"], ["operations", "tokenBreakdown", "tokens"])).toContain("tokenHeatmap");
 });
+
+test("the Esc that lets a day of the heatmap go is taken by it: the screen does not let the sidebar's selected rows go too", () => {
+  measure(900);
+  render(<ActivityHeatmap data={[{ date: "2026-11-18", value: 76_000 }]} endDate="2026-11-18" unit="トークン" animated={false} />);
+  const map = screen.getByRole("img", { name: /ヒートマップ/ });
+  // App lets the sidebar's selected rows go on an Esc that nothing else took (defaultPrevented).
+  const taken: boolean[] = [];
+  const onKey = (e: KeyboardEvent) => e.key === "Escape" && taken.push(e.defaultPrevented);
+  window.addEventListener("keydown", onKey);
+  try {
+    fireEvent.keyDown(map, { key: "ArrowLeft" });
+    fireEvent.keyDown(map, { key: "Escape" });
+    // With no day picked, Esc is left to the screen.
+    fireEvent.keyDown(map, { key: "Escape" });
+    expect(taken).toEqual([true, false]);
+  } finally {
+    window.removeEventListener("keydown", onKey);
+  }
+});
