@@ -16,7 +16,15 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
     credentials: "same-origin",
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  // Read to its end first: a body cut off (the connection dropped, or the page is being left) fails as a request that
+  // got no answer does, rather than reading as an empty answer.
+  const text = await res.text();
+  let data: { error?: string } = {};
+  try {
+    if (text) data = JSON.parse(text) as { error?: string };
+  } catch {
+    // not JSON (a proxy's error page): the status says what went wrong
+  }
   if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText);
   return data as T;
 }

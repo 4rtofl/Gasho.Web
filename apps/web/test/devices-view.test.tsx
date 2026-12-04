@@ -15,3 +15,12 @@ test("opened while the Gasho server cannot be reached, the devices are read once
   expect(await screen.findByText("macbook")).toBeTruthy();
   expect(screen.queryByText("Gasho サーバーにつながりません。")).toBeNull();
 });
+
+test("an answer cut off before its end is a failure: the screen says so and stays, rather than going blank", async () => {
+  await connectHub({ machines: [machine("m1", [])] });
+  // 200, but the body cannot be read to its end: the connection dropped, or the page is being left (a reload).
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError("network error")) }), { status: 200 }));
+  render(<DevicesView />);
+  expect(await screen.findByText("Gasho サーバーにつながりません。")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "端末" })).toBeTruthy();
+});
