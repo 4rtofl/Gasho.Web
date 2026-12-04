@@ -8,7 +8,7 @@ import { BUTTON_PRIMARY } from "@/components/dialog-styles";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
-import { sendCommand } from "@/lib/store";
+import { sendCommand, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** A little longer than the Gasho server waits for Claude Code to start. */
@@ -55,6 +55,16 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
     setOpen(false);
     go({ name: "session", machine: machine.id, sessionId: r.sessionId });
   };
+
+  // Opened while the Gasho server could not be reached, or the connection dropped meanwhile: read again once the page
+  // connects to it again.
+  const { connected } = useAppState();
+  const wasConnected = useRef(connected);
+  useEffect(() => {
+    const back = connected && !wasConnected.current;
+    wasConnected.current = connected;
+    if (back && open) void load();
+  }, [connected, open]);
 
   const where = (cwd: string) => (cwd === worktree.path ? undefined : cwd.startsWith(`${worktree.path}/`) ? cwd.slice(worktree.path.length + 1) : cwd);
 
