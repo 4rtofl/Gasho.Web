@@ -25,7 +25,7 @@ export function GraphPanel({
   docked: boolean;
   onClose: () => void;
 }) {
-  const { machines, graphs, connected } = useAppState();
+  const { machines, graphs, connected, synced } = useAppState();
   // Drawn again each minute; drawn for something else (a file or graph read again), the time then: the last minute's
   // would make what was just changed "1 分後".
   const now = Math.max(useNow(60_000), Date.now());
@@ -44,7 +44,10 @@ export function GraphPanel({
   if (!m || !s) {
     return (
       <SidePanel title="ブランチグラフ" docked={docked} onClose={onClose}>
-        <p className="text-sm text-muted-foreground">このセッションは見つかりません。終了したか、{m?.name ?? "この working server"} の gasho-daemon が接続していません。</p>
+        <p className="text-sm text-muted-foreground">
+          {/* Before the Gasho server's first snapshot, no session is known yet. */}
+          {synced ? `このセッションは見つかりません。終了したか、${m?.name ?? "この working server"} の gasho-daemon が接続していません。` : "読み込み中…"}
+        </p>
       </SidePanel>
     );
   }

@@ -57,9 +57,13 @@ interface PanelProps {
 }
 
 function Missing({ title, machineName, docked, onClose }: { title: string; machineName?: string; docked: boolean; onClose: () => void }) {
+  // Before the Gasho server's first snapshot, no session is known yet.
+  const { synced } = useAppState();
   return (
     <SidePanel title={title} docked={docked} onClose={onClose}>
-      <p className="text-sm text-muted-foreground">このセッションは見つかりません。終了したか、{machineName ?? "この working server"} の gasho-daemon が接続していません。</p>
+      <p className="text-sm text-muted-foreground">
+        {synced ? `このセッションは見つかりません。終了したか、${machineName ?? "この working server"} の gasho-daemon が接続していません。` : "読み込み中…"}
+      </p>
     </SidePanel>
   );
 }
