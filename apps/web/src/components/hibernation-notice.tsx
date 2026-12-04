@@ -31,7 +31,7 @@ export function HibernationNotice({ machine, session: s }: { machine: MachineInf
 
   return (
     <div role={failed ? "alert" : "status"} className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs">
-      <p className={failed ? "min-w-0 flex-1 text-red-400" : "min-w-0 flex-1 text-muted-foreground"}>{error?.state === state ? error.text : note}</p>
+      <p className={failed ? "min-w-0 flex-1 break-words text-red-400" : "min-w-0 flex-1 break-words text-muted-foreground"}>{error?.state === state ? error.text : note}</p>
       {failed && (
         <button
           type="button"
