@@ -261,6 +261,17 @@ test("削除できなかった理由に空白の無い長いパスがあって�
   expect(scroll).toBeLessThanOrEqual(client);
 });
 
+test("過去の会話を読み込めなかった理由に空白の無い長いパスがあっても、一覧の枠の中で折り返し、はみ出さない", async ({ page, hub }) => {
+  const daemon = await openTabs(page, hub, { open: ONE, sessions: [tabSession(ONE, "一つ目", HOUR)], daemon: { capabilities: { canResume: true, canLaunch: true } } });
+  const path = "/Users/me/.local/share/gasho/worktrees/gasho/feature_with_a_very_long_name_that_has_no_spaces_or_hyphens_in_it_at_all";
+  daemon.handle("session.history", (m) => commandResult(m, { ok: false, error: `EACCES: permission denied, scandir '${path}'` }));
+  await page.getByRole("button", { name: "過去の会話" }).click();
+  const reason = page.getByText(path, { exact: false });
+  await expect(reason).toBeVisible();
+  const { scroll, client } = await reason.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(scroll).toBeLessThanOrEqual(client);
+});
+
 test("タブの × は、作業中と送信待ちのあるセッションでだけ確認を出し、ほかはすぐ削除して、削除できなければ理由を出す", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub, {
     open: ONE,

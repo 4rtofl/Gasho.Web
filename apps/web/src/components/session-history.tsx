@@ -95,8 +95,9 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
           align="start"
           sideOffset={4}
           collisionPadding={12}
-          // No taller than the room beside the button (a phone held sideways): the list scrolls in it.
-          className="z-50 flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-surface p-1.5 text-sm shadow-xl"
+          // No taller than the room beside the button (a phone held sideways): the list scrolls in it. What the
+          // working server answers (a path in an error) wraps at the edge.
+          className="z-50 flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-surface p-1.5 text-sm break-words shadow-xl"
         >
           <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">過去の会話</p>
           {notice ? (
