@@ -28,7 +28,7 @@ const (
 	LauncherEnv = "GASHO_WEB_LAUNCHER"
 	// ReleasesEnv is where the releases are downloaded from.
 	ReleasesEnv = "GASHO_WEB_RELEASES"
-	// DefaultReleases is gasho.4rtofl.org/web (4rtofl/Gasho.Hub infra/install).
+	// DefaultReleases is gasho.4rtofl.org/web (infra/install of this repository).
 	DefaultReleases = "https://gasho.4rtofl.org/web"
 )
 

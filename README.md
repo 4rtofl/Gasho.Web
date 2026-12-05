@@ -63,7 +63,7 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 
 #### 入れ方と常駐
 
-リリースからは、gasho-hub と同じ形で install.sh で入れる（リリースの workflow と `gasho.4rtofl.org/web/` は、まだ無い）。
+リリースからは、gasho-hub と同じ形で install.sh で入れる。`gasho.4rtofl.org/web/` は、このリポジトリの GitHub Releases を返す Cloudflare Worker（`infra/install`。パスとデプロイの手順は `infra/install/README.md`）。
 
 ```sh
 curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
@@ -116,7 +116,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
 
 ### E2E テスト
 

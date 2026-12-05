@@ -8,7 +8,7 @@
 # of this repository built as web-<version>), manifest.json (with the protocol of gasho-hub the screen needs,
 # hubProtocol), and install.sh with the version and the SHA-256 of each tarball written into it (scripts/pack.ts), and
 # the provenance of each tarball (artifact attestations: gh attestation verify <tarball> -R 4rtofl/Gasho.Web).
-# gasho.4rtofl.org/web/ (Gasho.Hub's infra/install) is to serve them. While the Actions variable WEB_PRERELEASE is true,
+# gasho.4rtofl.org/web/ (infra/install of this repository) serves them. While the Actions variable WEB_PRERELEASE is true,
 # it is a pre-release. It needs the secret RELEASE_DEPLOY_KEY (a write deploy key of this repository, which may push to
 # main).
 #
