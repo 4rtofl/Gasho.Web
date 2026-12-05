@@ -1,0 +1,17 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// gasho.4rtofl.org/web/ から、gasho-web のリリース（4rtofl/Gasho.Web の GitHub Releases）を返す。README.md を参照
+	"name": "gasho-web-install",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	"workers_dev": false,
+	// /web/ の外は、この Worker では受けない。gasho.4rtofl.org の DNS（proxy あり）は先に作っておく
+	"routes": [{ "pattern": "gasho.4rtofl.org/web/*", "zone_name": "4rtofl.org" }],
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		// リリースの置き場。置き場を変えるときは、ここと src/install.ts だけを直す
+		"RELEASES": "https://github.com/4rtofl/Gasho.Web/releases"
+	}
+}

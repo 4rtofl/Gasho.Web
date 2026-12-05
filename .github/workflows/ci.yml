@@ -133,3 +133,17 @@ jobs:
           node scripts/next-release.ts "$to" --platform ${{ matrix.platform }}
           printf 'FROM=%s\nTO=%s\n' "$from" "$to" >>"$GITHUB_ENV"
       - run: sh scripts/check-update.sh dist/releases "$FROM" "$TO"
+
+  # The Cloudflare Worker of gasho.4rtofl.org/web/ (infra/install): its tests, on Node.js 24's own test runner, need
+  # no npm install.
+  install-worker:
+    name: install-worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+        working-directory: infra/install

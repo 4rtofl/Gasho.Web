@@ -1,4 +1,4 @@
-// Serves releases from a folder as gasho.4rtofl.org/web/ does (Gasho.Hub's infra/install), for the checks of the
+// Serves releases from a folder as gasho.4rtofl.org/web/ does (infra/install), for the checks of the
 // update (scripts/check-update.sh): point GASHO_WEB_RELEASES at what it prints. The folder holds a release per
 // version, as pack.ts builds it in dist/release (scripts/next-release.ts puts one there):
 //

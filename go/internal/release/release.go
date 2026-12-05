@@ -1,4 +1,4 @@
-// Package release is the releases of gasho-web as gasho.4rtofl.org/web/ gives them (4rtofl/Gasho.Hub infra/install),
+// Package release is the releases of gasho-web as gasho.4rtofl.org/web/ gives them (infra/install),
 // for the update (package selfupdate): a copy of gasho-hub's (4rtofl/Gasho.Hub go/internal/release), with the protocol
 // of gasho-hub a release needs.
 //

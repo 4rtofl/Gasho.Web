@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type CacheLike, type Env, handle, route } from "../src/install.ts";
+
+const RELEASES = "https://github.com/4rtofl/Gasho.Web/releases";
+const env: Env = { RELEASES };
+const BASE = "https://gasho.4rtofl.org";
+
+/** Answers GitHub's URLs from the files given (404 for the rest), and records the URLs fetched. */
+function github(files: Record<string, string | number> = {}) {
+	const urls: string[] = [];
+	const fetcher = (async (url: string) => {
+		urls.push(url);
+		const f = files[url];
+		if (typeof f === "number") return new Response("error", { status: f });
+		return f === undefined ? new Response("Not Found", { status: 404 }) : new Response(f, { status: 200, headers: { "Content-Type": "application/octet-stream" } });
+	}) as typeof fetch;
+	return { urls, fetcher };
+}
+
+/** A cache kept in a map, with the writes waited for by waitUntil. */
+function memoryCache() {
+	const entries = new Map<string, Response>();
+	const pending: Promise<unknown>[] = [];
+	const cache: CacheLike = {
+		async match(key) {
+			return entries.get(key.url)?.clone();
+		},
+		async put(key, res) {
+			entries.set(key.url, res);
+		},
+	};
+	return { entries, cache, waitUntil: (p: Promise<unknown>) => pending.push(p), settled: () => Promise.all(pending) };
+}
+
+function get(path: string, method = "GET"): Request {
+	return new Request(`${BASE}${path}`, { method });
+}
+
+test("routes the paths of the table in the issue", () => {
+	assert.deepEqual(route("/web/install.sh", RELEASES), { kind: "fetch", url: `${RELEASES}/latest/download/install.sh`, type: "text/plain; charset=utf-8" });
+	assert.deepEqual(route("/web/latest.json", RELEASES), { kind: "fetch", url: `${RELEASES}/latest/download/manifest.json`, type: "application/json" });
+	assert.deepEqual(route("/web/1.0.0/install.sh", RELEASES), { kind: "fetch", url: `${RELEASES}/download/web-v1.0.0/install.sh`, type: "text/plain; charset=utf-8" });
+	assert.deepEqual(route("/web/1.2.3/manifest.json", RELEASES), { kind: "fetch", url: `${RELEASES}/download/web-v1.2.3/manifest.json`, type: "application/json" });
+	assert.deepEqual(route("/web/1.0.0/gasho-web-linux-x64.tar.gz", RELEASES), { kind: "redirect", url: `${RELEASES}/download/web-v1.0.0/gasho-web-linux-x64.tar.gz` });
+	assert.deepEqual(route("/web/123456789.0.10/gasho-web-darwin-arm64.tar.gz", RELEASES), {
+		kind: "redirect",
+		url: `${RELEASES}/download/web-v123456789.0.10/gasho-web-darwin-arm64.tar.gz`,
+	});
+});
+
+test("anything else is not routed", () => {
+	for (const path of [
+		"/",
+		"/web",
+		"/web/",
+		"/web/latest",
+		"/web/manifest.json",
+		"/web/install.sh/",
+		"/web/latest/install.sh",
+		"/web/1.0.0",
+		"/web/1.0.0/",
+		"/web/1.0.0/README.md",
+		"/web/1.0.0/gasho-web-linux-arm64.tar.gz",
+		"/web/1.0.0/gasho-web-darwin-x64.tar.gz",
+		"/web/1.0.0/gasho-web-linux-x64.tar",
+		"/web/1.0.0/install.sh/x",
+		"/web/1.0/install.sh",
+		"/web/1.0.0.0/install.sh",
+		"/web/v1.0.0/install.sh",
+		"/web/1.0.0-rc.1/install.sh",
+		"/web/1234567890.0.0/install.sh",
+		"/web/1.0.x/install.sh",
+		"/web/..%2F/install.sh",
+		"/web/1.0.0%2Finstall.sh",
+		"/other/1.0.0/install.sh",
+		"/web/1.0.0/latest.json",
+		"/daemon/1.0.0/install.sh",
+		"/daemon/latest.json",
+		"/web/1.0.0/gasho-daemon-linux-x64.tar.gz",
+		"/hub/1.0.0/install.sh",
+		"/hub/latest.json",
+		"/hub/1.0.0/gasho-hub-linux-x64.tar.gz",
+		"/web/1.0.0/gasho-hub-linux-x64.tar.gz",
+	]) {
+		assert.equal(route(path, RELEASES), null, path);
+	}
+});
+
+test("install.sh and the JSON are fetched from GitHub and answered with their type", async () => {
+	const gh = github({
+		[`${RELEASES}/download/web-v1.0.0/install.sh`]: "#!/bin/sh\necho 1.0.0\n",
+		[`${RELEASES}/download/web-v1.0.0/manifest.json`]: '{"version":"1.0.0"}',
+		[`${RELEASES}/latest/download/install.sh`]: "#!/bin/sh\necho latest\n",
+		[`${RELEASES}/latest/download/manifest.json`]: '{"version":"1.1.0"}',
+	});
+	const cases: [string, string, string][] = [
+		["/web/1.0.0/install.sh", "text/plain; charset=utf-8", "#!/bin/sh\necho 1.0.0\n"],
+		["/web/1.0.0/manifest.json", "application/json", '{"version":"1.0.0"}'],
+		["/web/install.sh", "text/plain; charset=utf-8", "#!/bin/sh\necho latest\n"],
+		["/web/latest.json", "application/json", '{"version":"1.1.0"}'],
+	];
+	for (const [path, type, body] of cases) {
+		const res = await handle(get(path), env, { fetcher: gh.fetcher });
+		assert.equal(res.status, 200, path);
+		assert.equal(res.headers.get("Content-Type"), type, path);
+		assert.equal(res.headers.get("Cache-Control"), "public, max-age=300", path);
+		assert.equal(await res.text(), body, path);
+	}
+	// Each was fetched once, and GitHub's own Content-Type (application/octet-stream) was not passed on.
+	assert.equal(gh.urls.length, 4);
+});
+
+test("GitHub follows its redirects, with a User-Agent", async () => {
+	let init: RequestInit | undefined;
+	await handle(get("/web/1.0.0/manifest.json"), env, {
+		fetcher: (async (_url: string, i: RequestInit) => {
+			init = i;
+			return new Response("{}");
+		}) as typeof fetch,
+	});
+	assert.equal(init?.redirect, "follow");
+	assert.ok((init?.headers as Record<string, string>)["User-Agent"]);
+});
+
+test("a file GitHub has not got is 404: the latest while there are only pre-releases, a version not published", async () => {
+	const gh = github({ [`${RELEASES}/download/web-v1.0.0/manifest.json`]: "{}" });
+	for (const path of ["/web/install.sh", "/web/latest.json", "/web/1.0.0/install.sh", "/web/9.9.9/manifest.json"]) {
+		const res = await handle(get(path), env, { fetcher: gh.fetcher });
+		assert.equal(res.status, 404, path);
+		assert.equal(res.headers.get("Cache-Control"), "public, max-age=60", path);
+	}
+});
+
+test("paths not routed are 404 without asking GitHub", async () => {
+	const gh = github();
+	for (const path of ["/web/", "/web/1.0/install.sh", "/web/1.0.0/gasho-web-linux-arm64.tar.gz", "/web/1.0.0/other.txt"]) {
+		const res = await handle(get(path), env, { fetcher: gh.fetcher });
+		assert.equal(res.status, 404, path);
+	}
+	assert.deepEqual(gh.urls, []);
+});
+
+test("the tarballs are a 302 to GitHub's releases/download, without asking GitHub", async () => {
+	const gh = github();
+	for (const platform of ["linux-x64", "darwin-arm64"]) {
+		const res = await handle(get(`/web/1.0.0/gasho-web-${platform}.tar.gz`), env, { fetcher: gh.fetcher });
+		assert.equal(res.status, 302);
+		assert.equal(res.headers.get("Location"), `https://github.com/4rtofl/Gasho.Web/releases/download/web-v1.0.0/gasho-web-${platform}.tar.gz`);
+		assert.equal(res.headers.get("Cache-Control"), "public, max-age=300");
+	}
+	assert.deepEqual(gh.urls, []);
+});
+
+test("GitHub failing is 502 and not cached", async () => {
+	for (const fetcher of [
+		github({ [`${RELEASES}/download/web-v1.0.0/manifest.json`]: 503 }).fetcher,
+		(async () => {
+			throw new Error("network down");
+		}) as typeof fetch,
+	]) {
+		const c = memoryCache();
+		const logs: string[] = [];
+		const res = await handle(get("/web/1.0.0/manifest.json"), env, { fetcher, cache: c.cache, waitUntil: c.waitUntil }, (s) => logs.push(s));
+		await c.settled();
+		assert.equal(res.status, 502);
+		assert.equal(res.headers.get("Cache-Control"), "no-store");
+		assert.equal(c.entries.size, 0);
+		assert.equal(logs.length, 1);
+	}
+});
+
+test("found files and 404s from GitHub are cached by path, without the query", async () => {
+	const gh = github({ [`${RELEASES}/download/web-v1.0.0/manifest.json`]: '{"version":"1.0.0"}' });
+	const c = memoryCache();
+	const deps = { fetcher: gh.fetcher, cache: c.cache, waitUntil: c.waitUntil };
+	assert.equal((await handle(get("/web/1.0.0/manifest.json"), env, deps)).status, 200);
+	assert.equal((await handle(get("/web/latest.json"), env, deps)).status, 404);
+	await c.settled();
+	assert.deepEqual([...c.entries.keys()].sort(), [`${BASE}/web/1.0.0/manifest.json`, `${BASE}/web/latest.json`]);
+	assert.equal(gh.urls.length, 2);
+
+	const again = await handle(get("/web/1.0.0/manifest.json?x=1"), env, deps);
+	assert.equal(again.status, 200);
+	assert.equal(again.headers.get("Content-Type"), "application/json");
+	assert.equal(await again.text(), '{"version":"1.0.0"}');
+	assert.equal((await handle(get("/web/latest.json"), env, deps)).status, 404);
+	assert.equal(gh.urls.length, 2);
+});
+
+test("HEAD answers like GET without the body; other methods are 405", async () => {
+	const gh = github({ [`${RELEASES}/download/web-v1.0.0/install.sh`]: "#!/bin/sh\n" });
+	const head = await handle(get("/web/1.0.0/install.sh", "HEAD"), env, { fetcher: gh.fetcher });
+	assert.equal(head.status, 200);
+	assert.equal(head.headers.get("Content-Type"), "text/plain; charset=utf-8");
+	assert.equal(head.body, null);
+	const redirect = await handle(get("/web/1.0.0/gasho-web-linux-x64.tar.gz", "HEAD"), env, { fetcher: gh.fetcher });
+	assert.equal(redirect.status, 302);
+	const post = await handle(get("/web/1.0.0/install.sh", "POST"), env, { fetcher: gh.fetcher });
+	assert.equal(post.status, 405);
+	assert.equal(post.headers.get("Allow"), "GET, HEAD");
+});
+
+test("a trailing slash on RELEASES makes no difference", async () => {
+	const res = await handle(get("/web/1.0.0/gasho-web-linux-x64.tar.gz"), { RELEASES: `${RELEASES}/` });
+	assert.equal(res.headers.get("Location"), `${RELEASES}/download/web-v1.0.0/gasho-web-linux-x64.tar.gz`);
+});
