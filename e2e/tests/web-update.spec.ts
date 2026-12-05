@@ -17,7 +17,7 @@ test("gasho-hub より古い画面は案内を出し、端末の画面から gas
   // gasho-hub tells a protocol above what this build speaks: the screen (gasho-web) is the one to update.
   await page.route(`${hub.url}/api/health`, (route) => route.fulfill({ json: { ok: true, version: "9.0.0", protocol: 99 } }));
   await page.goto("/");
-  const band = page.getByRole("status").filter({ hasText: "画面（gasho-web）が、Gasho サーバーより古いバージョンです" });
+  const band = page.getByRole("status").filter({ hasText: "Web（gasho-web）が、Gasho サーバーより古いバージョンです" });
   await expect(band).toBeVisible();
   // The page still works under it.
   await expect(page.getByRole("heading", { name: "ホーム", exact: true })).toBeVisible();
@@ -31,7 +31,7 @@ test("gasho-hub より古い画面は案内を出し、端末の画面から gas
 
   await row.getByRole("button", { name: `${NEW} に更新` }).click();
   const dialog = page.getByRole("alertdialog");
-  await expect(dialog.getByText(`画面（gasho-web）を ${NEW} に更新しますか？`)).toBeVisible();
+  await expect(dialog.getByText(`Web（gasho-web）を ${NEW} に更新しますか？`)).toBeVisible();
   await dialog.getByRole("button", { name: "更新する" }).click();
 
   // gasho-web restarts on the new version; the page reloads to it (nothing was being written), and says it was updated.
@@ -43,7 +43,7 @@ test("gasho-hub より古い画面は案内を出し、端末の画面から gas
 
   // 「前の版に戻す」: back to OLD, installed already.
   await updated.getByRole("button", { name: `${OLD} に戻す` }).click();
-  await expect(dialog.getByText(`画面（gasho-web）を ${OLD} に戻しますか？`)).toBeVisible();
+  await expect(dialog.getByText(`Web（gasho-web）を ${OLD} に戻しますか？`)).toBeVisible();
   await expect(dialog.getByText(`入っている ${OLD} に切り替えて、gasho-web を起動し直します。`)).toBeVisible();
   await dialog.getByRole("button", { name: "戻す" }).click();
   const back = page.getByRole("listitem").filter({ has: page.getByText(`gasho-web ${OLD}`, { exact: true }) });

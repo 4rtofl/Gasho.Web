@@ -78,12 +78,12 @@ export async function readWebUpdate(fetcher: typeof fetch = fetch): Promise<WebU
   try {
     res = await fetcher("/web/update", { cache: "no-store", credentials: "same-origin" });
   } catch {
-    return { kind: "error", error: "画面（gasho-web）につながりません。" };
+    return { kind: "error", error: "Web（gasho-web）につながりません。" };
   }
   const data = parse(await res.text().catch(() => ""));
   // gasho-hub serves the page (it has no /web/update), or a gasho-web from before updates from Gasho.
   if (res.status === 404) return { kind: "none" };
-  if (!res.ok) return { kind: "error", error: errorOf(data) ?? `画面（gasho-web）の状態を読めませんでした（${res.status}）。` };
+  if (!res.ok) return { kind: "error", error: errorOf(data) ?? `Web（gasho-web）の状態を読めませんでした（${res.status}）。` };
   // A gasho-hub that answers any path with the page.
   if (!isInfo(data)) return { kind: "none" };
   return { kind: "info", info: data };
@@ -101,7 +101,7 @@ export async function startWebUpdate(version: string, fetcher: typeof fetch = fe
       credentials: "same-origin",
     });
   } catch {
-    return { ok: false, error: "画面（gasho-web）につながりません。" };
+    return { ok: false, error: "Web（gasho-web）につながりません。" };
   }
   const data = parse(await res.text().catch(() => ""));
   if (typeof data === "object" && data !== null && typeof (data as { ok?: unknown }).ok === "boolean") return data as CommandResult;
