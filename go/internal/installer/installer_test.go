@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/4rtofl/Gasho.Web/go/internal/install"
+	"github.com/4rtofl/Gasho.Web/go/internal/selfupdate"
 )
 
-// release lays out a release in dir: a gasho-web that says version, and web/.
-func release(t *testing.T, dir, version string, files ...string) {
+// putRelease lays out a release in dir: a gasho-web that says version, and web/.
+func putRelease(t *testing.T, dir, version string, files ...string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, install.Web, "assets"), 0o755); err != nil {
 		t.Fatal(err)
@@ -32,7 +33,7 @@ func TestAReleaseIsPutInPlaceWholeAndChecked(t *testing.T) {
 	if _, err := PlaceRelease(l, "0.2.0", from); err == nil || !strings.Contains(err.Error(), "no whole release") {
 		t.Errorf("empty: %v", err)
 	}
-	release(t, from, "0.2.0", "index.html", "build.json", "assets/a.js")
+	putRelease(t, from, "0.2.0", "index.html", "build.json", "assets/a.js")
 	dir, err := PlaceRelease(l, "0.2.0", from)
 	if err != nil {
 		t.Fatal(err)
@@ -43,20 +44,20 @@ func TestAReleaseIsPutInPlaceWholeAndChecked(t *testing.T) {
 	if entries, _ := os.ReadDir(l.Versions); len(entries) != 1 {
 		t.Errorf("left behind: %v", entries)
 	}
-	if err := CheckVersion(context.Background(), dir, "0.2.0"); err != nil {
+	if err := selfupdate.CheckVersion(context.Background(), dir, "0.2.0"); err != nil {
 		t.Error(err)
 	}
-	if err := CheckVersion(context.Background(), dir, "0.3.0"); err == nil || !strings.Contains(err.Error(), "0.3.0 ではなく 0.2.0") {
+	if err := selfupdate.CheckVersion(context.Background(), dir, "0.3.0"); err == nil || !strings.Contains(err.Error(), "0.3.0 ではなく 0.2.0") {
 		t.Errorf("another version: %v", err)
 	}
 	_ = os.Remove(filepath.Join(dir, "web/build.json"))
-	if err := CheckVersion(context.Background(), dir, "0.2.0"); err == nil || !strings.Contains(err.Error(), "web/build.json") {
+	if err := selfupdate.CheckVersion(context.Background(), dir, "0.2.0"); err == nil || !strings.Contains(err.Error(), "web/build.json") {
 		t.Errorf("no build.json: %v", err)
 	}
 	broken := t.TempDir()
-	release(t, broken, "0.2.0", "index.html", "build.json")
+	putRelease(t, broken, "0.2.0", "index.html", "build.json")
 	_ = os.WriteFile(install.BinaryIn(broken), []byte("#!/bin/sh\necho broken >&2\nexit 3\n"), 0o755)
-	if err := CheckVersion(context.Background(), broken, "0.2.0"); err == nil || !strings.Contains(err.Error(), "broken") {
+	if err := selfupdate.CheckVersion(context.Background(), broken, "0.2.0"); err == nil || !strings.Contains(err.Error(), "broken") {
 		t.Errorf("does not start: %v", err)
 	}
 }

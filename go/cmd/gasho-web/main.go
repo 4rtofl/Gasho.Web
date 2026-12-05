@@ -13,7 +13,9 @@ import (
 	"github.com/4rtofl/Gasho.Web/go/internal/config"
 	"github.com/4rtofl/Gasho.Web/go/internal/install"
 	"github.com/4rtofl/Gasho.Web/go/internal/installer"
+	"github.com/4rtofl/Gasho.Web/go/internal/selfupdate"
 	"github.com/4rtofl/Gasho.Web/go/internal/serve"
+	"github.com/4rtofl/Gasho.Web/go/internal/service"
 	"github.com/4rtofl/Gasho.Web/go/internal/version"
 	"github.com/4rtofl/Gasho.Web/go/internal/weblog"
 )
@@ -25,6 +27,8 @@ const usage = `usage:
   gasho-web start            serve the screen of Gasho (the default)
   gasho-web service install  write the file that keeps the installed version running again, and restart it
   gasho-web service print    print the file that keeps gasho-web running
+  gasho-web service use <version>   switch to another version, on trial as an update is (installing it when it is
+                             not there)
   gasho-web version          print the version
 Settings such as GASHO_WEB_PORT (7740), GASHO_HUB_URL (the Gasho server the screen connects to) and GASHO_ALLOW_NETS go
 in web.env (GASHO_WEB_ENV, or ~/.config/gasho/web.env; NAME=value per line). GASHO_WEB_DIST points at the built screen
@@ -65,7 +69,7 @@ func run(args []string) int {
 	}
 }
 
-// serviceCommand is `service install|print`.
+// serviceCommand is `service install|print|use`.
 func serviceCommand(args []string) int {
 	l := install.LayoutOf()
 	var err error
@@ -76,6 +80,8 @@ func serviceCommand(args []string) int {
 	switch sub {
 	case "install":
 		err = installer.ServiceInstall(l)
+	case "use":
+		err = installer.ServiceUse(args[1:], l)
 	case "print":
 		var text string
 		if text, err = installer.ServicePrint(l); err == nil {
@@ -92,17 +98,30 @@ func serviceCommand(args []string) int {
 	return 0
 }
 
-// start serves until SIGINT or SIGTERM; a second one ends the process at once.
+// start serves until SIGINT or SIGTERM; a second one ends the process at once. As the service, a version on trial
+// first counts its start, or goes back to the version before (package selfupdate).
 func start() int {
+	l := install.LayoutOf()
+	how := install.ThisInstall(l)
+	asService := service.RunAsService()
+	if how.Managed && asService && selfupdate.StartOnTrial(l, version.Version, weblog.Log, selfupdate.NowMs()) != "" {
+		return selfupdate.UpdateExitCode
+	}
 	cfg, err := config.FromEnv()
 	if err != nil {
 		weblog.Log(err.Error())
 		return 1
 	}
+	u := selfupdate.New(selfupdate.Options{
+		Setup:    selfupdate.Setup{Install: how, Layout: l, Service: asService},
+		Version:  version.Version,
+		Releases: install.ReleasesBase(),
+		TrialMs:  selfupdate.TrialMsFromEnv(),
+	})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
-	if err := serve.Start(ctx, cfg); err != nil {
+	if err := serve.Start(ctx, cfg, u); err != nil {
 		weblog.Log(err.Error())
 		return 1
 	}

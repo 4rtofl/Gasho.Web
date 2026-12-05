@@ -6,6 +6,7 @@
 //	                        port (4rtofl/Gasho.Epic#4)
 //	/api/, /ws, /plugins/,  404 with where the Gasho server is: they are gasho-hub's, and the screen asks gasho-hub
 //	/media/                 for them itself
+//	/web/update             the update of gasho-web from the screen (update.go)
 //	/web/...                gasho-web's own; 404 for one it does not have
 //	anything else           the files of the screen; index.html for a path that is no file (package files)
 package serve
@@ -19,6 +20,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +31,7 @@ import (
 	"github.com/4rtofl/Gasho.Web/go/internal/files"
 	"github.com/4rtofl/Gasho.Web/go/internal/netallow"
 	"github.com/4rtofl/Gasho.Web/go/internal/port"
+	"github.com/4rtofl/Gasho.Web/go/internal/selfupdate"
 	"github.com/4rtofl/Gasho.Web/go/internal/version"
 	"github.com/4rtofl/Gasho.Web/go/internal/weblog"
 )
@@ -47,8 +52,9 @@ const (
 var ErrPortInUse = port.ErrInUse
 
 // Handler is everything gasho-web answers, but for who may connect (Allow).
-func Handler(cfg config.Config) http.Handler {
+func Handler(cfg config.Config, u Updater, h Hub) http.Handler {
 	screen := &files.Files{Dir: cfg.WebDist}
+	updates := update(cfg, u, h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hub := config.HubURLFor(cfg.HubURL, r.Host)
 		path := r.URL.Path
@@ -73,6 +79,8 @@ func Handler(cfg config.Config) http.Handler {
 				Error string `json:"error"`
 				Hub   string `json:"hub"`
 			}{NotHub, hub})
+		case path == UpdatePath:
+			updates(w, r)
 		case path == "/web" || strings.HasPrefix(path, "/web/"):
 			JSON(w, http.StatusNotFound, struct {
 				Error string `json:"error"`
@@ -163,8 +171,59 @@ func Bind(host string, p int) (net.Listener, error) {
 	return l, err
 }
 
-// Start serves until ctx ends, then waits a while for the requests under way.
-func Start(ctx context.Context, cfg config.Config) error {
+// Start serves until ctx ends, then waits a while for the requests under way. A version on trial (started by an
+// update) is confirmed once it has been up for a while and answers; when it fails to start, why is kept for the
+// version before (package selfupdate).
+func Start(ctx context.Context, cfg config.Config, u *selfupdate.Updater) error {
+	u.Load()
+	err := serve(ctx, cfg, u)
+	switch {
+	// Another program on the port (the version being replaced, still running) is not a failure of this version: the
+	// service tries again.
+	case err == nil, errors.Is(err, ErrPortInUse):
+		u.StoppedOnTrial()
+	default:
+		u.RecordFailure(err.Error())
+	}
+	return err
+}
+
+// failOnStart: for the checks of the trial (scripts/check-update.sh), the version named in GASHO_WEB_FAIL_ON_START fails
+// as it starts, so that it goes back to the one before.
+func failOnStart() error {
+	if os.Getenv("GASHO_WEB_FAIL_ON_START") == version.Version {
+		return fmt.Errorf("GASHO_WEB_FAIL_ON_START=%s: stopped as told", version.Version)
+	}
+	return nil
+}
+
+// selfCheck is how a version on trial checks itself before it is confirmed: it answers on its port (any HTTP answer
+// counts: GASHO_ALLOW_NETS may refuse the loopback), and its screen is there.
+func selfCheck(cfg config.Config) error {
+	host := cfg.Host
+	switch host {
+	case "0.0.0.0", "":
+		host = "127.0.0.1"
+	case "::":
+		host = "::1"
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	res, err := client.Get("http://" + net.JoinHostPort(host, strconv.Itoa(cfg.Port)) + ConfigPath)
+	if err != nil {
+		return fmt.Errorf("%s に答えませんでした：%v", ConfigPath, err)
+	}
+	res.Body.Close()
+	index := filepath.Join(cfg.WebDist, "index.html")
+	if st, err := os.Stat(index); err != nil || !st.Mode().IsRegular() {
+		return fmt.Errorf("画面（%s）がありません。", index)
+	}
+	return nil
+}
+
+func serve(ctx context.Context, cfg config.Config, u *selfupdate.Updater) error {
+	if err := failOnStart(); err != nil {
+		return err
+	}
 	allowNets := netallow.ParseNets(cfg.AllowNets)
 	allow, err := netallow.New(allowNets)
 	if err != nil {
@@ -176,15 +235,31 @@ func Start(ctx context.Context, cfg config.Config) error {
 	}
 	defer listener.Close()
 	server := &http.Server{
-		Handler:           Allow(allow, Handler(cfg)),
+		Handler:           Allow(allow, Handler(cfg, u, TheHub)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	hub := cfg.HubURL
-	if hub == "" {
-		hub = fmt.Sprintf("the host name the screen is opened with, port %d", config.HubPort)
+	hubURL := cfg.HubURL
+	if hubURL == "" {
+		hubURL = fmt.Sprintf("the host name the screen is opened with, port %d", config.HubPort)
 	}
-	weblog.Logf("gasho-web %s listening on %s (screen: %s; Gasho server: %s)", version.Version, listener.Addr(), cfg.WebDist, hub)
+	weblog.Logf("gasho-web %s listening on %s (screen: %s; Gasho server: %s)", version.Version, listener.Addr(), cfg.WebDist, hubURL)
 	weblog.Logf("allowed networks: %s", strings.Join(allowNets, ", "))
+	if u.OnTrial() {
+		// Confirmed once up for a while and answering; else it ends, and its next start goes back.
+		trialMs := selfupdate.TrialMsFromEnv()
+		weblog.Logf("on trial: confirmed in %d s if all is well", trialMs/1000)
+		trial := time.AfterFunc(time.Duration(trialMs)*time.Millisecond, func() {
+			if err := selfCheck(cfg); err != nil {
+				weblog.Logf("stopped: %v", err)
+				u.RecordFailure(err.Error())
+				os.Exit(1)
+			}
+			u.Confirm()
+		})
+		defer trial.Stop()
+	} else {
+		u.Prune()
+	}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
 	select {

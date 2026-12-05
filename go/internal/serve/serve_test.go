@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/4rtofl/Gasho.Web/go/internal/config"
+	"github.com/4rtofl/Gasho.Web/go/internal/install"
 	"github.com/4rtofl/Gasho.Web/go/internal/netallow"
+	"github.com/4rtofl/Gasho.Web/go/internal/selfupdate"
 	"github.com/4rtofl/Gasho.Web/go/internal/version"
 )
 
@@ -27,6 +29,16 @@ func webDist(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func handler(cfg config.Config) http.Handler { return Handler(cfg, &fakeUpdater{}, fakeHub(nil, 1)) }
+
+// unmanaged is the update of a gasho-web run from a clone: it cannot be updated.
+func unmanaged(t *testing.T) *selfupdate.Updater {
+	return selfupdate.New(selfupdate.Options{
+		Setup:   selfupdate.Setup{Install: install.Repo("/src/gasho-web"), Layout: install.LayoutIn(t.TempDir())},
+		Version: version.Version,
+	})
 }
 
 func do(h http.Handler, method, target, host string) *httptest.ResponseRecorder {
@@ -47,7 +59,7 @@ func decode(t *testing.T, w *httptest.ResponseRecorder) map[string]string {
 }
 
 func TestTheScreenIsToldWhereTheGashoServerIsAndTheVersion(t *testing.T) {
-	h := Handler(config.Config{WebDist: webDist(t)})
+	h := handler(config.Config{WebDist: webDist(t)})
 	w := do(h, "GET", ConfigPath, "gasho.local:7740")
 	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("%d %v", w.Code, w.Header())
@@ -55,7 +67,7 @@ func TestTheScreenIsToldWhereTheGashoServerIsAndTheVersion(t *testing.T) {
 	if v := decode(t, w); v["hub"] != "http://gasho.local:7742" || v["version"] != version.Version || len(v) != 2 {
 		t.Errorf("%v", v)
 	}
-	set := Handler(config.Config{WebDist: webDist(t), HubURL: "https://hub.example:8443"})
+	set := handler(config.Config{WebDist: webDist(t), HubURL: "https://hub.example:8443"})
 	if v := decode(t, do(set, "GET", ConfigPath, "gasho.local:7740")); v["hub"] != "https://hub.example:8443" {
 		t.Errorf("GASHO_HUB_URL: %v", v)
 	}
@@ -65,7 +77,7 @@ func TestTheScreenIsToldWhereTheGashoServerIsAndTheVersion(t *testing.T) {
 }
 
 func TestWellKnownSaysWhereTheGashoServerIs(t *testing.T) {
-	h := Handler(config.Config{WebDist: webDist(t)})
+	h := handler(config.Config{WebDist: webDist(t)})
 	w := do(h, "GET", WellKnownPath, "[fd00::5]:7740")
 	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"hub\":\"http://[fd00::5]:7742\"}\n" {
 		t.Errorf("%d %q", w.Code, w.Body.String())
@@ -73,7 +85,7 @@ func TestWellKnownSaysWhereTheGashoServerIs(t *testing.T) {
 }
 
 func TestThePathsOfTheGashoServerAreNotTheScreen(t *testing.T) {
-	h := Handler(config.Config{WebDist: webDist(t)})
+	h := handler(config.Config{WebDist: webDist(t)})
 	for _, target := range []string{"/api", "/api/health", "/api/me", "/ws", "/ws/x", "/plugins/a/b/c.js", "/media/x", "/web/nothing", "/web"} {
 		for _, method := range []string{"GET", "POST"} {
 			w := do(h, method, target, "gasho.local:7740")
@@ -106,7 +118,7 @@ func TestOnlyTheAllowedNetworksAreServed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := Allow(list, Handler(config.Config{WebDist: webDist(t)}))
+	h := Allow(list, handler(config.Config{WebDist: webDist(t)}))
 	for remote, want := range map[string]int{"192.168.1.5:5000": 200, "[::1]:5000": 200, "8.8.8.8:5000": 403, "nonsense": 403} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = remote
@@ -133,7 +145,7 @@ func TestStartServesUntilItsContextEndsAndAPortInUseIsSaid(t *testing.T) {
 	cfg := config.Config{Host: "127.0.0.1", Port: port, WebDist: webDist(t)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Start(ctx, cfg) }()
+	go func() { done <- Start(ctx, cfg, unmanaged(t)) }()
 	url := "http://127.0.0.1:" + strconv.Itoa(port)
 	var res *http.Response
 	var err error
@@ -151,7 +163,7 @@ func TestStartServesUntilItsContextEndsAndAPortInUseIsSaid(t *testing.T) {
 	if !strings.Contains(string(body), `"hub":"http://127.0.0.1:7742"`) {
 		t.Errorf("%s", body)
 	}
-	if err := Start(context.Background(), cfg); !errors.Is(err, ErrPortInUse) {
+	if err := Start(context.Background(), cfg, unmanaged(t)); !errors.Is(err, ErrPortInUse) {
 		t.Errorf("second on the port: %v", err)
 	}
 	cancel()
@@ -165,7 +177,7 @@ func TestStartServesUntilItsContextEndsAndAPortInUseIsSaid(t *testing.T) {
 	}
 	bad := cfg
 	bad.AllowNets = "nope"
-	if err := Start(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "GASHO_ALLOW_NETS") {
+	if err := Start(context.Background(), bad, unmanaged(t)); err == nil || !strings.Contains(err.Error(), "GASHO_ALLOW_NETS") {
 		t.Errorf("bad GASHO_ALLOW_NETS: %v", err)
 	}
 }

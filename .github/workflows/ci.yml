@@ -92,3 +92,44 @@ jobs:
       - run: node scripts/native.ts ${{ matrix.platform }}
       - run: node scripts/pack.ts
       - run: sh scripts/check-install.sh dist/release
+
+  # The update of gasho-web as a machine runs it (scripts/check-update.sh): this source's release, and the same source
+  # built as the next version (scripts/next-release.ts), served as gasho.4rtofl.org/web/ serves them, with a stand-in for
+  # gasho-hub (scripts/fake-hub.ts).
+  update:
+    name: update (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-latest
+          - platform: darwin-arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+      - run: npm ci
+      - run: npm run web:build
+        env:
+          GASHO_WEB_BUILD: web-check
+      - run: node scripts/native.ts ${{ matrix.platform }}
+      - run: node scripts/pack.ts
+      - name: the release and the next version
+        run: |
+          from=$(node -p 'JSON.parse(require("fs").readFileSync("dist/release/manifest.json", "utf8")).version')
+          to=$(node --input-type=module -e 'import { nextVersion } from "./scripts/next-release.ts"; console.log(nextVersion(process.argv[1]))' "$from")
+          mkdir -p dist/releases
+          cp -R dist/release "dist/releases/$from"
+          node scripts/next-release.ts "$to" --platform ${{ matrix.platform }}
+          printf 'FROM=%s\nTO=%s\n' "$from" "$to" >>"$GITHUB_ENV"
+      - run: sh scripts/check-update.sh dist/releases "$FROM" "$TO"

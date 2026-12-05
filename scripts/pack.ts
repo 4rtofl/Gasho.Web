@@ -4,8 +4,11 @@
 //   gasho-web-<platform>-<arch>.tar.gz   for each machine built in native/<platform>-<arch>/ (native.ts): gasho-web and
 //                                        web/ (the screen, apps/web/dist), side by side at the top of the tarball (no
 //                                        folder above them). gasho-web serves the web/ beside itself.
-//   manifest.json                        the version, and the file, SHA-256 and size of each tarball. The update of
-//                                        gasho-web checks what it downloads with it.
+//   manifest.json                        the version, the protocol of gasho-hub the screen needs at least
+//                                        (hubProtocol: the min of its build.json's hubProtocol, 0 when it says none),
+//                                        and the file, SHA-256 and size of each tarball. The update of gasho-web checks
+//                                        what it downloads with it, and refuses a version the Gasho server is too old
+//                                        for.
 //   install.sh                           scripts/install.sh with the version and the SHA-256 of each tarball written
 //                                        into it (installScript): it checks what it downloads with them.
 //
@@ -30,6 +33,7 @@ export const CONTENTS = [BINARY, "web"];
 
 export interface Manifest {
   version: string;
+  hubProtocol: number;
   platforms: Record<string, { file: string; sha256: string; size: number }>;
 }
 
@@ -68,6 +72,15 @@ export function readInstallScript(text: string): { version: string; sha256: Reco
   return { version: value("VERSION") ?? "", sha256 };
 }
 
+/** The protocol of gasho-hub the screen whose build.json is `text` needs at least: its hubProtocol's min, 0 for none. */
+export function hubProtocolOf(text: string): number {
+  const build = JSON.parse(text) as { hubProtocol?: { min?: unknown } };
+  const min = build.hubProtocol?.min;
+  if (min === undefined) return 0;
+  if (typeof min !== "number" || !Number.isInteger(min) || min < 0) throw new Error(`build.json: hubProtocol.min is not a whole number: ${JSON.stringify(min)}`);
+  return min;
+}
+
 export function readManifest(dir = OUT): Manifest {
   return JSON.parse(fs.readFileSync(path.join(dir, MANIFEST), "utf8")) as Manifest;
 }
@@ -104,7 +117,8 @@ export function pack(o: PackOptions = {}): Manifest {
   const missing = Object.keys(RELEASE_TARGETS).filter((p) => !platforms.includes(p));
   if ((o.required ?? process.env.GASHO_NATIVE_REQUIRED === "1") && missing.length > 0) throw new Error(`no gasho-web built for ${missing.join(", ")} in native/`);
 
-  const manifest: Manifest = { version, platforms: {} };
+  const hubProtocol = hubProtocolOf(fs.readFileSync(path.join(web, "build.json"), "utf8"));
+  const manifest: Manifest = { version, hubProtocol, platforms: {} };
   const stage = path.join(out, ".stage");
   for (const platform of platforms) {
     const stamp = path.join(nativeDir, platform, SOURCE_FILE);
@@ -124,7 +138,7 @@ export function pack(o: PackOptions = {}): Manifest {
   fs.writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(path.join(out, INSTALL_SH), installScript(fs.readFileSync(INSTALL_TEMPLATE, "utf8"), manifest), { mode: 0o755 });
   for (const [platform, p] of Object.entries(manifest.platforms)) console.log(`${platform}: ${p.file} ${p.size} bytes, sha256 ${p.sha256}`);
-  console.log(`built gasho-web ${version} in ${path.relative(process.cwd(), out) || "."} (machines: ${platforms.join(", ")})`);
+  console.log(`built gasho-web ${version} (for gasho-hub of protocol ${hubProtocol} or later) in ${path.relative(process.cwd(), out) || "."} (machines: ${platforms.join(", ")})`);
   return manifest;
 }
 

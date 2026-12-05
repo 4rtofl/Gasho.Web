@@ -47,6 +47,7 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 | `/web/config.json` | `{"hub":"<gasho-hub の URL>","version":"<gasho-web の版>"}`。画面がつなぐ先 |
 | `/.well-known/gasho-hub` | `{"hub":"<gasho-hub の URL>"}`。gasho-daemon・Mobile・GPUI が、覚えた 7740 から gasho-hub を見つけ直すのに使う |
 | `/api/`・`/ws`・`/plugins/`・`/media/` | 404 の `{"error":"this is gasho-web","hub":"<gasho-hub の URL>"}`。gasho-hub の口なので、画面は gasho-hub へ直接取りに行く |
+| `/web/update` | gasho-web の更新（下の「更新」）。gasho-hub に登録したブラウザーだけ |
 | `/web/` の下のほか | 404（gasho-web 自身の口に取っておく） |
 | ほか | 画面のファイル。ファイルが無いパスは `index.html` |
 
@@ -74,6 +75,19 @@ curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
   - Mac：launchd のエージェント `~/Library/LaunchAgents/local.gasho.web.plist`（ログは `~/Library/Logs/gasho-web.log`）
 - ポート（7740）をほかのもの（画面を返している今の gasho-hub など）が使っているときは、常駐の設定だけを書いて始めない。空いたら、出てきたコマンド（`systemctl --user start gasho-web` など）で始める
 - `gasho-web service install` は常駐の設定を書き直して起動し直す。`gasho-web service print` は常駐の設定を出す
+- 別の版が入っているところで流すと、更新と同じく試用で切り替え、確定するか前の版に戻るまで待つ（確定で 0、戻ったら 1、決まらないうちに待ちきれなければ 2）
+
+#### 更新
+
+常駐している gasho-web は、画面から更新できる（gasho-hub の更新と同じ形）。画面は `/web/update` を読む。gasho-web はブラウザーが送ってきた Cookie をそのまま gasho-hub の `/api/me` に渡し、登録済みのブラウザーだけに答える（gasho-hub が 401 なら 401、gasho-hub に届かなければ 502）。
+
+- `GET /web/update`：`{version, canUpdate, reason?, command?, installed?, previous?, progress?, failed?, rolledBack?, trialMs?, latest?:{version,hubProtocol}, latestError?, hubProtocol?, blocked?}`。`latest` は `<GASHO_WEB_RELEASES>/latest.json`（5 分ごとに調べ直す）。`hubProtocol` は gasho-hub の `/api/health` の protocol（言わない gasho-hub は 1）。最新の版が今の gasho-hub より新しい protocol を要るときは `blocked` に「Gasho サーバーを先に上げてください。」
+- `POST /web/update`（`application/json`、同じオリジンから）`{"version":"x.y.z"}`：その版へ更新する（入っている版なら取らずに戻す）。`{"ok":true}` か `{"ok":false,"error":"…"}`。gasho-hub の protocol が足りない版は、取る前に断る
+- 更新は、`<版>/manifest.json` を読み、tarball を取って SHA-256 と大きさを確かめ、`versions/<版>/` に置き、`version` を流して確かめてから `current` を切り替え、終了コード 75 で終わる（常駐の仕組みが新しい版を起動し直す）
+- 新しい版は試用（`trial.json`）で始まり、`GASHO_WEB_PROBATION_MS`（既定 60 秒）動いて答えたら確定する（`update.json`）。確定する前にもう一度起動されたら（落ちたら）、前の版に戻し、なぜかを `rollback.json` に残す（画面には `rolledBack`）。要らなくなった版は消す
+- 画面が開けないときは、`gasho-web service use <版>` で、シェルから同じく試用で切り替えられる
+
+リリースの manifest.json と latest.json の `hubProtocol` は、画面の `build.json` の `hubProtocol.min`（`apps/web/src/lib/protocol-range.ts`）を `pack.ts` が写したもの。
 
 手元でリリースを作って確かめるときは、次のようにする。`check-install.sh` は、install.sh で入れて常駐させ、画面を返すまでを確かめる。HOME・`XDG_*` を一時フォルダーにし、ふだん使っていないポートで流す（Linux では systemd の代わりに `scripts/fake-systemd/` が常駐させる）。
 
@@ -84,11 +98,19 @@ node scripts/pack.ts        # dist/release に tarball・manifest.json・install
 t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/share GASHO_WEB_PORT=17740 sh scripts/check-install.sh
 ```
 
+`check-update.sh` は、リリースを 2 つ（今の版と、同じソースを次の版としてビルドしたもの）を `scripts/serve-releases.ts` で `gasho.4rtofl.org/web/` と同じ形で配り、`scripts/fake-hub.ts`（gasho-hub の代わり）を立て、install.sh で入れたあと `/web/update` で更新・戻る・落ちた版から自分で戻る・install.sh での乗り換え・`service use` を確かめる。
+
+```bash
+mkdir -p dist/releases && cp -R dist/release dist/releases/0.1.0
+node scripts/next-release.ts 0.1.1   # dist/releases/0.1.1
+t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/share GASHO_WEB_PORT=17740 sh scripts/check-update.sh dist/releases 0.1.0 0.1.1
+```
+
 版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行を正とし、`scripts/version.ts` が読み書きする。PR では変えない。
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
 
 ### E2E テスト
 
