@@ -1,5 +1,6 @@
-// The command line of gasho-web: `start` (the default) serves the screen of Gasho; `version` says the version. Settings
-// such as GASHO_WEB_PORT are read from web.env first (package config).
+// The command line of gasho-web: `start` (the default) serves the screen of Gasho; `version` says the version; `install`
+// and `service` put a release in its folder and keep it running (package installer). Settings such as GASHO_WEB_PORT
+// are read from web.env first (package config).
 package main
 
 import (
@@ -10,14 +11,21 @@ import (
 	"syscall"
 
 	"github.com/4rtofl/Gasho.Web/go/internal/config"
+	"github.com/4rtofl/Gasho.Web/go/internal/install"
+	"github.com/4rtofl/Gasho.Web/go/internal/installer"
 	"github.com/4rtofl/Gasho.Web/go/internal/serve"
 	"github.com/4rtofl/Gasho.Web/go/internal/version"
 	"github.com/4rtofl/Gasho.Web/go/internal/weblog"
 )
 
 const usage = `usage:
-  gasho-web start     serve the screen of Gasho (the default)
-  gasho-web version   print the version
+  gasho-web install          install this release in a folder of its own and keep it running (a systemd user service
+                             on Linux, a launchd agent on macOS), taking over from the version installed; install.sh
+                             runs it
+  gasho-web start            serve the screen of Gasho (the default)
+  gasho-web service install  write the file that keeps the installed version running again, and restart it
+  gasho-web service print    print the file that keeps gasho-web running
+  gasho-web version          print the version
 Settings such as GASHO_WEB_PORT (7740), GASHO_HUB_URL (the Gasho server the screen connects to) and GASHO_ALLOW_NETS go
 in web.env (GASHO_WEB_ENV, or ~/.config/gasho/web.env; NAME=value per line). GASHO_WEB_DIST points at the built screen
 (apps/web/dist while developing); by default it is the web/ beside gasho-web.`
@@ -39,6 +47,15 @@ func run(args []string) int {
 	case "version":
 		fmt.Println(version.Version)
 		return 0
+	case "install":
+		code, err := installer.Install(args[1:], install.LayoutOf())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return code
+	case "service":
+		return serviceCommand(args[1:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return 0
@@ -46,6 +63,33 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
+}
+
+// serviceCommand is `service install|print`.
+func serviceCommand(args []string) int {
+	l := install.LayoutOf()
+	var err error
+	sub := ""
+	if len(args) > 0 {
+		sub = args[0]
+	}
+	switch sub {
+	case "install":
+		err = installer.ServiceInstall(l)
+	case "print":
+		var text string
+		if text, err = installer.ServicePrint(l); err == nil {
+			fmt.Print(text)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, usage)
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }
 
 // start serves until SIGINT or SIGTERM; a second one ends the process at once.

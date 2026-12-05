@@ -60,11 +60,35 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 | `GASHO_HUB_URL` | 画面を開いたホスト名のまま、ポートを 7742 にした所（`http://`） |
 | `GASHO_ALLOW_NETS` | gasho-hub と同じ（LAN だけ。`lan`・`tailscale`・CIDR をカンマで並べる） |
 
+#### 入れ方と常駐
+
+リリースからは、gasho-hub と同じ形で install.sh で入れる（リリースの workflow と `gasho.4rtofl.org/web/` は、まだ無い）。
+
+```sh
+curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
+```
+
+- install.sh は、このマシンの tarball（`gasho-web-darwin-arm64.tar.gz`・`gasho-web-linux-x64.tar.gz`。`gasho-web` と `web/` が並んで入る）を `<取り先>/<版>/` から取り、書き込まれた SHA-256 と合うかを確かめ、展開して `gasho-web install` を流す。取り先は `GASHO_WEB_RELEASES`（既定 `https://gasho.4rtofl.org/web`）
+- `gasho-web install` は、`~/.local/share/gasho/web/versions/<版>/`（`GASHO_WEB_HOME` で変えられる）に置き、`current` をその版へのリンクにし、`~/.local/bin/gasho-web` をリンクし、常駐の設定を書く。常駐の設定は `current/gasho-web start` を起動する
+  - Linux：systemd のユーザーのサービス `~/.config/systemd/user/gasho-web.service`
+  - Mac：launchd のエージェント `~/Library/LaunchAgents/local.gasho.web.plist`（ログは `~/Library/Logs/gasho-web.log`）
+- ポート（7740）をほかのもの（画面を返している今の gasho-hub など）が使っているときは、常駐の設定だけを書いて始めない。空いたら、出てきたコマンド（`systemctl --user start gasho-web` など）で始める
+- `gasho-web service install` は常駐の設定を書き直して起動し直す。`gasho-web service print` は常駐の設定を出す
+
+手元でリリースを作って確かめるときは、次のようにする。`check-install.sh` は、install.sh で入れて常駐させ、画面を返すまでを確かめる。HOME・`XDG_*` を一時フォルダーにし、ふだん使っていないポートで流す（Linux では systemd の代わりに `scripts/fake-systemd/` が常駐させる）。
+
+```bash
+npm run web:build
+node scripts/native.ts      # native/<platform>/gasho-web
+node scripts/pack.ts        # dist/release に tarball・manifest.json・install.sh
+t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/share GASHO_WEB_PORT=17740 sh scripts/check-install.sh
+```
+
 版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行を正とし、`scripts/version.ts` が読み書きする。PR では変えない。
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test` を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
 
 ### E2E テスト
 
