@@ -1,5 +1,5 @@
-# Checks every pull request and every push to main: the types, the tests and the build of the screen, each as a check of
-# its own, so that a pull request shows which of them failed. npm ci installs only public packages: the end-to-end
+# Checks every pull request and every push to main: the types, the tests and the build of the screen, and gasho-web (go/:
+# its format, go vet and its tests), each as a check of its own, so that a pull request shows which of them failed. npm ci installs only public packages: the end-to-end
 # tests, which run the gasho-hub and gasho-daemon published to GitHub Packages, do not run here.
 name: CI
 
@@ -35,3 +35,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ${{ matrix.script }}
+
+  go:
+    name: go
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          # go/ has no dependencies (no go.sum): the cache is keyed on go.mod.
+          cache-dependency-path: go/go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          [ -z "$unformatted" ] || { echo "not formatted by gofmt:"; echo "$unformatted"; exit 1; }
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      # Static, as a release builds it, and says its version.
+      - run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/gasho-web" ./cmd/gasho-web && "$RUNNER_TEMP/gasho-web" version

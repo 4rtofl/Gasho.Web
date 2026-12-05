@@ -7,9 +7,9 @@
     "apps/*"
   ],
   "scripts": {
-    "typecheck": "tsc -p packages/protocol && tsc -p packages/plugin-sdk && tsc -p e2e && npm run typecheck -w @gasho/web && tsc -p apps/web/test/tsconfig.node.json",
-    "test": "npm run test -w @gasho/web && node --test --disable-warning=ExperimentalWarning \"apps/*/test/*.test.ts\" \"packages/*/test/*.test.ts\" \"e2e/*.test.ts\"",
-    "test:coverage": "node --test --disable-warning=ExperimentalWarning --experimental-test-coverage --test-coverage-include=\"apps/*/src/**\" --test-coverage-include=\"packages/*/src/**\" --test-coverage-include=\"packages/*/scripts/**\" --test-coverage-include=\"e2e/*.ts\" --test-coverage-exclude=\"**/*.test.ts\" \"apps/*/test/*.test.ts\" \"packages/*/test/*.test.ts\" \"e2e/*.test.ts\"",
+    "typecheck": "tsc -p packages/protocol && tsc -p packages/plugin-sdk && tsc -p e2e && tsc -p scripts && npm run typecheck -w @gasho/web && tsc -p apps/web/test/tsconfig.node.json",
+    "test": "npm run test -w @gasho/web && node --test --disable-warning=ExperimentalWarning \"apps/*/test/*.test.ts\" \"packages/*/test/*.test.ts\" \"e2e/*.test.ts\" \"scripts/*.test.ts\"",
+    "test:coverage": "node --test --disable-warning=ExperimentalWarning --experimental-test-coverage --test-coverage-include=\"apps/*/src/**\" --test-coverage-include=\"packages/*/src/**\" --test-coverage-include=\"packages/*/scripts/**\" --test-coverage-include=\"e2e/*.ts\" --test-coverage-include=\"scripts/*.ts\" --test-coverage-exclude=\"**/*.test.ts\" \"apps/*/test/*.test.ts\" \"packages/*/test/*.test.ts\" \"e2e/*.test.ts\" \"scripts/*.test.ts\"",
     "web:dev": "npm run dev -w @gasho/web",
     "web:build": "npm run build -w @gasho/web",
     "e2e": "npm run web:build && playwright test -c e2e"

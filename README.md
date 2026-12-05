@@ -5,6 +5,7 @@
 | 場所 | 中身 |
 |---|---|
 | `apps/web` | Gasho の画面（React と Vite）。Gasho サーバーが配る |
+| `go` | gasho-web：ビルドした画面を返して常駐する Go のプログラム（4rtofl/Gasho.Epic#4 で作っている。下を参照） |
 | `packages/plugin-sdk` | プラグインを書くための SDK。型、Gasho の部品、ビルドのコマンド（`gasho-plugin build`） |
 | `packages/protocol` | 画面・Gasho サーバー・gasho-daemon がやりとりする型。4rtofl/Gasho の `packages/protocol` の写し（下を参照） |
 | `e2e` | Playwright の E2E テスト。公開済みの gasho-hub と gasho-daemon を起動して、ビルドした画面を Chromium と WebKit で操作する |
@@ -31,9 +32,39 @@ npm run web:build   # 画面を apps/web/dist にビルドする
 npm run web:dev     # Vite。/ws・/api・/plugins・/media は Gasho サーバー（既定は 127.0.0.1:7740、GASHO_HUB_DEV で変える）に中継する
 ```
 
+### gasho-web（`go/`）
+
+gasho-web は、ビルドした画面（`apps/web/dist`）を返す Go のプログラム（標準ライブラリーだけで作る）。gasho-hub から画面を分けるために作っている（4rtofl/Gasho.Epic#4、4rtofl/Gasho.Web#8）。Go は `go/go.mod` の版を使う。
+
+```bash
+cd go
+go test ./...
+GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-web
+```
+
+| パス | 答え |
+|---|---|
+| `/web/config.json` | `{"hub":"<gasho-hub の URL>","version":"<gasho-web の版>"}`。画面がつなぐ先 |
+| `/.well-known/gasho-hub` | `{"hub":"<gasho-hub の URL>"}`。gasho-daemon・Mobile・GPUI が、覚えた 7740 から gasho-hub を見つけ直すのに使う |
+| `/api/`・`/ws`・`/plugins/`・`/media/` | 404 の `{"error":"this is gasho-web","hub":"<gasho-hub の URL>"}`。gasho-hub の口なので、画面は gasho-hub へ直接取りに行く |
+| `/web/` の下のほか | 404（gasho-web 自身の口に取っておく） |
+| ほか | 画面のファイル。ファイルが無いパスは `index.html` |
+
+設定は環境変数か `~/.config/gasho/web.env`（`GASHO_WEB_ENV` で変える。`off` で読まない。1 行に `名前=値`。シェルで決めた値が勝つ）に書く。
+
+| 名前 | 既定 |
+|---|---|
+| `GASHO_WEB_PORT` | 7740 |
+| `GASHO_WEB_HOST` | 0.0.0.0 |
+| `GASHO_WEB_DIST` | gasho-web の隣の `web/`（リリースの形） |
+| `GASHO_HUB_URL` | 画面を開いたホスト名のまま、ポートを 7742 にした所（`http://`） |
+| `GASHO_ALLOW_NETS` | gasho-hub と同じ（LAN だけ。`lan`・`tailscale`・CIDR をカンマで並べる） |
+
+版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行を正とし、`scripts/version.ts` が読み書きする。PR では変えない。
+
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test` を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
 
 ### E2E テスト
 
