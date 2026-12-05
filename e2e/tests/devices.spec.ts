@@ -12,7 +12,7 @@ const codeOf = (page: Page) => page.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
 /** Another browser, registered, on the 端末 screen as a computer (its table, not its cards). */
 async function otherBrowser(browser: Browser, hub: GashoHub): Promise<{ page: Page; close: () => Promise<void> }> {
-  const context = await browser.newContext({ baseURL: hub.url });
+  const context = await browser.newContext({ baseURL: hub.screenUrl });
   await context.addCookies([await hub.browserCookie("e2e-other")]);
   const page = await context.newPage();
   await page.goto("/#/devices");

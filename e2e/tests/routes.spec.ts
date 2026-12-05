@@ -79,7 +79,7 @@ test("古い GitHub のリンクは git プラグインのパネルで開き、�
   ];
   for (const [old, now] of links) {
     await page.goto(old);
-    await expect(page).toHaveURL(`${hub.url}${now}`);
+    await expect(page).toHaveURL(`${hub.screenUrl}${now}`);
     // The git plugin is not on this Gasho server: its panel says so.
     await expect(page.getByRole("region", { name: "git", exact: true }).getByText("このプラグインは、Gasho サーバーに入っていません。")).toBeVisible();
   }
@@ -105,6 +105,6 @@ test("パネルを替えても、戻るボタンの履歴が増えない", async
   expect(await length()).toBe(start + 1);
 
   await page.goBack();
-  await expect(page).toHaveURL(`${hub.url}${s}`);
+  await expect(page).toHaveURL(`${hub.screenUrl}${s}`);
   await expect(page.getByRole("region", { name: "ブランチグラフ" })).toBeHidden();
 });

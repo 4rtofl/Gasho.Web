@@ -116,7 +116,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
 
 ### E2E テスト
 
@@ -139,27 +139,34 @@ npm run e2e -- --project chromium   # Chromium だけ。後ろに Playwright の
 - まだ公開していない Gasho の変更で流すときは、`GASHO_E2E_HUB_CLI`・`GASHO_E2E_DAEMON_CLI` に、Node.js で動かすファイル（4rtofl/Gasho の clone の `apps/hub/src/cli.ts`・`apps/daemon/src/cli.ts`）を入れる
 - テストごとに `/tmp/ge2e-*` に置き場を作り、Gasho サーバーを 127.0.0.1 の空いているポートで起動する。ふだん使う Gasho サーバー・gasho-daemon・Claude Code の設定と会話には触れない
 
-#### Rust 版で流す
+#### Go 版の gasho-hub・Rust 版の gasho-daemon で流す
 
-`GASHO_E2E_HUB_BIN`・`GASHO_E2E_DAEMON_BIN` に、Rust 版のバイナリを入れると、公開済みのパッケージの代わりにそれを起動する（4rtofl/Gasho.Hub#4 の段 6）。片方だけでもよい。もう片方は公開済みのパッケージを使う。
+`GASHO_E2E_HUB_BIN`・`GASHO_E2E_DAEMON_BIN` にバイナリを入れると、公開済みのパッケージの代わりにそれを起動する。片方だけでもよい。もう片方は公開済みのパッケージを使う。
 
-- `GASHO_E2E_HUB_BIN`：4rtofl/Gasho.Hub の `cargo build --release` の `target/release/gasho-hub`
+- `GASHO_E2E_HUB_BIN`：4rtofl/Gasho.Hub の Go 版の gasho-hub（1.x。`go/` で `go build ./cmd/gasho-hub`）
 - `GASHO_E2E_DAEMON_BIN`：4rtofl/Gasho.Daemon の `gasho-daemon`。リリースの tarball と同じく、同じフォルダーに `gasho-terminal-host` と `claude-plugin/` を置く
-- `GASHO_E2E_HUB_VERSIONS`：Gasho サーバーの更新のテストに使う、版を変えてビルドした gasho-hub のフォルダー。`<フォルダー>/1.90.0/gasho-hub` と `<フォルダー>/1.90.1/gasho-hub`（4rtofl/Gasho.Hub の `src/lib.rs` の `VERSION` を書き換えてビルドしたもの。`scripts/next-release.ts` と同じ作り方）。無いと、そのテストは飛ばす
+- `GASHO_E2E_HUB_VERSIONS`：Gasho サーバーの更新のテストに使う、版を変えてビルドした gasho-hub のフォルダー。`<フォルダー>/1.90.0/gasho-hub` と `<フォルダー>/1.90.1/gasho-hub`（4rtofl/Gasho.Hub の `go/internal/version/version.go` の `var Version` を書き換えてビルドしたもの）。無いと、そのテストは飛ばす
+
+Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配り、画面が gasho-hub へ直接つなぐ（家のマシンと同じ形。`e2e/harness/web.ts`）。gasho-hub には `GASHO_WEB_PORT` で gasho-web のポートを伝え、そのページを受け入れさせる（CORS。4rtofl/Gasho.Hub#28）。
+
+- gasho-web は、テストの始めに `go/` から `e2e/.gasho/gasho-web` にビルドする（go が PATH に要る）。ビルド済みのものは `GASHO_E2E_WEB_BIN` で渡せる
+- `GASHO_E2E_WEB=on|off` で、gasho-hub が何であっても、gasho-web を立てるかどうかを決められる。公開済みの TypeScript 版の gasho-hub（0.28.1）は CORS を持たないので、既定では立てない
+- Gasho サーバーの更新のテスト（`HubOptions.service`）は、版ごとの画面を gasho-hub が配る形のままにする
+- `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
 
 ```bash
-git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src && cargo build --release)
-GASHO_E2E_HUB_BIN=/tmp/gasho-hub-src/target/release/gasho-hub npm run e2e
+git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src/go && go build -o ../gasho-hub ./cmd/gasho-hub)
+GASHO_E2E_HUB_BIN=/tmp/gasho-hub-src/gasho-hub npm run e2e
 ```
 
-Rust 版の gasho-hub との違い：
+Go 版の gasho-hub との違い：
 
 - 最新版は npm ではなく `latest.json` で調べる。harness が偽の `gasho.4rtofl.org`（`e2e/harness/releases.ts`）を立てて `GASHO_DAEMON_RELEASES`・`GASHO_HUB_RELEASES` に渡し、偽の npm の `npm view` の答えを `latest.json` にして返す（`E404` の失敗は 404、ほかの失敗は 503）。テストは、どちらの版でも、偽の npm に答えを書けばよい
-- Gasho サーバーの更新は npm ではなく GitHub Releases の形（4rtofl/Gasho.Hub の `docs/install.md`）。`HubOptions.service` のテストでは、harness（`e2e/harness/hub-service-rust.ts`）が次のようにする
+- Gasho サーバーの更新は npm ではなく GitHub Releases の形（4rtofl/Gasho.Hub の `docs/install.md`）。`HubOptions.service` のテストでは、harness（`e2e/harness/hub-service-go.ts`）が次のようにする
   - `GASHO_E2E_HUB_VERSIONS` の 2 つの版から、リリース（`gasho-hub` と、その版のためにビルドした画面の `web/` の tarball、`manifest.json`）を作り、偽の `gasho.4rtofl.org/hub/`（`GASHO_HUB_RELEASES`）で配る
   - 古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。`systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl が受けた start・restart に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す
   - 画面から更新し（`hub.update`）、試用・確定・前の版に戻すまでを見る。試用中の版は `gasho-hub service use` で作る
-  - macOS では launchd の偽物を用意していないので、Rust 版のときはこのテストを飛ばす
+  - macOS では launchd の偽物を用意していないので、Go 版のときはこのテストを飛ばす
 - ほかの違いは、4rtofl/Gasho.Hub の `tests/parity/differences.md` にある
 
 ## ライセンス

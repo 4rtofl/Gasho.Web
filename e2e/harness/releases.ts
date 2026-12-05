@@ -1,11 +1,11 @@
-// The fake gasho.4rtofl.org that the Rust gasho-hub reads the latest versions from (GASHO_DAEMON_RELEASES,
+// The fake gasho.4rtofl.org that the Go gasho-hub reads the latest versions from (GASHO_DAEMON_RELEASES,
 // GASHO_HUB_RELEASES: <base>/latest.json, src/latest.rs of 4rtofl/Gasho.Hub), where the TypeScript one asks npm
 // (`npm view <package> version`). It answers from the fake npm's table (fakes.ts), so that a test gives the latest
 // versions once, as npm answers, for either Gasho server: a version is latest.json's `version`; an npm error that says
 // E404 is 404 (none published yet), any other a 503 with npm's message. The calls are recorded beside npm's
 // (releases.calls.jsonl), with the path asked for as their only argument.
 //
-// With the releases of the Rust Gasho server (hub-service-rust.ts), it serves them too, as gasho.4rtofl.org/hub/ does:
+// With the releases of the Go Gasho server (hub-service-go.ts), it serves them too, as gasho.4rtofl.org/hub/ does:
 // /hub/<version>/manifest.json and /hub/<version>/<tarball>, which an update downloads. A test makes one missing or
 // slow (setHubRelease), in releases.json beside the fakes' tables, read at each request.
 import fs from "node:fs/promises";
@@ -15,7 +15,7 @@ import type net from "node:net";
 import path from "node:path";
 import { FAKES_DIR, matches, readTable } from "./fakes.ts";
 
-/** How the fake serves a release of the Rust Gasho server: as it is, missing (404), or after a while. */
+/** How the fake serves a release of the Go Gasho server: as it is, missing (404), or after a while. */
 export interface HubReleaseAnswer {
   missing?: boolean;
   /** How long its tarball takes to start (ms). */
@@ -40,7 +40,7 @@ async function hubReleaseAnswer(home: string, version: string): Promise<HubRelea
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The package npm is asked about, for each path the Rust gasho-hub reads. */
+/** The package npm is asked about, for each path the Go gasho-hub reads. */
 const PACKAGE_OF: Readonly<Record<string, string>> = {
   "/daemon/latest.json": "@4rtofl/gasho-daemon",
   "/hub/latest.json": "@4rtofl/gasho-hub",
@@ -59,7 +59,7 @@ export class FakeReleases {
 
   /**
    * Listens on a free port of the loopback, answering from the fake npm's table under `home`, and with the releases of
-   * the Rust Gasho server in `hubReleases` (<version>/manifest.json and the tarball), if given.
+   * the Go Gasho server in `hubReleases` (<version>/manifest.json and the tarball), if given.
    */
   static async start(home: string, hubReleases?: string): Promise<FakeReleases> {
     const server = http.createServer((req, res) => {

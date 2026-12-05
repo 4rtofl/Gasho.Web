@@ -8,11 +8,11 @@
 //   service.ts <launcher> <control>
 //       The TypeScript gasho-hub: `node <launcher> start`, at once.
 //   service.ts --unit <unit file> <systemd folder> <control>
-//       The Rust gasho-hub, as `gasho-hub install` set it up: the unit's ExecStart, with its Environment and
+//       The Go gasho-hub, as `gasho-hub install` set it up: the unit's ExecStart, with its Environment and
 //       WorkingDirectory and INVOCATION_ID, as systemd runs it, once the fake systemctl has been told to start it
 //       (systemctl.ts, its state in <systemd folder>), and again each time it is told to restart it.
 //   service.ts --by-hand <program> <systemd folder> <control>
-//       The Rust gasho-hub installed but not run by the service manager: `<program> start`, when the fake systemctl
+//       The Go gasho-hub installed but not run by the service manager: `<program> start`, when the fake systemctl
 //       has been told to start the service (by `gasho-hub install`), and with nothing that marks a service.
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -112,7 +112,7 @@ function start(): void {
   const how = command();
   const c = spawn(how.file, how.args, { stdio: ["ignore", "pipe", "pipe"], env: how.env, cwd: how.cwd });
   child = c;
-  // The TypeScript gasho-hub logs to its standard output, the Rust one to its standard error.
+  // The TypeScript gasho-hub logs to its standard output, the Go one to its standard error.
   for (const [from, to] of [
     [c.stdout, process.stdout],
     [c.stderr, process.stderr],

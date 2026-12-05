@@ -2,16 +2,16 @@
 // installed package's JavaScript (gasho.ts) under made-up versions, with this checkout's screen built for each version
 // as its web/ (as the release of gasho-hub builds it), each in its folder of a layout in the test's folder (as
 // install.ts of gasho-hub lays them out), and started by the layout's launcher under bin/service.ts, which starts it
-// again as the service manager would. Nothing is registered with launchd or systemd. The Rust Gasho server is installed
-// and run as its own `gasho-hub install` sets it up instead (hub-service-rust.ts).
+// again as the service manager would. Nothing is registered with launchd or systemd. The Go Gasho server is installed
+// and run as its own `gasho-hub install` sets it up instead (hub-service-go.ts).
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type FakeAnswer, npmInstallAnswer } from "./fakes.ts";
-import { gashoCli, givenCli, packageDir, runsRust } from "./gasho.ts";
-import { RUST_SERVICE_VERSIONS, rustServiceProblem } from "./hub-service-rust.ts";
+import { gashoCli, givenCli, packageDir, runsGo } from "./gasho.ts";
+import { GO_SERVICE_VERSIONS, goServiceProblem } from "./hub-service-go.ts";
 import { GASHO_DIR, onExit, type Proc } from "./process.ts";
 
 const PACKAGE = ["@4rtofl", "gasho-hub"] as const;
@@ -43,18 +43,18 @@ export function runnerDir(): Promise<string> {
 
 /**
  * Why HubOptions.service cannot be had, if it cannot: it is made of the installed package's JavaScript, which a script
- * GASHO_E2E_HUB_CLI gives (a clone's TypeScript) does not replace; the Rust one, of its builds under other versions.
+ * GASHO_E2E_HUB_CLI gives (a clone's TypeScript) does not replace; the Go one, of its builds under other versions.
  */
 export function hubServiceProblem(): string | undefined {
-  // The Rust gasho-hub installs and updates as gasho-daemon does (GitHub Releases), not with npm: hub-service-rust.ts.
-  if (runsRust("hub")) return rustServiceProblem();
+  // The Go gasho-hub installs and updates as gasho-daemon does (GitHub Releases), not with npm: hub-service-go.ts.
+  if (runsGo("hub")) return goServiceProblem();
   return givenCli("hub") ? "GASHO_E2E_HUB_CLI のときは、更新を試す Gasho サーバー（公開済みのパッケージの JavaScript から作る）を作れない" : undefined;
 }
 
 /** The versions the tests of the Gasho server's updates run (HubOptions.service), an update apart: made up from the
- * TypeScript package (0.x), or the Rust one's builds (1.x, hub-service-rust.ts). */
+ * TypeScript package (0.x), or the Go one's builds (1.x, hub-service-go.ts). */
 export function hubServiceVersions(): readonly [string, string] {
-  return runsRust("hub") ? RUST_SERVICE_VERSIONS : ["0.90.0", "0.90.1"];
+  return runsGo("hub") ? GO_SERVICE_VERSIONS : ["0.90.0", "0.90.1"];
 }
 
 /** The installed package of the Gasho server (gasho.ts), whose lib/ each made-up version copies. */

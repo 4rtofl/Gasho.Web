@@ -9,7 +9,7 @@ test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
 
 test("4 つの型の設定を変えられ、このブラウザーだけの値とすべてのブラウザーで共通の値を分けて覚える", async ({ page, hub, browser }) => {
   // Another browser registered with the same Gasho server.
-  const other = await browser.newContext({ baseURL: hub.url });
+  const other = await browser.newContext({ baseURL: hub.screenUrl });
   await other.addCookies([await hub.browserCookie("e2e-other")]);
   const page2 = await other.newPage();
   await page2.goto("/#/settings");

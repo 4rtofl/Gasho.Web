@@ -96,7 +96,7 @@ export function isScript(file: string): boolean {
 }
 
 /**
- * A script run by Node.js, or a program (the Rust gasho-hub or gasho-daemon, gasho.ts), with what it prints kept as its
+ * A script run by Node.js, or a program (the Go gasho-hub, the Rust gasho-daemon, or gasho-web: gasho.ts, web.ts), with what it prints kept as its
  * log: one of the checkout (a path from it), or of the installed gasho-hub or gasho-daemon (an absolute path).
  */
 export class Proc {

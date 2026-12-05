@@ -197,7 +197,7 @@ test.describe("通知", () => {
     await other.addCookies([await hub.browserCookie("e2e-other-browser")]);
     const otherPage = await other.newPage();
     try {
-      await otherPage.goto(hub.url);
+      await otherPage.goto(hub.screenUrl);
       await expect(notificationTile(otherPage)).toContainText("通知（3）");
       await page.goto("/");
       await notificationTile(page).getByRole("button", { name: "既読にする" }).first().click();

@@ -1,11 +1,12 @@
-# The end-to-end tests against the Rust Gasho server (gasho-hub of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
+# The end-to-end tests against the Go Gasho server (gasho-hub 1.x of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
 # 4rtofl/Gasho.Daemon), each built from its repository (main, or the refs given), which e2e/harness/gasho.ts runs in place
-# of the published packages (GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN): step 6 of 4rtofl/Gasho.Hub#4. The Gasho server
-# is built under two more versions too, which the tests of its updates install and update between
-# (GASHO_E2E_HUB_VERSIONS, e2e/harness/hub-service-rust.ts). Neither needs
-# GitHub Packages, which ci.yml cannot read. It takes long (two Rust builds and every spec in two browsers): it runs when
-# the harness or this file changes, and by hand.
-name: E2E (Rust)
+# of the published packages (GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN). The Gasho server is built under two more versions
+# too, which the tests of its updates install and update between (GASHO_E2E_HUB_VERSIONS, e2e/harness/hub-service-go.ts).
+# With the Go Gasho server, the screen is served by gasho-web (go/ of this checkout, built by the tests' global setup)
+# on another port, and connects to gasho-hub directly (e2e/harness/web.ts). Neither needs GitHub Packages, which ci.yml
+# cannot read. It takes long (a Rust build and every spec in two browsers): it runs when the harness or this file
+# changes, and by hand. (Its name is from when gasho-hub was Rust too.)
+name: E2E (Go gasho-hub・Rust gasho-daemon)
 
 on:
   workflow_dispatch:
@@ -46,7 +47,13 @@ jobs:
           repository: ${{ matrix.repo }}
           ref: ${{ (matrix.app == 'hub' && inputs.hub-ref) || (matrix.app == 'daemon' && inputs.daemon-ref) || 'main' }}
           path: src
-      - uses: actions/cache@v4
+      - if: matrix.app == 'hub'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go/go.mod
+          cache-dependency-path: src/go/go.sum
+      - if: matrix.app == 'daemon'
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -54,26 +61,25 @@ jobs:
             src/target
           key: e2e-rust-${{ matrix.app }}-${{ runner.os }}-${{ hashFiles('src/Cargo.lock') }}
           restore-keys: e2e-rust-${{ matrix.app }}-${{ runner.os }}-
-      # Gasho.Daemon's rust-toolchain.toml picks its Rust; Gasho.Hub builds with the runner's stable, as its CI does.
-      - run: cargo build --release --locked
+      # Gasho.Daemon's rust-toolchain.toml picks its Rust.
+      - if: matrix.app == 'daemon'
+        run: cargo build --release --locked
         working-directory: src
       # As the releases lay them out: gasho-daemon beside gasho-terminal-host and claude-plugin/ (Gasho.Daemon's README).
       - name: lay out the program
         run: |
           mkdir out
           if [ "${{ matrix.app }}" = hub ]; then
-            cp src/target/release/gasho-hub out/
-            # The versions the tests of its updates go between (e2e/harness/hub-service-rust.ts), built from the same
-            # source with VERSION changed, as Gasho.Hub's scripts/next-release.ts does.
+            # Static, as its release builds it; then under the versions its updates go between.
+            (cd src/go && CGO_ENABLED=0 go build -o ../../out/gasho-hub ./cmd/gasho-hub)
             for v in 1.90.0 1.90.1; do
-              sed -i "s/^pub const VERSION: &str = \"[^\"]*\";/pub const VERSION: \&str = \"$v\";/" src/src/lib.rs
-              grep -q "^pub const VERSION: &str = \"$v\";" src/src/lib.rs
-              (cd src && cargo build --release --locked)
+              sed -i "s/^var Version = \"[^\"]*\"$/var Version = \"$v\"/" src/go/internal/version/version.go
+              grep -q "^var Version = \"$v\"$" src/go/internal/version/version.go
               mkdir -p "out/versions/$v"
-              cp src/target/release/gasho-hub "out/versions/$v/"
+              (cd src/go && CGO_ENABLED=0 go build -o "../../out/versions/$v/gasho-hub" ./cmd/gasho-hub)
               [ "$("out/versions/$v/gasho-hub" version)" = "$v" ]
             done
-            git -C src checkout -- src/lib.rs
+            git -C src checkout -- go/internal/version/version.go
           else
             cp src/target/release/gasho-daemon src/target/release/gasho-terminal-host out/
             cp -R src/claude-plugin out/
@@ -99,6 +105,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # gasho-web, which the tests' global setup builds from go/ (e2e/harness/web.ts).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
       - uses: actions/download-artifact@v4
         with:
           pattern: gasho-*

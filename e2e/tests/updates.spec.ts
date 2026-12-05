@@ -1,12 +1,12 @@
 // The 端末 screen's section for updates (apps/web/src/components/daemon-updates.tsx): the latest versions published,
-// as the fake npm says them (to the Rust gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run
-// from the published package, and as `service install` installs it (HubOptions.service; the Rust one, as `gasho-hub
+// as the fake npm says them (to the Go gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run
+// from the published package, and as `service install` installs it (HubOptions.service; the Go one, as `gasho-hub
 // install` does, updated from its releases: harness/hub-service-rust.ts) through a whole update, its trial and going
 // back by itself; the working servers' rows, which
 // fake daemons drive; and the sidebar's 更新 badge. Times shown relative to now are moved on with Playwright's clock.
 import type { Locator, Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubServiceProblem, hubServiceVersions, npmLatestAnswer, runsFromClone, runsRust } from "../harness/index.ts";
+import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubServiceProblem, hubServiceVersions, npmLatestAnswer, runsFromClone, runsGo, runsRust } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
 const DAEMON_PACKAGE = "@4rtofl/gasho-daemon";
@@ -16,7 +16,7 @@ const DAEMON = gashoVersion("daemon");
  * TypeScript gasho-daemon (0.x), 1.99.0 beside the Rust one (1.x, GASHO_E2E_DAEMON_BIN).
  */
 const NEWER = `${DAEMON.split(".")[0]}.99.0`;
-/** The versions of the Gasho server that its updates go between (HubOptions.service): 0.90.x, or 1.90.x for the Rust one. */
+/** The versions of the Gasho server that its updates go between (HubOptions.service): 0.90.x, or 1.90.x for the Go one. */
 const [OLD, NEW] = hubServiceVersions();
 /** A Gasho server's update gets through a restart, its trial, and a page connecting again. */
 const AFTER_RESTART = { timeout: 90_000 };
@@ -102,8 +102,8 @@ test.describe("公開されている最新のバージョンを調べられな�
 
     await test.step("調べられないと、まだわからないと出て、その理由が出る", async () => {
       await expect(section.getByText("公開されている最新のバージョンは、まだわかりません。")).toBeVisible();
-      // The Rust gasho-hub reads latest.json, which the fake npm's error makes a 503 (harness/releases.ts).
-      const reason = runsRust("hub") ? /^最新の版を調べられませんでした：http:\/\/127\.0\.0\.1:\d+\/daemon\/latest\.json を読めませんでした：HTTP 503/ : "最新の版を調べられませんでした：npm error code ETIMEDOUT";
+      // The Go gasho-hub reads latest.json, which the fake npm's error makes a 503 (harness/releases.ts).
+      const reason = runsGo("hub") ? /^最新の版を調べられませんでした：http:\/\/127\.0\.0\.1:\d+\/daemon\/latest\.json を読めませんでした：HTTP 503/ : "最新の版を調べられませんでした：npm error code ETIMEDOUT";
       await expect(section.getByText(reason)).toBeVisible();
       await expect(section.getByText("Gasho サーバーの版は、まだ公開されていません。")).toBeVisible();
     });
@@ -134,13 +134,13 @@ test.describe("公開されている最新のバージョンを調べられな�
     await test.step("clone から動かしている Gasho サーバーは、更新できない理由を出し、更新のボタンもバッジも出さない", async (step) => {
       // The published package run as it is (the default, harness/gasho.ts) is no clone: it tells how to make it updatable
       // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho given by GASHO_E2E_HUB_CLI is,
-      // and the Rust gasho-hub (GASHO_E2E_HUB_BIN), which says so of its cargo build until it installs as gasho-daemon
+      // and the Go gasho-hub (GASHO_E2E_HUB_BIN), which says so of its go build until it installs as gasho-daemon
       // does (step 5 of 4rtofl/Gasho.Hub#4; tests/parity/differences.md of Gasho.Hub).
-      step.skip(!runsFromClone("hub") && !runsRust("hub"), "公開済みの gasho-hub は clone から動かしていないので、clone のときの表示は出ない");
+      step.skip(!runsFromClone("hub") && !runsGo("hub"), "公開済みの gasho-hub は clone から動かしていないので、clone のときの表示は出ない");
       const row = serverRow(page);
-      if (runsRust("hub")) {
+      if (runsGo("hub")) {
         await expect(row).toContainText(
-          "リポジトリの clone からビルドして動かしているので、Gasho からは更新できません。git pull して cargo build し直し、Gasho サーバーを動かし直してください。",
+          "リポジトリの clone からビルドして動かしているので、Gasho からは更新できません。git pull して go build し直し、Gasho サーバーを動かし直してください。",
         );
       } else {
         await expect(row).toContainText(`${NEWER} が公開されています。`);
@@ -457,18 +457,18 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
       await expect(dialog).toContainText("新しいバージョンがうまく起動しなかったとき（1分のうちに止まったとき）は、自動で前のバージョンに戻します。");
       await expect(dialog.getByRole("link", { name: `${OLD} からの変更を GitHub で見る` })).toHaveAttribute(
         "href",
-        // The TypeScript Gasho server's releases (0.x) are 4rtofl/Gasho's, the Rust one's (1.x) Gasho.Hub's.
-        `https://github.com/${runsRust("hub") ? "4rtofl/Gasho.Hub" : "4rtofl/Gasho"}/compare/hub-v${OLD}...hub-v${NEW}`,
+        // The TypeScript Gasho server's releases (0.x) are 4rtofl/Gasho's, the Go one's (1.x) Gasho.Hub's.
+        `https://github.com/${runsGo("hub") ? "4rtofl/Gasho.Hub" : "4rtofl/Gasho"}/compare/hub-v${OLD}...hub-v${NEW}`,
       );
     });
 
     await test.step("取り込めないと、失敗したと理由が出て、何も変えずに、もう一度更新できる", async () => {
-      // npm cannot install it (the TypeScript one), or its release is not there (the Rust one).
+      // npm cannot install it (the TypeScript one), or its release is not there (the Go one).
       await hub.offerHubUpdate(NEW, { missing: true });
       await dialog.getByRole("button", { name: "更新する" }).click();
       await expect(dialog).toBeHidden();
       await expect(row).toContainText(
-        `${NEW} への更新に失敗しました（たった今）。何も変えていません。${runsRust("hub") ? `Gasho サーバー ${NEW} のリリースがありません（` : `npm で @4rtofl/gasho-hub@${NEW} を入れられませんでした：`}`,
+        `${NEW} への更新に失敗しました（たった今）。何も変えていません。${runsGo("hub") ? `Gasho サーバー ${NEW} のリリースがありません（` : `npm で @4rtofl/gasho-hub@${NEW} を入れられませんでした：`}`,
       );
       await expect(row).toContainText(`gasho-hub ${OLD}`);
       await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
@@ -627,9 +627,9 @@ test.describe("常駐させずに動かしている Gasho サーバー", () => {
     await expect(row).toContainText(`${NEW} が公開されています。`);
     await expect(row).toContainText("常駐させずに動かしているので、Gasho からは更新できません。");
     await expect(row.getByRole("button", { name: `${NEW} に更新` })).toHaveCount(0);
-    // The TypeScript one is set up as a service with npx; the Rust one, with the install.sh of its releases (the fake
+    // The TypeScript one is set up as a service with npx; the Go one, with the install.sh of its releases (the fake
     // gasho.4rtofl.org/hub/ here).
-    const command = runsRust("hub") ? /^curl -fsSL http:\/\/127\.0\.0\.1:\d+\/hub\/install\.sh \| sh$/ : /^npx @4rtofl\/gasho-hub@latest service install$/;
+    const command = runsGo("hub") ? /^curl -fsSL http:\/\/127\.0\.0\.1:\d+\/hub\/install\.sh \| sh$/ : /^npx @4rtofl\/gasho-hub@latest service install$/;
     await row.getByRole("button", { name: command }).click();
     await expect.poll(() => copied(page)).toEqual([expect.stringMatching(command)]);
     const item = await devicesItem(page);

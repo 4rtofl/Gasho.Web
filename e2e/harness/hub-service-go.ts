@@ -1,7 +1,7 @@
-// The Rust Gasho server (GASHO_E2E_HUB_BIN) as `gasho-hub install` installs it, for the tests of its updates
+// The Go Gasho server (GASHO_E2E_HUB_BIN) as `gasho-hub install` installs it, for the tests of its updates
 // (HubOptions.service), in the form of 4rtofl/Gasho.Hub's docs/install.md and scripts/check-update.sh:
 //
-// - its releases: one for each version of RUST_SERVICE_VERSIONS, from the programs built under those versions in
+// - its releases: one for each version of GO_SERVICE_VERSIONS, from the programs built under those versions in
 //   GASHO_E2E_HUB_VERSIONS (<folder>/<version>/gasho-hub), packed as its release packs them (gasho-hub and web/, this
 //   checkout's screen built for the version, in gasho-hub-<machine>.tar.gz, with manifest.json), and served by the fake
 //   gasho.4rtofl.org/hub/ (releases.ts, GASHO_HUB_RELEASES), where an update downloads them;
@@ -23,16 +23,16 @@ import type { HubServiceOptions } from "./hub-service.ts";
 import { runnerDir, screenOf } from "./hub-service.ts";
 import { runScript } from "./process.ts";
 
-/** A folder of the Rust gasho-hub built under other versions: <folder>/<version>/gasho-hub. */
+/** A folder of the Go gasho-hub built under other versions: <folder>/<version>/gasho-hub. */
 export const HUB_VERSIONS_ENV = "GASHO_E2E_HUB_VERSIONS";
 
 /** The versions the tests of the updates run, an update apart (the TypeScript ones are 0.90.0 and 0.90.1). */
-export const RUST_SERVICE_VERSIONS = ["1.90.0", "1.90.1"] as const;
+export const GO_SERVICE_VERSIONS = ["1.90.0", "1.90.1"] as const;
 
 /** Where the fake systemctl and loginctl are, first on PATH. */
 const FAKE_SYSTEMD = fileURLToPath(new URL("./bin/fake-systemd", import.meta.url));
 
-/** This machine as a release names its tarball (install.rs's machine()). */
+/** This machine as a release names its tarball (as gasho-hub's install.Machine() does). */
 const MACHINE = `${process.platform}-${process.arch}`;
 
 function versionsDir(): string | undefined {
@@ -44,29 +44,29 @@ function programOf(version: string): string {
   return path.join(versionsDir() ?? "", version, "gasho-hub");
 }
 
-/** Why the Rust Gasho server cannot be run as a service for a test, if it cannot. */
-export function rustServiceProblem(): string | undefined {
-  if (process.platform !== "linux") return "Rust 版の gasho-hub の常駐は Linux でだけ試す（macOS の launchd は偽物を用意していない）";
-  if (!versionsDir()) return `${HUB_VERSIONS_ENV} が無いので、更新を試す Rust 版の gasho-hub（${RUST_SERVICE_VERSIONS.join("・")}）が無い`;
-  const missing = RUST_SERVICE_VERSIONS.filter((v) => !fs.existsSync(programOf(v)));
+/** Why the Go Gasho server cannot be run as a service for a test, if it cannot. */
+export function goServiceProblem(): string | undefined {
+  if (process.platform !== "linux") return "Go 版の gasho-hub の常駐は Linux でだけ試す（macOS の launchd は偽物を用意していない）";
+  if (!versionsDir()) return `${HUB_VERSIONS_ENV} が無いので、更新を試す Go 版の gasho-hub（${GO_SERVICE_VERSIONS.join("・")}）が無い`;
+  const missing = GO_SERVICE_VERSIONS.filter((v) => !fs.existsSync(programOf(v)));
   return missing.length ? `${HUB_VERSIONS_ENV} に ${missing.map((v) => `${v}/gasho-hub`).join("・")} が無い` : undefined;
 }
 
 let made: Promise<{ releases: string; unpacked: Record<string, string> }> | undefined;
 
 /**
- * The releases of RUST_SERVICE_VERSIONS, made once per test runner: <releases>/<version>/ with manifest.json and the
+ * The releases of GO_SERVICE_VERSIONS, made once per test runner: <releases>/<version>/ with manifest.json and the
  * tarball, as gasho.4rtofl.org/hub/<version>/ serves them, and each unpacked, as install.sh unpacks it.
  */
-export function rustReleases(): Promise<{ releases: string; unpacked: Record<string, string> }> {
+export function goReleases(): Promise<{ releases: string; unpacked: Record<string, string> }> {
   made ??= (async () => {
-    const problem = rustServiceProblem();
+    const problem = goServiceProblem();
     if (problem) throw new Error(problem);
     const root = await runnerDir();
     const releases = path.join(root, "hub-releases");
     const unpacked: Record<string, string> = {};
     await Promise.all(
-      RUST_SERVICE_VERSIONS.map(async (version) => {
+      GO_SERVICE_VERSIONS.map(async (version) => {
         const dir = path.join(root, `hub-unpacked-${version}`);
         await fsp.mkdir(dir, { recursive: true });
         await fsp.copyFile(programOf(version), path.join(dir, "gasho-hub"));
@@ -87,8 +87,8 @@ export function rustReleases(): Promise<{ releases: string; unpacked: Record<str
   return made;
 }
 
-/** The service of the Rust Gasho server in the test's folder: how bin/service.ts runs it, and how it is installed. */
-export interface RustService {
+/** The service of the Go Gasho server in the test's folder: how bin/service.ts runs it, and how it is installed. */
+export interface GoService {
   /** bin/service.ts's arguments. */
   serviceArgs: string[];
   /** The service's environment: the test's, with the layout, the fake systemctl, and none of a service's marks. */
@@ -99,8 +99,8 @@ export interface RustService {
   listening: RegExp;
 }
 
-export async function rustService(o: { root: string; layout: string; control: string; base: Record<string, string>; options: HubServiceOptions }): Promise<RustService> {
-  const { unpacked } = await rustReleases();
+export async function goService(o: { root: string; layout: string; control: string; base: Record<string, string>; options: HubServiceOptions }): Promise<GoService> {
+  const { unpacked } = await goReleases();
   const systemd = path.join(o.root, "hub", "systemd");
   await fsp.mkdir(systemd, { recursive: true });
   const env: Record<string, string> = {
@@ -119,7 +119,7 @@ export async function rustService(o: { root: string; layout: string; control: st
   const serviceArgs = asService ? ["--unit", unit, systemd, o.control] : ["--by-hand", path.join(home, ".local", "bin", "gasho-hub"), systemd, o.control];
   const first = o.options.trialFrom ?? o.options.version;
   const from = unpacked[first];
-  if (!from || !unpacked[o.options.version]) throw new Error(`no release of ${first} or ${o.options.version} (${RUST_SERVICE_VERSIONS.join(", ")})`);
+  if (!from || !unpacked[o.options.version]) throw new Error(`no release of ${first} or ${o.options.version} (${GO_SERVICE_VERSIONS.join(", ")})`);
   return {
     serviceArgs,
     env,

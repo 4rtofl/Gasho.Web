@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// The fake `systemctl --user` of the Rust Gasho server's service (hub-service.ts), first on the PATH of what the test
+// The fake `systemctl --user` of the Go Gasho server's service (hub-service.ts), first on the PATH of what the test
 // runs (fake-systemd/systemctl), as scripts/fake-systemd/ of 4rtofl/Gasho.Hub is in its checks: `gasho-hub install` and
 // `service use` reach no systemd of the person's. It runs nothing itself: it records each call, and says what the
 // service manager is to do in a file that the test's service (bin/service.ts, run by the test) follows: start the unit

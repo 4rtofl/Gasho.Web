@@ -1,3 +1,3 @@
 #!/bin/sh
-# The fake systemctl of the Rust Gasho server's service (../systemctl.ts), first on the PATH it runs with.
+# The fake systemctl of the Go Gasho server's service (../systemctl.ts), first on the PATH it runs with.
 exec node --disable-warning=ExperimentalWarning "$(dirname "$0")/../systemctl.ts" "$@"

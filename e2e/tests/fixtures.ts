@@ -13,7 +13,7 @@ export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions }>({
     if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach("gasho-logs", { body: hub.logs(), contentType: "text/plain" });
     await hub.stop();
   },
-  baseURL: async ({ hub }, use) => use(hub.url),
+  baseURL: async ({ hub }, use) => use(hub.screenUrl),
   context: async ({ context, hub }, use) => {
     await context.addCookies([await hub.browserCookie()]);
     await use(context);
