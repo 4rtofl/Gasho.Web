@@ -1,5 +1,7 @@
-// REST calls to the Gasho server. State changes are sent as JSON, which the server requires.
+// REST calls to the Gasho server. State changes are sent as JSON, which the server requires. The Gasho server may be
+// on another origin than the page (gasho-web serves it, lib/hub-url.ts): its cookie goes with every call.
 import type { DeviceInfo, PairingCode, PairRequest, PairResponse } from "@gasho/protocol";
+import { hubUrl } from "./hub-url.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -10,11 +12,11 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(hubUrl(path), {
     method,
     headers: method === "GET" ? undefined : { "content-type": "application/json" },
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
-    credentials: "same-origin",
+    credentials: "include",
   });
   // Read to its end first: a body cut off (the connection dropped, or the page is being left) fails as a request that
   // got no answer does, rather than reading as an empty answer.

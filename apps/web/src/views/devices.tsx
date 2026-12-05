@@ -13,6 +13,7 @@ import {
   unregisterThisBrowser,
 } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
+import { hubOrigin } from "@/lib/hub-url";
 import { becomeUnregistered, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
@@ -23,7 +24,7 @@ const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ"
 function CodePanel({ code }: { code: PairingCode }) {
   const now = useNow(1000);
   const left = Math.max(0, Math.round((code.expiresAt - now) / 1000));
-  const command = `node apps/daemon/src/cli.ts register --server ${location.origin} --code ${code.code}`;
+  const command = `node apps/daemon/src/cli.ts register --server ${hubOrigin()} --code ${code.code}`;
   return (
     <div className="space-y-3 rounded-xl border border-border bg-background p-4">
       {/* On a phone the time left goes under the code, rather than either breaking in two. */}

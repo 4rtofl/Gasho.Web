@@ -4,11 +4,14 @@
 // (hot reload): its parts are drawn anew, while what Gasho keeps for it (the results of its calls, its settings, its
 // state, the open page or panel) stays. When the new version cannot be loaded, the old one stays in use. A plugin that
 // is disabled or removed is unloaded at once. A module once imported cannot be dropped from the page; its code stays
-// in memory until the page is reloaded.
+// in memory until the page is reloaded. gasho-hub may be on another origin than the page (gasho-web serves it,
+// lib/hub-url.ts): the files are read from it with its cookie (load-module.ts).
 import { useSyncExternalStore } from "react";
 import type { PluginDefinition } from "@gasho/plugin-sdk";
 import type { PluginInfo } from "@gasho/protocol";
+import { hubUrl } from "@/lib/hub-url";
 import { getAppState, subscribeAppState, useAppState } from "@/lib/store";
+import { importModule } from "./load-module";
 import { ruleText } from "./part-selector";
 import { apiSupported, checkDefinition } from "./definition";
 import { installShared } from "./sdk";
@@ -87,7 +90,7 @@ function scopeRules(rules: CSSRuleList, plugin: string, top = true): string {
 
 /** A plugin's web.css, limited to the plugin's parts; not on the page yet (addSheet). */
 async function readSheet(href: string, plugin: string): Promise<CSSStyleSheet> {
-  const res = await fetch(href).catch(() => undefined);
+  const res = await fetch(href, { credentials: "include" }).catch(() => undefined);
   if (!res?.ok) throw new Error("web.css を読み込めませんでした。");
   // baseURL: a url() in the CSS stays relative to web.css.
   const sheet = new CSSStyleSheet({ baseURL: href });
@@ -114,10 +117,10 @@ async function load(info: PluginInfo): Promise<void> {
     if (!apiSupported(info.manifest.api)) throw new Error(`プラグインの API ${info.manifest.api} に、この画面は対応していません。Gasho を更新してください。`);
     installShared();
     if (web.css) {
-      sheet = await timeout(readSheet(web.css, id), "web.css ");
+      sheet = await timeout(readSheet(hubUrl(web.css), id), "web.css ");
       addSheet(sheet);
     }
-    const mod = (await timeout(import(/* @vite-ignore */ web.js), "web.js ")) as { default?: unknown };
+    const mod = (await timeout(importModule(hubUrl(web.js)), "web.js ")) as { default?: unknown };
     const def = checkDefinition(mod.default);
     // Another version was asked for meanwhile, or the plugin was turned off.
     const now = getAppState().plugins.find((p) => p.id === id);

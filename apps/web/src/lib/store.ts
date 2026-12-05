@@ -29,8 +29,10 @@ import type {
 import { fetchMe } from "./api";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
+import { hubUrl, hubWebSocketUrl, loadHubConfig } from "./hub-url.ts";
 import { usePageVisible } from "./media";
 import { movePending } from "./pending";
+import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./protocol-range.ts";
 import { type AutoReload, onOutOfDate, outOfDate } from "./server-update";
 import { forgetStarting, movedSession, rememberStarting, unreadOfSession } from "./sessions";
 import { mergeTokenDays } from "./token-days.ts";
@@ -116,6 +118,11 @@ export interface State {
    * written in it): a band offers to reload.
    */
   outdated?: string;
+  /**
+   * Which of gasho-hub and this screen is too old for the other, as gasho-hub's protocol (/api/health) says: a band
+   * says which to update (lib/protocol-range.ts).
+   */
+  protocolMismatch?: ProtocolMismatch;
   /** Web Push for this browser, as the Gasho server keeps it (absent from one older than Web Push). */
   push?: PushInfo;
 }
@@ -280,6 +287,8 @@ function dropped(ws: WebSocket): void {
 export async function start(): Promise<void> {
   watchResume();
   update({ auth: "checking" });
+  // Where gasho-hub is (gasho-web names it), before anything is asked of it.
+  await loadHubConfig();
   try {
     const me = await fetchMe();
     if (!me) {
@@ -311,10 +320,21 @@ export function becomeUnregistered(): void {
  */
 const OPEN_TIMEOUT_MS = 10_000;
 
+/** Compares gasho-hub's protocol (its /api/health) with this screen's; one that does not answer is left as it was. */
+async function checkProtocol(): Promise<void> {
+  try {
+    const res = await fetch(hubUrl("/api/health"), { cache: "no-store", credentials: "include" });
+    if (!res.ok) return;
+    const mismatch = protocolMismatch(healthProtocol(JSON.parse(await res.text())));
+    if (state.protocolMismatch !== mismatch) update({ protocolMismatch: mismatch });
+  } catch {
+    // not answered: told on the next connection
+  }
+}
+
 function connect(): void {
   if (socket) return; // already connecting or connected
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws/client`);
+  const ws = new WebSocket(hubWebSocketUrl("/ws/client"));
   socket = ws;
   // Closing it ends as a dropped connection does: onclose tries again after the back-off.
   const opening = setTimeout(() => {
@@ -326,6 +346,8 @@ function connect(): void {
     clearTimeout(opening);
     backoff = 1000;
     update({ connected: true });
+    // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
+    void checkProtocol();
     sendPresence();
     for (const l of connectedListeners) l();
     // Reload the transcripts that are on screen; appends may have been missed while offline.
