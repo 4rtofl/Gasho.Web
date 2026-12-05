@@ -1,8 +1,11 @@
 // Updating gasho-daemon from Gasho (daemon.update): what a working server's row says, and whether there is an update.
 import type { DaemonUpdateStep, LatestVersions, MachineInfo } from "@gasho/protocol";
 
-/** The command that makes gasho-daemon updatable from Gasho, for one too old to say whether it is. */
-export const INSTALL_COMMAND = "npx @4rtofl/gasho-daemon@latest service install";
+/**
+ * The command that installs the latest gasho-daemon (the Rust one, 1.x) as a service: for one too old to say whether it
+ * can be updated from Gasho, and for a TypeScript one (0.x), which cannot update itself to 1.x (npm has no 1.x).
+ */
+export const INSTALL_COMMAND = "curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh";
 /** How long a restart may take before the row suggests looking at the working server's log. */
 export const RESTART_SLOW_MS = 2 * 60_000;
 
@@ -41,7 +44,17 @@ export function updateTo(m: MachineInfo, latest: LatestVersions | undefined): st
   const to = latest?.daemon;
   const u = m.update;
   if (!to || !m.connected || !u?.canUpdate || (u.progress && u.progress.step !== "trial")) return undefined;
+  if (needsReinstall(m, latest)) return undefined;
   return !m.daemonVersion || compareVersions(to, m.daemonVersion) > 0 ? to : undefined;
+}
+
+/**
+ * Whether a working server runs a TypeScript gasho-daemon (0.x) while a Rust one (1.x and later) is the latest: it
+ * updates itself from npm, which has no 1.x (it fails with ETARGET), so it is installed again with INSTALL_COMMAND.
+ */
+export function needsReinstall(m: MachineInfo, latest: LatestVersions | undefined): boolean {
+  const to = latest?.daemon;
+  return Boolean(to && m.daemonVersion && isRust(to) && !isRust(m.daemonVersion));
 }
 
 /**

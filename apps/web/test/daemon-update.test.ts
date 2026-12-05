@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MachineInfo } from "@gasho/protocol";
-import { changesUrl, compareVersions, newerPublished, pendingWork, trialLabel, updateOutcome, updateTo, updateToTell } from "../src/lib/daemon-update.ts";
+import { changesUrl, compareVersions, needsReinstall, newerPublished, pendingWork, trialLabel, updateOutcome, updateTo, updateToTell } from "../src/lib/daemon-update.ts";
 
 const machine = (o: Partial<MachineInfo>): MachineInfo => ({ id: "m", name: "ubuntu", connected: true, lastSeen: 0, sessions: [], ...o });
 
@@ -33,6 +33,23 @@ test("an update is offered only for a newer version, to a connected gasho-daemon
   // Published, but not updatable from Gasho: the row still says so.
   assert.ok(newerPublished(machine({ daemonVersion: "0.14.0" }), latest));
   assert.ok(!newerPublished(machine({ daemonVersion: "0.16.0" }), latest));
+});
+
+test("a TypeScript gasho-daemon (0.x) is not offered a Rust one (1.x): npm has none, so it is installed again", () => {
+  const can = { canUpdate: true };
+  const rust = { daemon: "1.0.2", checkedAt: 1 };
+  assert.equal(updateTo(machine({ daemonVersion: "0.41.0", update: can }), rust), undefined);
+  assert.equal(updateToTell(machine({ daemonVersion: "0.41.0", update: can }), rust), undefined);
+  assert.ok(needsReinstall(machine({ daemonVersion: "0.41.0", update: can }), rust));
+  assert.ok(needsReinstall(machine({ daemonVersion: "0.21.1" }), rust));
+  // Still published: the sidebar and the row say so.
+  assert.ok(newerPublished(machine({ daemonVersion: "0.41.0", update: can }), rust));
+  // Between Rust versions, and between TypeScript ones, as before.
+  assert.equal(updateTo(machine({ daemonVersion: "1.0.1", update: can }), rust), "1.0.2");
+  assert.ok(!needsReinstall(machine({ daemonVersion: "1.0.1", update: can }), rust));
+  assert.ok(!needsReinstall(machine({ daemonVersion: "0.40.0", update: can }), { daemon: "0.41.0", checkedAt: 1 }));
+  assert.ok(!needsReinstall(machine({ update: can }), rust));
+  assert.ok(!needsReinstall(machine({ daemonVersion: "0.41.0", update: can }), undefined));
 });
 
 test("a working server's row says how long its trial takes, as gasho-daemon set it (GASHO_DAEMON_PROBATION_MS)", () => {

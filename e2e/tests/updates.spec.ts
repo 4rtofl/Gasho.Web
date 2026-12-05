@@ -11,6 +11,8 @@ import { chatBox, expect, test } from "./fixtures.ts";
 
 const DAEMON_PACKAGE = "@4rtofl/gasho-daemon";
 const DAEMON = gashoVersion("daemon");
+/** What the screen says to run to install gasho-daemon (apps/web/src/lib/daemon-update.ts). */
+const DAEMON_INSTALL_COMMAND = "curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh";
 /**
  * A version of gasho-daemon newer than any published (made up), of the major version the tests run: 0.99.0 beside the
  * TypeScript gasho-daemon (0.x), 1.99.0 beside the Rust one (1.x, GASHO_E2E_DAEMON_BIN).
@@ -369,17 +371,28 @@ test.describe("gasho-daemon を更新できない working server", () => {
     await test.step("古い gasho-daemon は、Gasho から更新できるようにするコマンドを出し、押すとコピーする", async () => {
       const row = machineRow(page, "old");
       await expect(row).toContainText("このバージョンの gasho-daemon は、Gasho からは更新できません。");
-      await row.getByRole("button", { name: "npx @4rtofl/gasho-daemon@latest service install" }).click();
-      await expect.poll(() => copied(page)).toEqual(["npx @4rtofl/gasho-daemon@latest service install"]);
+      await row.getByRole("button", { name: DAEMON_INSTALL_COMMAND }).click();
+      await expect.poll(() => copied(page)).toEqual([DAEMON_INSTALL_COMMAND]);
     });
 
-    await test.step("パッケージの名前が変わる前のバージョンは、公開されているバージョンと、理由とコマンドを出す", async () => {
-      const row = machineRow(page, "renamed");
-      await expect(row).toContainText(`${NEWER} が公開されています。`);
-      await expect(row).toContainText("この working server の gasho-daemon は、パッケージの名前が変わる前の版のため、Gasho からは更新できません。");
-      await expect(row.getByRole("button", { name: "npx @4rtofl/gasho-daemon@latest service install" })).toBeVisible();
-      await expect(row.getByRole("button", { name: `${NEWER} に更新` })).toHaveCount(0);
-    });
+    if (NEWER.startsWith("0.")) {
+      await test.step("パッケージの名前が変わる前のバージョンは、公開されているバージョンと、理由とコマンドを出す", async () => {
+        const row = machineRow(page, "renamed");
+        await expect(row).toContainText(`${NEWER} が公開されています。`);
+        await expect(row).toContainText("この working server の gasho-daemon は、パッケージの名前が変わる前の版のため、Gasho からは更新できません。");
+        await expect(row.getByRole("button", { name: "npx @4rtofl/gasho-daemon@latest service install" })).toBeVisible();
+        await expect(row.getByRole("button", { name: `${NEWER} に更新` })).toHaveCount(0);
+      });
+    } else {
+      await test.step("TypeScript 版（0.x）は、Rust 版（1.x）への更新のボタンと npm の案内を出さず、install.sh のコマンドを出す", async () => {
+        const row = machineRow(page, "renamed");
+        await expect(row).toContainText(`${NEWER} が公開されています。`);
+        await expect(row).toContainText(`このバージョンの gasho-daemon は、Gasho からは ${NEWER} に更新できません。`);
+        await expect(row.getByRole("button", { name: DAEMON_INSTALL_COMMAND })).toBeVisible();
+        await expect(row.getByRole("button", { name: `${NEWER} に更新` })).toHaveCount(0);
+        await expect(row).not.toContainText("npm");
+      });
+    }
 
     const failed = machineRow(page, "failing");
     await test.step("前の更新に失敗した working server は、失敗したバージョンと理由と時刻を出し、もう一度更新できる", async () => {

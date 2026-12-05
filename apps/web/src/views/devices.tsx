@@ -24,7 +24,7 @@ const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ"
 function CodePanel({ code }: { code: PairingCode }) {
   const now = useNow(1000);
   const left = Math.max(0, Math.round((code.expiresAt - now) / 1000));
-  const command = `node apps/daemon/src/cli.ts register --server ${hubOrigin()} --code ${code.code}`;
+  const command = `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh -s -- --server ${hubOrigin()} --code ${code.code}`;
   return (
     <div className="space-y-3 rounded-xl border border-border bg-background p-4">
       {/* On a phone the time left goes under the code, rather than either breaking in two. */}
@@ -37,7 +37,7 @@ function CodePanel({ code }: { code: PairingCode }) {
       <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground">
         <li>ブラウザ：新しい端末で Gasho を開き、このコードを入力する</li>
         <li>
-          working server：そのマシンの Gasho のフォルダで次を実行する
+          working server：そのマシンで次を実行する
           <button
             type="button"
             onClick={() => void copyToClipboard(command)}
