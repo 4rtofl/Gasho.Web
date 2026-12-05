@@ -153,6 +153,7 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 - `GASHO_E2E_WEB=on|off` で、gasho-hub が何であっても、gasho-web を立てるかどうかを決められる。公開済みの TypeScript 版の gasho-hub（0.28.1）は CORS を持たないので、既定では立てない
 - Gasho サーバーの更新のテスト（`HubOptions.service`）は、版ごとの画面を gasho-hub が配る形のままにする
 - `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
+- gasho-web の更新のテスト（`HubOptions.webService`、`e2e/tests/web-update.spec.ts`）は、gasho-hub の更新のテストと同じ形で、gasho-web を入れて常駐させる（`e2e/harness/web-service.ts`）。`go/` を 0.90.0・0.90.1 の版でビルドし、この checkout の画面と合わせてリリース（tarball と `manifest.json`）を作り、偽の `gasho.4rtofl.org/web/`（`GASHO_WEB_RELEASES`）で配る。古い版の `gasho-web install` でテストの `HOME` に入れ、`web.env` に gasho-hub の URL・ポート・短い試用を書き、偽の systemctl と `service.ts` で起動する。版ずれの案内（`/api/health` の `protocol` を変えて返す）から「端末」の画面へ移り、更新・試用・前の版に戻すまでを見る。Linux でだけ流れる
 
 ```bash
 git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src/go && go build -o ../gasho-hub ./cmd/gasho-hub)

@@ -1,11 +1,12 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// The fake `systemctl --user` of the Go Gasho server's service (hub-service.ts), first on the PATH of what the test
+// The fake `systemctl --user` of the Go Gasho server's service (hub-service.ts) and gasho-web's (web-service.ts), first on the PATH of what the test
 // runs (fake-systemd/systemctl), as scripts/fake-systemd/ of 4rtofl/Gasho.Hub is in its checks: `gasho-hub install` and
 // `service use` reach no systemd of the person's. It runs nothing itself: it records each call, and says what the
 // service manager is to do in a file that the test's service (bin/service.ts, run by the test) follows: start the unit
 // (`start`, `restart`: restarts counts each), or stop it.
 //
-//   GASHO_E2E_SYSTEMD (required): the folder of calls.jsonl and state.json ({ active, restarts }).
+//   GASHO_E2E_SYSTEMD (required): the folder of calls.jsonl and state.json ({ active, restarts }), one for each
+//   service (gasho-hub's and gasho-web's are each run with a folder of its own).
 import fs from "node:fs";
 import path from "node:path";
 
@@ -44,7 +45,7 @@ function main(argv: string[]): number {
     return 1;
   }
   if (command === "daemon-reload" || command === "enable" || command === "disable") return 0;
-  if (unit !== "gasho-hub" && unit !== "gasho-hub.service") {
+  if (!["gasho-hub", "gasho-web"].includes((unit ?? "").replace(/\.service$/, ""))) {
     console.error(`fake systemctl: no unit ${unit ?? ""}`);
     return 5;
   }

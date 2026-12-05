@@ -18,6 +18,7 @@ import { goReleases, goService } from "./hub-service-go.ts";
 import { freePort, GASHO_DIR, isolatedEnv, keepPort, onExit, Proc, runScript } from "./process.ts";
 import { FakeReleases, setHubRelease } from "./releases.ts";
 import { runsWeb, startWeb } from "./web.ts";
+import { startWebService, type WebServiceOptions, webReleases } from "./web-service.ts";
 
 /** Generous: the machine that runs the tests may be busy. */
 const START_MS = 60_000;
@@ -48,6 +49,11 @@ export interface HubOptions {
    * lib/cli.js run as it is. Each version serves its own build of the screen, as the published packages do.
    */
   service?: HubServiceOptions;
+  /**
+   * gasho-web installed by its `gasho-web install` and run as its service, which Gasho can update (web-service.ts), in
+   * place of the gasho-web run from go/; not with `service`.
+   */
+  webService?: WebServiceOptions;
 }
 
 export interface DaemonOptions {
@@ -358,7 +364,9 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     answers: o.npm ?? [npmLatestAnswer("@4rtofl/gasho-daemon", gashoVersion("daemon")), npmLatestAnswer("@4rtofl/gasho-hub", gashoVersion("hub"))],
   });
   await claude.set(o.claude ?? {});
-  const releases = runsGo("hub") ? await FakeReleases.start(home, o.service && (await goReleases()).releases) : undefined;
+  const releases = runsGo("hub")
+    ? await FakeReleases.start(home, o.service && (await goReleases()).releases, o.webService && (await webReleases(webDist)).releases)
+    : undefined;
   const base = isolatedEnv(home, {
     GASHO_HUB_ENV: "off",
     GASHO_HUB_HOST: "127.0.0.1",
@@ -390,15 +398,20 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
       await service?.install?.(env);
       await proc.waitForLog(service?.listening ?? /listening on /, START_MS);
       const hubService = service && new HubService({ root: service.layout, control: service.control, proc });
-      web = webPort ? { proc: await startWeb({ port: webPort, hub: `http://127.0.0.1:${port}`, webDist, home }), port: webPort } : undefined;
+      const hubUrl = `http://127.0.0.1:${port}`;
+      const webProc =
+        webPort && o.webService
+          ? await startWebService({ root, home, port: webPort, hub: hubUrl, releases: releases?.env.GASHO_WEB_RELEASES ?? "", webDist, base, options: o.webService })
+          : webPort && (await startWeb({ port: webPort, hub: hubUrl, webDist, home }));
+      web = webPort && webProc ? { proc: webProc, port: webPort } : undefined;
       return new GashoHub({ root, port, env, proc, fakes: [gh, npm, claude], forget: service?.forget ?? forget, service: hubService, releasePort, releases, web });
     } catch (e) {
       await proc.stop();
       await web?.proc.stop();
       releasePort?.();
       // Another process took the port (gasho-hub's, or gasho-web's) after freePort let it go.
-      // (The Go one is installed in the layout already: not again.)
-      if (attempt < 3 && (PORT_TAKEN.test(proc.log()) || PORT_TAKEN.test(String(e))) && !service?.install) continue;
+      // (The Go one, and gasho-web of webService, are installed in the test's HOME already: not again.)
+      if (attempt < 3 && (PORT_TAKEN.test(proc.log()) || PORT_TAKEN.test(String(e))) && !service?.install && !o.webService) continue;
       await releases?.stop();
       await fsp.rm(root, { recursive: true, force: true });
       (service?.forget ?? forget)();
