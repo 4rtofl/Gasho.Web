@@ -19,15 +19,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/4rtofl/Gasho.Web/go/internal/config"
 	"github.com/4rtofl/Gasho.Web/go/internal/files"
 	"github.com/4rtofl/Gasho.Web/go/internal/netallow"
+	"github.com/4rtofl/Gasho.Web/go/internal/port"
 	"github.com/4rtofl/Gasho.Web/go/internal/version"
 	"github.com/4rtofl/Gasho.Web/go/internal/weblog"
 )
@@ -45,7 +44,7 @@ const (
 
 // ErrPortInUse is the error of a port another program listens on (the version being replaced, still running; or
 // gasho-hub before it moved off the port).
-var ErrPortInUse = errors.New("port in use")
+var ErrPortInUse = port.ErrInUse
 
 // Handler is everything gasho-web answers, but for who may connect (Allow).
 func Handler(cfg config.Config) http.Handler {
@@ -155,16 +154,13 @@ func peerAddr(remote string) (netip.Addr, bool) {
 	return addr, err == nil
 }
 
-// Bind listens on host:port; ErrPortInUse when another program does.
-func Bind(host string, port int) (net.Listener, error) {
-	l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
-	if err != nil {
-		if errors.Is(err, syscall.EADDRINUSE) {
-			return nil, fmt.Errorf("%w: %s:%d (another gasho-web, or gasho-hub that has not moved to %d yet?)", ErrPortInUse, host, port, config.HubPort)
-		}
-		return nil, err
+// Bind listens on host:p; ErrPortInUse when another program has it (package port).
+func Bind(host string, p int) (net.Listener, error) {
+	l, err := port.Listen(host, p)
+	if errors.Is(err, ErrPortInUse) {
+		return nil, fmt.Errorf("%w (another gasho-web, or gasho-hub that has not moved to %d yet?)", err, config.HubPort)
 	}
-	return l, nil
+	return l, err
 }
 
 // Start serves until ctx ends, then waits a while for the requests under way.
