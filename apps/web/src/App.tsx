@@ -88,6 +88,7 @@ import { usePluginRegistry } from "@/plugins/registry";
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/worktree-groupings";
 import { DevicesView } from "@/views/devices";
+import { MISMATCH_TEXT } from "@/lib/protocol-range";
 import { FilePanel, FolderPanel } from "@/views/files";
 import { GraphPanel } from "@/views/graph";
 import { HomeView } from "@/views/home";
@@ -223,7 +224,7 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated } = useAppState();
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppState();
   // After /clear, the session goes on under a new id: its page (and the panel open beside it) goes there too, and shows
   // it already while the address changes.
   const movedTo = route.name === "session" ? movedSession(machines.find((m) => m.id === route.machine), route.sessionId)?.sessionId : undefined;
@@ -870,6 +871,21 @@ export function App() {
             <button type="button" onClick={reloadToNewBuild} className="shrink-0 rounded-md border border-amber-500/40 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-500/10">
               読み込み直す
             </button>
+          </div>
+        )}
+        {/* gasho-hub and this screen do not go together (lib/protocol-range.ts): the 端末 screen still works, to update either. */}
+        {protocolMismatch && (
+          <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs md:px-4">
+            <span className="min-w-0 flex-1 text-amber-200">{MISMATCH_TEXT[protocolMismatch]}</span>
+            {!(route.name === "devices" && route.section === "updates") && (
+              <button
+                type="button"
+                onClick={() => go({ name: "devices", section: "updates" })}
+                className="shrink-0 rounded-md border border-amber-500/40 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-500/10"
+              >
+                端末の画面を開く
+              </button>
+            )}
           </div>
         )}
         {notice && (

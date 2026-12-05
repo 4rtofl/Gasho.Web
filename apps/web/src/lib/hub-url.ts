@@ -1,0 +1,85 @@
+// Where the page reaches gasho-hub: its REST calls (/api/), its WebSocket (/ws/client), the plugins' files (/plugins/)
+// and the media (/media/). gasho-web serves the page and tells, in /web/config.json, the gasho-hub it goes with, which
+// is another origin (another port at least): the page then reaches gasho-hub there directly, with its cookie
+// (credentials: "include"; gasho-hub allows gasho-web's origin by CORS). Without /web/config.json (gasho-hub itself
+// serves the page, or Vite's dev server proxies it), gasho-hub is where the page came from.
+
+/** What /web/config.json holds (gasho-web serves it). */
+export interface WebConfig {
+  /** gasho-hub's URL, such as http://host:7742. */
+  hub: string;
+  /** gasho-web's version. */
+  version?: string;
+}
+
+/**
+ * The origin of the gasho-hub that /web/config.json names (`data`: what it held, parsed), or undefined when it names
+ * none: it is not there (gasho-hub, or Vite's dev server, answers with the page or a 404), or its hub is not an http(s)
+ * URL.
+ */
+export function hubFromConfig(data: unknown): string | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const hub = (data as { hub?: unknown }).hub;
+  if (typeof hub !== "string" || !hub) return undefined;
+  try {
+    const url = new URL(hub);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    // The paths the page asks for are gasho-hub's own (/api/…), so only its origin is kept.
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The URL of gasho-hub's `path` (/api/…, /plugins/…, /media/…): on `hub` when it is another origin, else `path` as it is. */
+export function hubHttpUrl(hub: string | undefined, path: string): string {
+  return hub ? new URL(path, hub).href : path;
+}
+
+/** The URL of gasho-hub's WebSocket `path` (/ws/client), on `hub`, or where the page (`page`) came from. */
+export function hubSocketUrl(hub: string | undefined, path: string, page: { protocol: string; host: string }): string {
+  const base = hub ? new URL(hub) : page;
+  const proto = base.protocol === "https:" ? "wss" : "ws";
+  return `${proto}://${base.host}${path}`;
+}
+
+/** Whether `url` (relative to the page `pageHref`) is on another origin than the page. */
+export function crossOrigin(url: string, pageHref: string): boolean {
+  return new URL(url, pageHref).origin !== new URL(pageHref).origin;
+}
+
+/** The gasho-hub this page reaches (its origin), when gasho-web named one; set once by loadHubConfig. */
+let hub: string | undefined;
+let loading: Promise<void> | undefined;
+
+/**
+ * Reads /web/config.json once per page (every later call waits for that one). A page whose config cannot be read
+ * reaches gasho-hub where it came from: gasho-web, which serves the page, always serves its config beside it.
+ */
+export function loadHubConfig(): Promise<void> {
+  loading ??= (async () => {
+    try {
+      const res = await fetch("/web/config.json", { cache: "no-store", credentials: "same-origin" });
+      if (!res.ok) return;
+      hub = hubFromConfig(JSON.parse(await res.text()));
+    } catch {
+      // not there (gasho-hub answers with the page), or not read: gasho-hub is where the page came from
+    }
+  })();
+  return loading;
+}
+
+/** gasho-hub's URL for `path`: on gasho-hub's origin when gasho-web named one. */
+export function hubUrl(path: string): string {
+  return hubHttpUrl(hub, path);
+}
+
+/** gasho-hub's WebSocket URL for `path`. */
+export function hubWebSocketUrl(path: string): string {
+  return hubSocketUrl(hub, path, location);
+}
+
+/** gasho-hub's origin, as working servers register with it (gasho-daemon register --server). */
+export function hubOrigin(): string {
+  return hub ?? location.origin;
+}

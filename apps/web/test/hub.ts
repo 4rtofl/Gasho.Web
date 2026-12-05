@@ -61,6 +61,8 @@ class FakeSocket {
 const SERVER_REQUESTS = new Set<ClientToHub["type"]>(["hub.update", "defaultAgent.set", "defaultEffort.set", "worktree.name"]);
 
 export interface Hub {
+  /** The URL the page's WebSocket was opened to. */
+  readonly url: string;
   /** Every message the page sent, in order. */
   readonly sent: ClientToHub[];
   /** The commands for working servers among them (not those the Gasho server answers itself, such as worktree.name). */
@@ -78,9 +80,12 @@ export interface Hub {
   reopen(): Promise<void>;
 }
 
-/** Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given). */
-export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {}): Promise<Hub> {
-  vi.stubGlobal("fetch", async () => Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 }));
+/**
+ * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given).
+ * `fetch` answers the page's HTTP requests in place of the stand-in's (which answers every one as GET /api/me).
+ */
+export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
+  vi.stubGlobal("fetch", fetch ?? (async () => Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 })));
   vi.stubGlobal("WebSocket", FakeSocket);
   await act(() => start());
   const socket = sockets.at(-1);
@@ -97,6 +102,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {})
     socket.sent.filter((m): m is ClientToHub & SentCommand => "machine" in m && "requestId" in m && m.type !== "plugin.request" && !SERVER_REQUESTS.has(m.type));
   await say({ type: "snapshot", machines: [], notifications: [], events: [], ...snapshot });
   return {
+    url: socket.url,
     sent: socket.sent,
     commands,
     say,

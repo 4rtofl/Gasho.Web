@@ -1,10 +1,11 @@
 // The files Claude sent to the person (a tool call's `sent`, Claude Code's SendUserFile): where the browser reads
 // the images and videos, what each file is called, and which of them are shown as they are.
 import type { SentFile } from "@gasho/protocol";
+import { hubUrl } from "./hub-url.ts";
 
 /** Where the browser reads an image or a video that Claude sent in a session: the Gasho server gets it from the working server. */
 export function mediaUrl(machine: string, sessionId: string, file: string): string {
-  return `/media/${encodeURIComponent(machine)}/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(file)}`;
+  return hubUrl(`/media/${encodeURIComponent(machine)}/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(file)}`);
 }
 
 /** The name of a file, from its path. */
