@@ -1,0 +1,133 @@
+#!/bin/sh
+# Runs the install.sh of a release that pack.ts built (dist/release) as a machine would, from a folder laid out as
+# gasho.4rtofl.org/web/ is (<version>/<tarball>, GASHO_WEB_RELEASES=file://…), and checks what it did, as Gasho.Hub's
+# scripts/check-install.sh does for gasho-hub. CI runs it (.github/workflows/ci.yml):
+#
+#   - a tarball whose SHA-256 does not match: install.sh stops, and nothing is installed
+#   - the port held by another program (gasho-hub serves the screen on 7740 until it moves to 7742): install.sh puts the
+#     release in place and sets the service up, but does not start it; once the port is free, the service starts
+#   - the release: versions/<version>/ (gasho-web and web/), `current`, ~/.local/bin/gasho-web, the service's file (which
+#     runs current's gasho-web); the service's gasho-web says its version (/web/config.json), says where gasho-hub is
+#     (/.well-known/gasho-hub), and serves the screen
+#   - install.sh again: it is installed already (0)
+#
+#   sh scripts/check-install.sh [dist/release]
+#
+# On Linux the service is run by a stand-in for systemctl (scripts/fake-systemd/), not the user's systemd; on macOS by
+# launchd. GASHO_WEB_PORT (7740 by default) is written into web.env. Run it only where no gasho-web is installed: a
+# runner, or (on Linux) with HOME and XDG_* pointed at a temporary folder and another GASHO_WEB_PORT.
+set -eu
+
+dist=${1:-dist/release}
+here=$(cd "$(dirname "$0")" && pwd)
+port=${GASHO_WEB_PORT:-7740}
+url=http://127.0.0.1:$port
+config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/gasho
+root=${GASHO_WEB_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/gasho/web}
+bin=$HOME/.local/bin/gasho-web
+case $(uname -s) in
+  Darwin)
+    service="$HOME/Library/LaunchAgents/local.gasho.web.plist"
+    log="$HOME/Library/Logs/gasho-web.log"
+    ;;
+  *)
+    service="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/gasho-web.service"
+    export FAKE_SYSTEMD_DIR=${FAKE_SYSTEMD_DIR:-$(mktemp -d)}
+    PATH="$here/fake-systemd:$PATH"
+    log="$FAKE_SYSTEMD_DIR/gasho-web.log"
+    ;;
+esac
+
+fail() {
+  printf '✗ %s\n' "$*" >&2
+  [ ! -f "$log" ] || tail -n 60 "$log" >&2
+  exit 1
+}
+
+version=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$dist/install.sh")
+[ -n "$version" ] || fail "$dist/install.sh has no version"
+[ ! -e "$root" ] || fail "$root is there already: run this on a machine without gasho-web"
+[ ! -e "$service" ] || fail "$service is there already: run this on a machine without gasho-web"
+
+work=$(mktemp -d)
+holder=
+cleanup() {
+  [ -z "$holder" ] || kill "$holder" 2>/dev/null || true
+  if [ "$(uname -s)" != Darwin ]; then systemctl --user stop gasho-web || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+mkdir -p "$work/good/$version" "$work/bad/$version"
+for f in "$dist"/*.tar.gz; do
+  cp "$f" "$work/good/$version/"
+  cp "$f" "$work/bad/$version/"
+  printf x >>"$work/bad/$version/$(basename "$f")"
+done
+
+mkdir -p "$config_dir"
+printf 'GASHO_WEB_PORT=%s\n' "$port" >>"$config_dir/web.env"
+
+# Until gasho-web on the port answers as version `want`.
+answers() {
+  want=$1
+  i=0
+  until curl -fs "$url/web/config.json" 2>/dev/null | grep -q "\"version\":\"$want\""; do
+    i=$((i + 1))
+    [ "$i" -lt 60 ] || fail "gasho-web on $url does not answer as $want"
+    sleep 1
+  done
+}
+
+echo "--- a tarball that does not match"
+if GASHO_WEB_RELEASES="file://$work/bad" sh <"$dist/install.sh"; then
+  fail "install.sh went on with a tarball that does not match"
+fi
+[ ! -e "$root/versions/$version" ] || fail "install.sh installed $version with a tarball that does not match"
+[ ! -e "$bin" ] || fail "install.sh linked ~/.local/bin/gasho-web with a tarball that does not match"
+
+echo "--- the port held by another program"
+node -e 'const s = require("node:net").createServer(); s.listen(Number(process.argv[1]), "0.0.0.0", () => console.log("held"));' "$port" >"$work/holder.log" 2>&1 &
+holder=$!
+i=0
+until grep -q held "$work/holder.log"; do
+  i=$((i + 1))
+  [ "$i" -lt 50 ] || fail "could not hold port $port: $(cat "$work/holder.log")"
+  sleep 0.1
+done
+GASHO_WEB_RELEASES="file://$work/good" sh <"$dist/install.sh" | tee "$work/held.log" || fail "install.sh failed with the port held"
+grep -q "is in use" "$work/held.log" || fail "install.sh did not say the port is in use"
+[ "$(readlink "$root/current")" = "versions/$version" ] || fail "current links to $(readlink "$root/current"), not versions/$version"
+[ -e "$service" ] || fail "$service was not written"
+kill "$holder"
+wait "$holder" 2>/dev/null || true
+holder=
+case $(uname -s) in
+  Darwin) launchctl bootstrap "gui/$(id -u)" "$service" || fail "launchctl bootstrap failed" ;;
+  *) systemctl --user start gasho-web || fail "systemctl --user start gasho-web failed" ;;
+esac
+answers "$version"
+echo "✓ set up while the port was held, and started once it was free"
+
+for f in gasho-web web/index.html web/build.json; do
+  [ -e "$root/versions/$version/$f" ] || fail "versions/$version/$f is not there"
+done
+[ -z "$(find "$root/versions" -mindepth 1 -maxdepth 1 -name '.*')" ] || fail "a hidden folder is left in versions/"
+said=$("$bin" version)
+[ "$said" = "$version" ] || fail "~/.local/bin/gasho-web version says $said, not $version"
+grep -q "$root/current/gasho-web" "$service" || fail "$service does not run $root/current/gasho-web"
+grep -q "GASHO_WEB_LAUNCHER" "$service" || fail "$service does not mark the service (GASHO_WEB_LAUNCHER)"
+echo "✓ installed gasho-web $version; $service runs $root/current/gasho-web"
+
+echo "--- the service"
+curl -fs "$url/" | grep -qi "<html" || fail "the service's gasho-web does not serve the screen"
+curl -fs "$url/sessions/abc" | grep -qi "<html" || fail "the service's gasho-web does not serve index.html for a path of the screen"
+curl -fs "$url/build.json" >/dev/null || fail "the service's gasho-web does not serve build.json"
+curl -fs "$url/.well-known/gasho-hub" | grep -q '"hub":"http://127.0.0.1:7742"' || fail "/.well-known/gasho-hub: $(curl -s "$url/.well-known/gasho-hub")"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health")" = 404 ] || fail "/api/health is not 404"
+echo "✓ the service runs gasho-web $version and serves the screen"
+
+echo "--- install.sh again"
+GASHO_WEB_RELEASES="file://$work/good" sh <"$dist/install.sh" | tee "$work/again.log" || fail "install.sh again failed"
+grep -q "installed already" "$work/again.log" || fail "install.sh again did not say it is installed already"
+answers "$version"
+echo "✓ gasho-web $version"
