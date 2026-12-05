@@ -111,7 +111,7 @@ export function WebRow({ now }: { now: number }) {
   if (read.kind === "error") {
     return (
       <li className="p-3">
-        <p className="text-sm font-medium">画面（gasho-web）</p>
+        <p className="text-sm font-medium">Web（gasho-web）</p>
         <p className="mt-0.5 text-xs text-red-400">{read.error}</p>
       </li>
     );
@@ -190,7 +190,7 @@ export function WebRowView({
       </>
     );
   } else if (!reachable) {
-    status = <p className="text-xs text-muted-foreground">画面（gasho-web）につながりません。</p>;
+    status = <p className="text-xs text-muted-foreground">Web（gasho-web）につながりません。</p>;
   } else if (!info.canUpdate) {
     status = (
       <>
@@ -220,7 +220,7 @@ export function WebRowView({
       {/* At least 10rem wide, as the other rows. */}
       <div className="min-w-0 flex-1 basis-40">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium">画面</span>
+          <span className="font-medium">Web</span>
           <span className="font-mono text-xs text-muted-foreground">gasho-web {info.version}</span>
         </p>
         <div className="mt-0.5">{status}</div>
@@ -294,7 +294,7 @@ function ConfirmWebUpdate({ info, version, onClose, onStarted }: { info: WebUpda
         <AlertDialog.Overlay className={DIALOG_OVERLAY} />
         <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={focusBack.opened} onCloseAutoFocus={focusBack.closed}>
           <AlertDialog.Title className="text-base font-semibold tracking-tight">
-            画面（gasho-web）を {version} に{back ? "戻しますか" : "更新しますか"}？
+            Web（gasho-web）を {version} に{back ? "戻しますか" : "更新しますか"}？
           </AlertDialog.Title>
           <AlertDialog.Description asChild>
             <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">

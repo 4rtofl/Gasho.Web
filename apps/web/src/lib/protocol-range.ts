@@ -33,5 +33,5 @@ export function protocolMismatch(protocol: number, range: ProtocolRange = PROTOC
 /** What the page says when the two do not go together. */
 export const MISMATCH_TEXT: Record<ProtocolMismatch, string> = {
   hub: "Gasho サーバー（gasho-hub）が、この画面より古いバージョンです。うまく動かないところがあります。「端末」の画面から Gasho サーバーを上げてください。",
-  web: "画面（gasho-web）が、Gasho サーバーより古いバージョンです。うまく動かないところがあります。「端末」の画面から画面（gasho-web）を上げてください。",
+  web: "Web（gasho-web）が、Gasho サーバーより古いバージョンです。うまく動かないところがあります。「端末」の画面から Web（gasho-web）を上げてください。",
 };

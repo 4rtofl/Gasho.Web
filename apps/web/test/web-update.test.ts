@@ -35,8 +35,8 @@ test("GET /web/update: gasho-web's state, none where gasho-hub serves the page, 
   assert.deepEqual(await readWebUpdate(answer(404, { error: "not found" })), { kind: "none" });
   assert.deepEqual(await readWebUpdate(answer(200, "<!doctype html>")), { kind: "none" });
   assert.deepEqual(await readWebUpdate(answer(401, { error: "this browser is not registered" })), { kind: "error", error: "this browser is not registered" });
-  assert.deepEqual(await readWebUpdate(answer(502, "")), { kind: "error", error: "画面（gasho-web）の状態を読めませんでした（502）。" });
-  assert.deepEqual(await readWebUpdate(async () => Promise.reject(new TypeError("fetch failed"))), { kind: "error", error: "画面（gasho-web）につながりません。" });
+  assert.deepEqual(await readWebUpdate(answer(502, "")), { kind: "error", error: "Web（gasho-web）の状態を読めませんでした（502）。" });
+  assert.deepEqual(await readWebUpdate(async () => Promise.reject(new TypeError("fetch failed"))), { kind: "error", error: "Web（gasho-web）につながりません。" });
 });
 
 test("POST /web/update sends the version as JSON and answers as a command does", async () => {

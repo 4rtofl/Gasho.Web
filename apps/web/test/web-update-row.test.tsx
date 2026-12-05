@@ -26,7 +26,7 @@ function pageFetch(web: () => { status: number; body: unknown }, posted: unknown
   };
 }
 
-const row = () => screen.getByText("画面", { selector: "span" }).closest("li")!;
+const row = () => screen.getByText("Web", { selector: "span" }).closest("li")!;
 
 test("gasho-web is updated from its row, which then shows the steps and, once it runs it, that it was updated", async () => {
   const user = userEvent.setup();
@@ -40,7 +40,7 @@ test("gasho-web is updated from its row, which then shows the steps and, once it
 
   await user.click(within(row()).getByRole("button", { name: "0.2.0 に更新" }));
   const dialog = screen.getByRole("alertdialog");
-  expect(within(dialog).getByText("画面（gasho-web）を 0.2.0 に更新しますか？")).toBeTruthy();
+  expect(within(dialog).getByText("Web（gasho-web）を 0.2.0 に更新しますか？")).toBeTruthy();
   expect(within(dialog).getByRole("link", { name: /0\.1\.0 からの変更/ }).getAttribute("href")).toBe("https://github.com/4rtofl/Gasho.Web/compare/web-v0.1.0...web-v0.2.0");
   state = { ...base, progress: { version: "0.2.0", step: "install", at: Date.now() } };
   await user.click(within(dialog).getByRole("button", { name: "更新する" }));
@@ -58,7 +58,7 @@ test("a page that gasho-hub serves (no /web/update) has no gasho-web row", async
   render(<DaemonUpdates />);
   // The Gasho server's row is drawn; gasho-web's never comes.
   await new Promise((r) => setTimeout(r, 50));
-  expect(screen.queryByText("画面", { selector: "span" })).toBeNull();
+  expect(screen.queryByText("Web", { selector: "span" })).toBeNull();
 });
 
 const view = (info: WebUpdateInfo, extra: { unreachableSince?: number; to?: string; back?: string } = {}) =>
