@@ -6,9 +6,9 @@
 // - GASHO_E2E_HUB_VERSION, GASHO_E2E_DAEMON_VERSION: another published version.
 // - GASHO_E2E_HUB_CLI, GASHO_E2E_DAEMON_CLI: a script Node.js runs in place of the package's lib/cli.js, such as
 //   apps/hub/src/cli.ts or apps/daemon/src/cli.ts of a clone of 4rtofl/Gasho, to try changes not published yet.
-// - GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN: a program run as it is in place of the package, the Rust gasho-hub of
-//   4rtofl/Gasho.Hub (target/release/gasho-hub) or the Rust gasho-daemon of 4rtofl/Gasho.Daemon (laid out as its
-//   release's tarball: gasho-daemon, gasho-terminal-host and claude-plugin/ in one folder). Wins over *_CLI.
+// - GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN: a program run as it is in place of the package, the Go gasho-hub (1.x) of
+//   4rtofl/Gasho.Hub (go build ./cmd/gasho-hub in its go/) or the Rust gasho-daemon of 4rtofl/Gasho.Daemon (laid out
+//   as its release's tarball: gasho-daemon, gasho-terminal-host and claude-plugin/ in one folder). Wins over *_CLI.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -97,11 +97,13 @@ export function givenCli(app: GashoApp): boolean {
   return cliGiven(app) !== undefined;
 }
 
-/**
- * Whether `app` is the Rust one (GASHO_E2E_*_BIN): the Gasho server of 4rtofl/Gasho.Hub, or the gasho-daemon of
- * 4rtofl/Gasho.Daemon.
- */
-export function runsRust(app: GashoApp): boolean {
+/** Whether the Gasho server is the Go one (1.x) of 4rtofl/Gasho.Hub (GASHO_E2E_HUB_BIN), not the TypeScript package. */
+export function runsGo(app: "hub"): boolean {
+  return binGiven(app) !== undefined;
+}
+
+/** Whether gasho-daemon is the Rust one of 4rtofl/Gasho.Daemon (GASHO_E2E_DAEMON_BIN), not the TypeScript package. */
+export function runsRust(app: "daemon"): boolean {
   return binGiven(app) !== undefined;
 }
 

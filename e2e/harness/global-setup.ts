@@ -1,7 +1,9 @@
 // Playwright's global setup (playwright.config.ts): installs the Gasho server and gasho-daemon the tests run (gasho.ts),
-// once, before the workers start.
+// and builds gasho-web when it serves the screen (web.ts), once, before the workers start.
 import { installGasho } from "./gasho.ts";
+import { buildWeb } from "./web.ts";
 
 export default function globalSetup(): void {
   installGasho();
+  buildWeb();
 }

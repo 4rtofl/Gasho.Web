@@ -133,7 +133,7 @@ test("端末名の初期値が、ブラウザーの UA で変わる", async ({ b
     { ua: "e2e-unknown-browser", name: "ブラウザ" },
   ];
   for (const c of cases) {
-    const context = await browser.newContext({ userAgent: c.ua, baseURL: hub.url });
+    const context = await browser.newContext({ userAgent: c.ua, baseURL: hub.screenUrl });
     try {
       if (c.touch !== undefined) {
         const touch = c.touch;

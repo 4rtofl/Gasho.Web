@@ -451,7 +451,7 @@ test("別のブラウザーからこの端末を取り消すと、登録の画�
   await openSession(page, await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: "/work/gasho", name: "e2e-session" })] }));
   await expectConnection(page, true, BROWSER);
 
-  const other = await browser.newContext({ baseURL: hub.url });
+  const other = await browser.newContext({ baseURL: hub.screenUrl });
   try {
     await other.addCookies([await hub.browserCookie("e2e-other")]);
     const otherPage = await other.newPage();
