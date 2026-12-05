@@ -108,6 +108,12 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行を正とし、`scripts/version.ts` が読み書きする。PR では変えない。
 
+リリースは `.github/workflows/release.yml`（手で起動したときだけ流れる。workflow_dispatch）が `scripts/release.ts` で作る。前のタグ（`web-v<版>`）から gasho-web に入るもの（`go/`、`apps/web/`、`packages/protocol`、`packages/plugin-sdk`、`package-lock.json`、pack.ts・native.ts・install.sh）が変わっていれば、版を決めて main に commit し、タグを打ち、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。
+
+- 版：タグがまだ無いときは source の版（0.1.0）のまま。それからは、前のタグからマージした PR に `enhancement` のラベルがあれば y を上げて z を 0 に、無ければ z を上げる。x は source を手で書き換えたときだけ上がる（Gasho.Hub#29 で 1.0.0）
+- 画面は `web-<版>` としてビルドし（`GASHO_WEB_BUILD`）、`scripts/check-release.ts` が tarball・manifest.json（`hubProtocol` を含む）・install.sh を確かめてから公開する
+- Actions の変数 `WEB_PRERELEASE` が `true` のあいだは pre-release。main への push には secret `RELEASE_DEPLOY_KEY`（書き込みのできる deploy key）が要る
+
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
 PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Rust 版の gasho-hub と gasho-daemon で流す E2E（下の「Rust 版で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
