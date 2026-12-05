@@ -94,8 +94,39 @@ test("a gasho-daemon that cannot be updated from Gasho shows the command that ma
   await connectHub({ machines: [linux({ update: undefined })], latest, server });
   render(<DaemonUpdates />);
   expect(within(row("Linux")).getByText(/Gasho からは更新できません/)).toBeTruthy();
-  expect(within(row("Linux")).getByRole("button", { name: "npx @4rtofl/gasho-daemon@latest service install" })).toBeTruthy();
+  expect(within(row("Linux")).getByRole("button", { name: "curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh" })).toBeTruthy();
   expect(within(row("Linux")).queryByRole("button", { name: /に更新/ })).toBeNull();
+});
+
+test("a Rust gasho-daemon (1.x) is updated to a newer one, its changes on 4rtofl/Gasho.Daemon", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [mac({ daemonVersion: "1.0.2" })], latest: { ...latest, daemon: "1.1.0" }, server });
+  render(<DaemonUpdates />);
+  await user.click(within(row("Mac")).getByRole("button", { name: "1.1.0 に更新" }));
+  const dialog = screen.getByRole("alertdialog", { name: "「Mac」の gasho-daemon を 1.1.0 に更新しますか？" });
+  expect(within(dialog).getByRole("link", { name: /1.0.2 からの変更を GitHub で見る/ }).getAttribute("href")).toBe(
+    "https://github.com/4rtofl/Gasho.Daemon/compare/daemon-v1.0.2...daemon-v1.1.0",
+  );
+});
+
+test("a TypeScript gasho-daemon (0.x) is not offered a Rust one (1.x), which npm does not have: it shows install.sh's command", async () => {
+  // Updatable from Gasho, and one the Gasho server says cannot be (its reason tells of npm).
+  const npm = "npx @4rtofl/gasho-daemon@latest service install";
+  await connectHub({
+    machines: [linux(), mac({ update: { canUpdate: false, reason: `working server で ${npm} を実行してください。`, command: npm } })],
+    latest: { ...latest, daemon: "1.0.2" },
+    server,
+  });
+  render(<DaemonUpdates />);
+  for (const name of ["Linux", "Mac"]) {
+    const r = within(row(name));
+    expect(r.getByText("1.0.2 が公開されています。")).toBeTruthy();
+    expect(r.getByText(/Gasho からは 1.0.2 に更新できません/)).toBeTruthy();
+    expect(r.queryByRole("button", { name: /に更新/ })).toBeNull();
+    expect(r.getByRole("button", { name: "curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh" })).toBeTruthy();
+    expect(r.queryByText(/npx|npm/)).toBeNull();
+  }
+  expect(screen.queryByRole("button", { name: /すべて更新/ })).toBeNull();
 });
 
 test("the Gasho server is updated through its own message, and the latest versions are looked up again on request", async () => {

@@ -80,7 +80,7 @@ test("working server を登録するコマンドを押すと、そのコマン�
   await page.goto("/#/devices");
   await page.getByRole("button", { name: "コードを発行", exact: true }).click();
   const code = await codeOf(page).innerText();
-  const command = `node apps/daemon/src/cli.ts register --server ${hub.url} --code ${code}`;
+  const command = `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh -s -- --server ${hub.url} --code ${code}`;
   await page.getByRole("button", { name: command }).click();
   await expect.poll(() => page.evaluate("globalThis.e2eCopied")).toEqual([command]);
 });

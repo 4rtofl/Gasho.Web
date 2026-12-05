@@ -12,6 +12,7 @@ import {
   changesUrl,
   compareVersions,
   INSTALL_COMMAND,
+  needsReinstall,
   newerPublished,
   pendingWork,
   RESTART_SLOW_MS,
@@ -296,6 +297,16 @@ function MachineRow({
       <>
         <p className="text-xs text-muted-foreground">
           このバージョンの gasho-daemon は、Gasho からは更新できません。working server でこのコマンドを一度実行すると、最新のバージョンになり、これからは Gasho から更新できます。
+        </p>
+        <CommandLine command={INSTALL_COMMAND} />
+      </>
+    );
+  } else if (needsReinstall(m, latest)) {
+    status = (
+      <>
+        <p className="text-xs text-foreground/80">{latest?.daemon} が公開されています。</p>
+        <p className="text-xs text-muted-foreground">
+          このバージョンの gasho-daemon は、Gasho からは {latest?.daemon} に更新できません。working server でこのコマンドを一度実行すると、最新のバージョンになり、これからは Gasho から更新できます。
         </p>
         <CommandLine command={INSTALL_COMMAND} />
       </>

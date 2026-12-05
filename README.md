@@ -18,7 +18,7 @@
 - コミットの文の `#123` は Gasho の Issue と PR を指すので、`4rtofl/Gasho#123` に書き換えた
 - SDK の公開のタグ（`plugin-sdk-v*`）も持ってきた
 - `packages/protocol` は写しで、4rtofl/Gasho の `packages/protocol` を正とする。届け方が 4rtofl/Gasho.Hub#1 で決まったら、それに置き換える
-- 画面の中には、まだ 4rtofl/Gasho を指す文字列とリンクがある（「端末」の画面に出す登録のコマンド、更新の差分へのリンク）。4rtofl/Gasho.Web#2 で直す
+- 「端末」の画面は、gasho-daemon を Rust 版（1.x、4rtofl/Gasho.Daemon）だけを前提に案内する（4rtofl/Gasho.Web#22）。登録と入れ直しのコマンドは `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh`（登録は後ろに `-s -- --server <Gasho サーバーの URL> --code <コード>`）、1.x どうしの変更は 4rtofl/Gasho.Daemon の `daemon-v<版>` の比較を開く。TypeScript 版（0.x）の working server には 1.x への「更新」ボタンを出さず（npm に 1.x は無い）、install.sh のコマンドを出す
 
 ## 開発
 
