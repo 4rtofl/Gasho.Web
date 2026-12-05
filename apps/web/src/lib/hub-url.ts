@@ -50,6 +50,8 @@ export function crossOrigin(url: string, pageHref: string): boolean {
 
 /** The gasho-hub this page reaches (its origin), when gasho-web named one; set once by loadHubConfig. */
 let hub: string | undefined;
+/** The version of gasho-web that served this page, as its /web/config.json said. */
+let webVersion: string | undefined;
 let loading: Promise<void> | undefined;
 
 /**
@@ -61,7 +63,10 @@ export function loadHubConfig(): Promise<void> {
     try {
       const res = await fetch("/web/config.json", { cache: "no-store", credentials: "same-origin" });
       if (!res.ok) return;
-      hub = hubFromConfig(JSON.parse(await res.text()));
+      const data: unknown = JSON.parse(await res.text());
+      hub = hubFromConfig(data);
+      const v = hub ? (data as { version?: unknown }).version : undefined;
+      if (typeof v === "string" && v) webVersion = v;
     } catch {
       // not there (gasho-hub answers with the page), or not read: gasho-hub is where the page came from
     }
@@ -82,4 +87,9 @@ export function hubWebSocketUrl(path: string): string {
 /** gasho-hub's origin, as working servers register with it (gasho-daemon register --server). */
 export function hubOrigin(): string {
   return hub ?? location.origin;
+}
+
+/** The version of gasho-web that served this page (undefined: gasho-hub served it, or it did not say). */
+export function pageWebVersion(): string | undefined {
+  return webVersion;
 }

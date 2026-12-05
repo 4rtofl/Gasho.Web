@@ -29,7 +29,7 @@ import type {
 import { fetchMe } from "./api";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
-import { hubUrl, hubWebSocketUrl, loadHubConfig } from "./hub-url.ts";
+import { hubUrl, hubWebSocketUrl, loadHubConfig, pageWebVersion } from "./hub-url.ts";
 import { usePageVisible } from "./media";
 import { movePending } from "./pending";
 import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./protocol-range.ts";
@@ -501,6 +501,9 @@ export function setWorktreeName(machine: string, path: string, name: string, tim
 
 /** This page's build (vite.config.ts). */
 export const OWN_BUILD = typeof __GASHO_WEB_BUILD__ === "string" ? __GASHO_WEB_BUILD__ : "dev";
+
+/** How the band names a version of gasho-web, among the builds (outdated). */
+const WEB_BUILD = "gasho-web ";
 /** The last reload this tab made by itself for a build (lib/server-update.ts). */
 const RELOAD_KEY = "gasho.autoReload";
 
@@ -516,26 +519,45 @@ function busyWriting(): boolean {
 /** Takes in what the Gasho server says about itself; a page of another build reloads, or offers to (outdated). */
 function takeServer(server: ServerInfo | undefined): void {
   if (!server || !outOfDate(server, OWN_BUILD) || !server.web) {
-    update({ server, outdated: undefined });
+    // A band for a new gasho-web (takeWebVersion) stays: the Gasho server does not serve the screen then.
+    update({ server, outdated: state.outdated?.startsWith(WEB_BUILD) ? state.outdated : undefined });
     return;
   }
+  update({ server });
+  reloadForBuild(server.web);
+}
+
+/**
+ * Reloads this out-of-date page for `build` (another build of the screen is served now), or, when that would lose
+ * something being written or it reloaded for it a moment ago, shows the band (outdated) instead.
+ */
+function reloadForBuild(build: string): void {
   let last: AutoReload | undefined;
   try {
     last = JSON.parse(sessionStorage.getItem(RELOAD_KEY) ?? "null") ?? undefined;
   } catch {
     last = undefined;
   }
-  if (onOutOfDate({ build: server.web, busy: busyWriting(), last, now: Date.now() }) === "band") {
-    update({ server, outdated: server.web });
+  if (onOutOfDate({ build, busy: busyWriting(), last, now: Date.now() }) === "band") {
+    update({ outdated: build });
     return;
   }
   try {
-    sessionStorage.setItem(RELOAD_KEY, JSON.stringify({ build: server.web, at: Date.now() } satisfies AutoReload));
+    sessionStorage.setItem(RELOAD_KEY, JSON.stringify({ build, at: Date.now() } satisfies AutoReload));
   } catch {
     // reloads anyway: the band shows if it is still out of date
   }
-  update({ server });
   location.reload();
+}
+
+/**
+ * Takes in the version gasho-web runs now (GET /web/update): a page served by another version (it was updated, or went
+ * back) reloads, or offers to, as for a new build from the Gasho server.
+ */
+export function takeWebVersion(version: string): void {
+  const own = pageWebVersion();
+  if (!own || own === version || state.outdated === `${WEB_BUILD}${version}`) return;
+  reloadForBuild(`${WEB_BUILD}${version}`);
 }
 
 /** Reloads this page to the build the Gasho server serves (the band's button). */
