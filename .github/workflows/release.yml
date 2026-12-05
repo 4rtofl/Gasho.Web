@@ -1,0 +1,149 @@
+# Publishes gasho-web to the GitHub Releases of this repository from main, when what goes into it changed since its last
+# release (scripts/release.ts decides the version, commits it to main, tags the commit web-v<version> and makes the
+# release "gasho-web <version>"), as Gasho.Hub's release.yml does for gasho-hub. It runs only when started
+# (workflow_dispatch): by hand, or by the Cloudflare Worker that starts the releases of Gasho, once this repository is
+# added to it.
+#
+# A release has gasho-web-darwin-arm64.tar.gz and gasho-web-linux-x64.tar.gz (each with gasho-web and web/, the screen
+# of this repository built as web-<version>), manifest.json (with the protocol of gasho-hub the screen needs,
+# hubProtocol), and install.sh with the version and the SHA-256 of each tarball written into it (scripts/pack.ts), and
+# the provenance of each tarball (artifact attestations: gh attestation verify <tarball> -R 4rtofl/Gasho.Web).
+# gasho.4rtofl.org/web/ (Gasho.Hub's infra/install) is to serve them. While the Actions variable WEB_PRERELEASE is true,
+# it is a pre-release. It needs the secret RELEASE_DEPLOY_KEY (a write deploy key of this repository, which may push to
+# main).
+#
+# The plan job decides what to release, the native job builds gasho-web on a runner of each machine (it carries the
+# version, so after it is written), and the release job builds the screen, packs and publishes. All build from the
+# commit the plan chose (ref).
+
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # the commit of the version, the tag and the release
+  pull-requests: read # the labels and titles of the merged pull requests
+  id-token: write # the attestations
+  attestations: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      ref: ${{ steps.plan.outputs.ref }}
+      release: ${{ steps.plan.outputs.release }}
+      todo: ${{ steps.plan.outputs.todo }}
+      pending: ${{ steps.plan.outputs.pending }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: plan
+        run: node scripts/release.ts plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  native:
+    needs: plan
+    if: needs.plan.outputs.todo == 'true'
+    strategy:
+      matrix:
+        include:
+          - platform: darwin-arm64
+            runner: macos-15
+          - platform: linux-x64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+      - if: needs.plan.outputs.release == 'true'
+        run: node scripts/release.ts apply
+      # Static (CGO_ENABLED=0), on a runner of the machine, which also checks that it says its version.
+      - run: node scripts/native.ts ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: native/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [plan, native]
+    if: ${{ !cancelled() && needs.plan.outputs.todo == 'true' && needs.native.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      PLAN: ${{ needs.plan.outputs.plan }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      # The release is not built without the program of each machine (scripts/pack.ts).
+      GASHO_NATIVE_REQUIRED: "1"
+    steps:
+      # main needs the approval of its code owner, and only the repository's deploy keys may push to it directly. The
+      # release commit goes through the write deploy key in RELEASE_DEPLOY_KEY: checkout makes origin an SSH remote with
+      # it, and release.ts pushes there.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: native
+          merge-multiple: true
+      - if: needs.plan.outputs.release == 'true'
+        run: node scripts/release.ts apply
+      # The tests of gasho-web with the version written.
+      - if: needs.plan.outputs.release == 'true'
+        run: go test -count=1 ./...
+        working-directory: go
+      - run: npm ci
+      # The screen, built as web-<version> (a page of another build reloads).
+      - run: node scripts/release.ts web
+      # The tarballs, manifest.json and install.sh in dist/release, checked as install.sh and an update read them.
+      - run: node scripts/release.ts pack
+      - run: node scripts/check-release.ts
+      - id: commit
+        if: needs.plan.outputs.release == 'true'
+        run: node scripts/release.ts commit
+      # The new tag, or the tag of an earlier run whose release is not published yet (a run publishes one of them).
+      - id: tag
+        run: echo "tag=${{ steps.commit.outputs.tag || needs.plan.outputs.pending }}" >> "$GITHUB_OUTPUT"
+      - if: steps.tag.outputs.tag != ''
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/release/*.tar.gz
+      - if: steps.tag.outputs.tag != ''
+        run: node scripts/release.ts publish
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          WEB_PRERELEASE: ${{ vars.WEB_PRERELEASE }}

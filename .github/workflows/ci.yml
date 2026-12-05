@@ -86,11 +86,11 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.mod
       - run: npm ci
-      - run: npm run web:build
-        env:
-          GASHO_WEB_BUILD: web-check
+      # Built as the release builds it (web-<version>), for check-release.ts.
+      - run: GASHO_WEB_BUILD="web-$(node --input-type=module -e 'import { webVersion } from "./scripts/version.ts"; console.log(webVersion("."))')" npm run web:build
       - run: node scripts/native.ts ${{ matrix.platform }}
       - run: node scripts/pack.ts
+      - run: node scripts/check-release.ts
       - run: sh scripts/check-install.sh dist/release
 
   # The update of gasho-web as a machine runs it (scripts/check-update.sh): this source's release, and the same source
