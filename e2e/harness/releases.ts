@@ -8,6 +8,9 @@
 // With the releases of the Go Gasho server (hub-service-go.ts), it serves them too, as gasho.4rtofl.org/hub/ does:
 // /hub/<version>/manifest.json and /hub/<version>/<tarball>, which an update downloads. A test makes one missing or
 // slow (setHubRelease), in releases.json beside the fakes' tables, read at each request.
+//
+// With the releases of gasho-web (web-service.ts), it serves them as gasho.4rtofl.org/web/ does (GASHO_WEB_RELEASES):
+// /web/<version>/manifest.json, /web/<version>/<tarball>, and /web/latest.json, the manifest of the newest of them.
 import fs from "node:fs/promises";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import http from "node:http";
@@ -47,23 +50,24 @@ const PACKAGE_OF: Readonly<Record<string, string>> = {
 };
 
 export class FakeReleases {
-  /** GASHO_DAEMON_RELEASES and GASHO_HUB_RELEASES, for the Gasho server's environment. */
+  /** GASHO_DAEMON_RELEASES and GASHO_HUB_RELEASES, for the Gasho server's environment, and GASHO_WEB_RELEASES. */
   readonly env: Record<string, string>;
   private server: http.Server;
 
   private constructor(server: http.Server) {
     this.server = server;
     const base = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
-    this.env = { GASHO_DAEMON_RELEASES: `${base}/daemon`, GASHO_HUB_RELEASES: `${base}/hub` };
+    this.env = { GASHO_DAEMON_RELEASES: `${base}/daemon`, GASHO_HUB_RELEASES: `${base}/hub`, GASHO_WEB_RELEASES: `${base}/web` };
   }
 
   /**
    * Listens on a free port of the loopback, answering from the fake npm's table under `home`, and with the releases of
-   * the Go Gasho server in `hubReleases` (<version>/manifest.json and the tarball), if given.
+   * the Go Gasho server in `hubReleases` and of gasho-web in `webReleases` (<version>/manifest.json and the tarball), if
+   * given.
    */
-  static async start(home: string, hubReleases?: string): Promise<FakeReleases> {
+  static async start(home: string, hubReleases?: string, webReleases?: string): Promise<FakeReleases> {
     const server = http.createServer((req, res) => {
-      void answer(home, req.url ?? "/", hubReleases).then(
+      void answer(home, req.url ?? "/", hubReleases, webReleases).then(
         (a) => {
           if ("file" in a) {
             res.writeHead(200, { "content-type": "application/octet-stream", "content-length": statSync(a.file).size });
@@ -89,12 +93,29 @@ export class FakeReleases {
 }
 
 const RELEASE_PATH = /^\/hub\/(\d{1,9}\.\d{1,9}\.\d{1,9})\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const WEB_RELEASE_PATH = /^\/web\/(\d{1,9}\.\d{1,9}\.\d{1,9})\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const NOT_FOUND = { status: 404, body: JSON.stringify({ error: "not found" }) };
 
-async function answer(home: string, url: string, hubReleases: string | undefined): Promise<{ status: number; body: string } | { file: string }> {
+/** gasho-web's releases: a file of one, or latest.json (the newest one's manifest.json). */
+async function webAnswer(dir: string, urlPath: string): Promise<{ status: number; body: string } | { file: string } | undefined> {
+  if (urlPath === "/web/latest.json") {
+    const versions = (await fs.readdir(dir).catch(() => [] as string[])).filter((v) => /^\d+\.\d+\.\d+$/.test(v));
+    const newest = versions.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+    return newest ? { file: path.join(dir, newest, "manifest.json") } : NOT_FOUND;
+  }
+  const release = WEB_RELEASE_PATH.exec(urlPath);
+  if (!release) return undefined;
+  const file = path.join(dir, release[1] ?? "", release[2] ?? "");
+  return existsSync(file) ? { file } : NOT_FOUND;
+}
+
+async function answer(home: string, url: string, hubReleases: string | undefined, webReleases: string | undefined): Promise<{ status: number; body: string } | { file: string }> {
   const at = Date.now();
   const urlPath = new URL(url, "http://fake").pathname;
   // As the fakes record theirs (bin/run.ts); not made when the test's folder is gone.
   await fs.appendFile(path.join(home, FAKES_DIR, "releases.calls.jsonl"), `${JSON.stringify({ args: [urlPath], cwd: "", at })}\n`).catch(() => undefined);
+  const web = webReleases ? await webAnswer(webReleases, urlPath) : undefined;
+  if (web) return web;
   const release = RELEASE_PATH.exec(urlPath);
   if (release && hubReleases) {
     const [, version = "", name = ""] = release;
