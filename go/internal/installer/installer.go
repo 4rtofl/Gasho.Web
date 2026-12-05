@@ -3,12 +3,14 @@
 // (versions/<version>/, flat, as the tarball has it), checks it, links ~/.local/bin/gasho-web to `current`'s, writes the
 // service's file (systemd, launchd) and, by what it finds installed:
 //
-//   - another version: switches `current` to this one and restarts the service
+//   - another version: takes over from it as an update does: writes trial.json (from that version, to this one),
+//     switches `current`, has the service manager start this version, and waits until its trial ends: confirmed (0),
+//     gone back to the version before by itself (1), or still not settled (2)
 //   - this version: sets the service's file and the links right
 //   - nothing: switches `current` to it and starts the service, unless the port is in use (gasho-hub serves the screen
 //     on 7740 until it moves to 7742: the service is set up, and starts once the port is free)
 //
-// Also here: `service install` and `service print`.
+// Also here: `service install`, `service use` and `service print`.
 package installer
 
 import (
@@ -20,7 +22,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -29,11 +30,18 @@ import (
 
 	"github.com/4rtofl/Gasho.Web/go/internal/config"
 	"github.com/4rtofl/Gasho.Web/go/internal/install"
+	"github.com/4rtofl/Gasho.Web/go/internal/release"
+	"github.com/4rtofl/Gasho.Web/go/internal/selfupdate"
 	"github.com/4rtofl/Gasho.Web/go/internal/service"
 	"github.com/4rtofl/Gasho.Web/go/internal/version"
 )
 
-const checkTimeout = 60 * time.Second
+const (
+	// ExitRolledBack is how `gasho-web install` ends when the version it took over from came back.
+	ExitRolledBack = 1
+	// ExitUnsettled is how it ends when the trial had not ended.
+	ExitUnsettled = 2
+)
 
 // ---- putting a release in place ----
 
@@ -99,43 +107,6 @@ func PlaceRelease(l install.Layout, v, from string) (string, error) {
 		}
 	}
 	return install.FinishVersion(l, v, staged)
-}
-
-// CheckVersion checks an installed version before anything is switched to it: it runs and says it is version, and its
-// screen is there (index.html and build.json). The error says why it does not pass, in words for the screen.
-func CheckVersion(ctx context.Context, dir, v string) error {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
-	defer cancel()
-	c := exec.CommandContext(ctx, install.BinaryIn(dir), "version")
-	c.Dir = dir
-	c.Env = append(os.Environ(), "GASHO_WEB_ENV=off")
-	out, err := c.Output()
-	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Errorf("入れた gasho-web %s が、時間内に版を答えませんでした。", v)
-	}
-	if err != nil {
-		said := ""
-		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			said = strings.TrimSpace(string(exit.Stderr))
-		}
-		if said == "" {
-			said = err.Error()
-		}
-		return fmt.Errorf("入れた gasho-web %s が起動しませんでした：%s", v, said)
-	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if said := strings.TrimSpace(lines[len(lines)-1]); said != v {
-		if said == "" {
-			said = "不明な版"
-		}
-		return fmt.Errorf("入れた gasho-web が %s ではなく %s でした。", v, said)
-	}
-	for _, f := range []string{"index.html", "build.json"} {
-		if !install.IsFile(filepath.Join(dir, install.Web, f)) {
-			return fmt.Errorf("入れた gasho-web %s に %s/%s がありません。", v, install.Web, f)
-		}
-	}
-	return nil
 }
 
 // ---- ~/.local/bin and PATH ----
@@ -339,7 +310,7 @@ func Install(args []string, l install.Layout) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := CheckVersion(context.Background(), dir, v); err != nil {
+	if err := selfupdate.CheckVersion(context.Background(), dir, v); err != nil {
 		return 0, err
 	}
 	if err := linkAndPath(l, home); err != nil {
@@ -350,6 +321,7 @@ func Install(args []string, l install.Layout) (int, error) {
 		return 0, err
 	}
 	uid := service.UID()
+	code := 0
 	switch {
 	case before == v:
 		changed, err := service.WriteFile(file, text)
@@ -365,22 +337,44 @@ func Install(args []string, l install.Layout) (int, error) {
 			fmt.Printf("gasho-web %s is installed already\n", v)
 		}
 	case before != "":
+		old, oldErr := os.ReadFile(file)
 		if _, err := service.WriteFile(file, text); err != nil {
 			return 0, err
 		}
-		if err := install.SwitchTo(l, v); err != nil {
-			return 0, fmt.Errorf("%s: %v", l.Current, install.ErrText(err))
+		since := selfupdate.NowMs()
+		if err := selfupdate.BeginTrial(l, before, v, since); err != nil {
+			return 0, err
 		}
 		fmt.Printf("switching from gasho-web %s to %s\n", before, v)
 		if err := service.RunSteps(service.ActivateCommands(file, uid, true)); err != nil {
+			// Back as it was: the version before, and its service's file.
 			_ = install.SwitchTo(l, before)
+			_ = os.Remove(l.TrialFile)
+			if oldErr == nil {
+				_ = os.WriteFile(file, old, 0o644)
+			}
 			_ = service.RunSteps(service.ActivateCommands(file, uid, true))
 			return 0, fmt.Errorf("could not restart the service, so gasho-web %s stays: %v", before, err)
 		}
-		if Answers(cfg, v, 30*time.Second) {
-			fmt.Printf("gasho-web %s runs as a service, on port %d\n", v, cfg.Port)
-		} else {
-			fmt.Printf("gasho-web %s does not answer on port %d yet; see the log: %s\n", v, cfg.Port, service.LogHint(home))
+		trialMs := selfupdate.TrialMsFromEnv()
+		wait := TrialWait(trialMs)
+		fmt.Printf("waiting for gasho-web %s to start and be confirmed (its trial takes %d s; up to %d s)\n", v, trialMs/1000, int64(wait.Seconds()))
+		end, ended := WaitForTrial(l, before, v, since, wait)
+		switch {
+		case ended && end.Confirmed:
+			fmt.Printf("gasho-web %s runs and is confirmed\n", v)
+		case ended:
+			why := "no reason recorded"
+			if end.Error != nil {
+				why = *end.Error
+			}
+			fmt.Printf("gasho-web %s did not start well, so it went back to %s: %s\n", v, before, why)
+			fmt.Printf("see the log: %s\n", service.LogHint(home))
+			Answers(cfg, before, 30*time.Second)
+			code = ExitRolledBack
+		default:
+			fmt.Printf("gasho-web %s is not confirmed yet; it goes back to %s by itself if it does not start well. See the log: %s\n", v, before, service.LogHint(home))
+			code = ExitUnsettled
 		}
 	default:
 		if _, err := service.WriteFile(file, text); err != nil {
@@ -404,7 +398,7 @@ func Install(args []string, l install.Layout) (int, error) {
 		}
 	}
 	service.LingerHint()
-	return 0, nil
+	return code, nil
 }
 
 // ServiceInstall is `service install`: it writes the service's file again for the version installed (`current`), and
@@ -443,6 +437,95 @@ func ServiceInstall(l install.Layout) error {
 	}
 	service.LingerHint()
 	return nil
+}
+
+// ---- the trial ----
+
+// TrialEnd is how a trial ended.
+type TrialEnd struct {
+	Confirmed bool
+	// Error is why it went back (not Confirmed), when it was recorded.
+	Error *string
+}
+
+// TrialEndOf is how the trial of to, switched to from from at since, stands by the files of the layout: confirmed
+// when `current` is to and no trial of it is on record (the version confirmed removes it), gone back when the record
+// of what went back by itself says so since the switch. ok is false while it is on trial.
+func TrialEndOf(l install.Layout, from, to string, since int64) (TrialEnd, bool) {
+	if back, ok := selfupdate.ReadRecord(l.RollbackFile); ok && back.From == to && back.To == from && back.At >= since {
+		return TrialEnd{Error: back.Error}, true
+	}
+	t, onTrial := selfupdate.ReadTrial(l.TrialFile)
+	onTrial = onTrial && t.To == to
+	if install.CurrentVersion(l) == to && !onTrial {
+		return TrialEnd{Confirmed: true}, true
+	}
+	return TrialEnd{}, false
+}
+
+// WaitForTrial waits until the trial ends, or wait has gone by.
+func WaitForTrial(l install.Layout, from, to string, since int64, wait time.Duration) (TrialEnd, bool) {
+	until := time.Now().Add(wait)
+	for {
+		if end, ok := TrialEndOf(l, from, to, since); ok {
+			return end, true
+		}
+		if !time.Now().Before(until) {
+			return TrialEnd{}, false
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// TrialWait is how long to wait for the trial: the trial itself, and time for the service manager to start each
+// version and for the version before to start again when it goes back.
+func TrialWait(trialMs int64) time.Duration {
+	return time.Duration(max(trialMs, 0))*time.Millisecond + 120*time.Second
+}
+
+// ServiceUse is `service use <version>`: from a shell, it switches to another version (installing it from the
+// releases when it is not there), on trial as an update is, and restarts the service. The way back when the screen
+// cannot be opened; it does not ask gasho-hub which versions it is new enough for.
+func ServiceUse(args []string, l install.Layout) error {
+	v := ""
+	if len(args) > 0 {
+		v = args[0]
+	}
+	if !install.IsVersion(v) {
+		return errors.New("usage: gasho-web service use <x.y.z>")
+	}
+	from := install.CurrentVersion(l)
+	if from == "" {
+		return fmt.Errorf("no version is installed in %s yet: install it with %s", l.Versions, install.InstallCommand())
+	}
+	if from == v {
+		fmt.Printf("%s is in use already\n", v)
+		return nil
+	}
+	ctx := context.Background()
+	var manifest release.Manifest
+	if !install.Executable(install.BinaryIn(install.VersionDir(l, v))) {
+		m, err := release.FetchManifest(ctx, install.ReleasesBase(), v)
+		if err != nil {
+			return err
+		}
+		manifest = m
+	}
+	dir, isNew, err := selfupdate.InstallVersion(ctx, l, v, install.ReleasesBase(), manifest)
+	if err != nil {
+		return err
+	}
+	if err := selfupdate.CheckVersion(ctx, dir, v); err != nil {
+		if isNew {
+			_ = os.RemoveAll(dir)
+		}
+		return err
+	}
+	if err := selfupdate.BeginTrial(l, from, v, selfupdate.NowMs()); err != nil {
+		return err
+	}
+	fmt.Printf("switched %s -> %s (on trial)\n", from, v)
+	return service.RunSteps([]service.Step{{Argv: service.RestartCommand(service.UID())}})
 }
 
 // ServicePrint is `service print`: the service's file for the layout.
