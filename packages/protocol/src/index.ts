@@ -654,6 +654,41 @@ export interface HubUpdateInfo {
   rolledBack?: { from: string; to: string; error?: string; at: number };
 }
 
+/**
+ * A step of an update of gasho-web (POST /web/update), in order: installing the version beside the running one,
+ * checking it, restarting, and the trial of the new version, as hub.update's (gasho-web has no commands to wait for).
+ */
+export type WebUpdateStep = "install" | "check" | "restart" | "trial";
+
+/**
+ * gasho-web, which serves the screen, and updating it (GET /web/update; POST /web/update with { version }, which
+ * answers as a CommandResult). The same names and meanings as HubUpdateInfo, and what the release asks of gasho-hub.
+ * gasho-web answers it to a registered browser only: it asks gasho-hub's /api/me with the browser's cookie.
+ */
+export interface WebUpdateInfo {
+  /** The running gasho-web. */
+  version: string;
+  canUpdate: boolean;
+  reason?: string;
+  /** What to run on gasho-web's machine to make it updatable from Gasho (install.sh). */
+  command?: string;
+  installed?: string[];
+  previous?: string;
+  progress?: { version: string; step: WebUpdateStep; at: number };
+  failed?: { version: string; error: string; at: number };
+  rolledBack?: { from: string; to: string; error?: string; at: number };
+  /** How long a new version is on trial. */
+  trialMs?: number;
+  /** The latest release (its latest.json), with the protocol of gasho-hub it needs. Absent while there is none. */
+  latest?: { version: string; hubProtocol?: number };
+  /** Why the latest release could not be looked up. */
+  latestError?: string;
+  /** The protocol of the gasho-hub it goes with (its /api/health). */
+  hubProtocol?: number;
+  /** Why the latest release is not offered: it needs a newer gasho-hub. */
+  blocked?: string;
+}
+
 /** The Gasho server itself, as browsers see it. */
 export interface ServerInfo {
   /** Its version (a clone says the version of its source). */

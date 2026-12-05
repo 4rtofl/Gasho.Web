@@ -1,7 +1,7 @@
-// The 端末 screen's section for updates: the Gasho server's own version (hub.update, its row first) and each working
-// server's gasho-daemon (daemon.update), the latest ones published, and each update with what it will do, its steps
-// while it runs, and why one cannot be updated from here.
-import { CircleArrowUp, Copy, ExternalLink, LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
+// The 端末 screen's section for updates: the Gasho server's own version (hub.update, its row first), gasho-web's
+// (/web/update, web-update-row.tsx) and each working server's gasho-daemon (daemon.update), the latest ones published,
+// and each update with what it will do, its steps while it runs, and why one cannot be updated from here.
+import { CircleArrowUp, ExternalLink, LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import type { AgentInfo, AgentKind, MachineInfo, ServerInfo } from "@gasho/protocol";
@@ -29,7 +29,9 @@ import { HUB_INSTALL_COMMAND, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, 
 import { useRoute } from "@/lib/route";
 import { checkLatest, getAppState, sendCommand, subscribeAppState, updateServer, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
-import { cn, copyToClipboard } from "@/lib/utils";
+import { CommandLine } from "@/components/command-line";
+import { WebRow } from "@/components/web-update-row";
+import { cn } from "@/lib/utils";
 
 const SMALL_BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:border-border-hover disabled:opacity-50";
 
@@ -83,21 +85,6 @@ function waitForUpdate(id: string, version: string, failedBefore: number | undef
     signal.addEventListener("abort", left);
     check();
   });
-}
-
-/** A command to run on the working server, copied with a click. */
-function CommandLine({ command }: { command: string }) {
-  return (
-    <button
-      type="button"
-      onClick={() => void copyToClipboard(command)}
-      className="mt-1.5 flex w-full items-start gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-left font-mono text-[11px] text-foreground/80 hover:border-border-hover"
-      title="コピー"
-    >
-      <span className="min-w-0 flex-1 break-all">{command}</span>
-      <Copy className="mt-0.5 size-3.5 shrink-0" />
-    </button>
-  );
 }
 
 /** An agent on a working server: its version, whether it can be used, and what to do when it cannot. */
@@ -197,6 +184,8 @@ export function DaemonUpdates() {
           updated={started[""] !== undefined && started[""] === server?.version}
           onUpdate={setAskingServer}
         />
+        {/* gasho-web, when it serves this page: it answers its own updates, so the row works without the Gasho server. */}
+        <WebRow now={now} />
       </ul>
 
       {machines.length === 0 ? (
