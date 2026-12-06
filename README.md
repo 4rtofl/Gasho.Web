@@ -116,7 +116,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。テストは 8 台のランナーに分けて流し（`playwright test --shard`）、各台の blob の報告を `e2e/merge.config.ts` で 1 つの HTML の報告と `results.json` にまとめて、artifact の `playwright-report` に上げる。gasho-daemon のビルドと Playwright のブラウザーのキャッシュは、main の run だけが保存する。
 
 ### E2E テスト
 
@@ -172,7 +172,7 @@ Go 版の gasho-hub との違い：
   - 画面から更新し（`hub.update`）、試用（gasho-web が答え、教える URL がこの gasho-hub に届くのを gasho-hub が確かめる）・確定までを見る。ページは読み込み直さずにつなぎ直す（画面は gasho-web のまま）。試用中の版は `gasho-hub service use` で作り、止まると前の版に自動で戻ることを見る
   - 試す gasho-hub は `hub-v1.2.1`。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのタグをビルドする（手で流すときは `hub-ref` で変えられる）
   - macOS では launchd の偽物を用意していないので、Go 版のときはこのテストを飛ばす
-- ほかの違いは、4rtofl/Gasho.Hub の `tests/parity/differences.md` にある
+- ほかの違いは、TypeScript 版と突き合わせていた頃の 4rtofl/Gasho.Hub の [`tests/parity/differences.md`](https://github.com/4rtofl/Gasho.Hub/blob/4ee3638c21766d855c7459ce960d8a0379e28891/tests/parity/differences.md) にある（parity の試験とともに、今の Gasho.Hub からは消えた）
 
 ## ライセンス
 

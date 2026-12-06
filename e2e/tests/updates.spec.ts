@@ -143,7 +143,8 @@ test.describe("公開されている最新のバージョンを調べられな�
       // The published package run as it is (the default, harness/gasho.ts) is no clone: it tells how to make it updatable
       // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho given by GASHO_E2E_HUB_CLI is,
       // and the Go gasho-hub (GASHO_E2E_HUB_BIN), which says so of its go build until it installs as gasho-daemon
-      // does (step 5 of 4rtofl/Gasho.Hub#4; tests/parity/differences.md of Gasho.Hub).
+      // does (step 5 of 4rtofl/Gasho.Hub#4; tests/parity/differences.md of Gasho.Hub at 4ee3638, gone
+      // with its parity tests).
       step.skip(!runsFromClone("hub") && !runsGo("hub"), "公開済みの gasho-hub は clone から動かしていないので、clone のときの表示は出ない");
       const row = serverRow(page);
       if (runsGo("hub")) {
