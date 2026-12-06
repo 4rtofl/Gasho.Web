@@ -1,22 +1,29 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// What systemd (Restart=on-failure) and launchd do for the Gasho server's service, for a test (hub-service.ts): runs
-// the Gasho server, and starts it again a second after it ends with anything but 0 (an update ends with 75), unless the
-// test holds the restarts (the control file). SIGUSR2 kills the Gasho server at once, as a crash; SIGTERM stops it and
-// this. A Gasho server that never listened (its port was taken meanwhile) is not started again: this ends with it, for
-// the test to start it on another port.
+// What systemd (Restart=on-failure) and launchd do for the Gasho server's service, or gasho-web's, for a test
+// (hub-service.ts, web-service.ts): runs it, and starts it again a second after it ends with anything but 0 (an update
+// ends with 75), unless the test holds the restarts (the control file). SIGUSR2 kills it at once, as a crash; SIGTERM
+// stops it and this. One that never listened (its port was taken meanwhile) is not started again: this ends with it,
+// for the test to start it on another port.
 //
 //   service.ts <launcher> <control>
 //       The TypeScript gasho-hub: `node <launcher> start`, at once.
 //   service.ts --unit <unit file> <systemd folder> <control>
-//       The Go gasho-hub, as `gasho-hub install` set it up: the unit's ExecStart, with its Environment and
-//       WorkingDirectory and INVOCATION_ID, as systemd runs it, once the fake systemctl has been told to start it
-//       (systemctl.ts, its state in <systemd folder>), and again each time it is told to restart it.
+//       The Go gasho-hub as `gasho-hub install` set it up, or gasho-web as `gasho-web install` did (the unit is named
+//       by its file): the unit's ExecStart, with its Environment and WorkingDirectory and INVOCATION_ID, as systemd runs
+//       it, once the fake systemctl has been told to start it (systemctl.ts, its state in <systemd folder>), again each
+//       time it is told to restart it, and not while it is told to stop. The fake systemctl stays first on its PATH
+//       (the unit's PATH is the one it was installed with, after the folder of Node.js): what it runs reaches no
+//       systemd of the person's.
 //   service.ts --by-hand <program> <systemd folder> <control>
 //       The Go gasho-hub installed but not run by the service manager: `<program> start`, when the fake systemctl
 //       has been told to start the service (by `gasho-hub install`), and with nothing that marks a service.
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
-import { readState } from "./systemctl.ts";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readState, type UnitName, unitName } from "./systemctl.ts";
+
+const FAKE_SYSTEMD = fileURLToPath(new URL("./fake-systemd", import.meta.url));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [service] ${s}`);
@@ -73,17 +80,26 @@ export function parseUnit(text: string): Unit {
   return unit;
 }
 
-type Mode = { kind: "launcher"; launcher: string } | { kind: "unit"; file: string; systemd: string } | { kind: "by-hand"; program: string; systemd: string };
+type Mode =
+  | { kind: "launcher"; launcher: string }
+  | { kind: "unit"; file: string; systemd: string; unit: UnitName }
+  | { kind: "by-hand"; program: string; systemd: string; unit: UnitName };
 
 function parseArgs(argv: string[]): { mode: Mode; control: string } {
   const [first = "", a = "", b = "", c = ""] = argv;
-  if (first === "--unit" && a && b && c) return { mode: { kind: "unit", file: a, systemd: b }, control: c };
-  if (first === "--by-hand" && a && b && c) return { mode: { kind: "by-hand", program: a, systemd: b }, control: c };
+  if (first === "--unit" && a && b && c) {
+    const unit = unitName(a);
+    if (!unit) throw new Error(`service.ts: no unit faked for ${a}`);
+    return { mode: { kind: "unit", file: a, systemd: b, unit }, control: c };
+  }
+  if (first === "--by-hand" && a && b && c) return { mode: { kind: "by-hand", program: a, systemd: b, unit: "gasho-hub" }, control: c };
   if (first && a && !first.startsWith("--")) return { mode: { kind: "launcher", launcher: first }, control: a };
   throw new Error("usage: service.ts <launcher> <control> | --unit <unit file> <systemd folder> <control> | --by-hand <program> <systemd folder> <control>");
 }
 
 const { mode, control } = parseArgs(process.argv.slice(2));
+/** What it runs, in what this says. */
+const NAME = mode.kind === "launcher" ? "gasho-hub" : mode.unit;
 
 function held(): boolean {
   try {
@@ -99,7 +115,9 @@ function command(): { file: string; args: string[]; env: NodeJS.ProcessEnv; cwd?
   if (mode.kind === "by-hand") return { file: mode.program, args: ["start"], env: process.env };
   const unit = parseUnit(fs.readFileSync(mode.file, "utf8"));
   const [file = "", ...args] = unit.exec;
-  return { file, args, env: { ...process.env, ...unit.env, INVOCATION_ID: `gasho-e2e-${Date.now()}` }, cwd: unit.cwd };
+  const env: NodeJS.ProcessEnv = { ...process.env, ...unit.env, INVOCATION_ID: `gasho-e2e-${Date.now()}` };
+  env.PATH = [FAKE_SYSTEMD, ...(env.PATH ?? "").split(path.delimiter).filter((d) => d && d !== FAKE_SYSTEMD)].join(path.delimiter);
+  return { file, args, env, cwd: unit.cwd };
 }
 
 let child: ChildProcess | undefined;
@@ -107,6 +125,8 @@ let stopping = false;
 let listened = false;
 /** Ended to be started again at once (the fake systemctl's restart), whatever it ends with. */
 let restarting = false;
+/** The fake systemctl told it to stop: it is not started again until told to start. */
+let told: "stop" | undefined;
 
 function start(): void {
   const how = command();
@@ -130,13 +150,19 @@ function start(): void {
     child = undefined;
     if (restarting) {
       restarting = false;
-      log(`gasho-hub ended (${signal ?? code}); restarting it as told`);
+      log(`${NAME} ended (${signal ?? code}); restarting it as told`);
       start();
       return;
     }
-    if (stopping || code === 0) process.exit(0);
+    if (stopping) process.exit(0);
+    // Kept, to be started again when told to.
+    if (told === "stop") {
+      log(`${NAME} ended (${signal ?? code}) as told to stop`);
+      return;
+    }
+    if (code === 0) process.exit(0);
     if (!listened) process.exit(code ?? 1);
-    log(`gasho-hub ended (${signal ?? code}); starting it again`);
+    log(`${NAME} ended (${signal ?? code}); starting it again`);
     void again();
   });
 }
@@ -144,7 +170,7 @@ function start(): void {
 async function again(): Promise<void> {
   await sleep(1000);
   while (held() && !stopping) await sleep(200);
-  if (!stopping) start();
+  if (!stopping && told !== "stop" && !child) start();
 }
 
 for (const sig of ["SIGTERM", "SIGINT"] as const) {
@@ -167,20 +193,23 @@ setInterval(() => {
 if (mode.kind === "launcher") {
   start();
 } else {
-  // Follows what the fake systemctl was told: the first start, and each restart after it.
-  const systemd = mode.systemd;
+  // Follows what the fake systemctl was told: the first start, each restart after it, and a stop.
+  const { systemd, unit } = mode;
   let seen = 0;
   const follow = async () => {
     for (;;) {
-      const state = readState(systemd);
+      const state = readState(systemd, unit);
       if (state.active && state.restarts > seen) {
-        const first = seen === 0;
         seen = state.restarts;
-        if (first || !child) start();
+        told = undefined;
+        if (!child) start();
         else {
           restarting = true;
           child.kill("SIGTERM");
         }
+      } else if (!state.active && seen > 0 && told !== "stop") {
+        told = "stop";
+        child?.kill("SIGTERM");
       }
       await sleep(200);
     }

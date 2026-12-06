@@ -3,12 +3,15 @@
 // as its web/ (as the release of gasho-hub builds it), each in its folder of a layout in the test's folder (as
 // install.ts of gasho-hub lays them out), and started by the layout's launcher under bin/service.ts, which starts it
 // again as the service manager would. Nothing is registered with launchd or systemd. The Go Gasho server is installed
-// and run as its own `gasho-hub install` sets it up instead (hub-service-go.ts).
+// and run as its own `gasho-hub install` sets it up instead, beside gasho-web, which serves its screen since 1.2.0
+// (hub-service-go.ts).
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { SYSTEMD_ENV } from "./bin/systemctl.ts";
 import { type FakeAnswer, npmInstallAnswer } from "./fakes.ts";
 import { gashoCli, givenCli, packageDir, runsGo } from "./gasho.ts";
 import { GO_SERVICE_VERSIONS, goServiceProblem } from "./hub-service-go.ts";
@@ -17,6 +20,19 @@ import { GASHO_DIR, onExit, type Proc } from "./process.ts";
 const PACKAGE = ["@4rtofl", "gasho-hub"] as const;
 export const HUB_PACKAGE = PACKAGE.join("/");
 export const SERVICE_BIN = "e2e/harness/bin/service.ts";
+
+/**
+ * The fake systemctl and loginctl (bin/fake-systemd/), first on the PATH of the services of the Go Gasho server and
+ * gasho-web, and the setting that gives them the folder where they keep each unit's state (bin/systemctl.ts): one
+ * folder for a test, for both units, so that each reaches the other's (gasho-hub starts and stops gasho-web).
+ */
+export const FAKE_SYSTEMD = fileURLToPath(new URL("./bin/fake-systemd", import.meta.url));
+export { SYSTEMD_ENV };
+
+/** The folder of the fake systemctl's units in the test's folder. */
+export function systemdDir(root: string): string {
+  return path.join(root, "systemd");
+}
 
 export interface HubServiceOptions {
   /** The version it runs (made up: the package's code is made to say it is that version). */

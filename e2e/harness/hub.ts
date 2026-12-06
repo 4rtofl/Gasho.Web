@@ -1,8 +1,9 @@
 // A Gasho server for one test, in a folder of its own (its database, plugins, caches, and the HOME of the fakes), on a
 // free port of the loopback, with the fake gh and npm. The screen of apps/web/dist is served by gasho-web beside it, on
-// another port (web.ts: with the Go gasho-hub, or GASHO_E2E_WEB=on), or by the Gasho server itself (HubOptions.service:
-// its package's, built for its version, so that the screen and the Gasho server are of one build: a page of another
-// build reloads). Working servers are added to it as fake daemons, or
+// another port (web.ts: with the Go gasho-hub, or GASHO_E2E_WEB=on; HubOptions.service of the Go one: gasho-web
+// installed and run as its service, web-service.ts), or by the TypeScript Gasho server itself (HubOptions.service: its
+// package's, built for its version, so that the screen and the Gasho server are of one build: a page of another build
+// reloads). Working servers are added to it as fake daemons, or
 // as real gasho-daemons that run the fake claude and gh. The Gasho server and the real gasho-daemons are the published
 // packages, or the Go gasho-hub and the Rust gasho-daemon (gasho.ts), whose Gasho server reads the latest versions from a fake of its own (releases.ts). Nothing of the person's own Gasho server, gasho-daemon or Claude Code is read or written.
 import { spawnSync } from "node:child_process";
@@ -13,12 +14,12 @@ import path from "node:path";
 import { FakeDaemon, type FakeDaemonOptions } from "./fake-daemon.ts";
 import { type ClaudeTable, FakeCommand, type FakeAnswer, npmLatestAnswer, catalogAnswer } from "./fakes.ts";
 import { gashoCli, gashoVersion, runsGo } from "./gasho.ts";
-import { HubService, type HubServiceOptions, hubInstallAnswer, makeLayout, SERVICE_BIN } from "./hub-service.ts";
+import { HubService, type HubServiceOptions, hubInstallAnswer, makeLayout, SERVICE_BIN, systemdDir } from "./hub-service.ts";
 import { goReleases, goService } from "./hub-service-go.ts";
 import { freePort, GASHO_DIR, isolatedEnv, keepPort, onExit, Proc, runScript } from "./process.ts";
 import { FakeReleases, setHubRelease } from "./releases.ts";
 import { runsWeb, startWeb } from "./web.ts";
-import { startWebService, type WebServiceOptions, webReleases } from "./web-service.ts";
+import { LATEST_WEB_VERSION, startWebService, type WebServiceOptions, webReleases } from "./web-service.ts";
 
 /** Generous: the machine that runs the tests may be busy. */
 const START_MS = 60_000;
@@ -46,7 +47,9 @@ export interface HubOptions {
   webDist?: string;
   /**
    * Run as `gasho-hub service install` installs it, which Gasho can update (hub-service.ts), in place of the package's
-   * lib/cli.js run as it is. Each version serves its own build of the screen, as the published packages do.
+   * lib/cli.js run as it is. Each version of the TypeScript one serves its own build of the screen, as the published
+   * packages do; the Go one (1.2.0 and after) serves none, and gasho-web, installed beside it as its service
+   * (web-service.ts, at the latest version of its releases), serves the screen.
    */
   service?: HubServiceOptions;
   /**
@@ -364,8 +367,10 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     answers: o.npm ?? [npmLatestAnswer("@4rtofl/gasho-daemon", gashoVersion("daemon")), npmLatestAnswer("@4rtofl/gasho-hub", gashoVersion("hub"))],
   });
   await claude.set(o.claude ?? {});
+  // The Go Gasho server's update gets gasho-web's latest release ready (hub-service-go.ts).
+  const goHubService = runsGo("hub") && !!o.service;
   const releases = runsGo("hub")
-    ? await FakeReleases.start(home, o.service && (await goReleases()).releases, o.webService && (await webReleases(webDist)).releases)
+    ? await FakeReleases.start(home, o.service && (await goReleases()).releases, o.webService || goHubService ? (await webReleases(webDist)).releases : undefined)
     : undefined;
   const base = isolatedEnv(home, {
     GASHO_HUB_ENV: "off",
@@ -382,8 +387,10 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
   await fsp.mkdir(path.join(root, "hub"), { recursive: true });
   for (const dir of o.plugins ?? []) await runScript("gasho-hub plugin add", gashoCli("hub"), ["plugin", "add", "--link", path.resolve(dir)], base);
   const service = o.service && (await serviceOf(root, o.service, base, forget));
-  // gasho-web beside it, but not for the tests of the Gasho server's updates, whose versions serve their own screens.
-  const withWeb = runsWeb() && !service;
+  // gasho-web beside it, but not for the tests of the TypeScript Gasho server's updates, whose versions serve their own
+  // screens. The Go one's (1.2.0 and after) serve none: gasho-web installed as its service does, as install.sh has it.
+  const withWeb = goHubService || (runsWeb() && !service);
+  const webService = o.webService ?? (goHubService ? { version: LATEST_WEB_VERSION } : undefined);
   for (let attempt = 1; ; attempt++) {
     const port = await freePort();
     // Started again by the service after an update or a crash, while nothing listens on the port.
@@ -393,17 +400,23 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
     const env = { ...(service?.env ?? base), GASHO_HUB_PORT: String(port), ...(webPort ? { GASHO_WEB_PORT: String(webPort) } : {}) };
     let web: { proc: Proc; port: number } | undefined;
     const proc = service ? new Proc("gasho-hub (service)", SERVICE_BIN, service.args, env) : new Proc("gasho-hub", gashoCli("hub"), ["start"], env);
+    const hubUrl = `http://127.0.0.1:${port}`;
+    const startWebServer = async () => {
+      if (!webPort) return undefined;
+      const webProc = webService
+        ? await startWebService({ root, home, port: webPort, hub: hubUrl, releases: releases?.env.GASHO_WEB_RELEASES ?? "", webDist, base, options: webService })
+        : await startWeb({ port: webPort, hub: hubUrl, webDist, home });
+      return { proc: webProc, port: webPort };
+    };
     try {
+      // gasho-web first, beside the Go one, as install.sh installs it: the version on trial of an update has it serve
+      // the screen before it is confirmed, the one `service use` switches to too.
+      if (goHubService) web = await startWebServer();
       // The Go one is installed now, by its `gasho-hub install`, which has the service start it.
       await service?.install?.(env);
       await proc.waitForLog(service?.listening ?? /listening on /, START_MS);
       const hubService = service && new HubService({ root: service.layout, control: service.control, proc });
-      const hubUrl = `http://127.0.0.1:${port}`;
-      const webProc =
-        webPort && o.webService
-          ? await startWebService({ root, home, port: webPort, hub: hubUrl, releases: releases?.env.GASHO_WEB_RELEASES ?? "", webDist, base, options: o.webService })
-          : webPort && (await startWeb({ port: webPort, hub: hubUrl, webDist, home }));
-      web = webPort && webProc ? { proc: webProc, port: webPort } : undefined;
+      web ??= await startWebServer();
       return new GashoHub({ root, port, env, proc, fakes: [gh, npm, claude], forget: service?.forget ?? forget, service: hubService, releasePort, releases, web });
     } catch (e) {
       await proc.stop();
@@ -411,7 +424,7 @@ export async function startHub(o: HubOptions = {}): Promise<GashoHub> {
       releasePort?.();
       // Another process took the port (gasho-hub's, or gasho-web's) after freePort let it go.
       // (The Go one, and gasho-web of webService, are installed in the test's HOME already: not again.)
-      if (attempt < 3 && (PORT_TAKEN.test(proc.log()) || PORT_TAKEN.test(String(e))) && !service?.install && !o.webService) continue;
+      if (attempt < 3 && (PORT_TAKEN.test(proc.log()) || PORT_TAKEN.test(String(e))) && !service?.install && !webService) continue;
       await releases?.stop();
       await fsp.rm(root, { recursive: true, force: true });
       (service?.forget ?? forget)();
@@ -429,7 +442,9 @@ async function serviceOf(root: string, o: HubServiceOptions, base: Record<string
   const control = path.join(root, "hub", "service.json");
   await fsp.mkdir(layout, { recursive: true });
   if (runsGo("hub")) {
-    const built = await goService({ root, layout, control, base, options: o });
+    const systemd = systemdDir(root);
+    await fsp.mkdir(systemd, { recursive: true });
+    const built = await goService({ layout, systemd, control, base, options: o });
     // A Gasho server left running when the test runner ended before the test did: found by its layout's path.
     const forgetProcs = onExit(() => spawnSync("pkill", ["-f", layout]));
     const forget = () => {
