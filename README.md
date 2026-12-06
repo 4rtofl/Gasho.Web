@@ -170,7 +170,7 @@ Go 版の gasho-hub との違い：
   - install.sh と同じく、gasho-web（リリースの最新の版）を `gasho-web install` でテストの `HOME` に入れて常駐させてから、古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。gasho-hub のポートはテストごとの空いたポートで、gasho-web の `web.env` の `GASHO_HUB_URL` でそれを教える
   - `systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl は gasho-hub と gasho-web のユニットの状態を、テストに 1 つのフォルダー（`E2E_FAKE_SYSTEMD`。gasho-hub は gasho-web のコマンドを `GASHO_*` を外して流すので、その名前にしない）に分けて持つ。偽の systemctl が受けた start・restart・stop に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す（ユニットの PATH でも偽の systemctl を先頭に置く）
   - 画面から更新し（`hub.update`）、試用（gasho-web が答え、教える URL がこの gasho-hub に届くのを gasho-hub が確かめる）・確定までを見る。ページは読み込み直さずにつなぎ直す（画面は gasho-web のまま）。試用中の版は `gasho-hub service use` で作り、止まると前の版に自動で戻ることを見る
-  - 手元では、Gasho.Hub の最新のリリースのタグ（今は `hub-v1.2.1`）を、`go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドして試す。CI（`e2e-rust.yml`）は既定で Gasho.Hub の main を使う
+  - 試す gasho-hub は `hub-v1.2.1`。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのタグをビルドする（手で流すときは `hub-ref` で変えられる）
   - macOS では launchd の偽物を用意していないので、Go 版のときはこのテストを飛ばす
 - ほかの違いは、4rtofl/Gasho.Hub の `tests/parity/differences.md` にある
 
