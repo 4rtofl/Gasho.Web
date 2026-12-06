@@ -9,8 +9,9 @@
 // - GASHO_E2E_WEB_BIN: a gasho-web built already, in place of the one built from go/ in e2e/.gasho/gasho-web (by the
 //   global setup, with the go of PATH).
 //
-// The tests of the Gasho server's updates (HubOptions.service) keep the screen gasho-hub serves: each version serves
-// its own build of it, which a page reloads to after an update.
+// The tests of the TypeScript Gasho server's updates (HubOptions.service) keep the screen gasho-hub serves: each version
+// serves its own build of it, which a page reloads to after an update. The Go one's (1.2.0 and after) serve no screen:
+// gasho-web is installed as its service beside it instead (web-service.ts, hub-service-go.ts).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

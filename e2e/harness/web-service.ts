@@ -1,5 +1,6 @@
-// gasho-web as install.sh installs it, for the tests of its update from the 端末 screen (HubOptions.webService), in the
-// form of scripts/check-update.sh:
+// gasho-web as install.sh installs it, for the tests of its update from the 端末 screen (HubOptions.webService), and
+// beside the Go Gasho server of the tests of its updates (HubOptions.service: since gasho-hub 1.2.0, gasho-web serves
+// the screen, hub-service-go.ts), in the form of scripts/check-update.sh:
 //
 // - its releases: one for each version of WEB_SERVICE_VERSIONS, gasho-web built from go/ of this checkout under that
 //   version, beside this checkout's screen (web/), packed as scripts/pack.ts packs them (gasho-web-<machine>.tar.gz and
@@ -9,28 +10,30 @@
 //   HOME and XDG_* of the test's own and its settings in the test's web.env (gasho-hub's URL, its port, the releases,
 //   a short trial);
 // - run as the service it sets up: `systemctl --user` and `loginctl` are fakes first on PATH (bin/fake-systemd/), which
-//   reach nothing of the person's, and bin/service.ts runs the unit's ExecStart as systemd would.
+//   reach nothing of the person's, and bin/service.ts runs the unit's ExecStart as systemd would (in the folder of the
+//   Gasho server's unit, if it has one: gasho-hub starts gasho-web's).
 //
 // Linux only, as the Go Gasho server's service (hub-service-go.ts).
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { runnerDir, SERVICE_BIN } from "./hub-service.ts";
+import { FAKE_SYSTEMD, runnerDir, SERVICE_BIN, SYSTEMD_ENV, systemdDir } from "./hub-service.ts";
 import { GASHO_DIR, Proc, runScript } from "./process.ts";
 import { runsWeb } from "./web.ts";
 
 /** The versions the tests of gasho-web's update run, an update apart. */
 export const WEB_SERVICE_VERSIONS = ["0.90.0", "0.90.1"] as const;
 
+/** The newest of them, which gasho.4rtofl.org/web/latest.json says: what an update of the Gasho server gets ready. */
+export const LATEST_WEB_VERSION = WEB_SERVICE_VERSIONS[1];
+
 export interface WebServiceOptions {
   /** The version installed first, which the test updates from. */
   version: (typeof WEB_SERVICE_VERSIONS)[number];
 }
 
-const FAKE_SYSTEMD = fileURLToPath(new URL("./bin/fake-systemd", import.meta.url));
 const MACHINE = `${process.platform}-${process.arch}`;
 /** Where go/ sets the version gasho-web says (go/internal/version). */
 const VERSION_VAR = "github.com/4rtofl/Gasho.Web/go/internal/version.Version";
@@ -99,11 +102,11 @@ export async function startWebService(o: {
   const { unpacked } = await webReleases(o.webDist);
   const from = unpacked[o.options.version];
   if (!from) throw new Error(`no release of gasho-web ${o.options.version} (${WEB_SERVICE_VERSIONS.join(", ")})`);
-  const systemd = path.join(o.root, "web", "systemd");
+  const systemd = systemdDir(o.root);
   await fsp.mkdir(systemd, { recursive: true });
   const env: Record<string, string> = {
     ...o.base,
-    GASHO_E2E_SYSTEMD: systemd,
+    [SYSTEMD_ENV]: systemd,
     PATH: `${FAKE_SYSTEMD}${path.delimiter}${o.base.PATH ?? ""}`,
   };
   // What the service reads: its web.env, not what the test's Gasho server was given.

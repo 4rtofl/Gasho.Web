@@ -151,7 +151,8 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 
 - gasho-web は、テストの始めに `go/` から `e2e/.gasho/gasho-web` にビルドする（go が PATH に要る）。ビルド済みのものは `GASHO_E2E_WEB_BIN` で渡せる
 - `GASHO_E2E_WEB=on|off` で、gasho-hub が何であっても、gasho-web を立てるかどうかを決められる。公開済みの TypeScript 版の gasho-hub（0.28.1）は CORS を持たないので、既定では立てない
-- Gasho サーバーの更新のテスト（`HubOptions.service`）は、版ごとの画面を gasho-hub が配る形のままにする
+- Gasho サーバーの更新のテスト（`HubOptions.service`）は、gasho-hub 1.2.0 からの形（画面を同梱しない）で、gasho-web を常駐させて画面を配る（下の「Go 版の gasho-hub との違い」）。TypeScript 版の gasho-hub の更新のテストは、版ごとの画面を gasho-hub が配る形のまま
+- `e2e/tests/web-build.spec.ts`（gasho-hub が配る画面のビルドが変わると読み込み直す）は、Go 版の gasho-hub のときは飛ばす。1.2.0 から gasho-hub は画面もそのビルドも持たない
 - `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
 - gasho-web の更新のテスト（`HubOptions.webService`、`e2e/tests/web-update.spec.ts`）は、gasho-hub の更新のテストと同じ形で、gasho-web を入れて常駐させる（`e2e/harness/web-service.ts`）。`go/` を 0.90.0・0.90.1 の版でビルドし、この checkout の画面と合わせてリリース（tarball と `manifest.json`）を作り、偽の `gasho.4rtofl.org/web/`（`GASHO_WEB_RELEASES`）で配る。古い版の `gasho-web install` でテストの `HOME` に入れ、`web.env` に gasho-hub の URL・ポート・短い試用を書き、偽の systemctl と `service.ts` で起動する。版ずれの案内（`/api/health` の `protocol` を変えて返す）から「端末」の画面へ移り、更新・試用・前の版に戻すまでを見る。Linux でだけ流れる
 
@@ -164,9 +165,12 @@ Go 版の gasho-hub との違い：
 
 - 最新版は npm ではなく `latest.json` で調べる。harness が偽の `gasho.4rtofl.org`（`e2e/harness/releases.ts`）を立てて `GASHO_DAEMON_RELEASES`・`GASHO_HUB_RELEASES` に渡し、偽の npm の `npm view` の答えを `latest.json` にして返す（`E404` の失敗は 404、ほかの失敗は 503）。テストは、どちらの版でも、偽の npm に答えを書けばよい
 - Gasho サーバーの更新は npm ではなく GitHub Releases の形（4rtofl/Gasho.Hub の `docs/install.md`）。`HubOptions.service` のテストでは、harness（`e2e/harness/hub-service-go.ts`）が次のようにする
-  - `GASHO_E2E_HUB_VERSIONS` の 2 つの版から、リリース（`gasho-hub` と、その版のためにビルドした画面の `web/` の tarball、`manifest.json`）を作り、偽の `gasho.4rtofl.org/hub/`（`GASHO_HUB_RELEASES`）で配る
-  - 古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。`systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl が受けた start・restart に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す
-  - 画面から更新し（`hub.update`）、試用・確定・前の版に戻すまでを見る。試用中の版は `gasho-hub service use` で作る
+  - 4rtofl/Gasho.Hub の 1.2.0 からの形（`docs/install.md`・`scripts/check-update.sh`）に合わせる。gasho-hub は画面を同梱せず、ブラウザーには gasho-web へのリンクの頁を返す。画面は gasho-web が配る
+  - `GASHO_E2E_HUB_VERSIONS` の 2 つの版から、リリース（`gasho-hub` だけの tarball と、`"gashoWeb": true` の `manifest.json`）を作り、偽の `gasho.4rtofl.org/hub/`（`GASHO_HUB_RELEASES`）で配る。gasho-web のリリースも偽の `gasho.4rtofl.org/web/` で配る（更新のときに gasho-hub が最新の gasho-web を用意する）
+  - install.sh と同じく、gasho-web（リリースの最新の版）を `gasho-web install` でテストの `HOME` に入れて常駐させてから、古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。gasho-hub のポートはテストごとの空いたポートで、gasho-web の `web.env` の `GASHO_HUB_URL` でそれを教える
+  - `systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl は gasho-hub と gasho-web のユニットの状態を、テストに 1 つのフォルダー（`E2E_FAKE_SYSTEMD`。gasho-hub は gasho-web のコマンドを `GASHO_*` を外して流すので、その名前にしない）に分けて持つ。偽の systemctl が受けた start・restart・stop に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す（ユニットの PATH でも偽の systemctl を先頭に置く）
+  - 画面から更新し（`hub.update`）、試用（gasho-web が答え、教える URL がこの gasho-hub に届くのを gasho-hub が確かめる）・確定までを見る。ページは読み込み直さずにつなぎ直す（画面は gasho-web のまま）。試用中の版は `gasho-hub service use` で作り、止まると前の版に自動で戻ることを見る
+  - 試す gasho-hub は `hub-v1.2.1`。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのタグをビルドする（手で流すときは `hub-ref` で変えられる）
   - macOS では launchd の偽物を用意していないので、Go 版のときはこのテストを飛ばす
 - ほかの違いは、TypeScript 版と突き合わせていた頃の 4rtofl/Gasho.Hub の [`tests/parity/differences.md`](https://github.com/4rtofl/Gasho.Hub/blob/4ee3638c21766d855c7459ce960d8a0379e28891/tests/parity/differences.md) にある（parity の試験とともに、今の Gasho.Hub からは消えた）
 

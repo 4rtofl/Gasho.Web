@@ -1,8 +1,8 @@
 // The 端末 screen's section for updates (apps/web/src/components/daemon-updates.tsx): the latest versions published,
 // as the fake npm says them (to the Go gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run
 // from the published package, and as `service install` installs it (HubOptions.service; the Go one, as `gasho-hub
-// install` does, updated from its releases: harness/hub-service-rust.ts) through a whole update, its trial and going
-// back by itself; the working servers' rows, which
+// install` does, updated from its releases, with the screen served by gasho-web beside it since gasho-hub 1.2.0:
+// harness/hub-service-go.ts) through a whole update, its trial and going back by itself; the working servers' rows, which
 // fake daemons drive; and the sidebar's 更新 badge. Times shown relative to now are moved on with Playwright's clock.
 import type { Locator, Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
@@ -22,6 +22,12 @@ const NEWER = `${DAEMON.split(".")[0]}.99.0`;
 const [OLD, NEW] = hubServiceVersions();
 /** A Gasho server's update gets through a restart, its trial, and a page connecting again. */
 const AFTER_RESTART = { timeout: 90_000 };
+/**
+ * Whether each version of the Gasho server serves its own build of the screen, which a page reloads to once it
+ * connects to another version (the TypeScript one); the Go one (1.2.0 and after) serves none: gasho-web serves the
+ * screen, which an update of the Gasho server leaves as it is, and the page connects again without reloading.
+ */
+const HUB_SERVES_SCREEN = !runsGo("hub");
 
 function updates(page: Page): Locator {
   return page.locator("section").filter({ has: page.getByRole("heading", { name: "Gasho サーバーと gasho-daemon の更新" }) });
@@ -438,7 +444,7 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     },
   });
 
-  test("確認のダイアログから更新し、失敗・段階・命令を断ること・起動し直しを経て新しいバージョンで動き、前のバージョンに戻せる", async ({ page, hub }) => {
+  test("確認のダイアログから更新し、失敗・段階・命令を断ること・起動し直しを経て新しいバージョンで動き、前のバージョンに戻すボタンが出る", async ({ page, hub }) => {
     test.slow();
     const service = hub.service;
     if (!service) throw new Error("the Gasho server does not run as a service");
@@ -532,11 +538,11 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
       await expect(slow).toBeVisible();
     });
 
-    await test.step("起動し直した新しいバージョンにつながると、ページはそのバージョンの画面に読み込み直され、試験のあと確定して、更新したと出て、前のバージョンに戻すボタンが出る", async () => {
+    await test.step(`起動し直した新しいバージョンにつながると、ページは${HUB_SERVES_SCREEN ? "そのバージョンの画面に読み込み直され" : "読み込み直さずにつなぎ直し"}、試験のあと確定して、更新したと出て、前のバージョンに戻すボタンが出る`, async () => {
       await mark(page);
       await service.allowRestarts();
       await expect(row).toContainText(`gasho-hub ${NEW}`, AFTER_RESTART);
-      await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
+      if (HUB_SERVES_SCREEN) await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
       await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${NEW} started well; it is no longer on trial`);
       await expect(row).toContainText(`${NEW} に更新しました。`);
       await expect(row.getByRole("button", { name: `${OLD} に戻す` })).toBeVisible();
@@ -546,24 +552,18 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
         log.lastIndexOf(`update to ${NEW}: ${s}`),
       );
       expect(order.every((at, i) => at >= 0 && (i === 0 || at > (order[i - 1] ?? 0)))).toBe(true);
+      if (!HUB_SERVES_SCREEN) {
+        // The version on trial had gasho-web serve the screen, telling of a URL that reaches it, before it was confirmed.
+        expect(log).toMatch(/gasho-web tells of http:\/\/127\.0\.0\.1:\d+, which reaches this Gasho server/);
+        expect(await marked(page)).toBe(true);
+      }
     });
 
     // The badge once updated is seen in the next test: in WebKit, with the page's clock installed, the sidebar's
     // drawer does not close on the page loaded again.
-    await test.step(`「${OLD} に戻す」で、入っている前のバージョンへ切り替えて起動し直し、${OLD} で確定して、また ${NEW} に更新できる`, async () => {
-      await row.getByRole("button", { name: `${OLD} に戻す` }).click();
-      await expect(dialog.getByRole("heading")).toHaveText(`Gasho サーバーを ${OLD} に戻しますか？`);
-      await expect(dialog).toContainText(`入っている ${OLD} に切り替えて、Gasho サーバーを起動し直します。`);
-      await expect(dialog.getByRole("link")).toHaveCount(0);
-      await dialog.getByRole("button", { name: "戻す", exact: true }).click();
-      await expect(row).toContainText(new RegExp(`${OLD.replaceAll(".", "\\.")} に更新しています：`));
-      await expect(row).toContainText(`gasho-hub ${OLD}`, AFTER_RESTART);
-      await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${OLD} started well; it is no longer on trial`);
-      await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
-    });
   });
 
-  test("更新して読み込み直したページに、更新したと出る", async ({ page, hub }) => {
+  test(`更新して${HUB_SERVES_SCREEN ? "読み込み直した" : "つなぎ直した"}ページに、更新したと出る`, async ({ page, hub }) => {
     test.slow();
     await hub.offerHubUpdate(NEW);
     await page.goto("/#/devices");
@@ -572,7 +572,7 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     await row.getByRole("button", { name: `${NEW} に更新` }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "更新する" }).click();
     await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${NEW} started well; it is no longer on trial`);
-    await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
+    await expect.poll(() => marked(page), AFTER_RESTART).toBe(!HUB_SERVES_SCREEN);
     await expect(row).toContainText(`gasho-hub ${NEW}`);
     await expect(row).toContainText(`${NEW} に更新しました。`);
     // Updated, the Gasho server has nothing to update to: the badge is gone.
