@@ -299,6 +299,9 @@ test("読み込みの途中で working server が切れても、英語のエラ�
   await page.goto(sessionUrl(d, "/graph"));
   const panel = page.getByRole("region", { name: "ブランチグラフ" });
   await expect(panel.getByText("読み込み中…")).toBeVisible();
+  // Gone once the request has reached it: the Gasho server answers one it waits on with 接続が切れました, and one that
+  // comes after the working server went with オフラインです (in WebKit, the request may come after "読み込み中…").
+  await d.waitFor("git.graph.get");
   await d.disconnect();
   await expect(panel.getByText("mac はオフラインです。")).toBeVisible();
   await expect(panel.getByText("読み込み中…")).toHaveCount(0);

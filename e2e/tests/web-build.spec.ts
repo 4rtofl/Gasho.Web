@@ -1,15 +1,19 @@
 // A page whose build of the screen is no longer the one the Gasho server serves (after an update, or npm run web:build):
-// it reloads itself, unless something not sent or not saved is being written in it; then a band offers to reload.
+// it reloads itself, unless something not sent or not saved is being written in it; then a band offers to reload. Only
+// the TypeScript Gasho server serves the screen and tells its build: the Go one (1.2.0 and after) serves none, and a
+// page reloads for another version of gasho-web instead (web-update.spec.ts).
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { type FakeDaemon, fakeSession, GASHO_DIR } from "../harness/index.ts";
+import { type FakeDaemon, fakeSession, GASHO_DIR, runsGo } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { expectConnection, openSidebar } from "./screen.ts";
 
 const SESSION = "8e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b";
 const BAND = "Gasho が新しいバージョンになりました。";
+
+test.skip(runsGo("hub"), "Go 版の gasho-hub（1.2.0 から）は画面を配らず、画面のビルドを知らせない");
 
 // A copy of the built screen for each test: its build.json is what the Gasho server tells pages, and it changes here.
 test.use({
