@@ -108,9 +108,13 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行を正とし、`scripts/version.ts` が読み書きする。PR では変えない。
 
-リリースは `.github/workflows/release.yml`（手で起動したときだけ流れる。workflow_dispatch）が `scripts/release.ts` で作る。前のタグ（`web-v<版>`）から gasho-web に入るもの（`go/`、`apps/web/`、`packages/protocol`、`packages/plugin-sdk`、`package-lock.json`、pack.ts・native.ts・install.sh）が変わっていれば、版を決めて main に commit し、タグを打ち、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。
+リリースは `.github/workflows/release.yml`（手で起動したときだけ流れる。workflow_dispatch）が `scripts/release.ts` で作る。下の版の決まりで次の版があれば、版を main に commit し、タグ（`web-v<版>`）を打ち、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。
 
-- 版：タグがまだ無いときは source の版（0.1.0）のまま。それからは、前のタグからマージした PR に `enhancement` のラベルがあれば y を上げて z を 0 に、無ければ z を上げる。x は source を手で書き換えたときだけ上がる（Gasho.Hub#29 で 1.0.0）
+- 版：x.y は Gasho のアプリで揃える系列に従う。系列は 4rtofl/Gasho.Epic の `versions.json`（`{"series": "1.3", "issue": 6}`。issue はその系列にした Gasho.Epic の Issue）にあり、`https://raw.githubusercontent.com/4rtofl/Gasho.Epic/main/versions.json` から読む（環境変数 `GASHO_SERIES_URL` に URL かファイルのパスを入れると、そこから読む）
+  - 系列が前のタグの x.y より新しい：`<系列>.0`。このリポジトリに変更が無くても出す（x が上がるときも同じ）。リリースの文に、系列を上げた Gasho.Epic の Issue を書く
+  - 系列が前のタグの x.y と同じ：前のタグから gasho-web に入るもの（`go/`、`apps/web/`、`packages/protocol`、`packages/plugin-sdk`、`package-lock.json`、pack.ts・native.ts・install.sh）が変わっていれば z を上げる。PR のラベル（`enhancement` など）では上げない
+  - 系列が前のタグの x.y より古い、または読めない：リリースを止める
+  - タグがまだ無いときは source の版（0.1.0）のまま。SDK（`plugin-sdk-v*`）は系列に従わず、自分の版で数える
 - 画面は `web-<版>` としてビルドし（`GASHO_WEB_BUILD`）、`scripts/check-release.ts` が tarball・manifest.json（`hubProtocol` を含む）・install.sh を確かめてから公開する
 - Actions の変数 `WEB_PRERELEASE` が `true` のあいだは pre-release。main への push には secret `RELEASE_DEPLOY_KEY`（書き込みのできる deploy key）が要る
 
