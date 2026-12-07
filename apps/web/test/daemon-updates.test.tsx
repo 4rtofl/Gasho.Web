@@ -146,6 +146,21 @@ test("the Gasho server is updated through its own message, and the latest versio
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
+test("the Gasho server's row says that its writes to hub.db fail, until they work again", async () => {
+  const hub = await connectHub({ machines: [], latest, server });
+  render(<DaemonUpdates />);
+  const failing = /データベース（hub.db）に書き込めていません/;
+  // An older Gasho server, or one whose writes work, says nothing of them.
+  expect(within(row("Gasho サーバー")).queryByText(failing)).toBeNull();
+
+  const at = Date.now();
+  await hub.say({ type: "server", server: { ...server, dbWriteFailed: { since: at - 12.5 * 60_000, at, error: "database or disk is full" } } });
+  expect(within(row("Gasho サーバー")).getByText(failing).textContent).toMatch(/（12分前から。最後の失敗はたった今）.*database or disk is full$/);
+
+  await hub.say({ type: "server", server });
+  expect(within(row("Gasho サーバー")).queryByText(failing)).toBeNull();
+});
+
 test("a working server's row says whether Codex can be used, and what to do when it cannot", async () => {
   await connectHub({
     machines: [

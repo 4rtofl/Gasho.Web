@@ -728,6 +728,22 @@ export interface ServerInfo {
    * Absent: Claude Code's own default model.
    */
   defaultModel?: SessionModel;
+  /**
+   * Its writes to its database (hub.db) fail (a full disk, an I/O error, no permission): what it relays still goes on,
+   * but the events, notifications, records of operations and working servers as last seen are not kept meanwhile.
+   * Absent while the writes work, and from an older Gasho server.
+   */
+  dbWriteFailed?: DbWriteFailure;
+}
+
+/** How the writes of the Gasho server to its database fail. */
+export interface DbWriteFailure {
+  /** When they began to fail (ms since the epoch). */
+  since: number;
+  /** When one last failed (ms since the epoch); told again a minute after the last time at the earliest. */
+  at: number;
+  /** Why it failed (the database's error). */
+  error: string;
 }
 
 /** The latest published versions, as the Gasho server last looked them up on the package registry. */
