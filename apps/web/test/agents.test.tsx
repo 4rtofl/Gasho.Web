@@ -5,7 +5,7 @@ import type { AgentInfo, MachineInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { LaunchMenu } from "@/components/launch-menu";
 import { useWorktreeLaunch } from "@/components/session-tabs";
-import { canDo, codexOffered, codexProblem, launchAgentFor, launchTitle, showsAgents } from "@/lib/agents";
+import { canDo, codexOffered, codexProblem, launchAgentFor, launchTitle, nextModel, ownModelSwitch, showsAgents } from "@/lib/agents";
 import type { WorktreeSessions } from "@/lib/sessions";
 import type { LaunchInitial } from "@/views/launch";
 import { LaunchDialog } from "@/views/launch";
@@ -46,6 +46,19 @@ test("what a session can do follows its agent; a gasho-daemon that does not tell
   expect(canDo(m, session("x", { agent: "codex" }), "fork")).toBe(false);
   expect(canDo(machine("old"), session("c"), "fork")).toBe(true);
   expect(canDo(machine("old"), session("x", { agent: "codex" }), "fork")).toBe(false);
+});
+
+test("a session of Codex keeps its effort level while its model stays, and a model switched to without it takes its default", () => {
+  const models = [
+    { id: "a", name: "A", efforts: ["low"], defaultEffort: "low" },
+    { id: "b", name: "B", efforts: ["medium"], defaultEffort: "medium" },
+  ];
+  const s = { model: "a", agentEffort: "xhigh" };
+  expect(nextModel(models, s, {})).toEqual({ model: "a", effort: "xhigh", efforts: ["low"] });
+  expect(ownModelSwitch(nextModel(models, s, {}), s)).toEqual({});
+  expect(ownModelSwitch(nextModel(models, s, { agentModel: "b" }), s)).toEqual({ agentModel: "b", agentEffort: "medium" });
+  // An effort level picked for another model is not sent with this one.
+  expect(ownModelSwitch(nextModel(models, s, { agentEffort: "medium" }), s)).toEqual({});
 });
 
 test("the tooltip of a \"＋\" names the agent only where there is a choice", () => {

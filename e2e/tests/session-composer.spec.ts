@@ -1,7 +1,8 @@
 // The chat box of the session screen: what it sends to gasho-daemon and how, what it says about the session, and what
 // it keeps.
 import { devices, type Locator, type Page } from "@playwright/test";
-import { commandResult, fakeSession, textEntry } from "../harness/index.ts";
+import type { AgentInfo } from "@gasho/protocol";
+import { commandResult, fakeSession, runsGo, textEntry } from "../harness/index.ts";
 import { caretAt, chatBox, editorCaret, expect, test } from "./fixtures.ts";
 import {
   dataTransfer,
@@ -375,6 +376,42 @@ test("古い gasho-daemon では、モデル・Effort・Ultracode・添付のう
   await expect(page.getByRole("button", { name: /^モデル：/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Effort：/ })).toHaveCount(0);
   await expect(page.getByRole("menuitemcheckbox", { name: /Ultracode/ })).toHaveCount(0);
+});
+
+test("Codex のセッションでは、Codex のモデルと、そのモデルの Effort だけを選んで送る。モデルを知らせない gasho-daemon では出さない（4rtofl/Gasho.Epic#53）", async ({ page, hub }) => {
+  test.skip(!runsGo("hub"), "Codex のモデルの一覧を画面に伝えるのは、Go 版の gasho-hub");
+  const codex: AgentInfo = {
+    status: "available",
+    canLaunch: true,
+    operations: ["model", "effort"],
+    models: [
+      { id: "gpt-a", name: "GPT-A", efforts: ["low", "high"], defaultEffort: "low" },
+      { id: "gpt-b", name: "GPT-B", efforts: ["medium", "ultra"], defaultEffort: "medium" },
+    ],
+  };
+  const daemon = await openSession(page, hub, {
+    session: { agent: "codex", model: "gpt-a", agentEffort: "high" },
+    daemon: { capabilities: { agents: { codex } } },
+  });
+  await page.getByRole("button", { name: /^モデル：GPT-A/ }).click();
+  const models = page.getByRole("listbox", { name: "モデル" });
+  await expect(models.getByRole("option")).toHaveText([/GPT-A.*いま/, /GPT-B/]);
+  await models.getByRole("option", { name: /GPT-B/ }).click();
+  // GPT-B has no High: its default goes with it.
+  await page.getByRole("button", { name: "Effort：Medium（送るときに切り替えます）" }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText([/Medium/, /Ultra/]);
+  await page.getByRole("menuitemradio", { name: /Ultra/ }).click();
+  await chatBox(page).fill("切り替えて続けて");
+  await sendButton(page).click();
+  const input = await daemon.waitFor("session.input");
+  expect(input).toMatchObject({ text: "切り替えて続けて", agentModel: "gpt-b", agentEffort: "ultra" });
+  expect(input).not.toHaveProperty("model");
+  daemon.updateSession(SESSION_ID, { model: "gpt-b", agentEffort: "ultra" });
+  await expect(page.getByRole("button", { name: "Effort：Ultra" })).toBeVisible();
+
+  daemon.setCapabilities({ agents: { codex: { ...codex, operations: [], models: undefined } } });
+  await expect(page.getByRole("button", { name: /^モデル：/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Effort：/ })).toHaveCount(0);
 });
 
 test("オフライン・送信待ち・Gasho で答えられない確認待ちのときは、その文を出す", async ({ page, hub }) => {

@@ -182,3 +182,46 @@ test("a session already using Fable on Pro still shows its current model", async
   await userEvent.setup().click(screen.getByRole("button", { name: /^モデル：Fable 5.2/ }));
   expect(screen.getByRole("option", { name: /^Fable 5.2.*いま/ })).toBeTruthy();
 });
+
+const CODEX_MODELS = [
+  { id: "gpt-a", name: "GPT-A", efforts: ["low", "high"], defaultEffort: "low" },
+  { id: "gpt-b", name: "GPT-B", efforts: ["medium", "ultra"], defaultEffort: "medium" },
+];
+const codexMachine = (operations: ("model" | "effort")[], models?: typeof CODEX_MODELS) =>
+  machine("codex", [session("c", { agent: "codex", model: "gpt-a", agentEffort: "high" })], {
+    features: ["model", "effort", "ultracode", "files"],
+    agents: { codex: { status: "available", canLaunch: true, operations, ...(models ? { models } : {}) } },
+  });
+
+test("a session of Codex picks among Codex's models, and only the effort levels of the model its next reply runs on", async () => {
+  const hub = await connectHub({ machines: [codexMachine(["model", "effort"], CODEX_MODELS)] });
+  render(<SessionView machine="codex" sessionId="c" onSessionAction={() => {}} onAskTrust={() => {}} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /^モデル：GPT-A/ }));
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringMatching(/^GPT-A.*いま/), expect.stringMatching(/^GPT-B/)]);
+  await user.click(screen.getByRole("button", { name: "Effort：High" }));
+  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([expect.stringMatching(/^Low/), expect.stringMatching(/^High.*いま/)]);
+  await user.keyboard("{Escape}");
+
+  // A model without the session's effort level: its default is switched to with it.
+  await user.click(screen.getByRole("button", { name: /^モデル：GPT-A/ }));
+  await user.click(screen.getByRole("option", { name: /^GPT-B/ }));
+  expect(screen.getByRole("button", { name: "Effort：Medium（送るときに切り替えます）" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Effort：Medium/ }));
+  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([expect.stringMatching(/^Medium/), expect.stringMatching(/^Ultra/)]);
+  await user.click(screen.getByRole("menuitemradio", { name: /^Ultra/ }));
+  write("続けて");
+  await user.click(screen.getByRole("button", { name: "送信" }));
+  await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", agentModel: "gpt-b", agentEffort: "ultra" }));
+  expect(hub.commands().at(-1)).not.toHaveProperty("model");
+  expect(hub.commands().at(-1)).not.toHaveProperty("effort");
+  await hub.answer({ ok: true });
+});
+
+test("a session of Codex shows no model or effort level to pick where gasho-daemon does not list Codex's models", async () => {
+  await connectHub({ machines: [codexMachine([])] });
+  render(<SessionView machine="codex" sessionId="c" onSessionAction={() => {}} onAskTrust={() => {}} />);
+  expect(screen.getByRole("textbox", { name: "メッセージ" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^モデル：/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Effort：/ })).toBeNull();
+});

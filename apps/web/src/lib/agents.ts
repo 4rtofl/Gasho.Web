@@ -1,6 +1,6 @@
 // The agents that run sessions (Claude Code, Codex): what the screen calls them, what a session of each can do, and which
 // one a new session starts with.
-import type { AgentInfo, AgentKind, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
+import type { AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
 import { compareVersions } from "./daemon-update.ts";
 
 /** The version of Codex that Gasho was checked with (docs/research.md). */
@@ -31,6 +31,47 @@ export function canDo(machine: MachineInfo, session: { agent?: AgentKind }, oper
   const agent = sessionAgent(session);
   const operations = machine.agents?.[agent]?.operations;
   return operations ? operations.includes(operation) : agent === "claude";
+}
+
+/**
+ * The models a session switches among when its agent lists its own (Codex's), in place of Claude Code's. None for
+ * Claude Code, and for an agent its gasho-daemon does not list models of.
+ */
+export const ownModels = (machine: MachineInfo, session: { agent?: AgentKind }): AgentModel[] | undefined =>
+  machine.agents?.[sessionAgent(session)]?.models;
+
+/** What the next reply of a session of an agent with its own models runs on, with what is picked for it. */
+export interface NextModel {
+  model?: string;
+  effort?: string;
+  /** The effort levels of `model`: none when the list does not have it. */
+  efforts?: string[];
+}
+
+/**
+ * The model and effort level the next reply runs on: those picked, or the session's. A picked effort level the model
+ * does not have is left out. Switching the model to one without the session's effort level switches to the model's
+ * default, so as not to send one it cannot take; the session's own stays while its model does.
+ */
+export function nextModel(
+  models: readonly AgentModel[],
+  session: { model?: string; agentEffort?: string },
+  picks: { agentModel?: string; agentEffort?: string },
+): NextModel {
+  const model = picks.agentModel ?? session.model;
+  const listed = models.find((m) => m.id === model);
+  if (!listed) return { model, effort: picks.agentEffort ?? session.agentEffort };
+  const takes = (e: string | undefined) => e !== undefined && listed.efforts.includes(e);
+  const kept = model === session.model ? session.agentEffort : [session.agentEffort, listed.defaultEffort].find(takes);
+  return { model, effort: takes(picks.agentEffort) ? picks.agentEffort : kept, efforts: listed.efforts };
+}
+
+/** What session.input switches: what the next reply runs on that differs from what the session uses. */
+export function ownModelSwitch(next: NextModel, session: { model?: string; agentEffort?: string }): { agentModel?: string; agentEffort?: string } {
+  return {
+    ...(next.model !== undefined && next.model !== session.model ? { agentModel: next.model } : {}),
+    ...(next.effort !== undefined && next.effort !== session.agentEffort ? { agentEffort: next.effort } : {}),
+  };
 }
 
 /** Codex is offered on this working server: it is installed, and its gasho-daemon can start it. */
