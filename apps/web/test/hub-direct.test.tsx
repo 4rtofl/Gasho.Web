@@ -19,7 +19,7 @@ test("the page reaches the gasho-hub that /web/config.json names, with its cooki
     return Response.json(ME);
   };
   const hub = await connectHub({}, fetch);
-  expect(hub.url).toBe("ws://hub.test:7742/ws/client");
+  expect(hub.url).toBe("ws://hub.test:7742/ws/client?operations=latest");
   expect(asked.find((a) => a.url.endsWith("/api/me"))).toEqual({ url: "http://hub.test:7742/api/me", credentials: "include" });
   await vi.waitFor(() => expect(asked.some((a) => a.url === "http://hub.test:7742/api/health" && a.credentials === "include")).toBe(true));
   expect(getAppState().protocolMismatch).toBeUndefined();

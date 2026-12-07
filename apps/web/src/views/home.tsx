@@ -159,7 +159,7 @@ function openSession(machine: string, sessionId: string): void {
 }
 
 export function HomeView() {
-  const { machines, memory, notifications, operations } = useAppState();
+  const { machines, memory, notifications, operations, sent: sentAt } = useAppState();
   const now = useNow();
   const [launching, setLaunching] = useState(false);
 
@@ -183,7 +183,7 @@ export function HomeView() {
     return list.length <= 2 ? list.join("、") : `${list.slice(0, 2).join("、")} ほか ${list.length - 2} 件`;
   };
   const unread = notifications.filter((n) => !n.read && notificationShown(n, machines));
-  const sent = useMemo(() => sentTrend(operations, now), [operations, now]);
+  const sent = useMemo(() => sentTrend(operations, sentAt, now), [operations, sentAt, now]);
   const tokens = useMemo(() => tokenTrend(rows, now), [rows, now]);
 
   const [stored, saveOrder] = useSavedOrder(TILE_ORDER_KEY);
@@ -636,10 +636,15 @@ export function TokenHeatmap({ now }: { now: number }) {
 
 /**
  * The instructions sent from Gasho in the last 24 hours, in twelve 2-hour steps, and in the 24 hours before when the
- * operations on hand reach back that far.
+ * times on hand reach back that far: their times as the Gasho server told them (`sentAt`), or, from an older Gasho
+ * server that tells none, those among the operations.
  */
-function sentTrend(operations: MachineHookEvent[], now: number): { total: number; trend: number[]; labels: string[]; previous?: number } {
-  const sent = operations.filter((e) => e.event === "Gasho:session.input").map((e) => e.at);
+export function sentTrend(
+  operations: MachineHookEvent[],
+  sentAt: number[] | undefined,
+  now: number,
+): { total: number; trend: number[]; labels: string[]; previous?: number } {
+  const sent = sentAt ?? operations.filter((e) => e.event === "Gasho:session.input").map((e) => e.at);
   const start = now - 24 * HOUR;
   const trend = Array.from({ length: 12 }, (_, i) => {
     const from = start + i * 2 * HOUR;
@@ -652,10 +657,10 @@ function sentTrend(operations: MachineHookEvent[], now: number): { total: number
     return `${hm(from)}〜${hm(to)}`;
   });
   const total = trend.reduce((a, b) => a + b, 0);
-  // All operations of the 48 hours are on hand when fewer than the most kept are, or when the oldest is older than 48
-  // hours.
-  const oldest = operations[0]?.at ?? now;
-  const covered = operations.length < MAX_OPERATIONS || oldest <= now - 48 * HOUR;
+  // All of the 48 hours are on hand when fewer than the most kept are, or when the oldest is older than 48 hours.
+  const kept = sentAt ?? operations.map((e) => e.at);
+  const oldest = kept[0] ?? now;
+  const covered = kept.length < MAX_OPERATIONS || oldest <= now - 48 * HOUR;
   const previous = covered ? sent.filter((at) => at >= now - 48 * HOUR && at < start).length : undefined;
   return { total, trend, labels, ...(previous !== undefined ? { previous } : {}) };
 }
