@@ -576,6 +576,11 @@ export interface MachineInfo {
    * plugin with the permission "terminal" draws. Absent from an older one.
    */
   canTerminal?: boolean;
+  /**
+   * Whether gasho-daemon finds the Gasho server again at /.well-known/gasho-hub when the URL it registered with opens no
+   * WebSocket, and keeps the new URL in daemon.json (4rtofl/Gasho.Epic#4). False when GASHO_HUB_URL names the connection.
+   */
+  canFollowHub?: boolean;
   /** The agents found on this working server (absent from a gasho-daemon that does not look for them). */
   agents?: MachineAgents;
   /** Whether Gasho can update this gasho-daemon, and how an update goes (absent from one older than updates from Gasho). */
@@ -1206,6 +1211,11 @@ export type DaemonToHub =
       canReadUsage?: boolean;
       /** Answers terminal.open (and the other terminal.* messages). */
       canTerminal?: boolean;
+      /**
+       * Finds the Gasho server again at /.well-known/gasho-hub when the URL it registered with opens no WebSocket, and
+       * keeps the new URL (4rtofl/Gasho.Epic#4).
+       */
+      canFollowHub?: boolean;
       /** The agents found on the working server (sent again when they change). */
       agents?: MachineAgents;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */

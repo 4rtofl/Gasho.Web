@@ -108,7 +108,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行を正とし、`scripts/version.ts` が読み書きする。PR では変えない。
 
-リリースは `.github/workflows/release.yml`（手で起動したときだけ流れる。workflow_dispatch）が `scripts/release.ts` で作る。下の版の決まりで次の版があれば、版を main に commit し、タグ（`web-v<版>`）を打ち、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。
+リリースは `.github/workflows/release.yml`（起動したときだけ流れる。workflow_dispatch。4rtofl/Gasho の `infra/release-trigger` の Worker が15分ごとに起動する）が `scripts/release.ts` で作る。下の版の決まりで次の版があれば、版を main に commit し、タグ（`web-v<版>`）を打ち、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。
 
 - 版：x.y は Gasho のアプリで揃える系列に従う。系列は 4rtofl/Gasho.Epic の `versions.json`（`{"series": "1.3", "issue": 6}`。issue はその系列にした Gasho.Epic の Issue）にあり、`https://raw.githubusercontent.com/4rtofl/Gasho.Epic/main/versions.json` から読む（環境変数 `GASHO_SERIES_URL` に URL かファイルのパスを入れると、そこから読む）
   - 系列が前のタグの x.y より新しい：`<系列>.0`。このリポジトリに変更が無くても出す（x が上がるときも同じ）。リリースの文に、系列を上げた Gasho.Epic の Issue を書く
@@ -121,6 +121,24 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
 PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。テストは 8 台のランナーに分けて流し（`playwright test --shard`）、各台の blob の報告を `e2e/merge.config.ts` で 1 つの HTML の報告と `results.json` にまとめて、artifact の `playwright-report` に上げる。gasho-daemon のビルドと Playwright のブラウザーのキャッシュは、main の run だけが保存する。
+
+### プラグインの SDK の公開
+
+プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）は、このリポジトリの `.github/workflows/release.yml` の `sdk-plan`・`sdk` のジョブが、`scripts/release-sdk.ts` で GitHub Packages に公開する（4rtofl/Gasho.Epic#98。1.33.0 までは 4rtofl/Gasho から公開していた）。gasho-web のジョブのあとに、そのときの main から流れる。gasho-web の公開とは別のジョブなので、SDK のジョブが落ちても gasho-web の公開は変わらず、次の起動も止まらない。
+
+- 出すか：SDK に入るもの（`packages/plugin-sdk`・`packages/protocol/src`・`tsconfig.base.json`、それに SDK の `package.json` に写す `apps/web/package.json` のビルドの道具の版）が、前のタグ（`plugin-sdk-v<版>`）から変わったときだけ出す。変わっていなければ何も出さない
+- 版：gasho-web の系列（`versions.json`）とは別に数える。x はプラグインの API の major（1）で固定。前のタグから main に入った PR に `enhancement` のラベルがあるか、プラグインの API の版（`packages/plugin-sdk/src/exports.js` の `PLUGIN_API`）が変わったら y を上げて z を 0 に、ほかは z を上げる
+- 起点：このリポジトリの最新の `plugin-sdk-v*` のタグと、GitHub Packages の公開済みの最新の版の、新しいほうから数える。4rtofl/Gasho から移した履歴のタグは 1.32.1 までで、1.33.0 は移したあとに 4rtofl/Gasho から出たので、最初の公開は 1.33.0 から数えて 1.34.0 になる（PLUGIN_API が 1.21 から 1.22 に上がったので y を上げる）。何が変わったかは、タグから見る
+- 公開済みの版と同じ版は出さない：出す版が GitHub Packages にあれば、plan が止まる
+- 版は PR では変えない。公開するときに `packages/plugin-sdk/package.json` と `package-lock.json` に書き、「SDK <版> を公開する」のコミットとタグを `RELEASE_DEPLOY_KEY` で main に push してから、`npm publish` する。タグを push したあとで公開に失敗したときは、次の起動がそのタグを公開する
+
+SDK のジョブは、Actions の変数 `SDK_RELEASE` が `true` のときだけ流れる。`true` でないあいだは、plan は SDK を見にいかず、GitHub Packages にも問い合わせない。公開を始めるときは、人が次の順でする。
+
+1. GitHub Packages の `@4rtofl/gasho-plugin-sdk` の「Package settings」→「Manage Actions access」に、4rtofl/Gasho.Web を Write で足す（このリポジトリの `GITHUB_TOKEN` で版の一覧を読み、公開するため）
+2. 4rtofl/Gasho の `release.yml` から SDK の公開が外れた（4rtofl/Gasho#401 がマージされた）のを確かめる。同じパッケージを 2 つのリポジトリから出さないため
+3. このリポジトリの Actions の変数 `SDK_RELEASE` を `true` にする。次の起動（15分ごと。急ぐなら Release を手で起動する）で、SDK に入るものが変わっていれば公開する
+
+手元で何が出るかを見るときは `node scripts/release-sdk.ts plan`（GitHub Packages を読める npm の設定と `gh` が要る。何も書き換えない）。
 
 ### E2E テスト
 

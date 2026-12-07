@@ -16,6 +16,11 @@
 # The plan job decides what to release, the native job builds gasho-web on a runner of each machine (it carries the
 # version, so after it is written), and the release job builds the screen, packs and publishes. All build from the
 # commit the plan chose (ref).
+#
+# Then the sdk-plan and sdk jobs publish the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of
+# its own (scripts/release-sdk.ts), while the Actions variable SDK_RELEASE is true (4rtofl/Gasho.Epic#98: it was published
+# from 4rtofl/Gasho until 1.33.0). They need @4rtofl/gasho-plugin-sdk to give this repository Write in its "Manage Actions
+# access".
 
 name: Release
 
@@ -148,3 +153,73 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           WEB_PRERELEASE: ${{ vars.WEB_PRERELEASE }}
+
+  # The plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of its own (scripts/release-sdk.ts:
+  # released when what goes into it changed since its last tag plugin-sdk-v<version>). Only while the Actions variable
+  # SDK_RELEASE is true: until then nothing of the SDK is looked at, not even GitHub Packages (README: the SDK's
+  # release). It runs after gasho-web's jobs, whatever they did, so that the two never push to main at once, and from
+  # main as it is then; it takes no part in gasho-web's release, and its failure does not stop the next one.
+  sdk-plan:
+    needs: release
+    if: ${{ !cancelled() && vars.SDK_RELEASE == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read # the versions on GitHub Packages
+      pull-requests: read # the labels of the merged pull requests
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      base: ${{ steps.plan.outputs.base }}
+      release: ${{ steps.plan.outputs.release }}
+      todo: ${{ steps.plan.outputs.todo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: "@4rtofl"
+      - id: plan
+        run: node scripts/release-sdk.ts plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sdk:
+    needs: sdk-plan
+    if: ${{ !cancelled() && needs.sdk-plan.result == 'success' && needs.sdk-plan.outputs.todo == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the commit of the version and the tag
+      packages: write
+    env:
+      PLAN: ${{ needs.sdk-plan.outputs.plan }}
+    steps:
+      # The release commit goes through the write deploy key in RELEASE_DEPLOY_KEY, as gasho-web's does.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sdk-plan.outputs.base }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: "@4rtofl"
+      - if: needs.sdk-plan.outputs.release == 'true'
+        run: node scripts/release-sdk.ts apply
+      - run: npm ci
+      - if: needs.sdk-plan.outputs.release == 'true'
+        run: npm run typecheck
+      - if: needs.sdk-plan.outputs.release == 'true'
+        run: node scripts/release-sdk.ts pack
+      - id: commit
+        if: needs.sdk-plan.outputs.release == 'true'
+        run: node scripts/release-sdk.ts commit
+      - run: node scripts/release-sdk.ts publish
+        env:
+          TAGS: ${{ steps.commit.outputs.tags }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

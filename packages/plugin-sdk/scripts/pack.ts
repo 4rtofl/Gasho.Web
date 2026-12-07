@@ -55,8 +55,8 @@ const pkg = {
   dependencies,
   peerDependencies,
   engines: { node: ">=24" },
-  repository: { type: "git", url: "git+https://github.com/4rtofl/Gasho.git", directory: "packages/plugin-sdk" },
-  homepage: "https://github.com/4rtofl/Gasho/blob/main/docs/plugins.md",
+  repository: { type: "git", url: "git+https://github.com/4rtofl/Gasho.Web.git", directory: "packages/plugin-sdk" },
+  homepage: "https://github.com/4rtofl/Gasho.Web/tree/main/packages/plugin-sdk",
   publishConfig: { registry: "https://npm.pkg.github.com" },
 };
 fs.writeFileSync(path.join(out, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
