@@ -110,6 +110,32 @@ function Word({ text, answer, start, end, session }: AnswerSelectionProps) {
   );
 }
 
+/** The terminal of the session's folder (plugin API 1.22), with "終了". */
+function Shell() {
+  const ctx = sdk.useSessionContext();
+  const end = sdk.useTerminalEnd();
+  const [said, setSaid] = React.useState("");
+  return h(
+    sdk.Panel,
+    {
+      title: "シェル",
+      actions: h(
+        "button",
+        {
+          type: "button",
+          onClick: async () => {
+            const r = await end({ machine: ctx!.machine.id, sessionId: ctx!.session.sessionId });
+            setSaid(r.ok ? "終了しました" : r.error);
+          },
+        },
+        "終了",
+      ),
+    },
+    h(sdk.Terminal, { machine: ctx!.machine.id, sessionId: ctx!.session.sessionId, onExit: (e) => setSaid(`終わった ${e.code ?? e.error ?? ""}`) }),
+    said && h("p", null, said),
+  );
+}
+
 export default sdk.definePlugin({
   pages: {
     list: ({ params }) => h(sdk.Page, { title: "メモの一覧" }, `ページ ${params.tag ?? ""}`),
@@ -124,6 +150,7 @@ export default sdk.definePlugin({
   ],
   sessionPanels: {
     notes: Notes,
+    shell: Shell,
     boom: () => {
       throw new Error("壊れました");
     },

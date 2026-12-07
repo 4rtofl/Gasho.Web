@@ -704,6 +704,39 @@ export interface PopoverProps {
   onOpenChange?: (open: boolean) => void;
 }
 
+/** How the terminal of a session's folder ended (TerminalProps.onExit). Plugin API 1.22. */
+export interface TerminalExit {
+  /** The shell's exit code, when it exited by itself (`exit`). */
+  code?: number;
+  /** Why it ended otherwise, for people: its working server went away, it failed. */
+  error?: string;
+}
+
+/**
+ * The terminal of a session's folder (Terminal, plugin API 1.22; needs the permission "terminal"): a login shell that
+ * gasho-daemon runs in the folder with gasho-terminal-host, one per folder (sessions of the same folder share it), with
+ * the environment the session's terminal gets (HOME, USER, PATH, LANG, …). Closing the terminal (the part going away),
+ * reloading the page and restarting gasho-daemon leave the shell running: drawn again, it shows its screen and the
+ * 1,000 lines above it. The shell ends when it exits by itself, or with useTerminalEnd.
+ */
+export interface TerminalProps {
+  /** The working server (machine id). */
+  machine: string;
+  sessionId: string;
+  /**
+   * Classes for its frame. It fills its parent's height (h-full), at least 12rem: give it a height, or put it in a
+   * parent that has one (a panel's body has).
+   */
+  className?: string;
+  /**
+   * The row of keys above it, for a phone's keyboard (Esc, Tab, Ctrl, the arrows, | ~ / - _ & >): "auto" (by default)
+   * shows it on a screen narrower than 768px, as Gasho's phone layout.
+   */
+  keys?: "auto" | "always" | "never";
+  /** Called when the shell ends while it is drawn (also when another browser ended it). */
+  onExit?: (exit: TerminalExit) => void;
+}
+
 /** A session's folder, or one of the repositories gasho-daemon found inside it. */
 export interface RepoChoice {
   repos?: SessionRepo[];
@@ -806,6 +839,19 @@ export interface GashoSdk {
   RelativeTime: ComponentType<{ at: string | number; now: number }>;
   /** A popup that a button opens (plugin API 1.4). */
   Popover: ComponentType<PopoverProps>;
+  /**
+   * The terminal of a session's folder (plugin API 1.22; needs the permission "terminal"; see TerminalProps). Keys typed
+   * in it go to the shell, Esc and Ctrl with a letter too (Gasho's own shortcuts with Ctrl and the panel's Esc do not
+   * take them there). When it cannot be opened (no permission, the working server offline, a gasho-daemon too old), or
+   * once the shell ended, it says why, with "開き直す" to start it again where it can. Up to 8 per page.
+   */
+  Terminal: ComponentType<TerminalProps>;
+  /**
+   * A function that ends the shell of a session's folder ("終了"; plugin API 1.22), through a Terminal of this plugin
+   * that shows it on this page: every terminal open on that shell, in every browser, ends (onExit). Without asking:
+   * the plugin asks first, when it should. `{ ok: false, error }` when no Terminal of it is open here.
+   */
+  useTerminalEnd(): (target: { machine: string; sessionId: string }) => Promise<CallResult<undefined>>;
 }
 
 export declare const definePlugin: GashoSdk["definePlugin"];
@@ -838,6 +884,8 @@ export declare const Tile: GashoSdk["Tile"];
 export declare const Markdown: GashoSdk["Markdown"];
 export declare const RelativeTime: GashoSdk["RelativeTime"];
 export declare const Popover: GashoSdk["Popover"];
+export declare const Terminal: GashoSdk["Terminal"];
+export declare const useTerminalEnd: GashoSdk["useTerminalEnd"];
 
 /**
  * What Gasho's screen puts on globalThis.__gasho for plugins: the version of the plugin API, and the modules plugins

@@ -37,6 +37,7 @@ import {
   Trash2,
   Zap,
   type LucideIcon,
+  SquareTerminal,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { TileSize } from "@gasho/plugin-sdk";
@@ -767,6 +768,9 @@ const OPERATION_ICONS: Record<string, LucideIcon> = {
   "Gasho:plugin.update": Puzzle,
   "Gasho:plugin.remove": Puzzle,
   "Gasho:daemon.update": CircleArrowUp,
+  "Gasho:terminal.open": SquareTerminal,
+  "Gasho:terminal.close": SquareTerminal,
+  "Gasho:terminal.end": SquareTerminal,
 };
 
 /**
@@ -840,6 +844,12 @@ function operationText(e: MachineHookEvent): string {
   if (e.event === "Gasho:plugin.update") return `プラグインを更新：${summary}`;
   if (e.event === "Gasho:plugin.remove") return `プラグインを外した：${summary.replace(/\s*\[link\]$/, "")}`;
   if (e.event === "Gasho:plugin.call") return summary;
+  // A plugin's terminal (plugin API 1.22): "Name：folder".
+  if (e.event === "Gasho:terminal.open" || e.event === "Gasho:terminal.close" || e.event === "Gasho:terminal.end") {
+    const what = e.event === "Gasho:terminal.open" ? "ターミナルを開いた" : e.event === "Gasho:terminal.close" ? "ターミナルを閉じた" : "ターミナルを終了";
+    const plugin = summary.split("：")[0];
+    return plugin ? `${what}：${plugin}` : what;
+  }
   // "0.15.0 → 0.16.0": the version it ran and the one asked for.
   if (e.event === "Gasho:daemon.update") return `gasho-daemon を更新：${summary}`;
   // The folder's last name; "[trust]" when Claude Code was told to trust it.
