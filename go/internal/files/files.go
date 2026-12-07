@@ -153,9 +153,23 @@ func (f *Files) send(w http.ResponseWriter, r *http.Request, file string, header
 	if headers["Content-Encoding"] != "" {
 		// http.ServeContent leaves Content-Length out once Content-Encoding is set, for writers that compress what they
 		// are given; the file here is compressed already, and is its length.
-		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		w = whole{w, strconv.FormatInt(size, 10)}
 	}
 	http.ServeContent(w, r, "", time.Time{}, opened)
+}
+
+// whole sets Content-Length as the 200 of a whole file is written, and on no other answer: the 412 that
+// http.ServeContent writes for an If-Match has no body.
+type whole struct {
+	http.ResponseWriter
+	length string
+}
+
+func (w whole) WriteHeader(code int) {
+	if code == http.StatusOK {
+		w.Header().Set("Content-Length", w.length)
+	}
+	w.ResponseWriter.WriteHeader(code)
 }
 
 // etag is the ETag of the opened file, and its size. It is a hash of what the file holds, so that a file an update does

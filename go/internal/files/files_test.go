@@ -168,6 +168,9 @@ func TestARangeOrAnETagOfACompressedFile(t *testing.T) {
 	if w := get(f, "/assets/app-1.js", "If-None-Match", gzipped); w.Code != 200 || w.Body.String() != "app" || w.Header().Get("ETag") != plain {
 		t.Errorf("no gzip, the ETag of the gzip: %d %q %q", w.Code, w.Body.String(), w.Header().Get("ETag"))
 	}
+	if w := get(f, "/assets/app-1.js", "Accept-Encoding", "gzip", "If-Match", plain); w.Code != http.StatusPreconditionFailed || w.Body.Len() != 0 || w.Header().Get("Content-Length") != "" {
+		t.Errorf("gzip, If-Match of another ETag: %d, Content-Length %q", w.Code, w.Header().Get("Content-Length"))
+	}
 	// A part of the file itself, never of a compressed one.
 	if w := get(f, "/assets/app-1.js", "Accept-Encoding", "gzip, br", "Range", "bytes=0-1"); w.Code != http.StatusPartialContent || w.Body.String() != "ap" || w.Header().Get("Content-Encoding") != "" || w.Header().Get("ETag") != plain || w.Header().Get("Vary") != "Accept-Encoding" {
 		t.Errorf("range: %d %q %q %q", w.Code, w.Body.String(), w.Header().Get("Content-Encoding"), w.Header().Get("ETag"))
