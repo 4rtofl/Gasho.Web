@@ -15,6 +15,7 @@ import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
 import { transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
+import type { LoadedEntry } from "@/lib/transcript-page";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -276,7 +277,8 @@ function OrphanResult({ block }: { block: ToolResult }) {
 }
 
 /** An entry of the conversation. Entries that would show nothing are left out beforehand (see transcriptItems). */
-function EntryView({ entry }: { entry: TranscriptEntry }) {
+function EntryView({ entry }: { entry: LoadedEntry }) {
+  if (entry.unreadable) return <RowError />;
   const time = clockTime(entry.ts);
   if (entry.interrupted) {
     return (

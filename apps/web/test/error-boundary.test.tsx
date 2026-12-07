@@ -2,6 +2,7 @@
 // (4rtofl/Gasho.Epic#46).
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { SessionInfo } from "@gasho/protocol";
 import type { ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
@@ -81,4 +82,17 @@ test("the main screen that throws while drawing says so in its place, the sideba
   broken.home = false;
   await user.click(screen.getByRole("button", { name: "もう一度" }));
   expect(screen.queryByText("この画面を表示できません")).toBeNull();
+});
+
+test("a session whose worktree does not say its repository is listed by its folder, and the rest of the screen is drawn", async () => {
+  render(<App />);
+  const noRepo = { path: "/w/broken-tree" } as SessionInfo["worktree"];
+  await connectHub({
+    machines: [
+      machine("m1", [session("s1", { worktree: { path: "/w/a", repo: "/w/main", branch: "fix" } }), session("s2", { cwd: "/w/broken-tree", worktree: noRepo })]),
+    ],
+  });
+  expect(screen.getAllByText("fix").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("broken-tree").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("alert")).toBeNull();
 });

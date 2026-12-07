@@ -4,7 +4,7 @@ import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { Transcript } from "@/components/transcript";
 import type { PendingMessage } from "@/lib/pending";
-import type { TranscriptState } from "@/lib/store";
+import { transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
 
 let n = 0;
@@ -178,6 +178,25 @@ test("an empty conversation says so, unless a message was just sent to it", () =
   rerender(<Transcript state={loaded([])} pending={[{ id: "p1", text: "始めて", files: [], after: 0, at: 0, state: "sending" }]} onLoadOlder={() => {}} />);
   expect(screen.queryByText("まだ会話がありません")).toBeNull();
   expect(screen.getByText("送信中…")).toBeTruthy();
+});
+
+test("an entry without its blocks says so in its row, as it comes in a page or after, and the other rows are drawn", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
+  function Live() {
+    const state = useAppState().transcripts[transcriptKey("m1", "s1")];
+    return <Transcript state={state} onLoadOlder={() => {}} />;
+  }
+  render(<Live />);
+  const noBlocks = { uuid: "x1", role: "assistant" } as TranscriptEntry;
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries: [said("user", "はじめ"), noBlocks, said("assistant", "つぎ")], start: 0, total: 3 });
+  expect(screen.getAllByText("この行を表示できません")).toHaveLength(1);
+  expect(screen.getByText("はじめ")).toBeTruthy();
+  expect(screen.getByText("つぎ")).toBeTruthy();
+
+  const blocksNotAList = { uuid: "x2", role: "user", blocks: "壊れた" } as unknown as TranscriptEntry;
+  await hub.say({ type: "transcript.append", machine: "m1", sessionId: "s1", entries: [blocksNotAList, said("assistant", "おわり")] });
+  expect(screen.getAllByText("この行を表示できません")).toHaveLength(2);
+  expect(screen.getByText("おわり")).toBeTruthy();
 });
 
 test("a row that throws while drawing says so in its place, and the other rows are drawn", () => {
