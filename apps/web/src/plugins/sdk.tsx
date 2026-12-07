@@ -42,6 +42,7 @@ import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useEventFor } from "./events";
 import { callPlugin, useRequestFor } from "./requests";
+import { Terminal, useTerminalEnd } from "./terminal";
 
 /** The plugin a part belongs to (set by PluginScope). */
 export const PluginScopeContext = createContext<string | undefined>(undefined);
@@ -465,6 +466,8 @@ export const sdk: GashoSdk = {
   Markdown: GitHubMarkdown,
   RelativeTime,
   Popover,
+  Terminal,
+  useTerminalEnd,
 };
 
 let installed = false;

@@ -571,6 +571,11 @@ export interface MachineInfo {
   canListSkills?: boolean;
   /** Whether gasho-daemon reads the Claude.ai plan's usage limits with Claude Code's get_usage (usage.get). */
   canReadUsage?: boolean;
+  /**
+   * Whether gasho-daemon opens the terminals of sessions' folders (terminal.open): a login shell in the folder, which a
+   * plugin with the permission "terminal" draws. Absent from an older one.
+   */
+  canTerminal?: boolean;
   /** The agents found on this working server (absent from a gasho-daemon that does not look for them). */
   agents?: MachineAgents;
   /** Whether Gasho can update this gasho-daemon, and how an update goes (absent from one older than updates from Gasho). */
@@ -880,9 +885,9 @@ export interface TranscriptPage {
 
 /**
  * What a plugin's web part may do besides reading and showing: send messages to sessions, start them, remove worktrees
- * with their sessions.
+ * with their sessions, open the terminal of a session's folder ("terminal", plugin API 1.22).
  */
-export type PluginPermission = "session.input" | "session.launch" | "session.remove" | "worktree.remove" | "session.notification";
+export type PluginPermission = "session.input" | "session.launch" | "session.remove" | "worktree.remove" | "session.notification" | "terminal";
 
 /** A method of a plugin's daemon part, which its web part can call. */
 export interface PluginMethodSpec {
@@ -1199,6 +1204,8 @@ export type DaemonToHub =
       canListSkills?: boolean;
       /** Answers usage.get. */
       canReadUsage?: boolean;
+      /** Answers terminal.open (and the other terminal.* messages). */
+      canTerminal?: boolean;
       /** The agents found on the working server (sent again when they change). */
       agents?: MachineAgents;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
@@ -1238,7 +1245,17 @@ export type DaemonToHub =
    * Names a worktree of this working server (MachineInfo.worktreeNames), or takes its name away (no `name`), for
    * `gasho-daemon worktree name`; answered with worktree.name.result. An older Gasho server does not answer.
    */
-  | { type: "worktree.name"; requestId: string; path: string; name?: string };
+  | { type: "worktree.name"; requestId: string; path: string; name?: string }
+  /** The answer to terminal.open: the terminal is attached, or why not (no such session, too many shells, failed to start). */
+  | { type: "terminal.opened"; terminal: string; error?: string }
+  /**
+   * What the terminal wrote: UTF-8 text (a character cut between two reads waits for the next), gathered for 16 to 30 ms,
+   * up to 64 KB each. `reset`: the screen is to be cleared and drawn from here (the screen of an attach, and the lines
+   * above it, at the open and after terminal.redraw).
+   */
+  | { type: "terminal.output"; terminal: string; data: string; reset?: true }
+  /** The terminal ended: its shell exited (`code`), was ended (terminal.end), or failed (`error`). */
+  | { type: "terminal.exit"; terminal: string; code?: number; error?: string };
 
 // gasho-hub -> gasho-daemon
 export type HubToDaemon =
@@ -1276,7 +1293,24 @@ export type HubToDaemon =
    * Reads the Claude.ai plan's usage limits with Claude Code's get_usage (answered with usage). A read of the last 30
    * seconds is told again rather than read anew.
    */
-  | { type: "usage.get" };
+  | { type: "usage.get" }
+  /**
+   * Attaches to the terminal of the session's folder (TerminalId: one per open in a browser), starting its login shell
+   * when there is none: one shell per folder, which every attach shares. Answered with terminal.opened.
+   */
+  | { type: "terminal.open"; terminal: string; sessionId: string; cols: number; rows: number }
+  /** Keys typed in the terminal (as the browser sent them). */
+  | { type: "terminal.input"; terminal: string; data: string }
+  | { type: "terminal.resize"; terminal: string; cols: number; rows: number }
+  /** Detaches: the shell goes on. */
+  | { type: "terminal.close"; terminal: string }
+  /** Ends the shell: every attach of it gets terminal.exit. */
+  | { type: "terminal.end"; terminal: string }
+  /**
+   * Output to this attach was dropped (its browser was slow): send the screen and the 1,000 lines above it again, with
+   * `reset: true`.
+   */
+  | { type: "terminal.redraw"; terminal: string };
 
 // gasho-hub -> browser
 export type HubToClient =
@@ -1349,7 +1383,19 @@ export type HubToClient =
   /** Web Push for this browser, whenever its subscriptions changed (to every connection of the browser). */
   | { type: "push"; push: PushInfo }
   /** The answer to ping. */
-  | { type: "pong" };
+  | { type: "pong" }
+  /**
+   * The answer to terminal.open: the terminal's id, or why it was not opened (no permission "terminal", a gasho-daemon
+   * that cannot, too many open in this connection, the session gone, …).
+   */
+  | { type: "terminal.opened"; requestId: string; machine: string; terminal?: string; error?: string }
+  /**
+   * What the terminal wrote, only to the connection that opened it. `reset`: clear the screen and draw from here (the
+   * screen at the open, and again after output was dropped because this browser was slow).
+   */
+  | { type: "terminal.output"; terminal: string; data: string; reset?: true }
+  /** The terminal ended (its shell exited, was ended, or its working server went away): it takes no more input. */
+  | { type: "terminal.exit"; terminal: string; code?: number; error?: string };
 
 // browser -> gasho-hub
 export type ClientToHub =
@@ -1417,7 +1463,22 @@ export type ClientToHub =
   /** Sends Web Push to this browser's subscription, for `kinds` (answered with push); again to change the kinds. */
   | { type: "push.subscribe"; subscription: PushSubscriptionInfo; kinds: NotificationKind[] }
   /** Stops sending Web Push to this subscription (answered with push). */
-  | { type: "push.unsubscribe"; endpoint: string };
+  | { type: "push.unsubscribe"; endpoint: string }
+  /**
+   * Opens the terminal of a session's folder for a plugin with the permission "terminal" (plugin API 1.22): a login shell
+   * in the folder, one per folder, which goes on after the terminal is closed. Answered with terminal.opened; output
+   * follows with terminal.output. Up to 8 open per connection. When the connection drops, the Gasho server closes its
+   * terminals: open them again.
+   */
+  | { type: "terminal.open"; requestId: string; plugin: string; machine: string; sessionId: string; cols: number; rows: number }
+  /** Keys typed in the terminal: up to 64 KB. */
+  | { type: "terminal.input"; terminal: string; data: string }
+  /** The terminal's size: cols 2 to 500, rows 1 to 200. */
+  | { type: "terminal.resize"; terminal: string; cols: number; rows: number }
+  /** The terminal is no longer shown here (its panel closed): the shell goes on. */
+  | { type: "terminal.close"; terminal: string }
+  /** Ends the shell ("終了"): every terminal open on it gets terminal.exit. */
+  | { type: "terminal.end"; terminal: string };
 
 /** Models a session started from Gasho can switch to, as Claude Code's /model picker lists them. */
 export type SessionModel = "default" | "opus" | "fable" | "sonnet" | "haiku";
