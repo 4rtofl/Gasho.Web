@@ -2,7 +2,7 @@
 // it keeps.
 import { devices, type Locator, type Page } from "@playwright/test";
 import type { AgentInfo } from "@gasho/protocol";
-import { commandResult, fakeSession, runsGo, textEntry } from "../harness/index.ts";
+import { commandResult, fakeSession, gashoVersion, runsGo, textEntry } from "../harness/index.ts";
 import { caretAt, chatBox, editorCaret, expect, test } from "./fixtures.ts";
 import {
   dataTransfer,
@@ -18,6 +18,12 @@ import {
 
 const conversation = (page: Page) => page.locator(".chat-text");
 const sendButton = (page: Page) => page.getByRole("button", { name: "送信", exact: true });
+
+/** gasho-hub relays the models of an agent's list (AgentInfo.models) from 1.12.0 (4rtofl/Gasho.Hub#60). */
+const relaysAgentModels = () => {
+  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
+  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 12));
+};
 const attachments = (page: Page) => page.getByRole("list", { name: "添付ファイル" }).getByRole("listitem");
 const MB = 1024 * 1024;
 
@@ -379,7 +385,7 @@ test("古い gasho-daemon では、モデル・Effort・Ultracode・添付のう
 });
 
 test("Codex のセッションでは、Codex のモデルと、そのモデルの Effort だけを選んで送る。モデルを知らせない gasho-daemon では出さない（4rtofl/Gasho.Epic#53）", async ({ page, hub }) => {
-  test.skip(!runsGo("hub"), "Codex のモデルの一覧を画面に伝えるのは、Go 版の gasho-hub");
+  test.skip(!relaysAgentModels(), "Codex のモデルの一覧を画面に伝える gasho-hub（Go 版の 1.12.0 から。GASHO_E2E_HUB_BIN）が要る");
   const codex: AgentInfo = {
     status: "available",
     canLaunch: true,

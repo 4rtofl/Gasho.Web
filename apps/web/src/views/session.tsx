@@ -394,6 +394,9 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
   // A session of Codex switches among Codex's own models and their effort levels, in place of Claude Code's.
   const own = ownModels(machine, s);
   const next = own && nextModel(own, s, picks);
+  // Claude Code's models and effort levels are for its sessions only: a Codex session whose list did not come through
+  // (a Gasho server older than its gasho-daemon) shows none rather than Claude Code's.
+  const claudeModels = !own && sessionAgent(s) === "claude";
   const offersSkills = canDo(machine, s, "skills");
   const skills = useSkills(machine.id, s.sessionId);
   const [backgroundOpen, toggleBackground] = useBackgroundListOpen();
@@ -541,7 +544,13 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
         onStop={() => void stop()}
         disabled={offline}
         models={
-          !features.includes("model") ? [] : own ? ownModelOptions(own, s.model) : modelOptions(machine, current, s.model, canPickFable, picked)
+          !features.includes("model")
+            ? []
+            : own
+              ? ownModelOptions(own, s.model)
+              : claudeModels
+                ? modelOptions(machine, current, s.model, canPickFable, picked)
+                : []
         }
         model={next ? (next.model ?? "") : (picked ?? current ?? "default")}
         onModelChange={(id) =>
@@ -551,7 +560,7 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
         }
         actions={
           <>
-            {features.includes("effort") && !own && (
+            {features.includes("effort") && claudeModels && (
               <EffortPicker
                 value={pickedEffort ?? s.effort}
                 current={s.effort}

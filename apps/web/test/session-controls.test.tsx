@@ -218,8 +218,12 @@ test("a session of Codex picks among Codex's models, and only the effort levels 
   await hub.answer({ ok: true });
 });
 
-test("a session of Codex shows no model or effort level to pick where gasho-daemon does not list Codex's models", async () => {
-  await connectHub({ machines: [codexMachine([])] });
+test.each([
+  ["gasho-daemon does not list Codex's models", []],
+  // A Gasho server older than gasho-daemon leaves the list out: Claude Code's are not shown in its place.
+  ["the list of Codex's models does not come through", ["model", "effort"]],
+] as const)("a session of Codex shows no model or effort level to pick where %s", async (_, operations) => {
+  await connectHub({ machines: [codexMachine([...operations])] });
   render(<SessionView machine="codex" sessionId="c" onSessionAction={() => {}} onAskTrust={() => {}} />);
   expect(screen.getByRole("textbox", { name: "メッセージ" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^モデル：/ })).toBeNull();
