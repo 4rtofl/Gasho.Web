@@ -67,7 +67,7 @@ import {
   worktreeTitle,
   type WorktreeSessions,
 } from "@/lib/sessions";
-import { reloadToNewBuild, useAppState, useReadWhileOpen } from "@/lib/store";
+import { reloadToNewBuild, useAppSelector, useReadWhileOpen } from "@/lib/store";
 import { typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import {
@@ -224,7 +224,18 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppState();
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppSelector((s) => ({
+    auth: s.auth,
+    machines: s.machines,
+    notifications: s.notifications,
+    connected: s.connected,
+    plugins: s.plugins,
+    catalog: s.catalog,
+    latest: s.latest,
+    server: s.server,
+    outdated: s.outdated,
+    protocolMismatch: s.protocolMismatch,
+  }));
   // After /clear, the session goes on under a new id: its page (and the panel open beside it) goes there too, and shows
   // it already while the address changes.
   const movedTo = route.name === "session" ? movedSession(machines.find((m) => m.id === route.machine), route.sessionId)?.sessionId : undefined;

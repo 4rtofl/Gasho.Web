@@ -1,5 +1,5 @@
 // Client state, kept in sync with gasho-hub over /ws/client.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   AgentKind,
   ClientToHub,
@@ -897,7 +897,7 @@ export function markRead(ids: string[]): void {
  * and those that could not be sent while disconnected once the Gasho server's snapshot brings them back.
  */
 export function useReadWhileOpen(machine: string | undefined, sessionId: string | undefined): void {
-  const { notifications, machines } = useAppState();
+  const { notifications, machines } = useAppSelector((s) => ({ notifications: s.notifications, machines: s.machines }));
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible || !machine || !sessionId) return;
@@ -919,6 +919,35 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+/** The whole state: the component is drawn again on every message from the Gasho server (see useAppSelector). */
 export function useAppState(): State {
   return useSyncExternalStore(subscribe, () => state);
+}
+
+/** Whether two values are the same, or objects (arrays) whose fields (items) are each the same. */
+function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  );
+}
+
+/**
+ * What `select` takes from the state: the component is drawn again only when that changes (`equal`: by default, when
+ * one of its fields is another), not on the messages that change the rest (the memory of the working servers, the
+ * hooks' events, the conversations of other sessions).
+ */
+export function useAppSelector<T>(select: (s: State) => T, equal: (a: T, b: T) => boolean = shallowEqual): T {
+  // What was taken last: an object made anew by `select` but equal to it is not another value (useSyncExternalStore
+  // draws again whenever the value it gets is another).
+  const taken = useRef<{ value: T }>(undefined);
+  return useSyncExternalStore(subscribe, () => {
+    const value = select(state);
+    if (taken.current && equal(taken.current.value, value)) return taken.current.value;
+    taken.current = { value };
+    return value;
+  });
 }

@@ -3,7 +3,7 @@
 // conversation: it stays at the bottom of the screen, and the conversation scrolls behind it, blurred.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Paperclip, Wrench } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
@@ -13,7 +13,7 @@ import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
-import { transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
+import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -424,33 +424,54 @@ function CompactionView({ item }: { item: Extract<TranscriptItem, { kind: "compa
   );
 }
 
-/** The rows of the conversation, each marked as one for keepAnchor (`data-row`). */
-function Rows({ items }: { items: TranscriptItem[] }) {
-  return (
-    <>
-      {items.map((item) =>
-        item.kind === "entry" ? (
-          <div key={item.key} data-row="">
+/**
+ * A row of the conversation, marked as one for keepAnchor (`data-row`). It is drawn again only when it shows something
+ * else (sameItem): a long conversation would otherwise be drawn whole, its Markdown parsed again, on every message
+ * from the Gasho server. The results of its calls come through ToolResults, which draws again the parts that read it.
+ */
+const Row = memo(
+  function Row({ item }: { item: TranscriptItem }) {
+    switch (item.kind) {
+      case "entry":
+        return (
+          <div data-row="">
             <EntryView entry={item.entry} />
           </div>
-        ) : item.kind === "shell" ? (
-          <div key={item.key} data-row="">
+        );
+      case "shell":
+        return (
+          <div data-row="">
             <ShellView item={item} />
           </div>
-        ) : item.kind === "compaction" ? (
-          <div key={item.key} data-row="">
+        );
+      case "compaction":
+        return (
+          <div data-row="">
             <CompactionView item={item} />
           </div>
-        ) : (
-          <div key={item.key} data-row="" className="space-y-2 text-sm">
+        );
+      case "tools":
+        return (
+          <div data-row="" className="space-y-2 text-sm">
             {item.isSidechain && <SidechainLabel />}
             <ToolsFold calls={item.calls} />
           </div>
-        ),
-      )}
+        );
+    }
+  },
+  (prev, next) => sameItem(prev.item, next.item),
+);
+
+/** The rows of the conversation. */
+const Rows = memo(function Rows({ items }: { items: TranscriptItem[] }) {
+  return (
+    <>
+      {items.map((item) => (
+        <Row key={item.key} item={item} />
+      ))}
     </>
   );
-}
+});
 
 /** A short conversation drawn as the session screen draws one, with its text at `textSize` px: the settings screen's sample. */
 export function TranscriptSample({ entries, textSize }: { entries: readonly TranscriptEntry[]; textSize: number }) {
