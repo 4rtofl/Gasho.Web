@@ -159,6 +159,19 @@ test("messages sent from here come after the conversation, with how far they hav
   expect(screen.getByText("実行中…")).toBeTruthy();
 });
 
+test("a message with files typed while the session works waits for the current step, like one without", () => {
+  const pending: PendingMessage[] = [
+    { id: "p1", text: "この画像を見て", files: ["shot.png"], after: 1, at: 0, state: "sent", whileWorking: true },
+    { id: "p2", text: "", files: ["memo.pdf"], after: 1, at: 0, state: "sent", whileWorking: true },
+  ];
+  render(<Transcript state={loaded([said("assistant", "作業中です")])} pending={pending} onLoadOlder={() => {}} />);
+  expect(screen.getByText("この画像を見て")).toBeTruthy();
+  expect(screen.getByText("shot.png")).toBeTruthy();
+  expect(screen.getByText("memo.pdf")).toBeTruthy();
+  expect(screen.getAllByText("送信待ち（今の手順が終わったら届きます）")).toHaveLength(2);
+  expect(screen.queryByText("送信待ち（作業が終わったら送ります）")).toBeNull();
+});
+
 test("an empty conversation says so, unless a message was just sent to it", () => {
   const { rerender } = render(<Transcript state={loaded([])} onLoadOlder={() => {}} />);
   expect(screen.getByText("まだ会話がありません")).toBeTruthy();

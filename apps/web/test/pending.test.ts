@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import type { TranscriptEntry } from "@gasho/protocol";
-import { notRecordedYet, pendingShown, recorded, recordedAsSent, savedName, SENT_GRACE_MS, type PendingMessage, type SentAs } from "../src/lib/pending.ts";
+import {
+  addPending,
+  notRecordedYet,
+  pendingOf,
+  pendingShown,
+  recorded,
+  recordedAsSent,
+  savedName,
+  SENT_GRACE_MS,
+  sessionWorking,
+  settlePending,
+  type PendingMessage,
+  type SentAs,
+} from "../src/lib/pending.ts";
 
 const message = (text: string, extra: Partial<PendingMessage> = {}): PendingMessage => ({
   id: "p1",
@@ -136,4 +149,51 @@ test("a message waiting on the working server is shown while the session has mes
   // Sending and sent ones are shown until the conversation shows them (a sent one is removed after a while).
   assert.equal(pendingShown(message("あとで"), [], 0, 0, 1_000 + 10 * SENT_GRACE_MS), true);
   assert.equal(pendingShown(message("あとで", { after: 0 }), [entry("user", "あとで")], 0, 0, 1_000), false);
+});
+
+test("a message with files typed while the session works waits in Claude Code like one without, until the conversation shows it", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const key = "m\u0000attach-session";
+    sessionWorking(key, true);
+    // gasho-daemon types it at once (4rtofl/Gasho.Daemon#96) and answers "sent", not "queued".
+    const both = addPending(key, { text: "この画像を見て", files: ["画面 1.png"], after: 4 });
+    const alone = addPending(key, { text: "", files: ["a.png", "b.pdf"], after: 4 });
+    settlePending(key, both, "sent");
+    settlePending(key, alone, "sent");
+    assert.deepEqual(
+      pendingOf(key).map((p) => [p.text, p.state, p.whileWorking]),
+      [
+        ["この画像を見て", "sent", true],
+        ["", "sent", true],
+      ],
+    );
+    // Shown while the session works, however long the step takes.
+    mock.timers.tick(SENT_GRACE_MS * 5);
+    const [p1, p2] = pendingOf(key);
+    assert.ok(p1 && p2);
+    const before = [entry("user", "前の画像 @/home/u/.local/share/gasho/attachments/s1/20261207T090000-1-old.png"), entry("assistant", "見ました")];
+    const working = [...before, entry("user", "前の話"), entry("assistant", "調べています")];
+    assert.equal(pendingShown(p1, working, 0, 0, Date.now()), true);
+    assert.equal(pendingShown(p2, working, 0, 0, Date.now()), true);
+    // Claude Code records a message typed while it worked as a queued_command, which gasho-daemon shows as the user's
+    // message: its prompt as typed, the text and then the files' paths.
+    const dir = "/home/u/.local/share/gasho/attachments/s1";
+    const shown = [
+      ...working,
+      entry("user", `この画像を見て\n\n@${dir}/20261207T100000-1-画面_1.png`),
+      entry("user", `@${dir}/20261207T100001-1-a.png\n@${dir}/20261207T100001-2-b.pdf`),
+    ];
+    assert.equal(pendingShown(p1, shown, 0, 0, Date.now()), false);
+    assert.equal(pendingShown(p2, shown, 0, 0, Date.now()), false);
+    // A message whose result never came is found there too, as it was sent.
+    const sent = (text: string, files: string[]): SentAs => ({ text, files, after: 4, at: 0 });
+    assert.deepEqual(recordedAsSent([sent("この画像を見て", ["画面 1.png"]), sent("", ["a.png", "b.pdf"])], shown, 0), [4, 5]);
+    // Once the session stops, they go a while later.
+    sessionWorking(key, false);
+    mock.timers.tick(SENT_GRACE_MS);
+    assert.deepEqual(pendingOf(key), []);
+  } finally {
+    mock.timers.reset();
+  }
 });
