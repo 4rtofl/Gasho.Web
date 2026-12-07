@@ -1,5 +1,6 @@
 // The conversation of the session screen: how its entries are drawn, how it is read (a page at a time, from the newest),
 // and where it is scrolled to.
+import { readFile } from "node:fs/promises";
 import type { SentFiles } from "@gasho/protocol";
 import { fakeSession, textEntry, transcriptPage } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
@@ -236,6 +237,56 @@ test("シェルのコマンド、会話の要約、割り込み、サブエー�
   await expect(viewer).toBeVisible();
   await viewer.getByRole("button", { name: "閉じる" }).click();
   await expect(viewer).toBeHidden();
+});
+
+test("Claude が送ったただのファイル（.zip・.pdf・.csv）は、名前を押すと元と同じ中身で保存され、画像はビューアーの保存で保存される", async ({ page, hub }) => {
+  // A zip of more than one part (the Gasho server reads a file 1 MiB at a time), a PDF, and a CSV with a Japanese name.
+  const zip = Buffer.from(Array.from({ length: 2 * 1024 * 1024 + 123 }, (_, i) => (i * 7) % 251));
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+  const csv = Buffer.from("名前,数\nりんご,3\n<script>alert(1)</script>,0\n");
+  const files: Record<string, Buffer> = { "/work/gasho/out/build.zip": zip, "/work/gasho/spec.pdf": pdf, "/work/gasho/表.csv": csv };
+  await openSession(page, hub, {
+    // As gasho-daemon reads them: a file that is neither an image nor a video as application/octet-stream.
+    setup: (daemon) =>
+      daemon.handle("media.get", (msg) => {
+        const bytes = files[msg.path];
+        if (bytes) return mediaAnswer(msg, bytes, "application/octet-stream");
+        if (msg.path === "/work/gasho/shot.png") return mediaAnswer(msg, PNG, "image/png");
+        return { type: "media", requestId: msg.requestId, notFound: true };
+      }),
+    transcript: [
+      entry("assistant", [
+        {
+          type: "tool_use",
+          id: "toolu_send_files",
+          name: "SendUserFile",
+          input: "{}",
+          sent: { files: [{ path: "/work/gasho/shot.png", kind: "image" }, ...Object.keys(files).map((path) => ({ path, kind: "file" as const }))] },
+        },
+      ]),
+    ],
+  });
+  const sent = page.locator(".chat-text").getByRole("group", { name: "Claude が送ったファイル" });
+  await expect(sent.getByRole("img", { name: "shot.png" })).toBeVisible();
+
+  for (const [path, bytes] of Object.entries(files)) {
+    const name = path.split("/").pop()!;
+    const link = sent.getByRole("link", { name });
+    await expect(link).toHaveAttribute("title", `${path}（押すと保存）`);
+    const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+    expect(download.suggestedFilename()).toBe(name);
+    expect((await readFile((await download.path())!)).equals(bytes), name).toBe(true);
+  }
+  // Saving does not leave the conversation (nothing is opened in the page, not even the CSV's HTML).
+  await expect(sent.getByRole("img", { name: "shot.png" })).toBeVisible();
+
+  // An image is still shown, and saved from the viewer.
+  await sent.getByRole("button", { name: "shot.png" }).click();
+  const viewer = page.getByRole("dialog", { name: "shot.png" });
+  const [download] = await Promise.all([page.waitForEvent("download"), viewer.getByRole("link", { name: "保存" }).click()]);
+  expect(download.suggestedFilename()).toBe("shot.png");
+  expect((await readFile((await download.path())!)).equals(PNG)).toBe(true);
+  await expect(viewer).toBeVisible();
 });
 
 test("会話の読み込み中・まだ会話が無い・読み込めなかったときの文を出す", async ({ page, hub }) => {

@@ -4,11 +4,14 @@ import type { SentFile, TranscriptEntry } from "@gasho/protocol";
 import { fileName, mediaUrl, sentFilesLayout } from "../src/lib/sent-files.ts";
 import { transcriptItems } from "../src/lib/transcript-items.ts";
 
-test("an image or a video is read through the Gasho server, by the session and the file's path", () => {
+test("a file Claude sent is read through the Gasho server, by the session and the file's path", () => {
   assert.equal(
     mediaUrl("m-1", "s 1", "/tmp/claude-1000/x/ショット #1.png"),
     "/media/m-1/s%201?path=%2Ftmp%2Fclaude-1000%2Fx%2F%E3%82%B7%E3%83%A7%E3%83%83%E3%83%88%20%231.png",
   );
+  // To save it, the Gasho server is asked to give it as an attachment.
+  assert.equal(mediaUrl("m-1", "s 1", "/w/data & more.zip", { download: true }), "/media/m-1/s%201?path=%2Fw%2Fdata%20%26%20more.zip&download=1");
+  assert.equal(mediaUrl("m-1", "s 1", "/w/a.png", { download: false }), "/media/m-1/s%201?path=%2Fw%2Fa.png");
   assert.equal(fileName("/tmp/x/shot.png"), "shot.png");
   assert.equal(fileName("shot.png"), "shot.png");
   assert.equal(fileName("/"), "/");

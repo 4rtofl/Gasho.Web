@@ -120,8 +120,7 @@ export function keydown(target: Locator, init: Record<string, unknown>): Promise
 
 
 /**
- * An answer to media.get from the bytes of a file (an image or a video Claude sent), as gasho-daemon reads it part by
- * part.
+ * An answer to media.get from the bytes of a file Claude sent, as gasho-daemon reads it part by part.
  */
 export function mediaAnswer(msg: Extract<HubToDaemon, { type: "media.get" }>, bytes: Buffer, mime: string): DaemonToHub {
   const part = bytes.subarray(msg.offset, msg.offset + msg.length);
