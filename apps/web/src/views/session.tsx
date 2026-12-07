@@ -73,7 +73,7 @@ export function SessionView({
   useEffect(() => {
     if (worktree && shown) rememberOpened(worktree, sessionId);
   }, [worktree, shown, sessionId]);
-  // Where the conversation's images and videos are read from.
+  // Where the files Claude sent in the conversation are read from.
   const online = m?.connected === true;
   const source = useMemo(() => ({ machine, sessionId, online }), [machine, sessionId, online]);
   const selectable = useAnswerSelectionParts();

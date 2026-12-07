@@ -1,9 +1,10 @@
 # The end-to-end tests against the Go Gasho server (gasho-hub 1.x of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
-# 4rtofl/Gasho.Daemon), each built from its repository (gasho-hub from its tag hub-v1.2.1, whose form of updates the
-# tests follow: docs/install.md and scripts/check-update.sh of that tag; gasho-daemon from main; or the refs given),
-# which e2e/harness/gasho.ts runs in place
-# of the published packages (GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN). The Gasho server is built under two more versions
-# too, which the tests of its updates install and update between (GASHO_E2E_HUB_VERSIONS, e2e/harness/hub-service-go.ts).
+# 4rtofl/Gasho.Daemon), each built from its repository (gasho-hub from its tag hub-v1.3.1, whose form of updates the
+# tests follow: docs/install.md and scripts/check-update.sh of that tag, as of 1.2.0; and which gives a file Claude sent
+# that is neither an image nor a video as an attachment, as the tests of downloads need; gasho-daemon from main; or the
+# refs given), which e2e/harness/gasho.ts runs in place of the published packages (GASHO_E2E_HUB_BIN,
+# GASHO_E2E_DAEMON_BIN). The Gasho server is built under two more versions too, which the tests of its updates install
+# and update between (GASHO_E2E_HUB_VERSIONS, e2e/harness/hub-service-go.ts).
 # With the Go Gasho server, the screen is served by gasho-web (go/ of this checkout, built by the tests' global setup)
 # on another port, and connects to gasho-hub directly (e2e/harness/web.ts). Neither needs GitHub Packages, which ci.yml
 # cannot read. It takes long (a Rust build and every spec in two browsers): it runs when the harness or this file
@@ -19,7 +20,7 @@ on:
     inputs:
       hub-ref:
         description: 4rtofl/Gasho.Hub のブランチ・タグ・コミット
-        default: hub-v1.2.1
+        default: hub-v1.3.1
       daemon-ref:
         description: 4rtofl/Gasho.Daemon のブランチ・タグ・コミット
         default: main
@@ -51,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ matrix.repo }}
-          ref: ${{ (matrix.app == 'hub' && (inputs.hub-ref || 'hub-v1.2.1')) || (matrix.app == 'daemon' && inputs.daemon-ref) || 'main' }}
+          ref: ${{ (matrix.app == 'hub' && (inputs.hub-ref || 'hub-v1.3.1')) || (matrix.app == 'daemon' && inputs.daemon-ref) || 'main' }}
           path: src
       - if: matrix.app == 'hub'
         uses: actions/setup-go@v5

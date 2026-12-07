@@ -483,9 +483,9 @@ interface Anchor {
  * touch scroll goes on, a page that arrives waits for it to stop. `pending`: messages sent from here that the
  * conversation does not show yet; they come after its entries. `end`: what comes after them (the plugins' parts at the
  * end of the conversation, P13); it takes no room while it shows nothing. `onLoadOlder` asks for the page before what
- * is loaded. `source`: the session, to read the images and videos Claude sent from; while its working server is
- * offline, a conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of
- * Claude's answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read.
+ * is loaded. `source`: the session, to read the files Claude sent from; while its working server is offline, a
+ * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
+ * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read.
  */
 export function Transcript({
   state,

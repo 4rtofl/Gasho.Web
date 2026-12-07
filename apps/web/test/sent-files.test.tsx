@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SentFiles as Sent } from "@gasho/protocol";
 import { expect, test } from "vitest";
@@ -27,14 +27,18 @@ test("images are read from the session's working server, and open in a viewer th
   const picture = screen.getByRole<HTMLImageElement>("img", { name: "shot.png" });
   expect(picture.getAttribute("src")).toBe("/media/m%201/s1?path=%2Frepo%2Fshot.png");
   expect(screen.getByLabelText("demo.mp4").getAttribute("src")).toBe("/media/m%201/s1?path=%2Frepo%2Fdemo.mp4#t=0.001");
-  // A file that is not an image or a video is listed by its name, not opened.
+  // A file that is not an image or a video is listed by its name, to download, not opened.
   expect(screen.getByText("notes.md").closest("button")).toBeNull();
+  expect(screen.getByRole("link", { name: "notes.md" }).getAttribute("href")).toBe("/media/m%201/s1?path=%2Frepo%2Fnotes.md&download=1");
   expect(screen.getByText("画面です")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "shot.png" }));
   const viewer = screen.getByRole("dialog", { name: "shot.png" });
   expect(within(viewer).getByText("1 / 3")).toBeTruthy();
-  expect(within(viewer).getByRole("link", { name: "保存" }).getAttribute("download")).toBe("shot.png");
+  // Saved, it comes as an attachment: the screen is on another origin than the Gasho server, where `download` is not followed.
+  const save = within(viewer).getByRole("link", { name: "保存" });
+  expect(save.getAttribute("download")).toBe("shot.png");
+  expect(save.getAttribute("href")).toBe("/media/m%201/s1?path=%2Frepo%2Fshot.png&download=1");
 
   // ← and → go round the images and videos in the order Claude sent them.
   await user.keyboard("{ArrowLeft}");
@@ -70,10 +74,39 @@ test("an image that cannot be read says so in its place", () => {
 test("while the working server is offline, nothing is read and the files are listed by their names", () => {
   show({ files: [shot, notes] }, { ...online, online: false });
   expect(screen.queryByRole("img")).toBeNull();
-  expect(screen.getByText("working server がオフラインのため、画像と動画を表示できません。")).toBeTruthy();
+  expect(screen.getByText("working server がオフラインのため、画像と動画の表示とファイルの保存ができません。")).toBeTruthy();
   expect(screen.getByText("shot.png")).toBeTruthy();
   expect(screen.getByText("notes.md")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("files that are neither images nor videos are downloaded by their names", () => {
+  const zip = { path: "/repo/out/build.zip", kind: "file" } as const;
+  const csv = { path: "/repo/表.csv", kind: "file" } as const;
+  show({ files: [zip, csv] });
+  const link = screen.getByRole("link", { name: "build.zip" });
+  expect(link.getAttribute("href")).toBe("/media/m%201/s1?path=%2Frepo%2Fout%2Fbuild.zip&download=1");
+  expect(link.getAttribute("download")).toBe("build.zip");
+  expect(link.getAttribute("title")).toBe("/repo/out/build.zip（押すと保存）");
+  expect(screen.getByRole("link", { name: "表.csv" }).getAttribute("download")).toBe("表.csv");
+  expect(screen.queryByText(/オフライン/)).toBeNull();
+});
+
+test("while the working server is offline, files that are neither images nor videos are not links, and say why", () => {
+  show({ files: [notes] }, { ...online, online: false });
+  expect(screen.getByText("working server がオフラインのため、ファイルを保存できません。")).toBeTruthy();
+  expect(screen.getByText("notes.md")).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("where no session's files are read (a sample), nothing is a link, and the screen says where they are shown", () => {
+  render(<SentFiles sent={{ files: [shot] }} />);
+  expect(screen.getByText("画像と動画は、セッションの画面で表示します。")).toBeTruthy();
+  cleanup();
+  render(<SentFiles sent={{ files: [notes] }} />);
+  expect(screen.getByText("ファイルは、セッションの画面で保存します。")).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
 });
 
 test("images Claude offered as files are listed by name and still open in the viewer, and a failed call says why", async () => {

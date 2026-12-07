@@ -1,11 +1,17 @@
 // The files Claude sent to the person (a tool call's `sent`, Claude Code's SendUserFile): where the browser reads
-// the images and videos, what each file is called, and which of them are shown as they are.
+// or downloads them, what each file is called, and which of them are shown as they are.
 import type { SentFile } from "@gasho/protocol";
 import { hubUrl } from "./hub-url.ts";
 
-/** Where the browser reads an image or a video that Claude sent in a session: the Gasho server gets it from the working server. */
-export function mediaUrl(machine: string, sessionId: string, file: string): string {
-  return hubUrl(`/media/${encodeURIComponent(machine)}/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(file)}`);
+/**
+ * Where the browser reads a file that Claude sent in a session: the Gasho server gets it from the working server.
+ * `download`: to save it, not to show it. The Gasho server then gives it as an attachment (`?download=1`), as it gives
+ * any file that is neither an image nor a video anyway. A link's own `download` is not enough: the screen is served
+ * from another origin than the Gasho server's (gasho-web), and a browser does not follow it there.
+ */
+export function mediaUrl(machine: string, sessionId: string, file: string, { download = false }: { download?: boolean } = {}): string {
+  const url = `/media/${encodeURIComponent(machine)}/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(file)}`;
+  return hubUrl(download ? `${url}&download=1` : url);
 }
 
 /** The name of a file, from its path. */
