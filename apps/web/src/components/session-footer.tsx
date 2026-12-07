@@ -6,7 +6,8 @@
 // indicator clear (its safe area), right under the chat box.
 //
 // A session shows the values of its own agent only (4rtofl/Gasho.Epic#55): the context window as Claude Code's status
-// line or Codex's app-server reported it, and the Claude.ai plan's limits in a session of Claude Code alone.
+// line or Codex's app-server reported it, the Claude.ai plan's limits in a session of Claude Code, and in a session of
+// Codex the limits of the plan Codex uses (SessionInfo.codexLimits, 4rtofl/Gasho.Epic#56).
 //
 // The limits come from the status line of the working server's sessions (SessionInfo.limits) and from Claude Code's
 // get_usage, which gasho-daemon reads when a browser asks (usage.get): every 5 minutes while the footer is on screen,
@@ -21,6 +22,8 @@ import { relativeTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
 import {
   clampPercent,
+  codexLimitRows,
+  codexPlanName,
   footerRows,
   latestStatusLineLimits,
   limitsView,
@@ -70,6 +73,9 @@ function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean): vo
   }, [can, visible, open, tick, machine.id]);
 }
 
+/** The limits of the plan Codex uses, in a session of Codex. */
+const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
+
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { connected, me, memory, usage } = useAppState();
   const phone = !useMediaQuery(DESKTOP);
@@ -83,7 +89,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   const view = claude ? limitsView(known?.usage, latestStatusLineLimits(machine)) : undefined;
   const mem = machine.connected ? memory[machine.id] : undefined;
   const context = session.context;
-  const rows = footerRows(view).flatMap((row) => {
+  const rows = (claude ? footerRows(view) : codexLimitRows(codexLimitsOf(session))).flatMap((row) => {
     const percent = shownPercent(row.window, now);
     return percent === undefined ? [] : [{ row, percent }];
   });
@@ -363,8 +369,9 @@ function Limit({ row, now }: { row: LimitRow; now: number }) {
 }
 
 /**
- * The details: the context window and, in a session of Claude Code, the plan's usage limits, as the usage plugin's
- * popover showed them (and the memory, on a phone, where the footer shows only its share).
+ * The details: the context window and the plan's usage limits (Claude.ai's in a session of Claude Code, those of the
+ * plan Codex uses in a session of Codex), as the usage plugin's popover showed them (and the memory, on a phone, where
+ * the footer shows only its share).
  */
 export function UsageDetails({
   machine,
@@ -410,11 +417,24 @@ export function UsageDetails({
   const context = session.context;
   const offline = !machine.connected && <p className="text-xs text-muted-foreground">working server がオフラインです。最後に受け取った値を出しています。</p>;
   if (sessionAgent(session) !== "claude") {
+    const limits = codexLimitsOf(session);
+    const rows = codexLimitRows(limits);
+    const plan = codexPlanName(limits?.plan);
     return (
       <div className="flex flex-col gap-3">
         {phone && <Connection connected={phone.connected} deviceName={phone.deviceName} />}
         {memory && <Memory machine={machine} memory={memory} />}
         {context && <Context context={context} divided={Boolean(memory)} now={now} />}
+        {limits && rows.length > 0 && (
+          <section className={cn("flex flex-col gap-2", (context || memory) && "border-t border-border pt-3")}>
+            {rows.map((row) => (
+              <Limit key={row.key} row={row} now={now} />
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Codex{plan && `（${plan} プラン）`}から受け取った値（{relativeTime(limits.at, now)}）
+            </p>
+          </section>
+        )}
         {offline}
       </div>
     );
