@@ -179,3 +179,14 @@ test("an empty conversation says so, unless a message was just sent to it", () =
   expect(screen.queryByText("まだ会話がありません")).toBeNull();
   expect(screen.getByText("送信中…")).toBeTruthy();
 });
+
+test("a row that throws while drawing says so in its place, and the other rows are drawn", () => {
+  // React reports the error the row's boundary caught.
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  // A result whose content is not text: its fold cannot count its characters.
+  const notText = entry("user", [{ type: "tool_result", toolUseId: "gone", content: 5 as unknown as string, isError: false }]);
+  render(<Transcript state={loaded([said("user", "まえ"), notText, said("assistant", "あと")])} onLoadOlder={() => {}} />);
+  expect(screen.getAllByText("この行を表示できません")).toHaveLength(1);
+  expect(screen.getByText("まえ")).toBeTruthy();
+  expect(screen.getByText("あと")).toBeTruthy();
+});
