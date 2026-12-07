@@ -49,7 +49,7 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 | `/api/`・`/ws`・`/plugins/`・`/media/` | 404 の `{"error":"this is gasho-web","hub":"<gasho-hub の URL>"}`。gasho-hub の口なので、画面は gasho-hub へ直接取りに行く |
 | `/web/update` | gasho-web の更新（下の「更新」）。gasho-hub に登録したブラウザーだけ |
 | `/web/` の下のほか | 404（gasho-web 自身の口に取っておく） |
-| ほか | 画面のファイル。ファイルが無いパスは `index.html` |
+| ほか | 画面のファイル。ファイルが無いパスは `index.html`。`assets/` の JS と CSS は、ビルドが横に書いた `.br`・`.gz` を `Accept-Encoding` に合わせて返す（Range つきのときは元のファイル）。ETag は中身のハッシュ |
 
 設定は環境変数か `~/.config/gasho/web.env`（`GASHO_WEB_ENV` で変える。`off` で読まない。1 行に `名前=値`。シェルで決めた値が勝つ）に書く。
 
