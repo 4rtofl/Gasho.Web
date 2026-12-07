@@ -55,6 +55,7 @@ import { ActivityHeatmap } from "@/components/ui/activity-heatmap";
 import { NotificationStack, type NotificationItem } from "@/components/ui/notification-stack";
 import { MemoryMeters } from "@/components/memory-meters";
 import { CHART_BLUE, StatCard, TILE, TILE_SHADOW } from "@/components/ui/stat-card";
+import { codexOffered, sessionAgent } from "@/lib/agents";
 import { updateTo } from "@/lib/daemon-update";
 import { branchLabel, formatCost, relativeTime, repoLabel, sessionLabel, waitingText } from "@/lib/format";
 import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
@@ -307,7 +308,7 @@ export function HomeView() {
           trendLabels={tokens.labels}
           {...(tokens.previous ? { previous: tokens.previous, deltaLabel: "前の24時間と比べて" } : {})}
           goodWhen="neither"
-          period="過去24時間（サブエージェントを含む）"
+          period={`過去24時間（${countsCodex(machines) ? "Claude Code と Codex" : "サブエージェントを含む"}）`}
           format={compact}
           color={CHART_BLUE}
           className="h-full"
@@ -608,9 +609,15 @@ function TokenBreakdown({ tokens }: { tokens: TokenTrend }) {
   );
 }
 
+/**
+ * Whether the token totals may hold Codex's too: Codex can be started on a working server. The days do not say which
+ * agent used them, so what the notes say goes by the working servers.
+ */
+const countsCodex = (machines: readonly MachineInfo[]): boolean => machines.some(codexOffered);
+
 /** A year of the tokens used per day, of all working servers together; asked for when the home screen opens. */
 export function TokenHeatmap({ now }: { now: number }) {
-  const { tokenDays, tokenDaysReported } = useAppState();
+  const { tokenDays, tokenDaysReported, machines } = useAppState();
   useEffect(() => {
     requestTokenDays();
     return onConnected(requestTokenDays);
@@ -629,7 +636,11 @@ export function TokenHeatmap({ now }: { now: number }) {
   return (
     <>
       <ActivityHeatmap data={data} endDate={tokenDayOf(now)} unit="トークン" format={compact} />
-      <p className="mt-2 text-[11px] text-muted-foreground">日本時間で1日を区切っています（サブエージェントを含む）。</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">
+        {countsCodex(machines)
+          ? "日本時間で1日を区切っています。Claude Code はサブエージェントを含み、Codex はサブエージェントを除きます。"
+          : "日本時間で1日を区切っています（サブエージェントを含む）。"}
+      </p>
     </>
   );
 }
@@ -729,7 +740,10 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
         {s.ultracode && <Chip className="bg-violet-500/15 text-violet-200">Ultracode</Chip>}
         {s.pendingInputs ? <Chip className="bg-amber-500/10 text-amber-300">送信待ち {s.pendingInputs}</Chip> : null}
         {s.tokens && sumUsage(s.tokens) > 0 && (
-          <span className="ml-auto tabular-nums" title="このセッションでこれまでに使ったトークン（サブエージェントを含む）">
+          <span
+            className="ml-auto tabular-nums"
+            title={`このセッションでこれまでに使ったトークン（サブエージェント${sessionAgent(s) === "codex" ? "を除く" : "を含む"}）`}
+          >
             {compact(sumUsage(s.tokens))} トークン
           </span>
         )}
