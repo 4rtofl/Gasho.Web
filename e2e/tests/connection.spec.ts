@@ -1,8 +1,9 @@
 // The page's connection to the Gasho server: what it tells while the connection is down, what it reads again once it is
-// back, what sending does meanwhile, when it connects again without waiting, and a browser revoked elsewhere.
+// back, what sending does meanwhile, when it connects again without waiting, a browser revoked elsewhere, and which
+// pages are sent what is added to a conversation.
 import type { Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { commandResult, type FakeDaemon, fakeSession, textEntry } from "../harness/index.ts";
+import { commandResult, type FakeDaemon, fakeSession, gashoVersion, runsGo, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { expectConnection, onPhone, routeConnection } from "./screen.ts";
 
@@ -19,6 +20,12 @@ const SCROLL_TO_TOP = `(() => {
   boxes.at(-1)?.scrollTo({ top: 0 });
 })()`;
 const countOf = (d: FakeDaemon, type: HubToDaemon["type"]) => d.received.filter((m) => m.type === type).length;
+
+/** gasho-hub sends what is added to a conversation to the pages that show it only, from 1.12.0 (4rtofl/Gasho.Hub#56). */
+const sendsToPagesShowing = () => {
+  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
+  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 12));
+};
 
 async function openSession(page: Page, d: FakeDaemon): Promise<void> {
   await page.goto(sessionUrl(d));
@@ -70,11 +77,73 @@ test("つなぎ直したあと、開いていた会話と、読み込み中だ�
 
   await expect(page.getByText("つなぎ直してから読んだ中身")).toBeVisible();
   expect(conn.made).toBe(2);
-  await expect.poll(() => countOf(d, "transcript.get")).toBeGreaterThan(before);
   expect(countOf(d, "git.graph.get")).toBe(2);
   expect(countOf(d, "dir.get")).toBe(2);
-  // On a phone the file takes the session's place.
-  if (!onPhone(page)) await expect(page.getByText("切れているあいだの会話")).toBeVisible();
+  // On a phone the file takes the session's place: the conversation is read again once it is shown again.
+  if (onPhone(page)) await page.evaluate(`location.hash = ${JSON.stringify(sessionUrl(d).slice(1))}`);
+  await expect.poll(() => countOf(d, "transcript.get")).toBeGreaterThan(before);
+  await expect(page.getByText("切れているあいだの会話")).toBeVisible();
+});
+
+test("つなぎ直したとき、表示していない会話は読み直さず、開き直したときに読む", async ({ page, hub }) => {
+  const d = await hub.fakeDaemon({
+    name: "mac",
+    sessions: [fakeSession({ sessionId: SESSION, cwd: "/work/gasho", name: "e2e-session" })],
+    transcripts: { [SESSION]: [textEntry("assistant", "切れる前の会話")] },
+  });
+  // The types of what the page sends, on each of its connections.
+  const sent: string[] = [];
+  page.on("websocket", (ws) => ws.on("framesent", (f) => sent.push(String(JSON.parse(String(f.payload)).type))));
+  const conn = await routeConnection(page);
+  await openSession(page, d);
+  await expect(page.getByText("切れる前の会話")).toBeVisible();
+  await page.evaluate(`location.hash = "#/"`);
+  await expect(page.getByRole("main").getByText("1 台の working server・1 セッション")).toBeVisible();
+
+  await conn.drop();
+  const from = sent.length;
+  d.append(SESSION, [textEntry("assistant", "切れているあいだの会話")]);
+  // The conversations shown are read again right after transcript.watch is sent: none is.
+  await expect.poll(() => sent.slice(from)).toContain("transcript.watch");
+  expect(sent.slice(from)).not.toContain("transcript.get");
+  await page.evaluate(`location.hash = ${JSON.stringify(sessionUrl(d).slice(1))}`);
+  await expect(page.getByText("切れているあいだの会話")).toBeVisible();
+});
+
+test("会話の追記は、その会話を開いている画面にだけ届く", async ({ page, hub, browser }) => {
+  test.skip(!sendsToPagesShowing(), "会話を開いている画面にだけ追記を送る gasho-hub（1.12.0 から。GASHO_E2E_HUB_BIN）が要る");
+  const d = await hub.fakeDaemon({
+    name: "mac",
+    sessions: [fakeSession({ sessionId: SESSION, cwd: "/work/gasho", name: "e2e-session" })],
+    transcripts: { [SESSION]: [textEntry("assistant", "開いた会話")] },
+  });
+  // Another browser on the home screen, which keeps the types of what the Gasho server sends it.
+  const context = await browser.newContext({ baseURL: hub.screenUrl, viewport: page.viewportSize() });
+  try {
+    await context.addCookies([await hub.browserCookie("e2e-other")]);
+    const home = await context.newPage();
+    const told: string[] = [];
+    let watching = false;
+    home.on("websocket", (ws) => {
+      ws.on("framereceived", (f) => told.push(String(JSON.parse(String(f.payload)).type)));
+      ws.on("framesent", (f) => (watching ||= String(f.payload).includes('"transcript.watch"')));
+    });
+    await home.goto("/");
+    await expect(home.getByRole("main").getByText("1 台の working server・1 セッション")).toBeVisible();
+    await expect.poll(() => watching).toBe(true);
+
+    await openSession(page, d);
+    await expect(page.getByText("開いた会話")).toBeVisible();
+    d.append(SESSION, [textEntry("assistant", "開いている画面にだけ届く")]);
+    await expect(page.getByText("開いている画面にだけ届く")).toBeVisible();
+    // Sent to every page after the append: what was sent to the home screen before it has come.
+    const machines = told.filter((t) => t === "machine").length;
+    d.updateSession(SESSION, { title: "あとの知らせ" });
+    await expect.poll(() => told.filter((t) => t === "machine").length).toBeGreaterThan(machines);
+    expect(told).not.toContain("transcript.append");
+  } finally {
+    await context.close();
+  }
 });
 
 test("接続が切れているあいだに指示を送ると「Gasho サーバーにつながっていません。」が出て、指示は入力欄に残る", async ({ page, hub }) => {

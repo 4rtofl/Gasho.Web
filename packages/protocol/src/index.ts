@@ -1410,6 +1410,12 @@ export type HubToClient =
 // browser -> gasho-hub
 export type ClientToHub =
   | { type: "transcript.get"; machine: string; sessionId: string; before?: number; limit: number }
+  /**
+   * The conversations the page shows now (up to 100), in place of those it said before: the Gasho server sends it the
+   * transcript.append of these only (gasho-hub 1.12.0 and later; 4rtofl/Gasho.Hub docs/transcripts.md). A page that
+   * never says it is sent every transcript.append, as is one connected again until it says it again.
+   */
+  | { type: "transcript.watch"; sessions: { machine: string; sessionId: string }[] }
   /** `repo`: one of the session's `repos` (its path); omitted for the repository of the session's folder. */
   | { type: "git.graph.get"; machine: string; sessionId: string; repo?: string }
   /**

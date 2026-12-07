@@ -28,7 +28,7 @@ import { go, type SessionPanel } from "@/lib/route";
 import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-header";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
-import { loadTranscript, sendCommand, type SentResult, transcriptKey, type TranscriptState, useAppState } from "@/lib/store";
+import { loadTranscript, sendCommand, type SentResult, showTranscript, transcriptKey, type TranscriptState, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, useAnswerSelectionParts, useComposerFooterParts } from "@/plugins/parts";
@@ -65,6 +65,8 @@ export function SessionView({
   // Gasho shows only the sessions it started.
   const shown = s?.managed === true;
 
+  // Before the conversation is loaded: what is added to it after the page was read is sent to this page.
+  useEffect(() => (shown ? showTranscript(machine, sessionId) : undefined), [machine, sessionId, shown]);
   useEffect(() => {
     if (m?.connected && shown) loadTranscript(machine, sessionId);
   }, [machine, sessionId, m?.connected, shown]);
