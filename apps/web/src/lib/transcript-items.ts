@@ -5,11 +5,12 @@
 // compaction (where Claude Code summarized the conversation, and the summary).
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { shellCommand, shellOutput } from "./shell.ts";
+import type { LoadedEntry } from "./transcript-page.ts";
 
 export type ToolUse = Extract<TranscriptBlock, { type: "tool_use" }>;
 
 export type TranscriptItem =
-  | { kind: "entry"; key: string; entry: TranscriptEntry }
+  | { kind: "entry"; key: string; entry: LoadedEntry }
   /** Two or more tool calls in a row, oldest first. */
   | { kind: "tools"; key: string; calls: ToolUse[]; isSidechain: boolean }
   /**
@@ -40,12 +41,12 @@ function userText(e: TranscriptEntry | undefined): string | undefined {
  * without a uuid; a group takes its key from its first entry, so it keeps its key (and stays open) as calls are added.
  */
 export function transcriptItems(
-  entries: readonly TranscriptEntry[],
+  entries: readonly LoadedEntry[],
   start: number,
   called: (id: string | undefined) => boolean,
 ): TranscriptItem[] {
   const items: TranscriptItem[] = [];
-  let run: { key: string; entries: { key: string; entry: TranscriptEntry }[]; calls: ToolUse[]; isSidechain: boolean } | undefined;
+  let run: { key: string; entries: { key: string; entry: LoadedEntry }[]; calls: ToolUse[]; isSidechain: boolean } | undefined;
   const endRun = (): void => {
     if (!run) return;
     if (run.calls.length > 1) items.push({ kind: "tools", key: `tools:${run.key}`, calls: run.calls, isSidechain: run.isSidechain });
@@ -56,6 +57,12 @@ export function transcriptItems(
     const entry = entries[i]!;
     const key = entry.uuid || `i${start + i}`;
     const { blocks } = entry;
+    // One that cannot be drawn says so in its place (it has no blocks, which would leave it out).
+    if (entry.unreadable) {
+      endRun();
+      items.push({ kind: "entry", key, entry });
+      continue;
+    }
     if (blocks.every((b) => b.type === "tool_result" && called(b.toolUseId))) continue;
     if (entry.compaction) {
       endRun();

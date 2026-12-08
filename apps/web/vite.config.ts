@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
+import zlib from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -16,6 +19,19 @@ const hub = process.env.GASHO_HUB_DEV ?? "http://127.0.0.1:7740";
  */
 const build = process.env.GASHO_WEB_BUILD || `local-${randomUUID().slice(0, 8)}`;
 
+/** The JS and CSS that gasho-web may send compressed: each gets <file>.gz and <file>.br beside it (go/internal/files). */
+const COMPRESSED = /^assets\/[^/]+\.(js|css)$/;
+const gzip = promisify(zlib.gzip);
+const brotli = promisify(zlib.brotliCompress);
+
+async function compress(file: string): Promise<void> {
+  const data = await fs.readFile(file);
+  const { BROTLI_PARAM_QUALITY, BROTLI_MAX_QUALITY, BROTLI_PARAM_MODE, BROTLI_MODE_TEXT, BROTLI_PARAM_SIZE_HINT, Z_BEST_COMPRESSION } = zlib.constants;
+  const params = { [BROTLI_PARAM_QUALITY]: BROTLI_MAX_QUALITY, [BROTLI_PARAM_MODE]: BROTLI_MODE_TEXT, [BROTLI_PARAM_SIZE_HINT]: data.length };
+  const [gz, br] = await Promise.all([gzip(data, { level: Z_BEST_COMPRESSION }), brotli(data, { params })]);
+  await Promise.all([fs.writeFile(`${file}.gz`, gz), fs.writeFile(`${file}.br`, br)]);
+}
+
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
@@ -25,6 +41,16 @@ export default defineConfig(({ command }) => ({
       apply: "build",
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "build.json", source: `${JSON.stringify({ build, hubProtocol: PROTOCOL_RANGE })}\n` });
+      },
+    },
+    {
+      name: "gasho-compress",
+      apply: "build",
+      // From the files as written, so that what is compressed is what gasho-web would send uncompressed.
+      async writeBundle(options, bundle) {
+        const dir = options.dir;
+        if (!dir) throw new Error("gasho-compress: the build has no output folder");
+        await Promise.all(Object.keys(bundle).filter((name) => COMPRESSED.test(name)).map((name) => compress(path.join(dir, name))));
       },
     },
   ],
