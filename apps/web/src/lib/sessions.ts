@@ -1,6 +1,6 @@
 // Gasho shows only the sessions it started (from its own launcher). Others running on a working server are only listed
 // above the tabs of their worktree, to be ended there and opened again from Gasho (see outside-sessions).
-import type { FolderRepo, GashoNotification, GitHubRepo, MachineInfo, RegisteredRepo, SessionInfo, SessionStatus } from "@gasho/protocol";
+import type { FolderRepo, GashoNotification, GitHubRepo, MachineInfo, NotificationKind, RegisteredRepo, SessionInfo, SessionStatus } from "@gasho/protocol";
 import { basename } from "./format.ts";
 
 /** A session's worktree that says its folder and its repository, or none. */
@@ -58,9 +58,12 @@ export interface Dot {
 
 const unreadKey = (machine: string, sessionId: string) => [machine, sessionId].join("\u001f");
 
-/** The sessions that have a notification not read yet, for sessionDot and worktreeDot. */
-export function unreadSessions(notifications: GashoNotification[]): ReadonlySet<string> {
-  return new Set(notifications.flatMap((n) => (n.read ? [] : [unreadKey(n.machine, n.sessionId)])));
+/** Whether a notification is of a kind the home shows (`kinds`: ServerInfo.homeNotificationKinds; absent: all). */
+const homeKind = (n: GashoNotification, kinds: readonly NotificationKind[] | undefined) => !kinds || kinds.includes(n.kind);
+
+/** The sessions that have a notification not read yet of a kind the home shows, for sessionDot and worktreeDot. */
+export function unreadSessions(notifications: GashoNotification[], kinds: readonly NotificationKind[] | undefined): ReadonlySet<string> {
+  return new Set(notifications.flatMap((n) => (n.read || !homeKind(n, kinds) ? [] : [unreadKey(n.machine, n.sessionId)])));
 }
 
 /** The ids a session's notifications came under: its own, and those it had before /clear. */
@@ -384,8 +387,9 @@ export function unreadOfSession(notifications: GashoNotification[], machines: Ma
   return notifications.filter((n) => !n.read && n.machine === machine && ids.includes(n.sessionId));
 }
 
-/** A notification is shown unless it is about a session known to have been started elsewhere. */
-export function notificationShown(n: GashoNotification, machines: MachineInfo[]): boolean {
+/** A notification is shown on the home if it is of a kind the home shows and not about a session known to have been started elsewhere. */
+export function notificationShown(n: GashoNotification, machines: MachineInfo[], kinds: readonly NotificationKind[] | undefined): boolean {
+  if (!homeKind(n, kinds)) return false;
   const s = machines.find((m) => m.id === n.machine)?.sessions.find((x) => x.sessionId === n.sessionId);
   return !s || Boolean(s.managed);
 }

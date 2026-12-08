@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { GashoNotification, MachineInfo, SessionInfo } from "@gasho/protocol";
+import type { GashoNotification, MachineInfo, NotificationKind, SessionInfo } from "@gasho/protocol";
 import {
   forgetStarting,
   movedSession,
   narrowWorktrees,
+  notificationShown,
   rememberedOf,
   rememberStarting,
   repoChoices,
@@ -225,12 +226,12 @@ test("the worktrees narrowed to the repositories picked keep their order; none p
 });
 
 test("a worktree's dot is its most pressing session's, gray without sessions, and a bell while a session of it has an unread notification", () => {
-  const note = (machine: string, sessionId: string, read: boolean): GashoNotification => ({
-    id: `${machine}-${sessionId}-${read}`,
+  const note = (machine: string, sessionId: string, read: boolean, kind: NotificationKind = "done"): GashoNotification => ({
+    id: `${machine}-${sessionId}-${read}-${kind}`,
     machine,
     sessionId,
     at: 0,
-    kind: "done",
+    kind,
     title: "",
     read,
   });
@@ -242,8 +243,8 @@ test("a worktree's dot is its most pressing session's, gray without sessions, an
     session("c", { cwd: "/src/lib", worktree: lib, status: "idle" }),
   ]);
   const gone = { machine: "mac", path: "/src/old", label: "feat/old", subfolders: true };
-  const dots = (notes: GashoNotification[], machines = [mac]) => {
-    const unread = unreadSessions(notes);
+  const dots = (notes: GashoNotification[], machines = [mac], kinds?: NotificationKind[]) => {
+    const unread = unreadSessions(notes, kinds);
     return worktreesByLastUse(machines, [gone]).map((w) => `${w.label} ${w.path}: ${worktreeDot(w, unread).status} ${worktreeDot(w, unread).unread}`);
   };
 
@@ -265,7 +266,14 @@ test("a worktree's dot is its most pressing session's, gray without sessions, an
     "main /src/lib: unknown true",
     "feat/old /src/old: unknown false",
   ]);
-  assert.deepEqual(sessionDot(offline, offline.sessions[2]!, unreadSessions([note("mac", "c", false)])), { status: "unknown", unread: true });
+  assert.deepEqual(sessionDot(offline, offline.sessions[2]!, unreadSessions([note("mac", "c", false)], undefined)), { status: "unknown", unread: true });
+  // Only the kinds the home shows ring it (4rtofl/Gasho.Epic#165).
+  const kindsOff = [note("mac", "a", false), note("mac", "c", false, "error")];
+  assert.deepEqual(dots(kindsOff, [mac], ["permission", "error"]), [
+    "main /src/app: busy false",
+    "main /src/lib: idle true",
+    "feat/old /src/old: none false",
+  ]);
   // After /clear, what came under the id from before rings the bell of the session it went on as.
   const cleared = machine("mac", [session("a2", { cwd: "/src/app", worktree: app, previousSessionIds: ["a"] })]);
   assert.equal(dots([note("mac", "a", false)], [cleared])[0], "main /src/app: idle true");
@@ -321,6 +329,16 @@ test("an open session reads its unread notifications, those under an id it had b
   assert.deepEqual(unreadOfSession(notes, machines, "mac", "b").map((n) => n.id), ["1", "2"]);
   // Open on an id no session lists (the page has not gone on to the new id yet): those under that id.
   assert.deepEqual(unreadOfSession(notes, machines, "mac", "a").map((n) => n.id), ["1"]);
+});
+
+test("the home shows the notifications of the kinds turned on there, all until they are told, and none of a session started elsewhere", () => {
+  const note = (id: string, sessionId: string, kind: NotificationKind): GashoNotification => ({ id, machine: "mac", sessionId, at: 0, kind, title: "", read: false });
+  const machines = [machine("mac", [session("a"), session("out", { managed: false })])];
+  const notes = [note("1", "a", "done"), note("2", "a", "permission"), note("3", "a", "error"), note("4", "out", "error")];
+  const shown = (kinds: NotificationKind[] | undefined) => notes.filter((n) => notificationShown(n, machines, kinds)).map((n) => n.id);
+  assert.deepEqual(shown(undefined), ["1", "2", "3"]);
+  assert.deepEqual(shown(["permission", "error"]), ["2", "3"]);
+  assert.deepEqual(shown([]), []);
 });
 
 test("a hibernated session has the dot of an idle one, and so has its worktree; one coming back works", () => {

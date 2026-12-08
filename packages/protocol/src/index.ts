@@ -779,6 +779,12 @@ export interface ServerInfo {
    */
   defaultModel?: SessionModel;
   /**
+   * The kinds of notification the home lists and counts, and the bells of the sidebar and the tabs ring for, the same
+   * for every browser. Notifications of the other kinds are still made, kept and read as before. Absent from an older
+   * Gasho server: all.
+   */
+  homeNotificationKinds?: NotificationKind[];
+  /**
    * Its writes to its database (hub.db) fail (a full disk, an I/O error, no permission): what it relays still goes on,
    * but the events, notifications, records of operations and working servers as last seen are not kept meanwhile.
    * Absent while the writes work, and from an older Gasho server.
@@ -1522,6 +1528,8 @@ export type ClientToHub =
   | { type: "defaultEffort.set"; requestId: string; effort?: EffortLevel }
   /** Changes the model a new session of Claude Code starts with; without `model` (or "default"), Claude Code's own default. */
   | { type: "defaultModel.set"; requestId: string; model?: SessionModel }
+  /** Changes the kinds of notification the home shows, for every browser (ServerInfo.homeNotificationKinds; as defaultAgent.set). */
+  | { type: "homeNotificationKinds.set"; requestId: string; kinds: NotificationKind[] }
   /**
    * Names a worktree of a working server, for every browser (MachineInfo.worktreeNames), or takes its name away (no
    * `name`, or only spaces): it shows its branch again. Answered with server.result. Also while the working server is offline.
