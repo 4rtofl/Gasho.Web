@@ -2,9 +2,12 @@
 // Code shows its own dialog meanwhile; a request answered there leaves this list on its own.
 // Claude's questions (AskUserQuestion) and a plan to approve (ExitPlanMode) have cards of their own: Claude Code takes
 // them only with the answers, or the plan, so that "allow" alone would leave its dialog open.
-import { ChevronRight, ClipboardList, MessageCircleQuestion, ShieldAlert } from "lucide-react";
+// A question that can no longer be answered from here (its hook timed out, or never reached gasho-daemon) is shown
+// with the way to answer it in the session's terminal instead; answered there, it leaves the list as the others do.
+import { ChevronRight, ClipboardList, ExternalLink, MessageCircleQuestion, ShieldAlert, SquareTerminal } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { AgentKind, AskedQuestion, MachineInfo, PermissionRequestInfo, QuestionAnswer, SessionCommand, SessionInfo } from "@gasho/protocol";
+import { CommandLine } from "@/components/command-line";
 import { MarkdownText } from "@/components/markdown";
 import { AGENT_SPEAKER, sessionAgent } from "@/lib/agents";
 import { sendCommand } from "@/lib/store";
@@ -21,7 +24,9 @@ export function PermissionRequests({ machine, session }: { machine: MachineInfo;
   return (
     <div className="mb-2 min-h-0 space-y-2 overflow-y-auto">
       {requests.map((r) =>
-        r.questions ? (
+        unanswerable(r) ? (
+          <TerminalAnswerCard key={r.id} session={session} request={r} reason={r.unanswerable} agent={agent} />
+        ) : r.questions ? (
           <QuestionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} questions={r.questions} agent={agent} />
         ) : r.plan !== undefined ? (
           <PlanCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} plan={r.plan} />
@@ -29,6 +34,92 @@ export function PermissionRequests({ machine, session }: { machine: MachineInfo;
           <PermissionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} agent={agent} />
         ),
       )}
+    </div>
+  );
+}
+
+/**
+ * Why a request can no longer be answered from Gasho, when it cannot: any word gasho-hub passes on, those of a later
+ * one too (the card then says only that it is to be answered in the terminal).
+ */
+function unanswerable(r: PermissionRequestInfo): r is PermissionRequestInfo & { unanswerable: string } {
+  const why: unknown = r.unanswerable;
+  return typeof why === "string" && why !== "";
+}
+
+/** What the card says of a question that can no longer be answered from Gasho, by why. */
+export function unanswerableText(reason: string): string {
+  switch (reason) {
+    case "expired":
+      return "質問の待ち時間が切れたため、Gasho からは答えられなくなりました。端末で答えてください。";
+    case "undelivered":
+      return "この質問は Gasho に届かなかったため、Gasho からは答えられません。端末で答えてください。";
+    default:
+      return "この質問は Gasho から答えられなくなりました。端末で答えてください。";
+  }
+}
+
+/** The command that shows a session's terminal on its working server: `gasho-daemon attach` lists them without a name. */
+export const attachCommand = (terminal: string | undefined) => (terminal ? `gasho-daemon attach ${terminal}` : "gasho-daemon attach");
+
+/**
+ * A question to answer in the session's terminal: what it asks, read only, and how to open the terminal (the command
+ * that attaches to it on the working server) or the official app. Nothing is answered from here.
+ */
+function TerminalAnswerCard({ session, request: r, reason, agent = "claude" }: { session: SessionInfo; request: PermissionRequestInfo; reason: string; agent?: AgentKind }) {
+  const terminal = session.terminal;
+  return (
+    <div className={cn(CARD, "border-amber-500/40")}>
+      <div className="flex items-center gap-2 px-3 pt-2.5 text-xs text-amber-300">
+        <MessageCircleQuestion className="size-4 shrink-0 text-amber-400" />
+        {r.toolName === "AskUserQuestion" || r.questions ? `${AGENT_SPEAKER[agent]} からの質問` : r.toolName}
+        <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium">端末で答える</span>
+      </div>
+      <p className="px-3 pt-1 text-xs text-foreground">{unanswerableText(reason)}</p>
+      {r.questions && r.questions.length > 0 && (
+        <div className="mx-3 mt-2 max-h-[30vh] space-y-3 overflow-y-auto rounded-lg border border-border bg-black/20 px-3 py-2">
+          {r.questions.map((q, i) => (
+            <div key={i} className="min-w-0">
+              {q.header && <span className="mb-1 inline-block rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">{q.header}</span>}
+              <p className="whitespace-pre-wrap break-words font-medium text-foreground">{q.question}</p>
+              {q.options.length > 0 && (
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                  {q.options.map((o, k) => (
+                    <li key={k} className="break-words">
+                      {o.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="px-3 pt-2.5 pb-2.5 text-xs text-muted-foreground">
+        <p className="flex items-center gap-1.5">
+          <SquareTerminal className="size-3.5 shrink-0" />
+          {terminal
+            ? "working server で次のコマンドを実行すると、このセッションの端末が開きます（Ctrl+] で抜けます）。"
+            : "working server で次のコマンドを実行すると、セッションの端末の一覧が出ます。"}
+        </p>
+        <CommandLine command={attachCommand(terminal)} />
+        {!terminal && (
+          <p className="mt-1.5 break-all">
+            一覧からこのセッションのフォルダー（{session.cwd}）の名前を選び、<code className="font-mono">gasho-daemon attach &lt;名前&gt;</code> で開いてください（Ctrl+] で抜けます）。
+          </p>
+        )}
+        {session.bridgeSessionId && (
+          <a
+            href={`https://claude.ai/code/${session.bridgeSessionId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
+          >
+            <ExternalLink className="size-3.5" />
+            公式アプリで開く
+          </a>
+        )}
+      </div>
     </div>
   );
 }

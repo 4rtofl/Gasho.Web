@@ -194,3 +194,54 @@ test("a plan is approved in the mode chosen, or sent back with what to change", 
   expect(hub.commands()).toHaveLength(3);
   expect(hub.commands().at(-1)).toMatchObject({ permissionId: "plan-1", decision: "deny", message: "テストを先に書く  \n型も足す" });
 });
+
+const asked = { question: "どの方式にしますか？", header: "方式", options: [{ label: "A 案" }, { label: "B 案" }] };
+
+function showIn(r: PermissionRequestInfo, extra: Parameters<typeof session>[1] = {}) {
+  const s = session("s1", { status: "waiting", cwd: "/work/gasho", permissionRequests: [r], ...extra });
+  return render(<PermissionRequests machine={machine("m1", [s])} session={s} />);
+}
+
+test("a question whose hook timed out is shown to be answered in the terminal, with the command that opens it, and takes no answer", async () => {
+  await connectHub();
+  showIn(request({ toolName: "AskUserQuestion", questions: [asked], unanswerable: "expired" }), { terminal: "gasho-gasho-1a2b", bridgeSessionId: "session_01abc" });
+  expect(screen.getByText("Claude からの質問")).toBeTruthy();
+  expect(screen.getByText("質問の待ち時間が切れたため、Gasho からは答えられなくなりました。端末で答えてください。")).toBeTruthy();
+  // What it asks, read only.
+  expect(screen.getByText("どの方式にしますか？")).toBeTruthy();
+  expect(screen.getByText("B 案")).toBeTruthy();
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  for (const name of ["回答する", "答えずに止める", "許可", "拒否"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  // The terminal, opened with the session's own name.
+  expect(screen.getByRole("button", { name: /gasho-daemon attach gasho-gasho-1a2b/ })).toBeTruthy();
+  expect(screen.getByText(/このセッションの端末が開きます/)).toBeTruthy();
+  expect(screen.getByRole<HTMLAnchorElement>("link", { name: "公式アプリで開く" }).href).toBe("https://claude.ai/code/session_01abc");
+});
+
+test("without the terminal's name, the card tells how to find it in the list, and without the official app, no link", async () => {
+  await connectHub();
+  showIn(request({ toolName: "AskUserQuestion", questions: [asked], unanswerable: "undelivered" }));
+  expect(screen.getByText("この質問は Gasho に届かなかったため、Gasho からは答えられません。端末で答えてください。")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^gasho-daemon attach$/ })).toBeTruthy();
+  expect(screen.getByText(/一覧からこのセッションのフォルダー（\/work\/gasho）の名前を選び/)).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "公式アプリで開く" })).toBeNull();
+});
+
+test("a word of a later gasho-hub still turns the card into the terminal's, and it wins over answering as a message", async () => {
+  await connectHub();
+  showIn(request({ toolName: "AskUserQuestion", questions: [asked], answerAsMessage: true, unanswerable: "somethingNew" as never }));
+  expect(screen.getByText("この質問は Gasho から答えられなくなりました。端末で答えてください。")).toBeTruthy();
+  expect(screen.queryByText(/答えを次の発言として/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "回答する" })).toBeNull();
+});
+
+test("from a gasho-hub that does not say it (nor an empty word), the question is answered from the card as before", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub();
+  showIn(request({ toolName: "AskUserQuestion", questions: [asked], unanswerable: "" as never }));
+  expect(screen.queryByText(/端末で答えてください/)).toBeNull();
+  await user.click(screen.getByRole("radio", { name: "B 案" }));
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  expect(hub.commands().at(-1)).toMatchObject({ type: "permission.answer", permissionId: "perm-1", decision: "allow", answers: [{ picked: [1] }] });
+});
