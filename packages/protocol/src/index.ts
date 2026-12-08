@@ -773,6 +773,22 @@ export interface ServerInfo {
    * Absent: Claude Code's own default model.
    */
   defaultModel?: SessionModel;
+  /**
+   * Its writes to its database (hub.db) fail (a full disk, an I/O error, no permission): what it relays still goes on,
+   * but the events, notifications, records of operations and working servers as last seen are not kept meanwhile.
+   * Absent while the writes work, and from an older Gasho server.
+   */
+  dbWriteFailed?: DbWriteFailure;
+}
+
+/** How the writes of the Gasho server to its database fail. */
+export interface DbWriteFailure {
+  /** When they began to fail (ms since the epoch). */
+  since: number;
+  /** When one last failed (ms since the epoch); told again a minute after the last time at the earliest. */
+  at: number;
+  /** Why it failed (the database's error). */
+  error: string;
 }
 
 /** The latest published versions, as the Gasho server last looked them up on the package registry. */
@@ -1377,9 +1393,16 @@ export type HubToClient =
       /**
        * The Gasho server's records of what it was asked to do (the events named Gasho:…) of the last 48 hours, or the
        * latest ones when fewer, oldest first; `events` holds only the latest of them among the hooks (absent from an
-       * older Gasho server).
+       * older Gasho server). Only the latest 20 to a screen that asked for them (/ws/client?operations=latest) of a
+       * Gasho server that tells `sentAt`.
        */
       operations?: MachineHookEvent[];
+      /**
+       * The times of the instructions sent from Gasho (Gasho:session.input) of the last 48 hours, the latest 2000 at
+       * most, oldest first: to a screen that asked for the latest operations only, which counts the instructions from
+       * them (absent from an older Gasho server, whose operations hold them).
+       */
+      sentAt?: number[];
       /** The installed plugins (absent from a Gasho server without plugins). */
       plugins?: PluginInfo[];
       /** The catalog of plugins that can be added, as last read (absent from a Gasho server without plugins). */
@@ -1624,7 +1647,7 @@ export type SessionCommand =
   | { type: "session.rename"; sessionId: string; name: string }
   /**
    * Starts a copy of a session started from Gasho, with its conversation so far, in the same folder
-   * (`claude --resume <id> --fork-session`). The session itself goes on as it was.
+   * (`claude --resume <id> --fork-session`, or Codex's thread/fork). The session itself goes on as it was.
    */
   | { type: "session.fork"; sessionId: string; name?: string }
   /**
@@ -1634,8 +1657,8 @@ export type SessionCommand =
    */
   | { type: "session.remove"; sessionId: string; via?: string }
   /**
-   * The conversations Claude Code keeps for the folder `cwd` (with `subfolders`, also for the folders inside it) that
-   * no Claude Code has open now, the latest first (`history`). Only reads; the operations log does not record it.
+   * The conversations Claude Code and Codex keep for the folder `cwd` (with `subfolders`, also for the folders inside
+   * it) that no session has open now, the latest first (`history`). Only reads; the operations log does not record it.
    */
   | { type: "session.history"; cwd: string; subfolders?: boolean }
   /**
@@ -1646,7 +1669,8 @@ export type SessionCommand =
   | { type: "session.skills"; sessionId: string }
   /**
    * Opens a conversation of session.history again in its folder, as a session started from Gasho
-   * (`claude --remote-control=<name> --resume <id>`). Its name is the conversation's.
+   * (`claude --remote-control=<name> --resume <id>`, or Codex's thread/resume for a thread of Codex). Its name is the
+   * conversation's.
    */
   | { type: "session.resume"; sessionId: string }
   /** Brings a hibernated session back (`SessionInfo.hibernation`) without sending it anything. */
@@ -1752,13 +1776,16 @@ export interface SkillInfo {
   description?: string;
 }
 
-/** A conversation Claude Code keeps on a working server, which no Claude Code has open now. */
+/** A conversation Claude Code or Codex keeps on a working server, which no session has open now. */
 export interface PastConversation {
+  /** Claude Code's session id, or Codex's thread id. */
   sessionId: string;
-  /** Its name (/rename), or the title Claude Code gave it, or the start of its first message. */
+  /** Whose conversation it is. Absent from a gasho-daemon that lists only Claude Code's: it is Claude Code's. */
+  agent?: AgentKind;
+  /** Its name (/rename, or Codex's thread name), or the title Claude Code gave it, or the start of its first message. */
   title?: string;
   /** The folder it ran in. */
   cwd: string;
-  /** When its transcript was last written (ms since the epoch). */
+  /** When its transcript or thread was last written (ms since the epoch). */
   lastActivityAt: number;
 }

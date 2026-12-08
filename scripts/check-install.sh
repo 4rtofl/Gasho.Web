@@ -8,7 +8,7 @@
 #     release in place and sets the service up, but does not start it; once the port is free, the service starts
 #   - the release: versions/<version>/ (gasho-web and web/), `current`, ~/.local/bin/gasho-web, the service's file (which
 #     runs current's gasho-web); the service's gasho-web says its version (/web/config.json), says where gasho-hub is
-#     (/.well-known/gasho-hub), and serves the screen
+#     (/.well-known/gasho-hub), and serves the screen (its JS gzipped to a request that accepts it)
 #   - install.sh again: it is installed already (0)
 #
 #   sh scripts/check-install.sh [dist/release]
@@ -124,7 +124,11 @@ curl -fs "$url/sessions/abc" | grep -qi "<html" || fail "the service's gasho-web
 curl -fs "$url/build.json" >/dev/null || fail "the service's gasho-web does not serve build.json"
 curl -fs "$url/.well-known/gasho-hub" | grep -q '"hub":"http://127.0.0.1:7742"' || fail "/.well-known/gasho-hub: $(curl -s "$url/.well-known/gasho-hub")"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health")" = 404 ] || fail "/api/health is not 404"
-echo "✓ the service runs gasho-web $version and serves the screen"
+js=$(cd "$root/current/web" && ls assets/*.js | head -n 1)
+curl -fs -H "Accept-Encoding: gzip" -D "$work/js.headers" -o "$work/js.gz" "$url/$js" || fail "the service's gasho-web does not serve $js"
+grep -qi "^content-encoding: gzip" "$work/js.headers" || fail "$js is not sent gzipped: $(cat "$work/js.headers")"
+gzip -dc <"$work/js.gz" | cmp -s - "$root/current/web/$js" || fail "$js sent gzipped is not $js"
+echo "✓ the service runs gasho-web $version and serves the screen, its JS gzipped"
 
 echo "--- install.sh again"
 GASHO_WEB_RELEASES="file://$work/good" sh <"$dist/install.sh" | tee "$work/again.log" || fail "install.sh again failed"

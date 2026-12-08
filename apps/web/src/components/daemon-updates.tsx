@@ -25,7 +25,7 @@ import {
   updateToTell,
 } from "@/lib/daemon-update";
 import { useFocusBack } from "@/lib/focus-back";
-import { relativeTime } from "@/lib/format";
+import { elapsedTime, relativeTime } from "@/lib/format";
 import { HUB_INSTALL_COMMAND, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, hubUpdateTo } from "@/lib/server-update";
 import { useRoute } from "@/lib/route";
 import { checkLatest, getAppState, sendCommand, subscribeAppState, updateServer, useAppState } from "@/lib/store";
@@ -614,6 +614,12 @@ function ServerRow({
         {connected && u?.failed && (!u.progress || u.progress.step === "trial") && (
           <p className="mt-1 text-xs text-red-400">
             {u.failed.version} への更新に失敗しました（{relativeTime(u.failed.at, now)}）。何も変えていません。{u.failed.error}
+          </p>
+        )}
+        {connected && server?.dbWriteFailed && (
+          <p className="mt-1 text-xs text-red-400">
+            データベース（hub.db）に書き込めていません（{elapsedTime(server.dbWriteFailed.since, now)}前から。最後の失敗は{relativeTime(server.dbWriteFailed.at, now)}）。画面の更新と操作は続きますが、そのあいだのイベント・通知・操作の記録は残りません。Gasho サーバーのマシンのディスクの空きと、hub.db に書き込めるかを確かめてください。
+            {server.dbWriteFailed.error}
           </p>
         )}
       </div>
