@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/update-all";
 import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
+import { ABSORBED_NOTE, isAbsorbed } from "@/lib/absorbed-plugins";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { byGenre, genreName, genreOf } from "@/lib/plugin-genres";
 import { go } from "@/lib/route";
@@ -79,13 +80,16 @@ export function PluginsView() {
   const [listInUse, ...otherLists] = parts.filter((p) => p.def.sessionList);
   const listMode = useSessionListMode();
   const noteOf = (info: PluginInfo) =>
-    themeInUse && othersEnabled.some((t) => t.id === info.id)
-      ? `テーマが2つ以上有効です。当てているのは ${themeInUse.manifest.name} です。使わないテーマを無効にしてください。`
-      : listInUse && otherLists.some((p) => p.info.id === info.id)
-        ? `サイドバーのセッションの一覧を決めるプラグインが2つ以上有効です。使っているのは ${listInUse.info.manifest.name} の一覧です。`
-        : listInUse && listMode.kind !== "gasho" && parts.some((p) => p.info.id === info.id && p.def.worktreeGroupings?.length && !p.def.sessionList)
-          ? `${listInUse.info.manifest.name} がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。`
-          : undefined;
+    // One that Gasho took in (lib/absorbed-plugins): its web part is not loaded, enabled or not.
+    isAbsorbed(info.id)
+      ? ABSORBED_NOTE
+      : themeInUse && othersEnabled.some((t) => t.id === info.id)
+        ? `テーマが2つ以上有効です。当てているのは ${themeInUse.manifest.name} です。使わないテーマを無効にしてください。`
+        : listInUse && otherLists.some((p) => p.info.id === info.id)
+          ? `サイドバーのセッションの一覧を決めるプラグインが2つ以上有効です。使っているのは ${listInUse.info.manifest.name} の一覧です。`
+          : listInUse && listMode.kind !== "gasho" && parts.some((p) => p.info.id === info.id && p.def.worktreeGroupings?.length && !p.def.sessionList)
+            ? `${listInUse.info.manifest.name} がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。`
+            : undefined;
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 md:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -251,7 +255,10 @@ function PluginCard({
   update?: CatalogPlugin;
   /** The catalog no longer lists it (renamed or removed in GashoPlugins). */
   missing: boolean;
-  /** Why this enabled plugin is not used in full: a theme or a session list that another one's stands in for. */
+  /**
+   * Why this plugin is not used in full: Gasho took it in, or a theme or a session list that another one's stands in
+   * for.
+   */
   note?: string;
   /** 「すべて更新」 is updating it now. */
   updating: boolean;

@@ -20,6 +20,13 @@ export const MODELS: { id: SessionModel; name: string; description: string }[] =
   { id: "haiku", name: "Haiku", description: "短い質問に、いちばん速く答える" },
 ];
 
+/** An effort level in the effort menu. */
+export interface EffortChoice {
+  id: string;
+  name: string;
+  description?: string;
+}
+
 /** Claude Code's effort levels, lowest first, with its own names. */
 export const EFFORTS: { id: EffortLevel; name: string; description: string }[] = [
   { id: "low", name: "Low", description: "速さを優先する" },
@@ -28,6 +35,18 @@ export const EFFORTS: { id: EffortLevel; name: string; description: string }[] =
   { id: "xhigh", name: "xHigh", description: "さらにじっくり考える" },
   { id: "max", name: "Max", description: "いちばんじっくり考える" },
 ];
+
+/** Codex's effort levels that Claude Code does not have, named as EFFORTS are. */
+const OTHER_EFFORTS: EffortChoice[] = [
+  { id: "none", name: "None", description: "考えずに答える" },
+  { id: "minimal", name: "Minimal", description: "ほとんど考えずに答える" },
+  { id: "ultra", name: "Ultra", description: "いちばんじっくり考え、作業を自動で分けて進める" },
+];
+
+/** The menu's items for the effort levels an agent names (Codex's): one Gasho does not know shows as it is named. */
+export function effortChoices(levels: readonly string[]): EffortChoice[] {
+  return levels.map((id) => [...EFFORTS, ...OTHER_EFFORTS].find((e) => e.id === id) ?? { id, name: id });
+}
 
 // The same look as the model picker button of EasyUI's PromptInput (a little narrower on a phone).
 const BUTTON =
@@ -46,23 +65,25 @@ export interface UltracodeChoice {
 }
 
 /**
- * The effort level, picked from a menu of radio items (one of five). With `ultracode`, the menu also turns ultracode
- * on and off (it stays open for that), and the button shows it while it is on.
+ * The effort level, picked from a menu of radio items: `levels`, Claude Code's by default. With `ultracode`, the menu
+ * also turns ultracode on and off (it stays open for that), and the button shows it while it is on.
  */
 export function EffortPicker({
   value,
   current,
   onChange,
+  levels = EFFORTS,
   ultracode,
   disabled,
 }: {
-  value: EffortLevel | undefined;
-  current: EffortLevel | undefined;
-  onChange: (effort: EffortLevel) => void;
+  value: string | undefined;
+  current: string | undefined;
+  onChange: (effort: string) => void;
+  levels?: readonly EffortChoice[];
   ultracode?: UltracodeChoice;
   disabled?: boolean;
 }) {
-  const selected = EFFORTS.find((e) => e.id === value);
+  const selected = levels.find((e) => e.id === value);
   const effortPending = value !== undefined && value !== current;
   const ultraOn = Boolean(ultracode?.value);
   const ultraPending = ultracode !== undefined && ultracode.value !== ultracode.current;
@@ -113,15 +134,15 @@ export function EffortPicker({
           <DropdownMenu.Label id={titleId} className="px-2.5 pt-1 pb-1.5 text-xs text-neutral-500">
             Effort
           </DropdownMenu.Label>
-          <DropdownMenu.RadioGroup value={value ?? ""} onValueChange={(v) => onChange(v as EffortLevel)}>
-            {EFFORTS.map((e) => (
+          <DropdownMenu.RadioGroup value={value ?? ""} onValueChange={onChange}>
+            {levels.map((e) => (
               <DropdownMenu.RadioItem key={e.id} value={e.id} className={ITEM}>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className="font-medium text-neutral-100">{e.name}</span>
                     {e.id === current && <NowBadge />}
                   </span>
-                  <span className="block text-[12px] text-neutral-500">{e.description}</span>
+                  {e.description && <span className="block text-[12px] text-neutral-500">{e.description}</span>}
                 </span>
                 <DropdownMenu.ItemIndicator>
                   <Check className="size-4 shrink-0 text-neutral-100" />

@@ -1,22 +1,22 @@
 // Settings of this browser: the size of the conversation's text on the session screen, with a sample of a
-// conversation to see it by, and its notifications (Web Push). The default agent, model and effort level are the Gasho
-// server's, the same for every browser. Then the versions of Gasho running now. Each is a section that folds
+// conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
+// level, are the Gasho server's, the same for every browser. Then the versions of Gasho running now. Each is a section that folds
 // (lib/settings-sections).
 import { Check, CircleAlert, Copy, Cpu, Gauge, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentKind, EffortLevel, SessionModel, TranscriptEntry } from "@gasho/protocol";
 import { PushSettingsSection } from "@/components/push-settings";
-import { EFFORTS, MODELS } from "@/components/session-controls";
+import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
 import { SemiGauge } from "@/components/ui/semi-gauge";
-import { AGENT_NAME, codexOffered } from "@/lib/agents";
+import { AGENT_NAME, agentDefaultProblems, agentModelsOf, codexOffered, defaultEfforts } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
 import { go } from "@/lib/route";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
-import { OWN_BUILD, setDefaultAgent, setDefaultEffort, setDefaultModel, useAppState } from "@/lib/store";
+import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, useAppState } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { versionRows, versionsText } from "@/lib/versions";
 import { PluginSettingsSections } from "@/plugins/parts";
@@ -145,6 +145,8 @@ export function SettingsView() {
 
       <DefaultEffortSection />
 
+      <CodexDefaultsSection />
+
       <PushSettingsSection />
 
       {/* The settings of the enabled plugins (docs/plugins.md, P5). */}
@@ -226,14 +228,14 @@ export function DefaultModelSection() {
   return (
     <AccordionSection
       icon={<Cpu className="size-4" />}
-      title="既定のモデル"
-      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）のモデルです。どのブラウザーでも同じです。起動したあとは、入力欄でそのセッションだけ切り替えられます。Codex のセッションと、開き直し・フォークには使いません。"
+      title="Claude Code の既定のモデル"
+      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）のモデルです。どのブラウザーでも同じです。起動したあとは、入力欄でそのセッションだけ切り替えられます。開き直し・フォークには使いません。"
       open={open}
       onOpenChange={setOpen}
       actions={<span className="text-sm">{current === "default" || !selected ? CLAUDE_DEFAULT : selected.name}</span>}
     >
       <label className="block max-w-sm space-y-1.5">
-        <span className="text-xs text-muted-foreground">既定のモデル</span>
+        <span className="text-xs text-muted-foreground">Claude Code の既定のモデル</span>
         <select value={selected?.id ?? ""} onChange={(e) => void pick(e.target.value as SessionModel)} className={FIELD}>
           {!selected && <option value="" disabled>Fable（Pro プランでは使えません）</option>}
           {models.map((m) => (
@@ -268,8 +270,8 @@ export function DefaultEffortSection() {
   return (
     <AccordionSection
       icon={<Gauge className="size-4" />}
-      title="既定の Effort"
-      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）の Effort です。どのブラウザーでも同じです。モデルにその Effort が無いときは、そのモデルにある近い Effort で起動します。Codex のセッションと、開き直し・フォークには使いません。"
+      title="Claude Code の既定の Effort"
+      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）の Effort です。どのブラウザーでも同じです。モデルにその Effort が無いときは、そのモデルにある近い Effort で起動します。開き直し・フォークには使いません。"
       open={open}
       onOpenChange={setOpen}
       actions={<span className="text-sm">{EFFORTS.find((e) => e.id === current)?.name ?? CLAUDE_DEFAULT}</span>}
@@ -278,7 +280,7 @@ export function DefaultEffortSection() {
         steps={EFFORTS}
         value={current}
         onChange={(effort) => void pick(effort)}
-        label="既定の Effort"
+        label="Claude Code の既定の Effort"
         empty={{ name: "既定", description: "working server の Claude Code の設定（effortLevel）のまま起動します" }}
       >
         <button
@@ -295,6 +297,95 @@ export function DefaultEffortSection() {
           {CLAUDE_DEFAULT}
         </button>
       </SemiGauge>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </AccordionSection>
+  );
+}
+
+const CODEX_DEFAULT = "Codex の既定";
+
+/**
+ * The model and effort level a new session of Codex starts with: one of the models the working servers' Codex lists, and
+ * one of its effort levels. Shown once Codex is offered, by a Gasho server that keeps them. A saved one that a list does
+ * not have stays shown, with why it will not be used.
+ */
+export function CodexDefaultsSection() {
+  const { machines, server } = useAppState();
+  const [error, setError] = useState<string>();
+  const [open, setOpen] = useSettingsSectionOpen("codex-defaults");
+  const saved = server?.agentDefaults;
+  if (!saved || !machines.some(codexOffered)) return null;
+  const current = saved.codex ?? {};
+  const models = agentModelsOf(machines, "codex");
+  const listed = models.find((m) => m.id === current.model);
+  const levels = defaultEfforts(models, listed?.id);
+  const shown = current.effort === undefined || levels.includes(current.effort) ? levels : [...levels, current.effort];
+  const steps = effortChoices(shown).map((e) => ({ ...e, description: e.description ?? "" }));
+  const problems = agentDefaultProblems("codex", models, saved.codex);
+  const set = async (field: "model" | "effort", value: string | undefined) => {
+    setError(undefined);
+    const r = await setAgentDefault("codex", field, value);
+    if (!r.ok) setError(r.error ?? "変えられませんでした。");
+    return r.ok;
+  };
+  const pickModel = async (model: string | undefined) => {
+    if (!(await set("model", model))) return;
+    // The saved effort level would be left out on the new model: Codex's own is taken instead.
+    const effort = current.effort;
+    if (effort !== undefined && models.length > 0 && !defaultEfforts(models, model).includes(effort)) await set("effort", undefined);
+  };
+  const effortName = steps.find((e) => e.id === current.effort)?.name ?? CODEX_DEFAULT;
+  return (
+    <AccordionSection
+      icon={<Cpu className="size-4" />}
+      title="Codex の既定のモデルと Effort"
+      description="新しく起動する Codex のセッション（画面、プラグイン、gasho-daemon session launch）のモデルと Effort です。どのブラウザーでも同じです。working server の Codex に無いモデルや Effort は使わずに起動し、そのことを画面に出します。開き直し・フォークには使いません。"
+      open={open}
+      onOpenChange={setOpen}
+      actions={<span className="text-sm">{`${listed?.name ?? current.model ?? CODEX_DEFAULT}・${effortName}`}</span>}
+    >
+      <label className="block max-w-sm space-y-1.5">
+        <span className="text-xs text-muted-foreground">Codex の既定のモデル</span>
+        <select value={current.model ?? ""} onChange={(e) => void pickModel(e.target.value || undefined)} className={FIELD}>
+          <option value="">{`${CODEX_DEFAULT}（working server の Codex の設定のまま）`}</option>
+          {current.model !== undefined && !listed && <option value={current.model}>{`${current.model}（一覧にありません）`}</option>}
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {models.length === 0 && <p className="text-xs text-muted-foreground">Codex のセッションを開くと、Codex のモデルの一覧から選べます。</p>}
+      {steps.length > 0 && (
+        <SemiGauge
+          steps={steps}
+          value={current.effort}
+          onChange={(effort) => void set("effort", effort)}
+          label="Codex の既定の Effort"
+          empty={{ name: "既定", description: "Codex の設定のまま起動します" }}
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={current.effort === undefined}
+            onClick={() => current.effort !== undefined && void set("effort", undefined)}
+            className={
+              current.effort === undefined
+                ? "rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+                : "rounded-lg border border-border px-3 py-1.5 text-sm hover:border-border-hover"
+            }
+          >
+            {CODEX_DEFAULT}
+          </button>
+        </SemiGauge>
+      )}
+      {problems.map((p) => (
+        <p key={p} className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {p}
+        </p>
+      ))}
       {error && <p className="text-xs text-red-400">{error}</p>}
     </AccordionSection>
   );
