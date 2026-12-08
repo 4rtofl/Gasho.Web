@@ -4,6 +4,8 @@
 export const ABSORBED_PLUGINS: readonly string[] = [
   // 「リポジトリごと」「作業中・待機中」 of the sidebar's worktrees (lib/grouping-repo, lib/grouping-status).
   "better-worktree-list",
+  // The line at the end of a session's conversation while it works (components/pondering).
+  "pondering",
 ];
 
 export const isAbsorbed = (plugin: string): boolean => ABSORBED_PLUGINS.includes(plugin);

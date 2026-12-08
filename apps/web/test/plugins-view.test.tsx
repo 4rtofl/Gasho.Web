@@ -33,11 +33,12 @@ test("the card of a plugin Gasho took in asks for it to be removed", async () =>
     values: {},
     shared: {},
   });
-  await connectHub({ plugins: [plugin("better-worktree-list", "Better WorktreeList"), plugin("notes", "メモ")] });
+  await connectHub({ plugins: [plugin("better-worktree-list", "Better WorktreeList"), plugin("notes", "メモ"), plugin("pondering", "Pondering")] });
   render(<PluginsView />);
   const cards = screen.getByRole("region", { name: "入れたもの" }).querySelectorAll("li");
-  expect([...cards].map((c) => [c.textContent?.includes("Better WorktreeList"), c.textContent?.includes("Gasho の本体に取り込みました。外してください。")])).toEqual([
-    [true, true],
-    [false, false],
-  ]);
+  const noted = (name: string) => [...cards].find((c) => c.textContent?.includes(name))?.textContent?.includes("Gasho の本体に取り込みました。外してください。");
+  expect(cards).toHaveLength(3);
+  expect(noted("Better WorktreeList")).toBe(true);
+  expect(noted("Pondering")).toBe(true);
+  expect(noted("メモ")).toBe(false);
 });

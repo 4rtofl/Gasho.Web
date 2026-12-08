@@ -1,10 +1,11 @@
 // The line at the end of a session's conversation while it works (components/pondering.tsx), drawn from what the Gasho
 // server tells the page: the same values on a reloaded page and in another browser, as nothing is kept in the browser.
 import { render, screen } from "@testing-library/react";
-import type { MachineHookEvent, SessionInfo } from "@gasho/protocol";
+import type { MachineHookEvent, PluginInfo, SessionInfo } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Pondering } from "@/components/pondering";
 import { pickPhrase } from "@/lib/pondering/phrases";
+import { PluginConversationEnd } from "@/plugins/parts";
 import { connectHub, machine, session } from "./hub";
 
 const NOW = 1_731_580_000_000;
@@ -86,4 +87,31 @@ test("nothing is shown while the working server is not connected", async () => {
   await connectHub({ machines: [m] });
   render(<Pondering machine={m} session={s} />);
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("with the Pondering plugin still installed, the line shows once, and the other plugins' parts at the end stay", async () => {
+  const plugin = (id: string, name: string): PluginInfo => ({
+    id,
+    manifest: { id, name, version: "1.0.2", api: "1.2", web: { js: "web.js" } },
+    dev: false,
+    enabled: true,
+    hash: "h1",
+    // Both draw "会話の終わり" at the end of the conversation (P13), as Pondering drew its line there.
+    web: { js: "/test/sample-plugin.ts" },
+    values: {},
+    shared: {},
+  });
+  const s = working();
+  const m = machine("m1", [s]);
+  await connectHub({ machines: [m], plugins: [plugin("pondering", "Pondering"), plugin("notes", "メモ")] });
+  render(
+    <>
+      <Pondering machine={m} session={s} />
+      <PluginConversationEnd machine={m} session={s} />
+    </>,
+  );
+  expect(await screen.findByText("会話の終わり")).toBeTruthy();
+  expect(screen.getAllByText("会話の終わり")).toHaveLength(1);
+  expect(document.querySelector('[data-gasho-plugin="pondering"]')).toBeNull();
+  expect(screen.getAllByRole("status")).toHaveLength(1);
 });
