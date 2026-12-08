@@ -282,7 +282,7 @@ function useNavigation(): Navigation {
 // ---- what a session is working on ----
 
 /** Kept while its inputs stay the same, so that a part using it is drawn again only when something changed. */
-function useSessionActivity(machine: string, sessionId: string): SessionActivity {
+export function useSessionActivity(machine: string, sessionId: string): SessionActivity {
   const { status, events, entries } = useAppSelector((st) => ({
     status: st.machines.find((m) => m.id === machine)?.sessions.find((s) => s.sessionId === sessionId)?.status,
     events: st.events,
