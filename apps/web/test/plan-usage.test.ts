@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PlanLimits, PlanUsage, SessionInfo } from "@gasho/protocol";
-import { clampPercent, footerRows, latestStatusLineLimits, limitsView, resetLabel, shortLabel, shortReset, shortTokens, shownPercent, tokens, toneOf } from "../src/lib/plan-usage.ts";
+import type { CodexLimits, PlanLimits, PlanUsage, SessionInfo } from "@gasho/protocol";
+import { clampPercent, codexLimitRows, codexPlanName, footerRows, latestStatusLineLimits, limitsView, resetLabel, shortLabel, shortReset, shortTokens, shownPercent, tokens, toneOf } from "../src/lib/plan-usage.ts";
 
 // The reset times are written in the browser's time zone; these tests read them in Japan's.
 process.env.TZ = "Asia/Tokyo";
@@ -127,4 +127,34 @@ test("the footer shows the 5-hour, the weekly and the models' limits, named shor
   assert.equal(shortReset("five-hour", now + 59_000, now), "0:01 後");
   assert.equal(shortReset("seven-day", Date.parse("2026-11-29T05:00:00Z"), now), "11/29 まで");
   assert.equal(shortReset("model", Date.parse("2026-11-15T08:00:00Z"), now), "17:00 まで");
+});
+
+test("Codex's limits are named by the length of their windows, as the plans differ in them", () => {
+  const paid: CodexLimits = {
+    primary: { percent: 12, minutes: 300, resetsAt: 1_800_000_000_000 },
+    secondary: { percent: 40, minutes: 10080 },
+    plan: "plus",
+    at: 1,
+  };
+  assert.deepEqual(
+    codexLimitRows(paid).map((r) => [r.key, r.label, shortLabel(r, false), shortLabel(r, true), r.window]),
+    [
+      ["primary", "5時間の上限", "5時間", "5h", { percent: 12, resetsAt: 1_800_000_000_000 }],
+      ["secondary", "週の上限", "週", "週", { percent: 40 }],
+    ],
+  );
+  // The free plan's single window of 30 days, and a window whose length Codex does not tell.
+  const free: CodexLimits = { primary: { percent: 3, minutes: 43200 }, secondary: { percent: 5 }, at: 1 };
+  assert.deepEqual(
+    codexLimitRows(free).map((r) => [r.label, shortLabel(r, false)]),
+    [
+      ["30日の上限", "30日"],
+      ["使用量の上限", "上限"],
+    ],
+  );
+  assert.deepEqual(codexLimitRows(undefined), []);
+  assert.equal(codexPlanName("plus"), "Plus");
+  assert.equal(codexPlanName("prolite"), "Pro Lite");
+  assert.equal(codexPlanName("edu_plus"), "edu_plus");
+  assert.equal(codexPlanName("unknown"), undefined);
 });

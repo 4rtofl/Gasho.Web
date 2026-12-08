@@ -1,6 +1,7 @@
 // The footer of the session screen (4rtofl/Gasho#298): the connection and this browser's name, the working server's
-// memory, the context window and the Claude.ai plan's usage limits (in a session of Claude Code), the details they open,
-// and on an iPhone, the footer right under the chat box taking the home indicator's room.
+// memory, the context window and the plan's usage limits (Claude.ai's in a session of Claude Code, those of the plan
+// Codex uses in a session of Codex), the details they open, and on an iPhone, the footer right under the chat box
+// taking the home indicator's room.
 import type { Page } from "@playwright/test";
 import type { HubToDaemon, PlanUsage } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession } from "../harness/index.ts";
@@ -192,6 +193,45 @@ test("Codex のセッションには Claude の上限を出さず、読ませも
   await expect(panel.getByText(/上限/)).toHaveCount(0);
   await expect(f.getByRole("button", { name: /上限/ })).toHaveCount(0);
   expect(asked(daemon)).toBe(0);
+});
+
+test("Codex のセッションには、Codex が知らせたプランの上限を窓の長さで名付けて出し、更新されると出し直す", async ({ page, hub, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+  const daemon = await openSession(page, hub, {
+    session: {
+      agent: "codex",
+      codexLimits: {
+        primary: { percent: 12, minutes: 300, resetsAt: Date.now() + 2 * HOUR },
+        secondary: { percent: 40, minutes: 10080, resetsAt: Date.now() + 72 * HOUR },
+        plan: "plus",
+        at: Date.now() - 60_000,
+      },
+    },
+    // A session of Claude Code on the same working server has had its status line report the Claude.ai plan's limits.
+    daemon: { capabilities: { canReadUsage: true }, sessions: [fakeSession({ sessionId: "claude-1", cwd: "/work/other", ...replied() })] },
+  });
+  const f = footer(page);
+  const limits = f.getByRole("button", { name: /上限/ });
+  const opens = `${isMobile ? "" : "使用量の"}詳細を開く`;
+  await expect(limits).toHaveAccessibleName(`5時間の上限 12%、週の上限 40%。${opens}`);
+  if (!isMobile) await expect(f.getByText("2:00 後")).toBeVisible();
+  await limits.click();
+  const panel = details(page);
+  await expect(panel.getByRole("meter", { name: "5時間の上限" })).toHaveAttribute("aria-valuenow", "12");
+  await expect(panel.getByRole("meter", { name: "週の上限" })).toHaveAttribute("aria-valuenow", "40");
+  await expect(panel.getByText(/^Codex（Plus プラン）から受け取った値/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("codex-limits.png") });
+  await expect(panel.getByText(/Claude\.ai/)).toHaveCount(0);
+  expect(asked(daemon)).toBe(0);
+
+  // The free plan has a single window of 30 days.
+  daemon.updateSession(SESSION_ID, {
+    codexLimits: { primary: { percent: 3, minutes: 43_200, resetsAt: Date.now() + 20 * 24 * HOUR }, plan: "free", at: Date.now() },
+  });
+  await expect(panel.getByRole("meter", { name: "30日の上限" })).toHaveAttribute("aria-valuenow", "3");
+  await expect(panel.getByRole("meter", { name: "週の上限" })).toHaveCount(0);
+  await expect(panel.getByText(/^Codex（Free プラン）から受け取った値/)).toBeVisible();
+  await expect(limits).toHaveAccessibleName(`30日の上限 3%。${opens}`);
 });
 
 test("iPhone では、Footer が入力欄のすぐ下でホームインジケーターの余白を受け持ち、文字数の行を出さない", async ({ page, hub, isMobile }) => {
