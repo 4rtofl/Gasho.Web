@@ -8,7 +8,7 @@ import { AgentMark } from "@/components/agent-mark";
 import { DaemonUpdates } from "@/components/daemon-updates";
 import { LaunchMenu } from "@/components/launch-menu";
 import { PermissionRequests } from "@/components/permission-card";
-import { agentProblem, canDo, launchAgentFor, launchTitle, showsAgents } from "@/lib/agents";
+import { agentProblem, canDo, launchAgentField, launchAgentFor, launchTitle, showsAgents } from "@/lib/agents";
 import { LaunchDialog } from "@/views/launch";
 import { SessionView } from "@/views/session";
 import { DefaultAgentSection } from "@/views/settings";
@@ -204,4 +204,10 @@ test("a gasho-daemon that knows Antigravity but found no agy says how to set it 
   expect(within(row("None")).getByText(/Antigravity CLI（agy）を入れ/).textContent).toContain("Gasho サーバーを更新してください");
   expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
   expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
+});
+
+test("session.launch names Antigravity, as it does Codex (from the screen and from a plugin's useLaunchSession alike)", () => {
+  expect(launchAgentField("antigravity")).toEqual({ agent: "antigravity" });
+  expect(launchAgentField("codex")).toEqual({ agent: "codex" });
+  expect(launchAgentField("claude")).toEqual({});
 });

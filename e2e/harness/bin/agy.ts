@@ -114,7 +114,9 @@ interface Message {
   result?: Record<string, unknown>;
 }
 
-const send = (m: object) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+const send = (m: object): void => {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+};
 const result = (id: Id | undefined, value: object) => send({ id, result: value });
 const error = (id: Id | undefined, code: number, message: string) => send({ id, error: { code, message } });
 const update = (sessionId: string, u: object) => send({ method: "session/update", params: { sessionId, update: u } });
