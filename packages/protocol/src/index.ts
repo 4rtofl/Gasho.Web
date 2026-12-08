@@ -610,8 +610,8 @@ export interface AgentAccounts {
   login?: AccountLogin;
 }
 
-/** The accounts of the agents of a working server. */
-export type MachineAccounts = Partial<Record<AgentKind, AgentAccounts>>;
+/** The accounts of the agents of a working server: Claude Code's and Codex's only. */
+export type MachineAccounts = { claude?: AgentAccounts; codex?: AgentAccounts };
 
 /** A working server: a machine that runs Claude Code and gasho-daemon. */
 export interface MachineInfo {

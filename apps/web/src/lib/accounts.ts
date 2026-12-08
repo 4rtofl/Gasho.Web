@@ -1,9 +1,12 @@
 // The accounts of the agents on each working server (4rtofl/Gasho.Epic#161): what the sidebar's アカウント button and the
 // #/accounts screen show of them, and how long their commands are waited for.
-import type { AgentAccount, AgentAccounts, AgentKind, MachineInfo } from "@gasho/protocol";
+import type { AgentAccount, AgentAccounts, MachineAccounts, MachineInfo } from "@gasho/protocol";
+
+/** An agent whose accounts Gasho manages: Claude Code or Codex. */
+export type AccountAgent = keyof MachineAccounts;
 
 /** The agents whose accounts Gasho manages, in the order they are shown. */
-export const ACCOUNT_AGENTS: readonly AgentKind[] = ["claude", "codex"];
+export const ACCOUNT_AGENTS: readonly AccountAgent[] = ["claude", "codex"];
 
 /** account.login.start: gasho-daemon answers within 10 s, the Gasho server waits 20 s; this, a little longer. */
 export const LOGIN_START_WAIT_MS = 25_000;
@@ -33,7 +36,7 @@ export function sortedAccounts(accounts: readonly AgentAccount[]): AgentAccount[
 }
 
 /** The agents of a working server that the accounts screen shows: those installed, and those that have accounts. */
-export function accountAgents(m: MachineInfo): AgentKind[] {
+export function accountAgents(m: MachineInfo): AccountAgent[] {
   return ACCOUNT_AGENTS.filter((agent) => m.agents?.[agent] !== undefined || m.accounts?.[agent] !== undefined);
 }
 
@@ -41,7 +44,7 @@ export function accountAgents(m: MachineInfo): AgentKind[] {
 export const managesAccounts = (m: MachineInfo): boolean => m.canManageAccounts === true;
 
 /** An agent's accounts on a working server, none when gasho-daemon sent none. */
-export const agentAccounts = (m: MachineInfo, agent: AgentKind): AgentAccounts => m.accounts?.[agent] ?? { accounts: [] };
+export const agentAccounts = (m: MachineInfo, agent: AccountAgent): AgentAccounts => m.accounts?.[agent] ?? { accounts: [] };
 
 /**
  * The turns of Codex that switching its default account stops (its app-server starts again): its sessions that are

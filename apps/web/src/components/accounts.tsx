@@ -6,11 +6,12 @@
 import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
-import type { AccountLogin, AgentAccount, AgentKind, MachineInfo } from "@gasho/protocol";
+import type { AccountLogin, AgentAccount, MachineInfo } from "@gasho/protocol";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CommandLine } from "@/components/command-line";
 import {
   ACCOUNT_WAIT_MS,
+  type AccountAgent,
   accountAgents,
   accountName,
   agentAccounts,
@@ -74,7 +75,7 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
 }
 
 /** A gasho-daemon that does not keep accounts: whether the agent is logged in, and what to run to log in. */
-function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: AgentKind }) {
+function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
   const info = m.agents?.[agent];
   const plan = agent === "claude" ? planLabel(m.claudeSubscriptionType) : undefined;
   return (
@@ -97,7 +98,7 @@ function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: Ag
 /** What the person is asked before it is done. */
 type Asking = { kind: "logout"; account: AgentAccount } | { kind: "default"; account: AgentAccount; turns: number };
 
-function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent: AgentKind }) {
+function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
   const { accounts, login: told } = agentAccounts(m, agent);
   // The login this screen started, until gasho-daemon's capabilities tell it, or it ends here, or the accounts listed
   // change without it (Codex's login is done once one more is listed).
@@ -315,7 +316,7 @@ function LoginSteps({
   onCode,
   onCancel,
 }: {
-  agent: AgentKind;
+  agent: AccountAgent;
   login: AccountLogin;
   disabled: boolean;
   sending: boolean;
