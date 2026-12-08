@@ -1,5 +1,6 @@
 // What a plugin needs for a chat that belongs to no folder (plugin API 1.23, 4rtofl/Gasho.Epic#176): useLaunchSession
-// with the chat's settings, and the SDK's Transcript and MessageInput, on a page of the plugin (sample-plugin.ts).
+// with the chat's settings, and the SDK's Transcript and MessageInput, on a page of the plugin (sample-plugin.ts). Plugin
+// API 1.24 (4rtofl/Gasho.Epic#209): useResumeSession and useWakeSession, to open a chat again whose session ended.
 import { EditorView } from "@codemirror/view";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -102,4 +103,40 @@ test("MessageInput says why it cannot send: no permission, an unknown session", 
   page.unmount();
   render(<PluginPageView plugin="notes" page="chat" params={{ session: "gone" }} />);
   expect((await screen.findAllByText(/このセッション（gone）は見つかりません。/)).length).toBeGreaterThan(0);
+});
+
+test("a plugin opens a chat again whose session ended, and gets the new session's id", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [machine("m1", [], { profiles: ["chat"] })], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "old" }} />);
+  await user.click(await screen.findByRole("button", { name: "チャットを再開" }));
+  expect(hub.commands().at(-1)).toEqual({ type: "session.resume", requestId: expect.any(String), machine: "m1", sessionId: "old" });
+  await hub.answer({ ok: true, sessionId: "new", warning: "モデルを切り替えられませんでした。" });
+  expect(await screen.findByText("再開しました new モデルを切り替えられませんでした。")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "チャットを再開" }));
+  await hub.answer({ ok: false, error: "会話が見つかりません。" });
+  expect(await screen.findByText("会話が見つかりません。")).toBeTruthy();
+});
+
+test("a plugin wakes a hibernated chat", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [machine("m1", [chat], { profiles: ["chat"] })], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "c1" }} />);
+  await user.click(await screen.findByRole("button", { name: "チャットを起こす" }));
+  expect(hub.commands().at(-1)).toEqual({ type: "session.wake", requestId: expect.any(String), machine: "m1", sessionId: "c1" });
+  await hub.answer({ ok: true });
+  expect(await screen.findByText("起こしました")).toBeTruthy();
+});
+
+test("opening a chat again and waking one need the permission session.launch", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [machine("m1", [chat], { profiles: ["chat"] })], plugins: [info(["session.input"])] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "c1" }} />);
+  const refused = "メモ には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。";
+  await user.click(await screen.findByRole("button", { name: "チャットを再開" }));
+  expect(await screen.findByText(refused)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "チャットを起こす" }));
+  expect(screen.getByText(refused)).toBeTruthy();
+  expect(hub.commands().filter((c) => c.type === "session.resume" || c.type === "session.wake")).toEqual([]);
 });

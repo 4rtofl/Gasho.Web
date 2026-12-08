@@ -138,10 +138,13 @@ function Shell() {
 
 /**
  * A chat (plugin API 1.23): starts one on the working server of `machine` with the chat's settings, and shows the
- * conversation of `session` with a chat box under it.
+ * conversation of `session` with a chat box under it. Plugin API 1.24: opens the chat of `session` again once its session
+ * ended, and wakes it when it is hibernated.
  */
 function Chat({ params }: { params: Record<string, string> }) {
   const launch = sdk.useLaunchSession();
+  const resume = sdk.useResumeSession();
+  const wake = sdk.useWakeSession();
   const [said, setSaid] = React.useState("");
   const machine = params.machine ?? "m1";
   return h(
@@ -157,6 +160,28 @@ function Chat({ params }: { params: Record<string, string> }) {
         },
       },
       "チャットを起動",
+    ),
+    h(
+      "button",
+      {
+        type: "button",
+        onClick: async () => {
+          const r = await resume({ machine, sessionId: params.session ?? "c1" });
+          setSaid(r.ok ? `再開しました ${r.sessionId}${r.warning ? ` ${r.warning}` : ""}` : r.error);
+        },
+      },
+      "チャットを再開",
+    ),
+    h(
+      "button",
+      {
+        type: "button",
+        onClick: async () => {
+          const r = await wake({ machine, sessionId: params.session ?? "c1" });
+          setSaid(r.ok ? "起こしました" : r.error);
+        },
+      },
+      "チャットを起こす",
     ),
     said && h("p", null, said),
     params.session &&
