@@ -23,7 +23,7 @@ import { go, type WorktreeView } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
-import { useAppState } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PluginWorktreeTabs } from "@/plugins/parts";
 import { useSessionListMode } from "@/plugins/session-list";
@@ -38,7 +38,7 @@ import type { LaunchInitial } from "@/views/launch";
  */
 export function useWorktreeLaunch(worktree: WorktreeSessions, onAskTrust: (initial: LaunchInitial) => void) {
   const { machine } = worktree;
-  const defaultAgent = useAppState().server?.defaultAgent;
+  const defaultAgent = useAppSelector((s) => s.server?.defaultAgent);
   const launchSession = useSessionLauncher();
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState<string>();
@@ -95,9 +95,8 @@ export function SessionTabs({
   }, []);
   const { canLaunch, launching, error, launch, defaultAgent } = useWorktreeLaunch(worktree, onAskTrust);
   const hidden = hidesSessionTabs(useSessionListMode());
-  const { notifications, machines } = useAppState();
+  const { notifications, marks } = useAppSelector((s) => ({ notifications: s.notifications, marks: showsAgents(s.machines) }));
   const unread = unreadSessions(notifications);
-  const marks = showsAgents(machines);
 
   return (
     <>

@@ -139,13 +139,18 @@ export interface SessionInfo {
   ultracode?: boolean;
   /** A session of an agent that lists its models (AgentInfo.models): the effort level it uses, as the agent names it. */
   agentEffort?: string;
-  /** Sessions started from Gasho: the tokens used so far, by the session's replies and its subagents'. */
+  /**
+   * Sessions started from Gasho: the tokens used so far. Claude Code: by the session's replies and its subagents'.
+   * Codex: what the thread's total gained at each thread/tokenUsage/updated of its app-server (the total starts again
+   * when a context overflows), without its subagents; absent until Codex reports it.
+   */
   tokens?: TokenUsage;
   /** …and per hour over the last 48 hours, oldest first: [start of the hour (ms), use]. Hours without use are left out. */
   tokenHours?: [number, TokenUsage][];
   /**
-   * Sessions started from Gasho by a gasho-daemon of plugin API 1.4 or later: the context window, as Claude Code's
-   * status line last reported it. Absent until the session's first reply.
+   * Sessions started from Gasho by a gasho-daemon of plugin API 1.4 or later: the context window, as the session's agent
+   * last reported it (Claude Code's status line, Codex's thread/tokenUsage/updated). Absent until it does, and for
+   * Codex when it does not tell the size of the model's window.
    */
   context?: ContextWindow;
   /**
@@ -153,6 +158,13 @@ export interface SessionInfo {
    * does not use a Claude.ai plan (an API key).
    */
   limits?: PlanLimits;
+  /**
+   * Sessions of Codex: the usage limits of the ChatGPT plan Codex uses, as its app-server last told them
+   * (account/rateLimits/read each time gasho-daemon connects to it, then account/rateLimits/updated). They are the
+   * account's, the same for every session of Codex on the working server. Absent until Codex tells them, and when it
+   * tells none (an API key and the like).
+   */
+  codexLimits?: CodexLimits;
   /**
    * Permission requests waiting for an answer, oldest first (Claude Code's PermissionRequest hook). They can be
    * answered from Gasho (`permission.answer`), or in the terminal or the official apps, which removes them here.
@@ -257,15 +269,21 @@ export type PlanMode = "auto" | "default";
 /** allow: this once. always: this time and from now on, as Claude Code suggests. deny: Claude stops and waits. */
 export type PermissionDecision = "allow" | "always" | "deny";
 
-/** A session's context window, from Claude Code's status line (its `context_window`). */
+/**
+ * A session's context window, from Claude Code's status line (its `context_window`) or Codex's
+ * thread/tokenUsage/updated (its `last` and `modelContextWindow`).
+ */
 export interface ContextWindow {
-  /** Input tokens in the context now: the latest reply's input, cache writes and cache reads. */
+  /**
+   * Tokens in the context now. Claude Code: the latest reply's input, cache writes and cache reads. Codex: the latest
+   * reply's tokens (`last.totalTokens`), an estimate after a compaction.
+   */
   used: number;
   /** The size of the model's context window (200000, 1000000). */
   size: number;
   /** The share used, 0-100, as Claude Code works it out (a whole number). */
   percent: number;
-  /** When Claude Code reported it (ms since the epoch, the working server's clock). */
+  /** When the agent reported it (ms since the epoch, the working server's clock). */
   at: number;
 }
 
@@ -287,6 +305,30 @@ export interface PlanLimits {
   /** The weekly limit, all models together. */
   sevenDay?: UsageWindow;
   /** When Claude Code reported them (ms since the epoch, the working server's clock). */
+  at: number;
+}
+
+/** A usage limit of the plan Codex uses: the share of it used, how long its window is, and when it starts again. */
+export interface CodexLimitWindow {
+  /** 0-100 */
+  percent: number;
+  /** The window's length in minutes (300: 5 hours, 10080: a week), when Codex tells it. */
+  minutes?: number;
+  /** When it starts again (ms since the epoch), when Codex tells it. */
+  resetsAt?: number;
+}
+
+/**
+ * The usage limits of the ChatGPT plan Codex uses, as its app-server tells them (the `rateLimits` of its limit
+ * `codex`). The windows depend on the plan: the free plan has a single one of 30 days.
+ */
+export interface CodexLimits {
+  /** Codex's primary limit, and its secondary one; Codex tells either or both. */
+  primary?: CodexLimitWindow;
+  secondary?: CodexLimitWindow;
+  /** The plan as Codex names it ("free", "plus", "pro", …). */
+  plan?: string;
+  /** When gasho-daemon was told them (ms since the epoch, the working server's clock). */
   at: number;
 }
 
@@ -332,7 +374,10 @@ export interface MachineUsage {
   reading?: boolean;
 }
 
-/** Tokens as Claude Code records them for each reply. */
+/**
+ * Tokens of the kinds Claude Code records for each reply, which do not overlap. Codex's input tokens hold its cached
+ * ones and those written to the cache: they are taken out of `input`.
+ */
 export interface TokenUsage {
   input: number;
   output: number;
@@ -576,6 +621,11 @@ export interface MachineInfo {
   /** The plugin API gasho-daemon serves (plugin.status). Absent until it says it, while offline, and from one that knows no plugins. */
   pluginApi?: string;
   sessions: SessionInfo[];
+  /**
+   * Counts the lists of `sessions` the Gasho server took: one more with each machine.sessions. Absent from an older Gasho
+   * server, which sends no machine.sessions.
+   */
+  sessionsSeq?: number;
   /** Whether Gasho can start sessions on this machine (gasho-daemon can make their terminals). */
   canLaunch?: boolean;
   /** Folders a session can be started in (already trusted by Claude Code). */
@@ -768,6 +818,22 @@ export interface ServerInfo {
    * every browser. Absent from an older Gasho server, which keeps none.
    */
   agentDefaults?: AgentDefaults;
+  /**
+   * Its writes to its database (hub.db) fail (a full disk, an I/O error, no permission): what it relays still goes on,
+   * but the events, notifications, records of operations and working servers as last seen are not kept meanwhile.
+   * Absent while the writes work, and from an older Gasho server.
+   */
+  dbWriteFailed?: DbWriteFailure;
+}
+
+/** How the writes of the Gasho server to its database fail. */
+export interface DbWriteFailure {
+  /** When they began to fail (ms since the epoch). */
+  since: number;
+  /** When one last failed (ms since the epoch); told again a minute after the last time at the earliest. */
+  at: number;
+  /** Why it failed (the database's error). */
+  error: string;
 }
 
 /** The latest published versions, as the Gasho server last looked them up on the package registry. */
@@ -1379,9 +1445,16 @@ export type HubToClient =
       /**
        * The Gasho server's records of what it was asked to do (the events named Gasho:…) of the last 48 hours, or the
        * latest ones when fewer, oldest first; `events` holds only the latest of them among the hooks (absent from an
-       * older Gasho server).
+       * older Gasho server). Only the latest 20 to a screen that asked for them (/ws/client?operations=latest) of a
+       * Gasho server that tells `sentAt`.
        */
       operations?: MachineHookEvent[];
+      /**
+       * The times of the instructions sent from Gasho (Gasho:session.input) of the last 48 hours, the latest 2000 at
+       * most, oldest first: to a screen that asked for the latest operations only, which counts the instructions from
+       * them (absent from an older Gasho server, whose operations hold them).
+       */
+      sentAt?: number[];
       /** The installed plugins (absent from a Gasho server without plugins). */
       plugins?: PluginInfo[];
       /** The catalog of plugins that can be added, as last read (absent from a Gasho server without plugins). */
@@ -1402,6 +1475,12 @@ export type HubToClient =
       usage?: Record<string, MachineUsage>;
     }
   | { type: "machine"; machine: MachineInfo }
+  /**
+   * What changed in a working server's sessions, to a page that said it takes it (features), instead of machine: `ids`
+   * is every session's id in the list's order (those not in it are gone), `sessions` those added or changed. `seq` is
+   * the machine's sessionsSeq after it; a page that finds one missing asks for the machine again (machine.get).
+   */
+  | { type: "machine.sessions"; machine: string; seq: number; ids: string[]; sessions: SessionInfo[] }
   /** What the Gasho server knows of a working server's plan usage, whenever it changed; absent once the server is removed. */
   | { type: "machine.usage"; machine: string; usage?: MachineUsage }
   /** A working server's latest memory; `memory` is absent once it is no longer known (the server went offline, or cannot read it). */
@@ -1523,6 +1602,13 @@ export type ClientToHub =
    * is not sent to a browser while one of its pages is on screen.
    */
   | { type: "presence"; visible: boolean }
+  /**
+   * What this page takes beyond what every page does, said when it connects: "machine.sessions" (only the sessions that
+   * changed, rather than the whole machine). An older Gasho server ignores it.
+   */
+  | { type: "features"; features: "machine.sessions"[] }
+  /** Sends the working server again with machine (a page that missed a machine.sessions). */
+  | { type: "machine.get"; machine: string }
   /** Sends Web Push to this browser's subscription, for `kinds` (answered with push); again to change the kinds. */
   | { type: "push.subscribe"; subscription: PushSubscriptionInfo; kinds: NotificationKind[] }
   /** Stops sending Web Push to this subscription (answered with push). */
@@ -1636,7 +1722,7 @@ export type SessionCommand =
   | { type: "session.rename"; sessionId: string; name: string }
   /**
    * Starts a copy of a session started from Gasho, with its conversation so far, in the same folder
-   * (`claude --resume <id> --fork-session`). The session itself goes on as it was.
+   * (`claude --resume <id> --fork-session`, or Codex's thread/fork). The session itself goes on as it was.
    */
   | { type: "session.fork"; sessionId: string; name?: string }
   /**
@@ -1646,8 +1732,8 @@ export type SessionCommand =
    */
   | { type: "session.remove"; sessionId: string; via?: string }
   /**
-   * The conversations Claude Code keeps for the folder `cwd` (with `subfolders`, also for the folders inside it) that
-   * no Claude Code has open now, the latest first (`history`). Only reads; the operations log does not record it.
+   * The conversations Claude Code and Codex keep for the folder `cwd` (with `subfolders`, also for the folders inside
+   * it) that no session has open now, the latest first (`history`). Only reads; the operations log does not record it.
    */
   | { type: "session.history"; cwd: string; subfolders?: boolean }
   /**
@@ -1658,7 +1744,8 @@ export type SessionCommand =
   | { type: "session.skills"; sessionId: string }
   /**
    * Opens a conversation of session.history again in its folder, as a session started from Gasho
-   * (`claude --remote-control=<name> --resume <id>`). Its name is the conversation's.
+   * (`claude --remote-control=<name> --resume <id>`, or Codex's thread/resume for a thread of Codex). Its name is the
+   * conversation's.
    */
   | { type: "session.resume"; sessionId: string }
   /** Brings a hibernated session back (`SessionInfo.hibernation`) without sending it anything. */
@@ -1767,13 +1854,16 @@ export interface SkillInfo {
   description?: string;
 }
 
-/** A conversation Claude Code keeps on a working server, which no Claude Code has open now. */
+/** A conversation Claude Code or Codex keeps on a working server, which no session has open now. */
 export interface PastConversation {
+  /** Claude Code's session id, or Codex's thread id. */
   sessionId: string;
-  /** Its name (/rename), or the title Claude Code gave it, or the start of its first message. */
+  /** Whose conversation it is. Absent from a gasho-daemon that lists only Claude Code's: it is Claude Code's. */
+  agent?: AgentKind;
+  /** Its name (/rename, or Codex's thread name), or the title Claude Code gave it, or the start of its first message. */
   title?: string;
   /** The folder it ran in. */
   cwd: string;
-  /** When its transcript was last written (ms since the epoch). */
+  /** When its transcript or thread was last written (ms since the epoch). */
   lastActivityAt: number;
 }

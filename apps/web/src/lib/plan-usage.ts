@@ -1,8 +1,9 @@
 // What the footer of a session's screen shows of the context window and the Claude.ai plan's usage limits, worked out
 // apart from React so that it can be tested: the tone of a share, which limits to show (those gasho-daemon read with
 // get_usage, those the status line reported, or both), and how numbers and times are written. Taken over from the
-// usage plugin of GashoPlugins (4rtofl/Gasho#298).
-import type { MachineInfo, PlanLimits, PlanUsage, PlanUsageWindow } from "@gasho/protocol";
+// usage plugin of GashoPlugins (4rtofl/Gasho#298). A session of Codex shows the limits of the plan Codex uses instead
+// (4rtofl/Gasho.Epic#56).
+import type { CodexLimits, MachineInfo, PlanLimits, PlanUsage, PlanUsageWindow } from "@gasho/protocol";
 
 /** How a share looks: as the text around it, then amber from 70%, then red from 90%. */
 export type Tone = "normal" | "warn" | "danger";
@@ -41,7 +42,7 @@ export function latestStatusLineLimits(machine: Pick<MachineInfo, "sessions">): 
 }
 
 /** Which limit a row is: the footer names them shorter than the popover. */
-export type LimitKind = "five-hour" | "seven-day" | "seven-day-sonnet" | "model";
+export type LimitKind = "five-hour" | "seven-day" | "seven-day-sonnet" | "model" | "window";
 
 /** One limit. */
 export interface LimitRow {
@@ -51,6 +52,8 @@ export interface LimitRow {
   label: string;
   /** The model's name, for a model's weekly limit. */
   model?: string;
+  /** The length of its window as the footer names it ("30日"), for a limit of Codex (kind "window"). */
+  span?: string;
   window: PlanUsageWindow;
   /** When get_usage read it, for a row older than the rest (`LimitsView.at`). */
   at?: number;
@@ -82,6 +85,52 @@ export function limitsView(read: PlanUsage | undefined, reported: PlanLimits | u
     add({ key: `model:${m.name}`, kind: "model", label: `週の上限（${m.name}）`, model: m.name }, { percent: m.percent, ...(m.resetsAt !== undefined ? { resetsAt: m.resetsAt } : {}) }, true);
   }
   return line ? { source: "statusline", at: line.at, rows } : { source: "usage", at: (usage as PlanUsage).at, rows };
+}
+
+/** A window's length in the footer's words: "5時間", "週", "30日". */
+export function spanName(minutes: number): string {
+  if (minutes === 7 * 1440) return "週";
+  if (minutes % 1440 === 0) return `${minutes / 1440}日`;
+  if (minutes % 60 === 0) return `${minutes / 60}時間`;
+  return `${minutes}分`;
+}
+
+/**
+ * The limits of the plan Codex uses (SessionInfo.codexLimits), named by the length of their windows: the plans differ in
+ * them (the free plan has a single one of 30 days, the paid ones of 5 hours and a week).
+ */
+export function codexLimitRows(limits: CodexLimits | undefined): LimitRow[] {
+  const rows: LimitRow[] = [];
+  for (const [key, w] of [["primary", limits?.primary], ["secondary", limits?.secondary]] as const) {
+    if (!w) continue;
+    const span = w.minutes !== undefined ? spanName(w.minutes) : undefined;
+    rows.push({
+      key,
+      kind: w.minutes === 300 ? "five-hour" : "window",
+      label: span ? `${span}の上限` : "使用量の上限",
+      ...(span ? { span } : {}),
+      window: { percent: w.percent, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : {}) },
+    });
+  }
+  return rows;
+}
+
+const PLAN_NAMES: Record<string, string> = {
+  free: "Free",
+  go: "Go",
+  plus: "Plus",
+  pro: "Pro",
+  prolite: "Pro Lite",
+  team: "Team",
+  business: "Business",
+  enterprise: "Enterprise",
+  edu: "Edu",
+};
+
+/** Codex's plan as ChatGPT names it ("Plus"); Codex's own word for a plan not known here, none for "unknown". */
+export function codexPlanName(plan: string | undefined): string | undefined {
+  if (!plan || plan === "unknown") return undefined;
+  return PLAN_NAMES[plan] ?? plan;
 }
 
 /** The share of a limit to show: none once it has been reset, when the share read before no longer holds. */
@@ -119,8 +168,8 @@ export function shortReset(kind: LimitKind, resetsAt: number, now: number): stri
   return `${d.getMonth() + 1}/${d.getDate()} まで`;
 }
 
-/** The footer's name of a limit: "5時間", "週", "Fable 週" (and "5h", "週", "Fable" on a phone). */
-export function shortLabel(row: Pick<LimitRow, "kind" | "model">, phone: boolean): string {
+/** The footer's name of a limit: "5時間", "週", "Fable 週", "30日" (and "5h", "週", "Fable", "30日" on a phone). */
+export function shortLabel(row: Pick<LimitRow, "kind" | "model" | "span">, phone: boolean): string {
   switch (row.kind) {
     case "five-hour":
       return phone ? "5h" : "5時間";
@@ -130,6 +179,8 @@ export function shortLabel(row: Pick<LimitRow, "kind" | "model">, phone: boolean
       return phone ? "Sonnet" : "Sonnet 週";
     case "model":
       return phone ? (row.model ?? "") : `${row.model ?? ""} 週`;
+    case "window":
+      return row.span ?? "上限";
   }
 }
 

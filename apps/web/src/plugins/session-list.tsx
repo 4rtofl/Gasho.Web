@@ -6,7 +6,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } fr
 import type { SessionListContext } from "@gasho/plugin-sdk";
 import { countChange, MAX_CHANGES, normalizeCategories, sessionListMode, type PublishedList, type SessionListMode } from "@/lib/session-list";
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
-import { useAppState } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { Part } from "./parts";
 import { usePluginRegistry, type PluginPart } from "./registry";
 
@@ -37,7 +37,7 @@ function usePublished(): PublishedList | undefined {
 /** Which list the sidebar shows, and whether the tabs above a session leave out its worktree's sessions. */
 export function useSessionListMode(): SessionListMode {
   const { infos, parts, errors } = usePluginRegistry();
-  const { synced } = useAppState();
+  const synced = useAppSelector((s) => s.synced);
   const list = usePublished();
   const remembered = useRememberedList();
   return sessionListMode(

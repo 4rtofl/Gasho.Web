@@ -38,7 +38,7 @@ import { showNotice } from "@/lib/notice";
 import { addPending, removePending, settlePending } from "@/lib/pending";
 import { backTo, go, hrefOf, noteOpenedFrom, useRoute, type Route } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
-import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppState } from "@/lib/store";
+import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useEventFor } from "./events";
@@ -55,8 +55,7 @@ export const PanelScopeContext = createContext<{ docked: boolean; onClose: () =>
 /** The plugin of the part being drawn, as the Gasho server last described it. */
 export function usePluginInfo(): PluginInfo {
   const id = useContext(PluginScopeContext);
-  const { plugins } = useAppState();
-  const info = id ? plugins.find((p) => p.id === id) : undefined;
+  const info = useAppSelector((s) => (id ? s.plugins.find((p) => p.id === id) : undefined));
   if (!id || !info) throw new Error("@gasho/plugin-sdk のフックは、プラグインの部品の中で使ってください。");
   return info;
 }
@@ -273,9 +272,11 @@ function useNavigation(): Navigation {
 
 /** Kept while its inputs stay the same, so that a part using it is drawn again only when something changed. */
 function useSessionActivity(machine: string, sessionId: string): SessionActivity {
-  const { machines, events, transcripts } = useAppState();
-  const status = machines.find((m) => m.id === machine)?.sessions.find((s) => s.sessionId === sessionId)?.status;
-  const entries = transcripts[transcriptKey(machine, sessionId)]?.entries;
+  const { status, events, entries } = useAppSelector((st) => ({
+    status: st.machines.find((m) => m.id === machine)?.sessions.find((s) => s.sessionId === sessionId)?.status,
+    events: st.events,
+    entries: st.transcripts[transcriptKey(machine, sessionId)]?.entries,
+  }));
   return useMemo(() => sessionActivity({ machine, sessionId, status }, events, entries), [machine, sessionId, status, events, entries]);
 }
 
@@ -370,7 +371,7 @@ function githubRepos(s: SessionInfo) {
 /** The SDK, as plugins get it. */
 export const sdk: GashoSdk = {
   definePlugin: (def: PluginDefinition) => def,
-  useMachines: () => useAppState().machines,
+  useMachines: () => useAppSelector((s) => s.machines),
   useSessionContext: () => useContext(SessionScopeContext),
   useDaemonReady: (machine: string) => readiness(usePluginInfo(), machine),
   useRequest: <T,>(target: RequestTarget | undefined, options?: RequestOptions) => useRequestFor<T>(useContext(PluginScopeContext) ?? "", target, options),

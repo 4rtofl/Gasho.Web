@@ -7,6 +7,7 @@ import { ResizeHandle } from "@/components/resize-handle";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { PanelBarContext } from "@/components/side-panel";
 import { CloneRepoDialog } from "@/components/clone-repo-dialog";
+import { PartBoundary } from "@/components/error-boundary";
 import { CloneRepoButton, RegisterRepos, RepoFilter } from "@/components/repo-filter";
 import { ReposDialog } from "@/components/repos-dialog";
 import { SessionActionDialog, SessionContextMenu, sessionActionsUnavailable, type SessionActionRequest } from "@/components/session-menu";
@@ -28,7 +29,7 @@ import { TAPS, countTap, type GasshoFrom, type Taps } from "@/lib/gassho";
 import { DESKTOP, useMediaQuery, useWindowWidth } from "@/lib/media";
 import { arrangeSessions, rememberSessions, reorderShown, useSavedOrder } from "@/lib/order";
 import { notInCatalog, updateCount } from "@/lib/plugin-catalog";
-import { go, isOldGitHubLink, pageOf, useRoute, type SessionPanel } from "@/lib/route";
+import { go, hrefOf, isOldGitHubLink, pageOf, useRoute, type SessionPanel } from "@/lib/route";
 import { rememberParents, rememberWorktrees, useRememberedParents, useRememberedWorktrees } from "@/lib/remembered-worktrees";
 import {
   arrangeCategories,
@@ -67,7 +68,7 @@ import {
   worktreeTitle,
   type WorktreeSessions,
 } from "@/lib/sessions";
-import { reloadToNewBuild, useAppState, useReadWhileOpen } from "@/lib/store";
+import { reloadToNewBuild, useAppSelector, useReadWhileOpen } from "@/lib/store";
 import { typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import {
@@ -224,7 +225,18 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppState();
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppSelector((s) => ({
+    auth: s.auth,
+    machines: s.machines,
+    notifications: s.notifications,
+    connected: s.connected,
+    plugins: s.plugins,
+    catalog: s.catalog,
+    latest: s.latest,
+    server: s.server,
+    outdated: s.outdated,
+    protocolMismatch: s.protocolMismatch,
+  }));
   // After /clear, the session goes on under a new id: its page (and the panel open beside it) goes there too, and shows
   // it already while the address changes.
   const movedTo = route.name === "session" ? movedSession(machines.find((m) => m.id === route.machine), route.sessionId)?.sessionId : undefined;
@@ -832,6 +844,8 @@ export function App() {
   ];
 
   const panel = route.name === "session" ? route.panel : undefined;
+  // The main screen and a panel that threw while drawing are drawn again once another screen or panel opens.
+  const shown = hrefOf(route);
   // A panel of a plugin's page (P19), shown as a session's panel is.
   const pagePanel = route.name === "plugin" ? route.panel : undefined;
   const closePagePanel = () => {
@@ -928,50 +942,60 @@ export function App() {
               absolutely placed element with no placed parent of its own (an sr-only status line) is placed in here and
               scrolls with the screen. Otherwise it is placed on the page and makes the page longer than the window. */}
           <motion.main ref={main} layoutScroll className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
-            {route.name === "home" && <HomeView />}
-            {route.name === "devices" && <DevicesView />}
-            {route.name === "settings" && <SettingsView />}
-            {route.name === "plugins" && <PluginsView />}
-            {/* The page stays where it is while its panel opens beside it, so it keeps its state and its scroll. */}
-            {route.name === "plugin" && (desktop || !pagePanel) && <PluginPageView plugin={route.plugin} page={route.page} params={route.params} />}
-            {route.name === "plugin" && !desktop && pagePanel && (
-              <PanelBarContext.Provider value={panelBar}>
-                <PluginPagePanelView plugin={route.plugin} panel={pagePanel} docked={false} onClose={closePagePanel} />
-              </PanelBarContext.Provider>
-            )}
-            {route.name === "worktree" && (
-              <WorktreeView
-                key={worktreeKey(route.machine, route.path)}
-                worktree={worktrees.find((w) => w.id === worktreeKey(route.machine, route.path))}
-                view={route.view}
-                onSessionAction={setSessionAction}
-                onAskTrust={openLaunch}
-              />
-            )}
-            {route.name === "session" && (desktop || !panel) && (
-              <SessionView
-                key={`${route.machine}/${movedTo ?? route.sessionId}`}
-                machine={route.machine}
-                sessionId={movedTo ?? route.sessionId}
-                panel={panel}
-                onSessionAction={setSessionAction}
-                onAskTrust={openLaunch}
-              />
-            )}
-            {route.name === "session" && !desktop && panel && (
-              <PanelBarContext.Provider value={panelBar}>
-                <PanelView machine={route.machine} sessionId={movedTo ?? route.sessionId} panel={panel} docked={false} />
-              </PanelBarContext.Provider>
-            )}
+            <PartBoundary what="この画面" resetKey={shown}>
+              {route.name === "home" && <HomeView />}
+              {route.name === "devices" && <DevicesView />}
+              {route.name === "settings" && <SettingsView />}
+              {route.name === "plugins" && <PluginsView />}
+              {/* The page stays where it is while its panel opens beside it, so it keeps its state and its scroll. */}
+              {route.name === "plugin" && (desktop || !pagePanel) && <PluginPageView plugin={route.plugin} page={route.page} params={route.params} />}
+              {route.name === "plugin" && !desktop && pagePanel && (
+                <PanelBarContext.Provider value={panelBar}>
+                  <PartBoundary what="パネル" resetKey={shown}>
+                    <PluginPagePanelView plugin={route.plugin} panel={pagePanel} docked={false} onClose={closePagePanel} />
+                  </PartBoundary>
+                </PanelBarContext.Provider>
+              )}
+              {route.name === "worktree" && (
+                <WorktreeView
+                  key={worktreeKey(route.machine, route.path)}
+                  worktree={worktrees.find((w) => w.id === worktreeKey(route.machine, route.path))}
+                  view={route.view}
+                  onSessionAction={setSessionAction}
+                  onAskTrust={openLaunch}
+                />
+              )}
+              {route.name === "session" && (desktop || !panel) && (
+                <SessionView
+                  key={`${route.machine}/${movedTo ?? route.sessionId}`}
+                  machine={route.machine}
+                  sessionId={movedTo ?? route.sessionId}
+                  panel={panel}
+                  onSessionAction={setSessionAction}
+                  onAskTrust={openLaunch}
+                />
+              )}
+              {route.name === "session" && !desktop && panel && (
+                <PanelBarContext.Provider value={panelBar}>
+                  <PartBoundary what="パネル" resetKey={shown}>
+                    <PanelView machine={route.machine} sessionId={movedTo ?? route.sessionId} panel={panel} docked={false} />
+                  </PartBoundary>
+                </PanelBarContext.Provider>
+              )}
+            </PartBoundary>
           </motion.main>
           {route.name === "plugin" && desktop && pagePanel && (
             <DockedPanel>
-              <PluginPagePanelView key={`${route.plugin}/${route.page}`} plugin={route.plugin} panel={pagePanel} docked onClose={closePagePanel} />
+              <PartBoundary what="パネル" resetKey={shown}>
+                <PluginPagePanelView key={`${route.plugin}/${route.page}`} plugin={route.plugin} panel={pagePanel} docked onClose={closePagePanel} />
+              </PartBoundary>
             </DockedPanel>
           )}
           {route.name === "session" && desktop && panel && (
             <DockedPanel>
-              <PanelView machine={route.machine} sessionId={movedTo ?? route.sessionId} panel={panel} docked />
+              <PartBoundary what="パネル" resetKey={shown}>
+                <PanelView machine={route.machine} sessionId={movedTo ?? route.sessionId} panel={panel} docked />
+              </PartBoundary>
             </DockedPanel>
           )}
         </div>

@@ -50,6 +50,22 @@ test("権限の確認で「許可」「今後も許可」「拒否」を押す�
   await expect(page.getByText("権限の確認")).toHaveCount(0);
 });
 
+test("Codex の確認では、gasho-daemon が「今後も許可」を出せると伝えたときだけそのボタンが出て、押すと daemon に届く", async ({ page, hub }) => {
+  const offered = request({ toolName: "apply_patch", summary: "src/a.ts", always: "このセッションの間、src/a.ts" });
+  const daemon = await openCards(page, hub, { agent: "codex", status: "waiting", permissionRequests: [offered] });
+
+  await page.getByRole("button", { name: "今後も許可（このセッションの間、src/a.ts）" }).click();
+  expect(await answerTo(daemon, offered.id)).toMatchObject({ sessionId: SESSION_ID, decision: "always" });
+
+  // Codex offers no allow from now on for this one: allowed once, or denied.
+  const once = request({ toolName: "Permissions", summary: "needs network" });
+  daemon.updateSession(SESSION_ID, { permissionRequests: [once] });
+  await expect(page.getByText("needs network")).toBeVisible();
+  await expect(page.getByRole("button", { name: /今後も許可/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "許可", exact: true }).click();
+  expect(await answerTo(daemon, once.id)).toMatchObject({ decision: "allow" });
+});
+
 const QUESTIONS: AskedQuestion[] = [
   {
     header: "DB",

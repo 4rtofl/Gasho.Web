@@ -10,11 +10,14 @@ export interface PageConnection {
   drop(): Promise<void>;
 }
 
+/** The page's connection to the Gasho server: /ws/client, with what it asks for (?operations=latest). */
+export const CLIENT_SOCKET = /\/ws\/client(\?|$)/;
+
 /** Passes the page's connection to the Gasho server (/ws/client) through the test, to drop it. Set before the page opens. */
 export async function routeConnection(page: Page): Promise<PageConnection> {
   const open: { page: WebSocketRoute; server: WebSocketRoute }[] = [];
   let made = 0;
-  await page.routeWebSocket(/\/ws\/client$/, (ws) => {
+  await page.routeWebSocket(CLIENT_SOCKET, (ws) => {
     made++;
     open.push({ page: ws, server: ws.connectToServer() });
   });

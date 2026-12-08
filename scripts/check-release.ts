@@ -5,13 +5,15 @@
 //   - each tarball has gasho-web and web/ at its top, and nothing else
 //   - install.sh has the version and the SHA-256 of each tarball of manifest.json, and is scripts/install.sh with them
 //   - the tarball of this machine, unpacked, runs: `gasho-web version` says the version, and its web/ has the screen
-//     (index.html, build.json), whose build is web-<version> and whose hubProtocol.min is manifest.json's
+//     (index.html, build.json), whose build is web-<version> and whose hubProtocol.min is manifest.json's, and beside
+//     each JS and CSS of web/assets/ its gzip and Brotli (<file>.gz, <file>.br), which gasho-web sends compressed
 //
 //   node scripts/check-release.ts [dir]      dir: dist/release by default
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { RELEASE_TARGETS, ROOT } from "./native.ts";
 import { CONTENTS, hubProtocolOf, INSTALL_SH, INSTALL_TEMPLATE, installScript, MANIFEST, OUT, readInstallScript, readManifest, sha256, tarballName } from "./pack.ts";
 import { webVersion } from "./version.ts";
@@ -74,6 +76,25 @@ function check(dir: string): void {
         if (said !== `web-${want}`) problems.push(`${here}: web/build.json says the build ${said}, not web-${want}`);
         if (hubProtocolOf(text) !== manifest.hubProtocol) problems.push(`${here}: web/build.json needs protocol ${hubProtocolOf(text)}, ${MANIFEST} says ${manifest.hubProtocol}`);
       }
+      const assets = path.join(into, "web/assets");
+      const plain = fs.existsSync(assets) ? fs.readdirSync(assets).filter((f) => /\.(js|css)$/.test(f)) : [];
+      if (plain.length === 0) problems.push(`${here}: web/assets has no JS or CSS`);
+      for (const f of plain) {
+        const bytes = fs.readFileSync(path.join(assets, f));
+        for (const [ext, unpack] of [[".gz", zlib.gunzipSync], [".br", zlib.brotliDecompressSync]] as const) {
+          const packed = path.join(assets, f + ext);
+          if (!fs.existsSync(packed)) {
+            problems.push(`${here}: web/assets/${f}${ext} is not there`);
+            continue;
+          }
+          let same = false;
+          try {
+            same = unpack(fs.readFileSync(packed)).equals(bytes);
+          } catch {}
+          if (!same) problems.push(`${here}: web/assets/${f}${ext} is not web/assets/${f} compressed`);
+        }
+      }
+      console.log(`${here}: web/assets: ${plain.length} JS and CSS, each with its .gz and .br`);
     } finally {
       fs.rmSync(into, { recursive: true, force: true });
     }
