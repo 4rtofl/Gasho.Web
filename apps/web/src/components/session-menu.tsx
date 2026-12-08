@@ -169,6 +169,7 @@ interface DialogProps {
 function NameDialog({ request: { action, machine, session }, onClose }: DialogProps) {
   const back = useFocusBack();
   const fork = action === "fork";
+  const namedIn = sessionAgent(session) === "codex" ? "Codex にも" : "公式アプリにも";
   const current = sessionLabel(session);
   const [name, setName] = useState(() => (fork ? forkName(current) : current));
   const [busy, setBusy] = useState(false);
@@ -261,7 +262,7 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                 </div>
               </Dialog.Description>
               <label className="mt-4 block space-y-1.5">
-                <span className="text-xs text-muted-foreground">{fork ? "新しいセッションの名前（公式アプリにもこの名前で出ます）" : "名前"}</span>
+                <span className="text-xs text-muted-foreground">{fork ? `新しいセッションの名前（${namedIn}この名前で出ます）` : "名前"}</span>
                 <input
                   ref={input}
                   value={name}

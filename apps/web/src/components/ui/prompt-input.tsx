@@ -1263,28 +1263,25 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
               whileHover={stopShown && !reduce ? { scale: 1.08 } : undefined}
               transition={motionTransitions.springSnappy}
             >
-              <motion.svg
-                viewBox="0 0 46 46"
+              {/* Turns the box around the ring, not the circle: framer-motion hands a `transform` string to the
+                  browser, which turns an HTML box on the compositor, but computes `rotate` on the main thread every
+                  frame. No initial={false}: with it, a screen opened on a busy session would not turn the ring. */}
+              <motion.span
                 aria-hidden
-                className="pointer-events-none absolute -inset-[3px] h-[46px] w-[46px] text-neutral-400"
-                initial={false}
-                animate={{ opacity: streaming ? 1 : 0, scale: streaming ? 1 : 0.85 }}
-                transition={{ duration: 0.2 }}
+                className="pointer-events-none absolute -inset-[3px] h-[46px] w-[46px]"
+                animate={streaming && !reduce ? { transform: ["rotate(0deg)", "rotate(360deg)"] } : { transform: "rotate(0deg)" }}
+                transition={streaming && !reduce ? { repeat: Infinity, duration: 1.1, ease: "linear" } : { duration: 0 }}
               >
-                <motion.circle
-                  cx="23"
-                  cy="23"
-                  r="21"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeDasharray="34 98"
-                  style={{ transformOrigin: "center", transformBox: "fill-box" }}
-                  animate={streaming && !reduce ? { rotate: 360 } : { rotate: 0 }}
-                  transition={streaming && !reduce ? { repeat: Infinity, duration: 1.1, ease: "linear" } : { duration: 0 }}
-                />
-              </motion.svg>
+                <motion.svg
+                  viewBox="0 0 46 46"
+                  className="h-[46px] w-[46px] text-neutral-400"
+                  initial={false}
+                  animate={{ opacity: streaming ? 1 : 0, scale: streaming ? 1 : 0.85 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <circle cx="23" cy="23" r="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="34 98" />
+                </motion.svg>
+              </motion.span>
 
               <motion.button
                 type="button"

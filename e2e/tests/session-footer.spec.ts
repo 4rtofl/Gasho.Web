@@ -1,9 +1,9 @@
 // The footer of the session screen (4rtofl/Gasho#298): the connection and this browser's name, the working server's
-// memory, the context window and the Claude.ai plan's usage limits, the details they open, and on an iPhone, the footer
-// right under the chat box taking the home indicator's room.
+// memory, the context window and the Claude.ai plan's usage limits (in a session of Claude Code), the details they open,
+// and on an iPhone, the footer right under the chat box taking the home indicator's room.
 import type { Page } from "@playwright/test";
 import type { HubToDaemon, PlanUsage } from "@gasho/protocol";
-import type { FakeDaemon } from "../harness/index.ts";
+import { type FakeDaemon, fakeSession } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { openSession, SESSION_ID } from "./session-helpers.ts";
 
@@ -170,6 +170,28 @@ test("古い gasho-daemon には読ませず、ステータスラインの上限
   await expect(details(page).getByText("この working server の gasho-daemon は古いため、モデルごとの週の上限を読めません。")).toBeVisible();
   expect(asked(daemon)).toBe(0);
   if (!isMobile) await expect(details(page).getByRole("button", { name: "読み直す" })).toHaveCount(0);
+});
+
+test("Codex のセッションには Claude の上限を出さず、読ませもしない。Codex が返したコンテキストだけを出す", async ({ page, hub }) => {
+  // A session of Claude Code on the same working server has had its status line report the Claude.ai plan's limits.
+  const daemon = await openSession(page, hub, {
+    session: { agent: "codex" },
+    daemon: { capabilities: { canReadUsage: true }, sessions: [fakeSession({ sessionId: "claude-1", cwd: "/work/other", ...replied() })] },
+    setup: (d) => d.handle("usage.get", () => ({ type: "usage", usage: READ() })),
+  });
+  const f = footer(page);
+  // Until Codex reports its tokens, there is nothing of the session's to show.
+  await expect(f).toBeVisible();
+  await expect(f.getByRole("button", { name: /コンテキスト/ })).toHaveCount(0);
+
+  daemon.updateSession(SESSION_ID, { context: { used: 52_000, size: 272_000, percent: 19, at: Date.now() - 60_000 } });
+  const context = f.getByRole("button", { name: /^コンテキスト 19% 使用。/ });
+  await context.click();
+  const panel = details(page);
+  await expect(panel.getByText("52,000 / 272,000 トークン")).toBeVisible();
+  await expect(panel.getByText(/上限/)).toHaveCount(0);
+  await expect(f.getByRole("button", { name: /上限/ })).toHaveCount(0);
+  expect(asked(daemon)).toBe(0);
 });
 
 test("iPhone では、Footer が入力欄のすぐ下でホームインジケーターの余白を受け持ち、文字数の行を出さない", async ({ page, hub, isMobile }) => {

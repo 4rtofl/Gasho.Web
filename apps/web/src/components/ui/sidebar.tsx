@@ -11,7 +11,8 @@
 // for the worktrees started from a worktree), and the active item scrolls into view when it changes. ⌘B is one of the
 // screen's shortcuts (lib/shortcuts): ⌥⌘B and ⇧⌘B are left to the browser. Only the items of the
 // last section scroll, under the rest (the other sections and that section's title), which stays, as the list of
-// conversations does under the top row in EasyUI's Chat (with Data Table's shadow under it once scrolled).
+// conversations does under the top row in EasyUI's Chat (with Data Table's shadow under it once scrolled). What the
+// sidebar holds shows an error in its place when it throws while drawing, and is drawn again once another item is active.
 
 import * as React from "react";
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-motion";
@@ -22,6 +23,7 @@ import { groupDrop, itemsByGroup, useSortable, type Sortable } from "../../lib/s
 import { shortcutOf } from "../../lib/shortcuts";
 import { appleKeys, typingIn } from "../../lib/text-input";
 import { cn } from "../../lib/utils";
+import { ErrorBoundary, PartError } from "../error-boundary";
 import { ResizeHandle } from "../resize-handle";
 
 function useControllableState<T>(
@@ -228,7 +230,12 @@ export function Sidebar({
           className
         )}
       >
-        <Panel {...content} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+        <ErrorBoundary
+          resetKey={content.activeId}
+          fallback={(error, retry) => <PartError what="サイドバー" error={error} retry={retry} compact={collapsed} />}
+        >
+          <Panel {...content} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+        </ErrorBoundary>
         {!collapsed && (
           <ResizeHandle
             edge="right"
@@ -283,7 +290,9 @@ export function Sidebar({
                 if (info.offset.x < -80 || info.velocity.x < -400) setMobileOpen(false);
               }}
             >
-              <Panel {...content} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+              <ErrorBoundary resetKey={content.activeId} fallback={(error, retry) => <PartError what="サイドバー" error={error} retry={retry} />}>
+                <Panel {...content} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+              </ErrorBoundary>
             </motion.aside>
           </div>
         )}
