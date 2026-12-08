@@ -13,7 +13,7 @@
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
+    "@codemirror/view": "^6.44.2",
     "@gasho/plugin-sdk": "*",
     "@gasho/protocol": "*",
     "@lezer/common": "^1.5.5",
