@@ -2,7 +2,21 @@
 // plugin's build (gasho-plugin build) replaces `import … from "@gasho/plugin-sdk"` with what Gasho puts on globalThis,
 // so this file only describes it (GashoSdk), for TypeScript. See docs/plugins.md of Gasho.
 import type { ComponentType, ReactNode } from "react";
-import type { AgentKind, DirEntry, EffortLevel, FileContent, GitHubRepo, MachineInfo, PluginInfo, SessionInfo, SessionModel, SessionRepo, SessionStatus, SwitchField } from "@gasho/protocol";
+import type {
+  AgentKind,
+  DirEntry,
+  EffortLevel,
+  FileContent,
+  GitHubRepo,
+  MachineInfo,
+  PluginInfo,
+  SessionInfo,
+  SessionModel,
+  SessionProfile,
+  SessionRepo,
+  SessionStatus,
+  SwitchField,
+} from "@gasho/protocol";
 
 export type {
   AgentKind,
@@ -16,6 +30,7 @@ export type {
   PluginInfo,
   SessionInfo,
   SessionModel,
+  SessionProfile,
   SessionRepo,
   SessionStatus,
   SwitchField,
@@ -621,6 +636,33 @@ export interface SendInputResult {
   unapplied?: SwitchField[];
 }
 
+/** What useLaunchSession starts. */
+export interface LaunchSessionInput {
+  /** The working server (machine id). */
+  machine: string;
+  /** The folder the session runs in. */
+  cwd: string;
+  name?: string;
+  /** Answer "Yes, I trust this folder" when Claude Code asks whether to trust it. */
+  trust?: boolean;
+  /**
+   * Plugin API 1.16: Claude Code unless it says "codex"; the default agent of the settings is not used, because what
+   * plugins send may rely on Claude Code's skills and slash commands.
+   */
+  agent?: AgentKind;
+  /** Plugin API 1.23: the model to start with; the Gasho server's default model when absent ("default": Claude Code's own). */
+  model?: SessionModel;
+  /** Plugin API 1.23: the effort level to start with; the Gasho server's default effort level when absent. */
+  effort?: EffortLevel;
+  /**
+   * Plugin API 1.23: the kind of session to start. "chat": a conversation that belongs to no folder, with only searching
+   * and reading the Web (no files, no shell); Gasho's lists of worktrees and sessions leave it out, so the plugin shows
+   * it itself (Transcript, MessageInput). Only on a working server whose `profiles` (MachineInfo) lists it: elsewhere
+   * the launch fails, and starts nothing.
+   */
+  profile?: SessionProfile;
+}
+
 export type LaunchResult =
   | { ok: true; sessionId: string }
   | { ok: false; error: string; needsTrust?: boolean; trustWarnings?: string[] };
@@ -737,6 +779,41 @@ export interface TerminalProps {
   onExit?: (exit: TerminalExit) => void;
 }
 
+/** A session's conversation (Transcript, plugin API 1.23). */
+export interface TranscriptProps {
+  /** The working server (machine id). */
+  machine: string;
+  /** A session Gasho started (also a chat, SessionProfile "chat"). */
+  sessionId: string;
+  /**
+   * What floats over the bottom of the conversation, as the session screen's chat box does (a MessageInput, say): the
+   * conversation scrolls behind it.
+   */
+  footer?: ReactNode;
+  /** Classes for its frame. It fills its parent's height (h-full): give it a height, or a parent that has one. */
+  className?: string;
+}
+
+/** A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). */
+export interface MessageInputProps {
+  /** The working server (machine id). */
+  machine: string;
+  sessionId: string;
+  /** What the empty box says ("メッセージを入力…" by default). */
+  placeholder?: string;
+  /** Switch the session to these before each message, as useSendInput does (SendInput). */
+  model?: SessionModel;
+  effort?: EffortLevel;
+  /**
+   * Called once a message was sent, or when the connection closed before its result came (`unknown`; it is not put
+   * back in the box then, since it may have been typed). One the session refused goes back in the box, and why shows
+   * under it.
+   */
+  onSent?: (result: CallResult<SendInputResult>) => void;
+  /** Classes for its frame. */
+  className?: string;
+}
+
 /** A session's folder, or one of the repositories gasho-daemon found inside it. */
 export interface RepoChoice {
   repos?: SessionRepo[];
@@ -780,10 +857,9 @@ export interface GashoSdk {
   useSendInput(): (input: SendInput) => Promise<CallResult<SendInputResult>>;
   /**
    * Starts a session in a folder of a working server (needs the permission "session.launch"), as "新しいセッション" does.
-   * Plugin API 1.1. `agent` (plugin API 1.16): Claude Code unless it says "codex"; the default agent of the settings is
-   * not used, because what plugins send may rely on Claude Code's skills and slash commands.
+   * Plugin API 1.1. See LaunchSessionInput: the agent (1.16), the model, the effort level and a chat (1.23).
    */
-  useLaunchSession(): (input: { machine: string; cwd: string; name?: string; trust?: boolean; agent?: AgentKind }) => Promise<LaunchResult>;
+  useLaunchSession(): (input: LaunchSessionInput) => Promise<LaunchResult>;
   /**
    * Removes a session Gasho started (needs the permission "session.remove"), as "削除" of its menu does, without asking:
    * its Claude Code ends, also in the middle of its work, and Gasho lists it no more. Its conversation stays on the
@@ -852,6 +928,17 @@ export interface GashoSdk {
    * the plugin asks first, when it should. `{ ok: false, error }` when no Terminal of it is open here.
    */
   useTerminalEnd(): (target: { machine: string; sessionId: string }) => Promise<CallResult<undefined>>;
+  /**
+   * A session's conversation, as the session screen draws it (plugin API 1.23; see TranscriptProps): Claude's and
+   * Codex's answers, the tools they used, and the messages sent from here until the conversation shows them. It reads
+   * older pages as the reader scrolls up, and follows what comes while the reader is at the bottom.
+   */
+  Transcript: ComponentType<TranscriptProps>;
+  /**
+   * A chat box that sends text to a session (plugin API 1.23; needs the permission "session.input"; see
+   * MessageInputProps), as useSendInput does. While the session works, its send button stops it when the box is empty.
+   */
+  MessageInput: ComponentType<MessageInputProps>;
 }
 
 export declare const definePlugin: GashoSdk["definePlugin"];
@@ -886,6 +973,8 @@ export declare const RelativeTime: GashoSdk["RelativeTime"];
 export declare const Popover: GashoSdk["Popover"];
 export declare const Terminal: GashoSdk["Terminal"];
 export declare const useTerminalEnd: GashoSdk["useTerminalEnd"];
+export declare const Transcript: GashoSdk["Transcript"];
+export declare const MessageInput: GashoSdk["MessageInput"];
 
 /**
  * What Gasho's screen puts on globalThis.__gasho for plugins: the version of the plugin API, and the modules plugins

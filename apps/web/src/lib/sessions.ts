@@ -27,8 +27,15 @@ export function readableWorktrees(m: MachineInfo): MachineInfo {
   return { ...m, sessions };
 }
 
+/**
+ * A chat (SessionProfile "chat", 4rtofl/Gasho.Epic#176): a conversation that belongs to no folder. The plugin that
+ * started it shows it; the lists of worktrees and sessions (the sidebar, a worktree's tabs, the home screen) leave it out.
+ */
+export const isChatSession = (s: Pick<SessionInfo, "profile">): boolean => s.profile === "chat";
+
+/** The sessions Gasho lists: those it started, but chats. */
 export function shownSessions(m: MachineInfo): SessionInfo[] {
-  return m.sessions.filter((s) => s.managed);
+  return m.sessions.filter((s) => s.managed && !isChatSession(s));
 }
 
 /** What a dot shows: a session's state, or "none" for a worktree without sessions. */
@@ -234,7 +241,7 @@ export function worktreesByLastUse(machines: MachineInfo[], remembered: Remember
   }
   for (const machine of machines) {
     for (const s of machine.sessions) {
-      if (!s.managed && s.pid) byId.get(worktreeId(machine.id, s))?.outside.push(s);
+      if (!s.managed && s.pid && !isChatSession(s)) byId.get(worktreeId(machine.id, s))?.outside.push(s);
     }
   }
   for (const w of worktrees) {
