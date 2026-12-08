@@ -9,6 +9,7 @@
 import { useSyncExternalStore } from "react";
 import type { PluginDefinition } from "@gasho/plugin-sdk";
 import type { PluginInfo } from "@gasho/protocol";
+import { isAbsorbed } from "@/lib/absorbed-plugins";
 import { hubUrl } from "@/lib/hub-url";
 import { getAppState, subscribeAppState, useAppSelector } from "@/lib/store";
 import { importModule } from "./load-module";
@@ -162,9 +163,9 @@ function unload(id: string): void {
   set({ loaded, errors });
 }
 
-/** Loads what is enabled and new, unloads what is disabled or gone. */
+/** Loads what is enabled and new, unloads what is disabled or gone. A plugin Gasho took in is not loaded. */
 function sync(plugins: PluginInfo[]): void {
-  const want = new Map(plugins.filter((p) => p.enabled && p.web && p.hash).map((p) => [p.id, p]));
+  const want = new Map(plugins.filter((p) => p.enabled && p.web && p.hash && !isAbsorbed(p.id)).map((p) => [p.id, p]));
   for (const id of Object.keys(state.loaded)) if (!want.has(id)) unload(id);
   for (const [id, info] of want) {
     if (state.loaded[id]?.hash === info.hash || loadingHash.get(id) === info.hash) continue;

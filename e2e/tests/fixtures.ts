@@ -1,12 +1,21 @@
 // Gasho's fixtures: each test gets a Gasho server of its own (hub), and a page whose browser is registered with it (the
 // registration cookie). Registering with a code on the screen is a scenario of its own. And the session's chat box,
 // which is a CodeMirror editor: what it holds is read from the editor, since the screen shows its Markdown formatted.
+// The browser has picked 「分けない」 for the sidebar's worktrees (`grouping`), so that the tests of Gasho's list see it
+// ungrouped; a test of a grouping picks it, or none (null: never picked, Gasho's 「リポジトリごと」).
 import { test as base, expect as baseExpect, type Locator, type Page } from "@playwright/test";
 import { type GashoHub, startHub } from "../harness/index.ts";
 import type { HubOptions } from "../harness/hub.ts";
 
-export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions }>({
+/**
+ * The grouping of the worktrees picked in the browser, as lib/session-list-prefs keeps it; null: none was ever picked
+ * (test.use takes undefined for the default).
+ */
+export type GroupingPicked = "none" | { plugin: string; grouping: string } | null;
+
+export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions; grouping: GroupingPicked }>({
   hubOptions: [{}, { option: true }],
+  grouping: ["none", { option: true }],
   hub: async ({ hubOptions }, use, testInfo) => {
     const hub = await startHub(hubOptions);
     await use(hub);
@@ -14,8 +23,18 @@ export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions }>({
     await hub.stop();
   },
   baseURL: async ({ hub }, use) => use(hub.screenUrl),
-  context: async ({ context, hub }, use) => {
+  context: async ({ context, hub, grouping }, use) => {
     await context.addCookies([await hub.browserCookie()]);
+    // Before the page's own scripts, unless one was picked since (in an earlier page of the test).
+    if (grouping !== null) {
+      await context.addInitScript((value) => {
+        try {
+          if (localStorage.getItem("gasho.worktreeGrouping") === null) localStorage.setItem("gasho.worktreeGrouping", value);
+        } catch {
+          // a page without storage (about:blank)
+        }
+      }, JSON.stringify(grouping));
+    }
     await use(context);
   },
 });

@@ -688,6 +688,7 @@ export function App() {
           onGroup={groupings.pick}
           nested={nesting.on}
           onNest={setNesting}
+          beside={desktop}
         />
         <CloneRepoButton onClick={() => setCloneOpen(true)} />
       </>

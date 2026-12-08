@@ -215,12 +215,12 @@ test.describe("絞り込み", () => {
     await page.goto("/");
     let nav = await sidebar(page, isMobile);
     await expect(nav.getByText("worktree", { exact: true })).toBeVisible();
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
     await page.getByRole("menuitemcheckbox", { name: "notes" }).click();
     await page.getByRole("menuitemcheckbox", { name: "gasho" }).click();
     await closeMenu(page);
     await expect(nav.getByText("worktree · gasho、notes", { exact: true })).toBeVisible();
-    await nav.getByRole("button", { name: "リポジトリで絞り込む（gasho、notes）" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方（絞り込み：gasho、notes）" }).click();
     await page.getByRole("menuitemcheckbox", { name: "notes" }).click();
     await closeMenu(page);
     await expect(nav.getByText("worktree · gasho", { exact: true })).toBeVisible();
@@ -231,7 +231,7 @@ test.describe("絞り込み", () => {
     nav = await sidebar(page, isMobile);
     await expect(nav.getByText("worktree · gasho", { exact: true })).toBeVisible();
     expect(await rowLabels(nav)).toHaveLength(2);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む（gasho）" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方（絞り込み：gasho）" }).click();
     await page.getByRole("menuitemcheckbox", { name: "すべて" }).click();
     await closeMenu(page);
     await expect(nav.getByText("worktree", { exact: true })).toBeVisible();
@@ -253,7 +253,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: manyRepos() });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
     const menu = page.getByRole("menu");
     const box = menu.getByRole("group", { name: "リポジトリ" });
     await expect(box.getByRole("menuitemcheckbox")).toHaveCount(21);
@@ -276,7 +276,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: manyRepos() });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).focus();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).focus();
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
     const box = menu.getByRole("group", { name: "リポジトリ" });
@@ -302,11 +302,13 @@ test.describe("絞り込み", () => {
     await shown("repo-12");
     for (let n = 13; n <= 21; n++) await move("ArrowDown", repo(n));
     await shown("repo-21");
-    // Past the last row, "worktree を入れ子にする" and "リポジトリを登録・解除…", always shown.
+    // Past the last row, the groupings, "worktree を入れ子にする" and "リポジトリを登録・解除…", always shown.
+    for (const name of ["分けない", "リポジトリごと", "作業中・待機中"]) await move("ArrowDown", menu.getByRole("menuitemradio", { name }));
     const nest = menu.getByRole("menuitemcheckbox", { name: "worktree を入れ子にする" });
     await move("ArrowDown", nest);
     await move("ArrowDown", menu.getByRole("menuitem", { name: "リポジトリを登録・解除…" }));
     await move("ArrowUp", nest);
+    for (const name of ["作業中・待機中", "リポジトリごと", "分けない"]) await move("ArrowUp", menu.getByRole("menuitemradio", { name }));
     await move("ArrowUp", repo(21));
     await shown("repo-21");
     await page.keyboard.press("Home");
@@ -325,7 +327,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: manyRepos() });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
     const menu = page.getByRole("menu");
     const box = menu.getByRole("group", { name: "リポジトリ" });
     const m = await edges(menu);
@@ -347,7 +349,7 @@ test.describe("絞り込み", () => {
       await hub.fakeDaemon({ sessions: manyRepos() });
       await page.goto("/");
       const nav = await sidebar(page, true);
-      await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+      await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
       const menu = page.getByRole("menu");
       const box = menu.getByRole("group", { name: "リポジトリ" });
       await expect(box.getByRole("menuitemcheckbox", { name: "repo-01" })).toBeVisible();
@@ -382,7 +384,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: [worktreeSession("g1", { branch: "feat/g1" })] });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    const filter = nav.getByRole("button", { name: "リポジトリで絞り込む" });
+    const filter = nav.getByRole("button", { name: "絞り込みと分け方" });
     await filter.click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("Escape");

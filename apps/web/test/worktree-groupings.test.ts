@@ -5,6 +5,11 @@ import { OTHER_CATEGORY, withCategoryOrder, withSessionOrder } from "../src/lib/
 import { worktreeKey, worktreesByLastUse, type RememberedWorktree } from "../src/lib/sessions.ts";
 import {
   arrangeWorktreeCategories,
+  BUILTIN,
+  BUILTIN_GROUPINGS,
+  BUILTIN_VERSION,
+  keptAsPlugin,
+  takenIn,
   checkWorktreeGroupings,
   effectiveChoice,
   groupingOptions,
@@ -203,19 +208,63 @@ test("a selected row dropped in another category takes the selected rows of the 
   }
 });
 
-test("the groupings offered are those of the loaded plugins, in their order; the first is used until one is picked", () => {
+test("the groupings offered are Gasho's own, then those of the loaded plugins, in their order; the first is used until one is picked", () => {
   const options = groupingOptions([
-    { id: "better", name: "Better", groupings: [{ id: "repo", label: "リポジトリごと" }, { id: "status", label: "作業中・待機中" }] },
+    { id: "branches", name: "Branches", groupings: [{ id: "branch", label: "ブランチごと" }, { id: "kind", label: "種類ごと" }] },
     { id: "other", name: "Other", groupings: [{ id: "r", label: "リポジトリごと" }] },
   ]);
   assert.deepEqual(
-    options.map((o) => `${o.key} ${o.label} ${o.ambiguous}`),
-    ["better/repo リポジトリごと true", "better/status 作業中・待機中 false", "other/r リポジトリごと true"],
+    options.map((o) => `${o.key} ${o.label} ${o.pluginName} ${o.ambiguous}`),
+    [
+      "@gasho/repo リポジトリごと Gasho true",
+      "@gasho/status 作業中・待機中 Gasho false",
+      "branches/branch ブランチごと Branches false",
+      "branches/kind 種類ごと Branches false",
+      "other/r リポジトリごと Other true",
+    ],
   );
-  assert.deepEqual(effectiveChoice(undefined, options), { plugin: "better", grouping: "repo" });
+  // Never picked here: Gasho's 「リポジトリごと」, whatever plugins are loaded.
+  assert.deepEqual(effectiveChoice(undefined, options), { plugin: BUILTIN, grouping: "repo" });
+  assert.deepEqual(effectiveChoice(undefined, groupingOptions([])), { plugin: BUILTIN, grouping: "repo" });
   assert.equal(effectiveChoice("none", options), "none");
   assert.deepEqual(effectiveChoice({ plugin: "other", grouping: "r" }, options), { plugin: "other", grouping: "r" });
   assert.equal(effectiveChoice(undefined, []), undefined);
+});
+
+test("Gasho's own groupings show their categories once the probe published them, whatever plugins there are", () => {
+  const none: GroupingPlugins = { known: false, infos: [], parts: [], errors: {} };
+  const choice = { plugin: BUILTIN, grouping: "status" };
+  const categories = [cat("busy", ["a"])];
+  const answer = { plugin: BUILTIN, version: BUILTIN_VERSION, grouping: "status", categories, json: "" };
+  assert.deepEqual(worktreeListMode(choice, none, answer), { kind: "grouped", plugin: BUILTIN, grouping: "status", categories });
+  for (const published of [undefined, { ...answer, grouping: "repo" }]) assert.equal(worktreeListMode(choice, none, published).kind, "pending");
+  // One Gasho has not (a later version's, picked in another page): Gasho's own list.
+  assert.deepEqual(worktreeListMode({ plugin: BUILTIN, grouping: "gone" }, none, undefined), { kind: "flat" });
+});
+
+test("what a browser kept of Better WorktreeList's groupings is read as Gasho's own ones'", () => {
+  assert.deepEqual(takenIn({ plugin: "better-worktree-list", grouping: "repo" }), { plugin: BUILTIN, grouping: "repo" });
+  assert.deepEqual(takenIn({ plugin: "better-worktree-list", grouping: "status" }), { plugin: BUILTIN, grouping: "status" });
+  assert.deepEqual(takenIn({ plugin: "other", grouping: "repo" }), { plugin: "other", grouping: "repo" });
+  assert.equal(takenIn("none"), "none");
+  assert.equal(keptAsPlugin("@gasho/repo"), "better-worktree-list/repo");
+  assert.equal(keptAsPlugin("@gasho/status"), "better-worktree-list/status");
+  assert.equal(keptAsPlugin("other/repo"), undefined);
+});
+
+test("Gasho's own groupings are those of Better WorktreeList, with its categories' ids", () => {
+  const repo = BUILTIN_GROUPINGS.find((g) => g.id === "repo")!.categories(ctx);
+  assert.deepEqual(
+    repo.map((c) => c.id),
+    ["mac\u001f/src/app", "mac\u001f/src/lib"],
+  );
+  // Its heading's menu takes the repository off the working server.
+  assert.deepEqual(normalizeWorktreeCategories(repo, ctx)[0]!.repo, { machine: "mac", path: "/src/app" });
+  const status = BUILTIN_GROUPINGS.find((g) => g.id === "status")!.categories(ctx);
+  assert.deepEqual(
+    status.map((c) => `${c.id} ${c.worktrees.length}`),
+    ["waiting 1", "busy 1", "idle 0", "offline 0", "none 2"],
+  );
 });
 
 test("which list shows: the grouping's categories once its hook answered, Gasho's own otherwise", () => {
