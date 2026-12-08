@@ -1,6 +1,7 @@
 // The home screen: its heading and tiles, the sessions' cards, the notifications, the latest operations, the number
 // tiles' charts, the tiles' order and the columns of the grid, with fake gasho-daemons.
 import type { Page } from "@playwright/test";
+import type { SessionInfo } from "@gasho/protocol";
 import type { FakeDaemon } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
@@ -362,6 +363,31 @@ test.describe("数のタイルのグラフ", () => {
     else await chart.hover({ position: leftEnd });
     await expect(said).toHaveText(/^\d+時〜\d+時：0$/);
   });
+});
+
+test("Codex を起動できる working server では、Codex のセッションのトークンも数え、集計の範囲をそう書く", async ({ page, hub }) => {
+  const hour = 3600_000;
+  const now = Date.now();
+  const usage = (input: number) => ({ input, output: 0, cacheWrite: 0, cacheRead: 0 });
+  const used = (input: number, agent?: "codex"): Partial<SessionInfo> => ({
+    ...(agent ? { agent } : {}),
+    tokenHours: [[Math.floor(now / hour) * hour, usage(input)]],
+    tokens: usage(input),
+  });
+  const daemon = await hub.fakeDaemon({
+    sessions: [worktreeSession("claude-one", used(1_000)), worktreeSession("codex-one", used(2_000, "codex"))],
+    capabilities: { agents: { codex: { status: "available", version: "0.170.0", canLaunch: true } } },
+  });
+  await page.goto("/");
+  await expect(numberTile(page, "トークン", "3,000")).toContainText("過去24時間（Claude Code と Codex）");
+  await expect(tile(page, "トークンの内訳（過去24時間）").getByRole("list", { name: "セッションごとのトークン" })).toContainText("codex-one");
+
+  // The days do not say which agent used them: the heatmap says what each agent's count holds.
+  const today = new Date(now + 9 * hour).toISOString().slice(0, 10);
+  daemon.send({ type: "token.days", days: [[today, 3_000]] });
+  await expect(tile(page, "トークンのヒートマップ")).toContainText(
+    "日本時間で1日を区切っています。Claude Code はサブエージェントを含み、Codex はサブエージェントを除きます。",
+  );
 });
 
 test.describe("タイルの並べ替え", () => {

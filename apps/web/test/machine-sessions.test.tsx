@@ -1,4 +1,5 @@
 // What changed in a working server's sessions (machine.sessions, gasho-hub's docs/sessions.md), as the store takes it.
+import type { SessionInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import { getAppState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
@@ -23,6 +24,12 @@ test("a change replaces only the sessions it names, at once, and the rest stay a
   // Gone, added and moved: the list's order is the ids'.
   await hub.say({ type: "machine.sessions", machine: "m1", seq: 2, ids: ["s4", "s2"], sessions: [session("s4")] });
   expect(sessionsOf("m1").map((s) => s.sessionId)).toEqual(["s4", "s2"]);
+  expect(sessionsOf("m1")[1]).toBe(s2);
+
+  // As in a whole machine (4rtofl/Gasho.Epic#46): a worktree that does not say its repository is left out.
+  const noRepo = { path: "/w/broken-tree" } as SessionInfo["worktree"];
+  await hub.say({ type: "machine.sessions", machine: "m1", seq: 3, ids: ["s4", "s2"], sessions: [session("s4", { worktree: noRepo })] });
+  expect(sessionsOf("m1")[0]).not.toHaveProperty("worktree");
   expect(sessionsOf("m1")[1]).toBe(s2);
 });
 
