@@ -280,6 +280,35 @@ test("the file panel shows a file as Gasho does when the plugin's view of it thr
   expect(screen.queryByText("a.png（120 バイト、s1）")).toBeNull();
 });
 
+test("a plugin opens a file of its extensions attached in the conversation in a dialog, with where to read it; other files stay names (P23)", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  const dir = "/home/u/.local/share/gasho/attachments/s1";
+  const entries = [said("u1", "user", `見て\n\n@${dir}/20261208T090000-1-shot.png\n@${dir}/20261208T090000-2-notes.pdf`)];
+  const transcript = (online: boolean) => (
+    <Transcript state={{ entries, start: 0, total: 1, loading: false }} onLoadOlder={() => {}} source={{ machine: "m1", sessionId: "s1", online }} />
+  );
+  const { rerender } = render(transcript(true));
+  const chip = await screen.findByRole("button", { name: "shot.png" });
+  expect(screen.getByText("notes.pdf").closest("button")).toBeNull();
+
+  await user.click(chip);
+  const dialog = screen.getByRole("dialog", { name: "shot.png" });
+  const path = encodeURIComponent(`${dir}/20261208T090000-1-shot.png`);
+  expect(within(dialog).getByText(new RegExp(`^添付 shot\\.png（s1、s1）.*/media/m1/s1\\?path=${path}$`))).toBeTruthy();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(chip);
+
+  // While the working server is offline the file cannot be read, and without the plugin nothing shows it.
+  rerender(transcript(false));
+  expect(screen.getByText("shot.png").closest("button")).toBeNull();
+  rerender(transcript(true));
+  await screen.findByRole("button", { name: "shot.png" });
+  await hub.say({ type: "plugins", plugins: [info({ enabled: false })] });
+  expect(screen.getByText("shot.png").closest("button")).toBeNull();
+});
+
 /** The first text node in `root` that has `text`. */
 function textNode(text: string, root: Node = document.body): Text {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
