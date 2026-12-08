@@ -93,9 +93,16 @@ export interface State {
   events: MachineHookEvent[];
   /**
    * The Gasho server's records of what it was asked to do (the events named Gasho:…), oldest first: of the last 48
-   * hours at least. Kept apart from `events`, where the hooks of tools outnumber them.
+   * hours at least, or the latest 20 from a Gasho server that tells the times of the instructions (`sent`). Kept apart
+   * from `events`, where the hooks of tools outnumber them.
    */
   operations: MachineHookEvent[];
+  /**
+   * The times of the instructions sent from Gasho (Gasho:session.input), oldest first: of the last 48 hours at least,
+   * as the Gasho server told them (sentAt) and since. Absent from an older Gasho server, which tells none: its
+   * `operations` hold them.
+   */
+  sent?: number[];
   transcripts: Record<string, TranscriptState>;
   /** Keyed by graphKey(machine, sessionId, repo). */
   graphs: Record<string, GraphState>;
@@ -128,7 +135,7 @@ export interface State {
 
 const PAGE_SIZE = 80;
 const MAX_EVENTS = 300;
-/** As many as the Gasho server sends at most (Store.recentOperations). */
+/** As many as the Gasho server sends at most (RecentOperations, SentTimes of its store). */
 export const MAX_OPERATIONS = 2000;
 const MAX_NOTIFICATIONS = 200;
 
@@ -333,7 +340,9 @@ async function checkProtocol(): Promise<void> {
 
 function connect(): void {
   if (socket) return; // already connecting or connected
-  const ws = new WebSocket(hubWebSocketUrl("/ws/client"));
+  // Only the latest operations: the instructions are counted from their times (sentAt). An older Gasho server sends
+  // those of 48 hours still.
+  const ws = new WebSocket(hubWebSocketUrl("/ws/client?operations=latest"));
   socket = ws;
   // Closing it ends as a dropped connection does: onclose tries again after the back-off.
   const opening = setTimeout(() => {
@@ -673,6 +682,7 @@ function handle(m: HubToClient): void {
         notifications: m.notifications,
         events: m.events.slice(-MAX_EVENTS),
         operations: (m.operations ?? m.events.filter(isOperation)).slice(-MAX_OPERATIONS),
+        sent: m.sentAt?.slice(-MAX_OPERATIONS),
         plugins: m.plugins ?? [],
         catalog: m.catalog,
         latest: m.latest,
@@ -766,6 +776,7 @@ function handle(m: HubToClient): void {
       update({
         events: [...state.events, m.event].slice(-MAX_EVENTS),
         ...(isOperation(m.event) ? { operations: [...state.operations, m.event].slice(-MAX_OPERATIONS) } : {}),
+        ...(m.event.event === "Gasho:session.input" && state.sent ? { sent: [...state.sent, m.event.at].slice(-MAX_OPERATIONS) } : {}),
       });
       break;
     case "command.result":

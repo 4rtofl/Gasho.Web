@@ -16,6 +16,7 @@ import {
 } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { card, plugin, pluginStatus, sidebar } from "./plugin-helpers.ts";
+import { CLIENT_SOCKET } from "./screen.ts";
 
 const GENRES = [
   { id: "integration", name: "連携" },
@@ -44,7 +45,7 @@ test.describe("一覧の出どころ", () => {
     // Every message the screen sends the Gasho server, on every connection.
     const sent: { type: string; refresh?: boolean }[] = [];
     const connections: { close: () => Promise<void> }[] = [];
-    await page.routeWebSocket(/\/ws\/client$/, (ws) => {
+    await page.routeWebSocket(CLIENT_SOCKET, (ws) => {
       connections.push(ws);
       const server = ws.connectToServer();
       ws.onMessage((m) => {

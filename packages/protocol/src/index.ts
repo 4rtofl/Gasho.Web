@@ -1362,9 +1362,16 @@ export type HubToClient =
       /**
        * The Gasho server's records of what it was asked to do (the events named Gasho:…) of the last 48 hours, or the
        * latest ones when fewer, oldest first; `events` holds only the latest of them among the hooks (absent from an
-       * older Gasho server).
+       * older Gasho server). Only the latest 20 to a screen that asked for them (/ws/client?operations=latest) of a
+       * Gasho server that tells `sentAt`.
        */
       operations?: MachineHookEvent[];
+      /**
+       * The times of the instructions sent from Gasho (Gasho:session.input) of the last 48 hours, the latest 2000 at
+       * most, oldest first: to a screen that asked for the latest operations only, which counts the instructions from
+       * them (absent from an older Gasho server, whose operations hold them).
+       */
+      sentAt?: number[];
       /** The installed plugins (absent from a Gasho server without plugins). */
       plugins?: PluginInfo[];
       /** The catalog of plugins that can be added, as last read (absent from a Gasho server without plugins). */
