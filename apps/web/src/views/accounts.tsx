@@ -1,0 +1,15 @@
+// #/accounts: the accounts of Claude Code and Codex on each working server, on a phone's screen (the sidebar's
+// アカウント under 設定). A computer shows the same part in the popover of the sidebar's アカウント button.
+import { AccountsPanel } from "@/components/accounts";
+
+export function AccountsView() {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 md:p-6">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">アカウント</h1>
+        <p className="text-sm text-muted-foreground">working server ごとの Claude Code と Codex のアカウントです。新しく始めるセッションが、既定のアカウントを使います。</p>
+      </div>
+      <AccountsPanel />
+    </div>
+  );
+}

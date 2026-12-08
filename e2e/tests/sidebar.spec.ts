@@ -473,31 +473,35 @@ test.describe("幅（PC）", () => {
 });
 
 test.describe("畳む・開く", () => {
-  test("PC の幅では ⌘B・Ctrl+B と「畳む」ボタンで畳んで開き、畳むとアイコンとツールチップになる", async ({ page, isMobile }) => {
+  test("PC の幅では ⌘B・Ctrl+B と ⌘K のパレットで畳んで開き、畳むとアイコンとツールチップになる。下には「畳む」の代わりに「アカウント」がある", async ({ page, isMobile }) => {
     test.skip(isMobile, "畳めるのは PC の幅のサイドバーだけ（スマホはドロワーの試験で試す）");
     await page.goto("/");
-    const toggle = (name: string) => page.getByRole("button", { name });
     const aside = page.getByRole("navigation", { name: "メニュー" }).locator("xpath=../..");
     const tip = page.getByRole("tooltip");
-    await expect(toggle("サイドバーを畳む")).toContainText("⌘B");
+    const account = page.getByRole("button", { name: "アカウント", exact: true });
+    await expect(account).toBeVisible();
+    await expect(page.getByRole("button", { name: /サイドバーを畳む/ })).toHaveCount(0);
 
     await page.keyboard.press("Meta+b");
-    await expect(toggle("サイドバーを開く")).toBeVisible();
     await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(56);
     await expect(page.getByText("Gasho", { exact: true })).toHaveCount(0);
-    // Named by their tooltips.
+    // Named by their tooltips, the アカウント button too.
     await page.getByRole("button", { name: "ホーム", exact: true }).hover();
     await expect(tip).toHaveText("ホーム");
-    await toggle("サイドバーを開く").hover();
-    await expect(tip).toHaveText("開く");
+    await account.hover();
+    await expect(tip).toHaveText("アカウント");
 
     await page.keyboard.press("Control+b");
-    await expect(toggle("サイドバーを畳む")).toBeVisible();
     await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(248);
-    await toggle("サイドバーを畳む").click();
-    await expect(toggle("サイドバーを開く")).toBeVisible();
-    await toggle("サイドバーを開く").click();
-    await expect(toggle("サイドバーを畳む")).toBeVisible();
+    await expect(account).toContainText("アカウント");
+
+    // ⌘K's palette.
+    await page.keyboard.press("Meta+k");
+    await page.getByRole("option", { name: /サイドバーを畳む/ }).click();
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(56);
+    await page.keyboard.press("Meta+k");
+    await page.getByRole("option", { name: /サイドバーを開く/ }).click();
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(248);
   });
 });
 
@@ -537,5 +541,15 @@ test.describe("ドロワー（スマホ）", () => {
     await drawer.getByRole("button", { name: /^設定/ }).click();
     await expect(drawer).toHaveCount(0);
     await expect(page).toHaveURL(/#\/settings$/);
+
+    // 設定 の下の アカウント: the accounts screen (a computer has the button at the sidebar's foot instead).
+    await open();
+    const items = await drawer.getByRole("navigation", { name: "メニュー" }).getByRole("button").allInnerTexts();
+    const at = items.findIndex((t) => t.startsWith("設定"));
+    expect(items[at + 1]).toMatch(/^アカウント/);
+    await drawer.getByRole("button", { name: /^アカウント/ }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/accounts$/);
+    await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
   });
 });
