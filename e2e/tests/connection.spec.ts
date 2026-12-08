@@ -136,10 +136,12 @@ test("会話の追記は、その会話を開いている画面にだけ届く",
     await expect(page.getByText("開いた会話")).toBeVisible();
     d.append(SESSION, [textEntry("assistant", "開いている画面にだけ届く")]);
     await expect(page.getByText("開いている画面にだけ届く")).toBeVisible();
-    // Sent to every page after the append: what was sent to the home screen before it has come.
-    const machines = told.filter((t) => t === "machine").length;
+    // Sent to every page after the append (machine.sessions to a page that asks for it): what was sent to the home
+    // screen before it has come.
+    const toldSessions = () => told.filter((t) => t === "machine" || t === "machine.sessions").length;
+    const before = toldSessions();
     d.updateSession(SESSION, { title: "あとの知らせ" });
-    await expect.poll(() => told.filter((t) => t === "machine").length).toBeGreaterThan(machines);
+    await expect.poll(toldSessions).toBeGreaterThan(before);
     expect(told).not.toContain("transcript.append");
   } finally {
     await context.close();
