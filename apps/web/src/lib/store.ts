@@ -24,7 +24,6 @@ import type {
   ServerInfo,
   SessionCommand,
   SessionModel,
-  TranscriptEntry,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
 import { hasDrafts, moveDraft } from "./drafts";
@@ -34,15 +33,15 @@ import { usePageVisible } from "./media";
 import { movePending } from "./pending";
 import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./protocol-range.ts";
 import { type AutoReload, onOutOfDate, outOfDate } from "./server-update";
-import { forgetStarting, movedSession, rememberStarting, unreadOfSession } from "./sessions";
+import { forgetStarting, movedSession, readableWorktrees, rememberStarting, unreadOfSession } from "./sessions";
 import { mergeTokenDays } from "./token-days.ts";
-import { sameEntry, takePage } from "./transcript-page";
+import { type LoadedEntry, readableEntries, sameEntry, takePage } from "./transcript-page";
 
 /** Close code the Gasho server uses when this browser is not (or no longer) registered. */
 const CLOSE_UNAUTHORIZED = 4401;
 
 export interface TranscriptState {
-  entries: TranscriptEntry[];
+  entries: LoadedEntry[];
   /** Index of entries[0] in the whole transcript. */
   start: number;
   total: number;
@@ -661,13 +660,14 @@ function handle(m: HubToClient): void {
     case "push":
       update({ push: m.push });
       break;
-    case "snapshot":
+    case "snapshot": {
       heartbeat = m.heartbeat === true;
-      moveDrafts(m.machines);
-      for (const x of m.machines) forgetStarting(x);
+      const machines = m.machines.map(readableWorktrees);
+      moveDrafts(machines);
+      for (const x of machines) forgetStarting(x);
       update({
         push: m.push,
-        machines: m.machines,
+        machines,
         memory: m.memory ?? {},
         usage: m.usage ?? {},
         notifications: m.notifications,
@@ -681,15 +681,17 @@ function handle(m: HubToClient): void {
       // After the lists: a page that reloads itself does so once it knows what it is in.
       takeServer(m.server);
       break;
+    }
     case "latest":
       update({ latest: m.latest });
       break;
     case "machine": {
-      const machines = state.machines.filter((x) => x.id !== m.machine.id);
-      machines.push(m.machine);
+      const machine = readableWorktrees(m.machine);
+      const machines = state.machines.filter((x) => x.id !== machine.id);
+      machines.push(machine);
       machines.sort((a, b) => a.name.localeCompare(b.name));
-      moveDrafts([m.machine]);
-      forgetStarting(m.machine);
+      moveDrafts([machine]);
+      forgetStarting(machine);
       update({ machines });
       break;
     }
@@ -740,14 +742,14 @@ function handle(m: HubToClient): void {
         setTranscript(key, { entries: cur?.entries ?? [], start: cur?.start ?? 0, total: cur?.total ?? 0, loading: false, error: m.error });
         break;
       }
-      setTranscript(key, takePage(cur, m));
+      setTranscript(key, takePage(cur, { ...m, entries: readableEntries(m.entries) }));
       break;
     }
     case "transcript.append": {
       const key = transcriptKey(m.machine, m.sessionId);
       const cur = state.transcripts[key];
       if (!cur) break;
-      const add = m.entries.filter((e) => !cur.entries.some((c) => sameEntry(c, e)));
+      const add = readableEntries(m.entries).filter((e) => !cur.entries.some((c) => sameEntry(c, e)));
       if (add.length === 0) break;
       setTranscript(key, { ...cur, entries: [...cur.entries, ...add], total: cur.total + add.length });
       break;

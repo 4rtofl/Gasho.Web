@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Paperclip, Wrench } from "lucide-react";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
@@ -14,6 +15,7 @@ import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
 import { transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
+import type { LoadedEntry } from "@/lib/transcript-page";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -275,7 +277,8 @@ function OrphanResult({ block }: { block: ToolResult }) {
 }
 
 /** An entry of the conversation. Entries that would show nothing are left out beforehand (see transcriptItems). */
-function EntryView({ entry }: { entry: TranscriptEntry }) {
+function EntryView({ entry }: { entry: LoadedEntry }) {
+  if (entry.unreadable) return <RowError />;
   const time = clockTime(entry.ts);
   if (entry.interrupted) {
     return (
@@ -424,30 +427,32 @@ function CompactionView({ item }: { item: Extract<TranscriptItem, { kind: "compa
   );
 }
 
-/** The rows of the conversation, each marked as one for keepAnchor (`data-row`). */
+/**
+ * The rows of the conversation, each marked as one for keepAnchor (`data-row`). A row that throws while drawing says
+ * so in its place, and the others are drawn.
+ */
 function Rows({ items }: { items: TranscriptItem[] }) {
   return (
     <>
-      {items.map((item) =>
-        item.kind === "entry" ? (
-          <div key={item.key} data-row="">
-            <EntryView entry={item.entry} />
-          </div>
-        ) : item.kind === "shell" ? (
-          <div key={item.key} data-row="">
-            <ShellView item={item} />
-          </div>
-        ) : item.kind === "compaction" ? (
-          <div key={item.key} data-row="">
-            <CompactionView item={item} />
-          </div>
-        ) : (
-          <div key={item.key} data-row="" className="space-y-2 text-sm">
-            {item.isSidechain && <SidechainLabel />}
-            <ToolsFold calls={item.calls} />
-          </div>
-        ),
-      )}
+      {items.map((item) => (
+        <div key={item.key} data-row="" className={item.kind === "tools" ? "space-y-2 text-sm" : undefined}>
+          <ErrorBoundary fallback={() => <RowError />}>
+            <RowView item={item} />
+          </ErrorBoundary>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function RowView({ item }: { item: TranscriptItem }) {
+  if (item.kind === "entry") return <EntryView entry={item.entry} />;
+  if (item.kind === "shell") return <ShellView item={item} />;
+  if (item.kind === "compaction") return <CompactionView item={item} />;
+  return (
+    <>
+      {item.isSidechain && <SidechainLabel />}
+      <ToolsFold calls={item.calls} />
     </>
   );
 }
