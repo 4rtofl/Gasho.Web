@@ -10,7 +10,7 @@ import { BUTTON_DANGER, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, ME
 import { useFocusBack } from "@/lib/focus-back";
 import { unregisterRepoPlan, unregisterRepoProblem } from "@/lib/repo-unregister";
 import { useRememberedWorktrees } from "@/lib/remembered-worktrees";
-import { getAppState, sendCommand, useAppState } from "@/lib/store";
+import { getAppState, sendCommand, useAppSelector, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** A little longer than the Gasho server waits. */
@@ -28,8 +28,7 @@ export interface RepoActionRequest {
 
 /** The menu of a category's heading; `children` is the heading's button, which opens it. */
 export function RepoContextMenu({ repo, onPick, children }: { repo: RepoActionRequest; onPick: (request: RepoActionRequest) => void; children: ReactElement }) {
-  const { machines } = useAppState();
-  const machine = machines.find((m) => m.id === repo.machine);
+  const machine = useAppSelector((s) => s.machines.find((m) => m.id === repo.machine));
   // What was picked opens once the menu has closed and given the focus back to the heading: the dialog then gives it
   // back there too once it closes.
   const picked = useRef(false);

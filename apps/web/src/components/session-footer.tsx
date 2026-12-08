@@ -35,7 +35,7 @@ import {
   type LimitsView,
   type Tone,
 } from "@/lib/plan-usage";
-import { sendToHub, useAppState } from "@/lib/store";
+import { sendToHub, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginSessionFooter } from "@/plugins/parts";
@@ -71,7 +71,12 @@ function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean): vo
 }
 
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  const { connected, me, memory, usage } = useAppState();
+  const { connected, me, memory, known } = useAppSelector((s) => ({
+    connected: s.connected,
+    me: s.me,
+    memory: s.memory[machine.id],
+    known: s.usage[machine.id],
+  }));
   const phone = !useMediaQuery(DESKTOP);
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
@@ -79,9 +84,8 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   const claude = sessionAgent(session) === "claude";
   useUsageReads(machine, claude, open);
 
-  const known = usage[machine.id];
   const view = claude ? limitsView(known?.usage, latestStatusLineLimits(machine)) : undefined;
-  const mem = machine.connected ? memory[machine.id] : undefined;
+  const mem = machine.connected ? memory : undefined;
   const context = session.context;
   const rows = footerRows(view).flatMap((row) => {
     const percent = shownPercent(row.window, now);

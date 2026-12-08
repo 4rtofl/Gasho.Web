@@ -9,7 +9,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } fr
 import type { WorktreeGrouping, WorktreeListContext, WorktreeMove } from "@gasho/plugin-sdk";
 import { countChange, MAX_CHANGES } from "@/lib/session-list";
 import { chooseGrouping, useGroupingChoice } from "@/lib/session-list-prefs";
-import { useAppState } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import {
   effectiveChoice,
   groupingKey,
@@ -78,7 +78,7 @@ export interface WorktreeGroupings {
 
 export function useWorktreeGroupings(): WorktreeGroupings {
   const { infos, parts, errors } = usePluginRegistry();
-  const { synced } = useAppState();
+  const synced = useAppSelector((s) => s.synced);
   const list = usePublished();
   const { options, choice } = useChoice(parts);
   const mode = worktreeListMode(
