@@ -34,6 +34,7 @@ import { PANEL_BUTTON, panelRepo, RepoTabs, SidePanel } from "@/components/side-
 import { TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { sessionActivity } from "@/lib/activity";
 import { relativeTime } from "@/lib/format";
+import { showNotice } from "@/lib/notice";
 import { addPending, removePending, settlePending } from "@/lib/pending";
 import { backTo, go, hrefOf, noteOpenedFrom, useRoute, type Route } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
@@ -425,7 +426,11 @@ export const sdk: GashoSdk = {
         return { ok: false, error: `${info.manifest.name} には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。` };
       }
       const r = await launchSession(machine, { cwd, name: name?.trim() || undefined, trust, agent });
-      if (r.ok && r.sessionId) return { ok: true, sessionId: r.sessionId };
+      if (r.ok && r.sessionId) {
+        // The plugin is told of the session only: why a default of its agent went unused is said to the person.
+        if (r.warning) showNotice(r.warning);
+        return { ok: true, sessionId: r.sessionId };
+      }
       if (r.needsTrust) {
         return { ok: false, error: "Claude Code がこのフォルダーを信頼するかを聞いています。", needsTrust: true, ...(r.trustWarnings ? { trustWarnings: r.trustWarnings } : {}) };
       }

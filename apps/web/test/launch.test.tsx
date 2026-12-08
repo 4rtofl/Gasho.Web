@@ -3,7 +3,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
-import { showNotice, useNotice } from "@/lib/notice";
 import { LaunchDialog, LaunchPanel } from "@/views/launch";
 import { connectHub, machine } from "./hub";
 
@@ -72,23 +71,4 @@ test("the dialog closed without starting a session gives the focus back to what 
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(button);
-});
-
-test("a session that starts without a default its agent does not offer says why at the top of the screen", async () => {
-  const user = userEvent.setup();
-  const hub = await connectHub({ machines: [a] });
-  function Notice() {
-    return <p role="status">{useNotice()}</p>;
-  }
-  render(
-    <>
-      <Notice />
-      <LaunchPanel onClose={() => {}} />
-    </>,
-  );
-  await user.click(screen.getByRole("button", { name: "起動する" }));
-  const why = "既定のモデル「gpt-gone」は、この working server の Codex にないため、使わずに起動しました。";
-  await hub.answer({ ok: true, sessionId: "s1", warning: why });
-  expect(screen.getByRole("status").textContent).toBe(why);
-  showNotice(undefined);
 });

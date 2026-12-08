@@ -403,6 +403,7 @@ export function App() {
     setLaunchingIn(undefined);
     if (r.ok && r.sessionId) {
       setMobileOpen(false);
+      if (r.warning) showNotice(r.warning);
       go({ name: "session", machine: w.machine.id, sessionId: r.sessionId });
       return;
     }
