@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentInfo, AgentKind, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/update-all";
-import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL, CODEX_CHECKED_VERSION, codexOutdated } from "@/lib/agents";
+import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL, CODEX_CHECKED_VERSION, antigravityMissing, codexOutdated } from "@/lib/agents";
 import {
   changesUrl,
   compareVersions,
@@ -103,6 +103,23 @@ function AgentState({ agent, info }: { agent: AgentKind; info: AgentInfo }) {
         </>
       )}
       {agent === "codex" && codexOutdated(info) && <p className="mt-1 text-xs text-amber-500">Gasho で確かめた版（{CODEX_CHECKED_VERSION}）より古いバージョンです。</p>}
+    </div>
+  );
+}
+
+/**
+ * A gasho-daemon that knows Antigravity, on a working server where it did not find agy: why, and what to do. A Gasho
+ * server older than 4rtofl/Gasho.Hub#71 leaves Antigravity out of what it relays, which looks the same here.
+ */
+function AntigravityMissing() {
+  return (
+    <div className="mt-1">
+      <p className="text-xs text-muted-foreground">
+        <span className="font-mono">{AGENT_NAME.antigravity}</span>：agy が見つかりません
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        working server に Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます（PATH に置くか、GASHO_AGY_BIN で指します）。agy があるのにこう出るときは、Gasho サーバーを更新してください（古い Gasho サーバーは Antigravity を伝えません）。
+      </p>
     </div>
   );
 }
@@ -339,6 +356,8 @@ function MachineRow({
         <div className="mt-0.5">{status}</div>
         {m.connected && m.agents?.claude && <AgentState agent="claude" info={m.agents.claude} />}
         {m.connected && m.agents?.codex && <AgentState agent="codex" info={m.agents.codex} />}
+        {m.connected && m.agents?.antigravity && <AgentState agent="antigravity" info={m.agents.antigravity} />}
+        {m.connected && antigravityMissing(m) && <AntigravityMissing />}
         {m.connected && u?.rolledBack && (
           <p className="mt-1 text-xs text-amber-500">
             {u.rolledBack.from} がうまく起動しなかったので、{u.rolledBack.to} に自動で戻しました（{relativeTime(u.rolledBack.at, now)}）。{u.rolledBack.error}

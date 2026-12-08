@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
 import { SemiGauge } from "@/components/ui/semi-gauge";
-import { AGENT_NAME, agentDefaultProblems, agentModelsOf, codexOffered, defaultEfforts } from "@/lib/agents";
+import { AGENT_NAME, OTHER_AGENTS, agentDefaultProblems, agentModelsOf, agentOffered, codexOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
 import { go } from "@/lib/route";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
@@ -160,13 +160,15 @@ export function SettingsView() {
 /** How long the copy button says how the copy went. */
 const COPIED_MS = 2000;
 
-/** The agent a new session starts with. Shown once Codex is installed on some working server. */
+/** The agent a new session starts with. Shown once an agent besides Claude Code is installed on some working server. */
 export function DefaultAgentSection() {
   const { server, machines } = useAppState();
   const [error, setError] = useState<string>();
   const [open, setOpen] = useSettingsSectionOpen("default-agent");
   const current = server?.defaultAgent;
-  if (!current || !machines.some(codexOffered)) return null;
+  if (!current || !machines.some(offersChoice)) return null;
+  // Claude Code, the agents some working server offers, and the default even where none offers it now.
+  const agents: AgentKind[] = ["claude", ...OTHER_AGENTS.filter((a) => a === current || machines.some((m) => agentOffered(m, a)))];
   const pick = async (agent: AgentKind) => {
     setError(undefined);
     const r = await setDefaultAgent(agent);
@@ -175,13 +177,13 @@ export function DefaultAgentSection() {
   return (
     <AccordionSection
       title="既定のエージェント"
-      description="「＋」で起動するエージェントです。どのブラウザーでも同じです。Codex を使えない working server では、Claude Code を起動します。"
+      description={`「＋」で起動するエージェントです。どのブラウザーでも同じです。${agents.length > 2 ? "選んだエージェントを" : `${AGENT_NAME[agents[1] ?? "codex"]} を`}使えない working server では、Claude Code を起動します。`}
       open={open}
       onOpenChange={setOpen}
       actions={<span className="text-sm">{AGENT_NAME[current]}</span>}
     >
       <div role="radiogroup" aria-label="既定のエージェント" className="flex flex-wrap gap-2">
-        {(["claude", "codex"] as const).map((agent) => (
+        {agents.map((agent) => (
           <button
             key={agent}
             type="button"

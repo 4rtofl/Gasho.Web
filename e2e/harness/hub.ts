@@ -12,7 +12,7 @@ import fsp from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { FakeDaemon, type FakeDaemonOptions } from "./fake-daemon.ts";
-import { type ClaudeTable, FakeCommand, type FakeAnswer, npmLatestAnswer, catalogAnswer } from "./fakes.ts";
+import { type AgyTable, type ClaudeTable, FakeCommand, type FakeAnswer, npmLatestAnswer, catalogAnswer } from "./fakes.ts";
 import { gashoCli, gashoVersion, runsGo } from "./gasho.ts";
 import { HubService, type HubServiceOptions, hubInstallAnswer, makeLayout, SERVICE_BIN, systemdDir } from "./hub-service.ts";
 import { goReleases, goService } from "./hub-service-go.ts";
@@ -59,6 +59,9 @@ export interface HubOptions {
   webService?: WebServiceOptions;
 }
 
+/** Where there is no agy: GASHO_AGY_BIN of a gasho-daemon without DaemonOptions.antigravity. */
+const NO_AGY = "/nonexistent/gasho-e2e/agy";
+
 export interface DaemonOptions {
   name?: string;
   /**
@@ -66,6 +69,11 @@ export interface DaemonOptions {
    * (paths from HOME).
    */
   folders?: string[];
+  /**
+   * Antigravity CLI: the fake agy (bin/agy.ts, the table of GashoHub.agy) as GASHO_AGY_BIN. Without it, a path where
+   * there is nothing: gasho-daemon finds no agy, and the tests never run the agy of the machine they run on.
+   */
+  antigravity?: boolean;
   /** More settings of gasho-daemon (GASHO_*). */
   env?: Record<string, string>;
 }
@@ -158,6 +166,8 @@ export class GashoHub {
   readonly gh: FakeCommand;
   readonly npm: FakeCommand;
   readonly claude: FakeCommand<ClaudeTable>;
+  /** The fake agy, which a gasho-daemon started with DaemonOptions.antigravity runs. */
+  readonly agy: FakeCommand<AgyTable>;
   /** The Gasho server's process (another one once startServer has started it again). */
   proc: Proc;
   readonly fakeDaemons: FakeDaemon[] = [];
@@ -200,6 +210,7 @@ export class GashoHub {
     this.env = o.env;
     this.proc = o.proc;
     [this.gh, this.npm, this.claude] = o.fakes;
+    this.agy = new FakeCommand<AgyTable>("agy", this.home);
   }
 
   /**
@@ -264,6 +275,7 @@ export class GashoHub {
       // Its own: gasho-daemon removes the attachments of sessions that it does not keep.
       XDG_DATA_HOME: path.join(stateDir, "data"),
       XDG_CACHE_HOME: path.join(stateDir, "cache"),
+      GASHO_AGY_BIN: o.antigravity ? this.agy.bin : NO_AGY,
       ...o.env,
     });
     await runScript("gasho-daemon register", gashoCli("daemon"), ["register", "--server", this.url, "--code", await this.pairingCode(), "--name", name], env);

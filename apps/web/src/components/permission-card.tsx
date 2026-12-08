@@ -143,7 +143,7 @@ function PermissionCard({ machine, sessionId, request: r, agent = "claude" }: Ca
           type="button"
           disabled={disabled}
           onClick={() => void send("deny", { decision: "deny" })}
-          title={agent === "codex" ? "Codex に拒否を伝えます。Codex は、拒否されたことを受けて応答します" : "Claude は作業を止めて、次の指示を待ちます"}
+          title={agent === "claude" ? "Claude は作業を止めて、次の指示を待ちます" : `${AGENT_SPEAKER[agent]} に拒否を伝えます。${AGENT_SPEAKER[agent]} は、拒否されたことを受けて応答します`}
           className={cn(BUTTON, "text-red-400 hover:bg-red-500/10")}
         >
           {sending === "deny" ? "送信中…" : r.toolName === "AskUserQuestion" ? "答えずに止める" : "拒否"}
@@ -216,7 +216,7 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
           type="button"
           disabled={disabled}
           onClick={() => void send("stop", { decision: "deny" })}
-          title={agent === "codex" ? "質問に答えずに、Codex に返します" : "質問に答えずに、Claude の作業を止めます。Claude は次の指示を待ちます"}
+          title={agent === "claude" ? "質問に答えずに、Claude の作業を止めます。Claude は次の指示を待ちます" : `質問に答えずに、${AGENT_SPEAKER[agent]} に返します`}
           className={QUIET}
         >
           {sending === "stop" ? "送信中…" : "答えずに止める"}
