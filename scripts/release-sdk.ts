@@ -1,30 +1,37 @@
-// Publishes the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages from main, as 4rtofl/Gasho's scripts/release.ts
-// did until it moved here (4rtofl/Gasho.Epic#98): the SDK jobs of .github/workflows/release.yml run it, only while the
-// Actions variable SDK_RELEASE is true. The SDK is released when what goes into it (SOURCES) changed since its last tag
-// (plugin-sdk-v<version>); without any tag yet, it is released at the version in its source.
+// Publishes the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, as 4rtofl/Gasho's scripts/release.ts did until
+// it moved here (4rtofl/Gasho.Epic#98): the SDK jobs of .github/workflows/release.yml run it, only while the Actions
+// variable SDK_RELEASE is true. As gasho-web's release.ts, it releases only from the commit the main of 4rtofl/Gasho.Epic
+// points to (its gitlink of Gasho.Web, gitlink.ts: $GASHO_GITLINK_URL changes where it is read), never from the head of
+// main (4rtofl/Gasho.Epic#232); when the gitlink cannot be read, the plan stops. The SDK is released when what goes into
+// it (SOURCES) changed from its last tag (plugin-sdk-v<version>) to the gitlink's commit; without any tag yet, it is
+// released at the version in the gitlink's source. When the last tag is not an ancestor of the gitlink's commit, or the
+// commit is from before releases came from the gitlink (it has no gitlink.ts), nothing is released and the plan ends well.
 //
 // Versions are x.y.z, counted apart from the series of gasho-web (versions.json). x is fixed: the plugin API's major (1).
 // y goes up for a new feature and z for a fix; z goes back to 0 when y goes up. A release is a feature when a pull
-// request merged since the last tag has the label "enhancement", or when the plugin API's version (PLUGIN_API) changed.
-// Pull requests do not touch the version: the release writes it into the source, commits that to main and tags the
-// commit.
+// request merged from the last tag to the gitlink's commit has the label "enhancement", or when the plugin API's version
+// (PLUGIN_API) changed. Pull requests do not touch the version, and nothing is committed: the release writes it into the
+// source only for the build (packages/plugin-sdk/package.json and package-lock.json stay as they are on main), tags the
+// gitlink's commit and pushes only the tag.
 //
 // The version counts up from the newest of the last tag here and the versions on GitHub Packages: 1.33.0 was published
 // from 4rtofl/Gasho after its history came here, so it has no tag here (the last one is plugin-sdk-v1.32.1). What changed
 // is still told from the last tag. A version already on GitHub Packages is never published again: the plan stops.
 //
 //   node scripts/release-sdk.ts plan      what to release, and the tag not published yet (also fine to run by hand)
-//   node scripts/release-sdk.ts apply     writes the new version into the source
+//   node scripts/release-sdk.ts apply     writes the new version into the source, for the build
 //   node scripts/release-sdk.ts pack      builds the package, to check it before anything is pushed
-//   node scripts/release-sdk.ts commit    commits the version, tags the commit and pushes both to main at once
-//   node scripts/release-sdk.ts publish   builds each tag still to publish and publishes it to GitHub Packages
+//   node scripts/release-sdk.ts commit    tags the gitlink's commit and pushes the tag (only the tag)
+//   node scripts/release-sdk.ts publish   builds each tag still to publish, with its version written, and publishes it
 //
 // The steps after plan read the plan from $PLAN, and publish the new tag from $TAGS. In GitHub Actions, plan and commit
-// write their results to $GITHUB_OUTPUT; plan also gives the commit it was made on (base), for the other steps to run on.
+// write their results to $GITHUB_OUTPUT; plan also gives the commit it was made on (base: the gitlink's commit), for the
+// other steps to run on (they are that commit's scripts).
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { sdkDependencies } from "../packages/plugin-sdk/scripts/tools.ts";
+import { EPIC_REPO, FLOW_FILE, haveCommit, hasFlow, isAncestor, readGitlink } from "./gitlink.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -107,7 +114,7 @@ export interface Release {
 }
 
 export interface Plan {
-  /** The commit of main the plan was made on. */
+  /** The commit the plan was made on: the gitlink of Gasho.Web on the main of Gasho.Epic. */
   base: string;
   release?: Release;
   /** Tags whose version is not on GitHub Packages yet (a publish that failed after the tag was pushed). */
@@ -119,14 +126,25 @@ interface Pull {
   labels: string[];
 }
 
-function makePlan(): Plan {
-  const base = git("rev-parse", "HEAD");
-  const tags = git("tag", "--list", "--merged", "HEAD").split("\n").filter(Boolean);
+async function makePlan(): Promise<Plan> {
+  let base: string;
+  try {
+    base = await readGitlink();
+    haveCommit(git, base);
+  } catch (e) {
+    fail(`the gitlink cannot be read, so nothing is released: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  console.log(`SDK: the gitlink of ${EPIC_REPO} is ${base}`);
+  const tags = git("tag", "--list", `${TAG_PREFIX}*`).split("\n").filter(Boolean);
   const published = publishedVersions(NAME);
   const tag = latestTag(tags, TAG_PREFIX);
   if (!tag) {
+    if (!hasFlow(git, base)) {
+      console.log(`SDK: the gitlink ${base.slice(0, 7)} is from before releases came from it (no ${FLOW_FILE}); nothing is released until it moves on`);
+      return { base, pending: [] };
+    }
     // Its first release: the version in its source, as it is (nothing to compare with).
-    const version = readVersion();
+    const version = readVersion(base);
     if (published.includes(version)) fail(`${NAME}@${version} is published but has no tag ${TAG_PREFIX}${version} on main: write a newer version in ${SDK_JSON}`);
     const latest = newest(published);
     if (latest && compareVersions(version, latest) < 0) fail(`${version} is older than ${NAME}@${latest} on GitHub Packages: write a newer version in ${SDK_JSON}`);
@@ -144,22 +162,33 @@ function makePlan(): Plan {
   const latest = newest(published);
   const from = latest && compareVersions(latest, tagged) > 0 ? latest : tagged;
   if (from !== tagged) console.log(`SDK: ${NAME}@${from} on GitHub Packages is newer than ${tag}; counting from it`);
-  const source = readVersion();
-  if (source !== from) console.log(`::notice::SDK: the source says ${source}, the last version is ${from}; the release writes the next one`);
-
-  const changed = [...git("diff", "--name-only", tag, "HEAD", "--", ...SOURCES).split("\n").filter(Boolean), ...toolsChanged(tag)];
-  if (changed.length === 0) {
-    console.log(`SDK: no change since ${tag}`);
+  const logPending = () => {
     for (const t of pending) console.log(`${t}: tagged but not on GitHub Packages yet, publishing it`);
+  };
+  if (!hasFlow(git, base)) {
+    console.log(`SDK: the gitlink ${base.slice(0, 7)} is from before releases came from it (no ${FLOW_FILE}); nothing new is released until it moves on`);
+    logPending();
+    return { base, pending };
+  }
+  if (!isAncestor(git, tag, base)) {
+    console.log(`SDK: ${tag} is not an ancestor of the gitlink ${base.slice(0, 7)}; nothing new is released until the gitlink moves past it`);
+    logPending();
+    return { base, pending };
+  }
+
+  const changed = [...git("diff", "--name-only", tag, base, "--", ...SOURCES).split("\n").filter(Boolean), ...toolsChanged(tag, base)];
+  if (changed.length === 0) {
+    console.log(`SDK: no change from ${tag} to the gitlink ${base.slice(0, 7)}`);
+    logPending();
     return { base, pending };
   }
 
   const apiThen = pluginApi(showIfThere(tag, API_FILE));
-  const apiNow = pluginApi(show("HEAD", API_FILE)) ?? fail(`PLUGIN_API not found in ${API_FILE}`);
+  const apiNow = pluginApi(show(base, API_FILE)) ?? fail(`PLUGIN_API not found in ${API_FILE}`);
   if (Number(apiNow.split(".")[0]) !== MAJOR) {
     fail(`the plugin API is now ${apiNow}; its major must be the SDK's (${MAJOR}): change MAJOR in scripts/release-sdk.ts`);
   }
-  const pulls = pullRequests(tag, [...new Set([...SOURCES, ...changed])]);
+  const pulls = pullRequests(`${tag}..${base}`, [...new Set([...SOURCES, ...changed])]);
   const features = pulls.filter((p) => p.labels.includes(FEATURE_LABEL)).map((p) => p.number);
   const reasons: string[] = [];
   if (apiThen !== apiNow) reasons.push(`PLUGIN_API ${apiThen ?? "-"} → ${apiNow}`);
@@ -168,7 +197,7 @@ function makePlan(): Plan {
   const version = nextVersion(from, bump, MAJOR);
   if (published.includes(version)) fail(`${NAME}@${version} is already on GitHub Packages: it is not published again`);
   console.log(`SDK: ${from} → ${version} (${bump}; ${changed.length} files changed since ${tag}; pull requests ${pulls.map((p) => `#${p.number}`).join(", ") || "none"})`);
-  for (const t of pending) console.log(`${t}: tagged but not on GitHub Packages yet, publishing it`);
+  logPending();
   return {
     base,
     release: {
@@ -183,8 +212,8 @@ function makePlan(): Plan {
   };
 }
 
-/** The screen's package.json, when the build tools' versions the SDK takes from it changed since `tag`. */
-function toolsChanged(tag: string): string[] {
+/** The screen's package.json, when the build tools' versions the SDK takes from it changed from `tag` to `base`. */
+function toolsChanged(tag: string, base: string): string[] {
   const tools = (ref: string) => {
     try {
       return JSON.stringify(sdkDependencies(JSON.parse(show(ref, TOOLS_FILE))));
@@ -192,12 +221,12 @@ function toolsChanged(tag: string): string[] {
       return undefined;
     }
   };
-  return tools(tag) === tools("HEAD") ? [] : [TOOLS_FILE];
+  return tools(tag) === tools(base) ? [] : [TOOLS_FILE];
 }
 
-/** The merged pull requests of the commits after `tag` that touch `paths`. A commit pushed to main directly has none. */
-function pullRequests(tag: string, paths: string[]): Pull[] {
-  const shas = git("log", "--format=%H", `${tag}..HEAD`, "--", ...paths).split("\n").filter(Boolean);
+/** The merged pull requests of the commits in `range` that touch `paths`. A commit pushed to main directly has none. */
+function pullRequests(range: string, paths: string[]): Pull[] {
+  const shas = git("log", "--format=%H", range, "--", ...paths).split("\n").filter(Boolean);
   const pulls = new Map<number, Pull>();
   for (const sha of shas) {
     const args = ["api", `repos/{owner}/{repo}/commits/${sha}/pulls`, "--jq", "[.[] | select(.merged_at != null) | {number, labels: [.labels[].name]}]"];
@@ -232,8 +261,9 @@ function publishedVersions(name: string): string[] {
 
 // ---- The steps ----
 
-function readVersion(): string {
-  return (JSON.parse(read(SDK_JSON)) as { version: string }).version;
+/** The version in the SDK's package.json at `ref`. */
+function readVersion(ref: string): string {
+  return (JSON.parse(show(ref, SDK_JSON)) as { version: string }).version;
 }
 
 function writeVersion(version: string): void {
@@ -247,6 +277,10 @@ function writeVersion(version: string): void {
   write(LOCK, `${JSON.stringify(lock, null, 2)}\n`);
 }
 
+/**
+ * Tags the gitlink's commit (the plan's base, checked out with the version written only for the build) and pushes the
+ * tag alone: nothing is committed, and main is not pushed.
+ */
 function commit(plan: Plan): string[] {
   const r = plan.release;
   if (!r) return [];
@@ -256,27 +290,10 @@ function commit(plan: Plan): string[] {
 
   const pulls = r.pulls.length ? `：${r.pulls.map((n) => `#${n}`).join(" ")}` : "";
   const line = r.bump === "first" ? `SDK ${r.version}（${r.why}）` : `SDK ${r.from} → ${r.version}（${r.why}）${pulls}`;
-  // The source may say the version already (written by a pull request): then there is nothing to commit, and the tag
-  // goes on the commit the plan was made on.
-  if (git("diff", "--name-only", "HEAD", "--", ...VERSION_FILES)) {
-    git("-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "commit", "-m", `SDK ${r.version} を公開する`, "-m", line, "--", ...VERSION_FILES);
-  } else {
-    console.log(`::notice::the source already says ${r.version}; tagging ${plan.base.slice(0, 7)} without a commit`);
-  }
-  git("tag", r.tag);
-
-  // At once, so that main never gets the version without the tag, nor the tag without main.
-  try {
-    run("git", ["push", "--atomic", "origin", "HEAD:refs/heads/main", `refs/tags/${r.tag}`], "inherit");
-  } catch (e) {
-    const remote = git("ls-remote", "origin", "refs/heads/main").split(/\s/)[0] ?? "";
-    if (remote === plan.base) throw e;
-    git("tag", "-d", r.tag);
-    console.log(`::notice::main moved on (${remote.slice(0, 7)}) while releasing; the next run releases it`);
-    return [];
-  }
-  console.log(`pushed ${git("rev-parse", "--short", "HEAD")} to main with ${r.tag}`);
+  git("-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+    "tag", "-a", r.tag, "-m", line, plan.base);
+  run("git", ["push", "origin", `refs/tags/${r.tag}`], "inherit");
+  console.log(`pushed ${r.tag} on ${plan.base.slice(0, 7)}`);
   return [r.tag];
 }
 
@@ -288,11 +305,15 @@ function publish(tags: string[]): void {
       console.log(`${NAME}@${version} is already published`);
       continue;
     }
+    // The tag's commit does not say its version (it is not committed): it is written for the build, as apply does.
     if (git("rev-parse", "HEAD") !== git("rev-parse", `${tag}^{commit}`)) {
+      git("checkout", "--quiet", "--", ...VERSION_FILES);
       git("checkout", "--quiet", "--detach", tag);
+      writeVersion(version);
       run("npm", ["ci"], "inherit");
+    } else {
+      writeVersion(version);
     }
-    if (readVersion() !== version) fail(`${tag} does not match the version in its source, ${readVersion()}`);
     build(version);
     run("npm", ["publish", path.join(root, OUT)], "inherit");
   }
@@ -350,7 +371,7 @@ function planFromEnv(): Plan {
 if (import.meta.main) {
   const step = process.argv[2];
   if (step === "plan") {
-    const plan = makePlan();
+    const plan = await makePlan();
     console.log(JSON.stringify(plan, null, 2));
     output({
       plan: JSON.stringify(plan),
