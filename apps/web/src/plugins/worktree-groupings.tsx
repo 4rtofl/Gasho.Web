@@ -4,13 +4,18 @@
 // boundary; what it answers is checked (lib/worktree-groupings) and published here, and the sidebar draws that, outside
 // the boundary: an error of the plugin's brings Gasho's own list of worktrees back, and one of Gasho's is not taken for
 // the plugin's. Its useOnMove, if it has one, is called with it, and the function it gives is kept here for the
-// sidebar to call when a row is dropped in another category (moveWorktree).
-import { Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+// sidebar to call when a row is dropped in another category (moveWorktree). Gasho's own groupings (lib/worktree-groupings,
+// BUILTIN_GROUPINGS) are offered first, and published as a plugin's are (BuiltinProbe), so that the sidebar draws, holds
+// and keeps the order of theirs as it does a plugin's.
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { WorktreeGrouping, WorktreeListContext, WorktreeMove } from "@gasho/plugin-sdk";
 import { countChange, MAX_CHANGES } from "@/lib/session-list";
 import { chooseGrouping, useGroupingChoice } from "@/lib/session-list-prefs";
 import { useAppSelector } from "@/lib/store";
 import {
+  BUILTIN,
+  BUILTIN_VERSION,
+  builtinGrouping,
   effectiveChoice,
   groupingKey,
   groupingOptions,
@@ -18,6 +23,7 @@ import {
   worktreeListMode,
   type GroupingChoice,
   type GroupingOption,
+  type BuiltinGrouping,
   type PublishedGrouping,
   type WorktreeListMode,
 } from "@/lib/worktree-groupings";
@@ -125,6 +131,10 @@ export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListCon
     if (firstPlugin !== undefined && firstGrouping !== undefined) chooseGrouping({ plugin: firstPlugin, grouping: firstGrouping });
   }, [firstPlugin, firstGrouping]);
   if (off || typeof choice !== "object") return null;
+  if (choice.plugin === BUILTIN) {
+    const own = builtinGrouping(choice.grouping);
+    return own ? <BuiltinProbe key={own.id} grouping={own} ctx={ctx} /> : null;
+  }
   const part = parts.find((p) => p.info.id === choice.plugin);
   const grouping = part?.def.worktreeGroupings?.find((g) => g.id === choice.grouping);
   if (!part || !grouping) return null;
@@ -171,6 +181,20 @@ function Probe({ part, grouping, ctx }: { part: PluginPart; grouping: WorktreeGr
     },
     [plugin, version, id],
   );
+  return null;
+}
+
+/** Works out the categories of one of Gasho's own groupings, and publishes them as a plugin's. */
+function BuiltinProbe({ grouping, ctx }: { grouping: BuiltinGrouping; ctx: WorktreeListContext }) {
+  const id = grouping.id;
+  const categories = useMemo(() => normalizeWorktreeCategories(grouping.categories(ctx), ctx), [grouping, ctx]);
+  useLayoutEffect(() => {
+    const json = JSON.stringify(categories);
+    const now = published;
+    if (now && !("failed" in now) && now.plugin === BUILTIN && now.grouping === id && now.json === json) return;
+    publish({ plugin: BUILTIN, version: BUILTIN_VERSION, grouping: id, categories, json });
+  });
+  useLayoutEffect(() => () => unpublish(BUILTIN, BUILTIN_VERSION, id), [id]);
   return null;
 }
 
