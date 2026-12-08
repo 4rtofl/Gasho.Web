@@ -16,6 +16,7 @@ import type {
   MachineInfo,
   MachineMemory,
   MachineUsage,
+  NotificationKind,
   TokenDay,
   PluginCatalog,
   PluginCommand,
@@ -500,6 +501,11 @@ export function setDefaultAgent(agent: AgentKind, timeoutMs = 20_000): Promise<C
 /** Changes the model a new session of Claude Code starts with, for every browser ("default": Claude Code's own default). */
 export function setDefaultModel(model: SessionModel, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((id) => ({ type: "defaultModel.set", requestId: id, ...(model !== "default" ? { model } : {}) }), timeoutMs);
+}
+
+/** Changes the kinds of notification the home shows, for every browser. */
+export function setHomeNotificationKinds(kinds: NotificationKind[], timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "homeNotificationKinds.set", requestId: id, kinds }), timeoutMs);
 }
 
 /** Changes the effort level a new session of Claude Code starts with, for every browser (undefined: Claude Code's own default). */
