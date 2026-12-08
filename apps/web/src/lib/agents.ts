@@ -1,6 +1,6 @@
 // The agents that run sessions (Claude Code, Codex, Antigravity): what the screen calls them, what a session of each can
 // do, and which one a new session starts with.
-import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
+import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { compareVersions } from "./daemon-update.ts";
 
 /** The version of Codex that Gasho was checked with (docs/research.md). */
@@ -8,6 +8,12 @@ export const CODEX_CHECKED_VERSION = "0.170.0";
 
 /** The first gasho-daemon that knows Antigravity (4rtofl/Gasho.Daemon#130): an older one never lists it. */
 export const ANTIGRAVITY_DAEMON_VERSION = "1.23.2";
+
+/**
+ * The first Gasho server that relays Antigravity (4rtofl/Gasho.Hub#101): an older one leaves it out of what a working
+ * server has, so that it looks as if agy were not found there.
+ */
+export const ANTIGRAVITY_HUB_VERSION = "1.27.2";
 
 export const AGENT_NAME: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 /** The agent as the one who works and answers in a session ("Claude からの質問"). */
@@ -148,13 +154,15 @@ export const codexProblem = (machine: MachineInfo): string | undefined => agentP
 export const codexUsable = (machine: MachineInfo): boolean => agentUsable(machine, "codex");
 
 /**
- * Whether this gasho-daemon knows Antigravity but did not find agy on its working server: it lists no Antigravity then,
- * as an older one does, which is told apart by its version.
+ * Why a working server whose gasho-daemon knows Antigravity has none: "agy" when it did not find agy (it lists none then,
+ * as an older gasho-daemon does, which is told apart by its version), "hub" when the Gasho server is too old to relay it
+ * (whether agy is there cannot be told then). Nothing where it has Antigravity, or while the Gasho server is not known.
  */
-export function antigravityMissing(machine: MachineInfo): boolean {
-  if (machine.agents?.antigravity) return false;
+export function antigravityAbsence(machine: MachineInfo, server: Pick<ServerInfo, "version"> | undefined): "agy" | "hub" | undefined {
+  if (machine.agents?.antigravity || !server) return undefined;
   const version = machine.daemonVersion;
-  return version !== undefined && compareVersions(version, ANTIGRAVITY_DAEMON_VERSION) >= 0;
+  if (version === undefined || compareVersions(version, ANTIGRAVITY_DAEMON_VERSION) < 0) return undefined;
+  return compareVersions(server.version, ANTIGRAVITY_HUB_VERSION) >= 0 ? "agy" : "hub";
 }
 
 /** The agent a new session starts with on a working server: the default one, or Claude Code where that cannot be used. */
