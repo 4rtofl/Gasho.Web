@@ -20,6 +20,7 @@ import type {
   RequestOptions,
   RemoveWorktreeResult,
   RequestTarget,
+  ResumeSessionResult,
   SessionActivity,
   SessionContext,
 } from "@gasho/plugin-sdk";
@@ -34,8 +35,8 @@ import { TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { sessionActivity } from "@/lib/activity";
 import { relativeTime } from "@/lib/format";
 import { backTo, go, hrefOf, noteOpenedFrom, useRoute, type Route } from "@/lib/route";
-import { useSessionLauncher } from "@/lib/session-launch";
-import { getAppState, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
+import { resumeSession, useSessionLauncher } from "@/lib/session-launch";
+import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useEventFor } from "./events";
@@ -378,6 +379,10 @@ function githubRepos(s: SessionInfo) {
   return s.github ? [{ github: s.github, ...(s.gitBranch ? { branch: s.gitBranch } : {}) }] : [];
 }
 
+/** The permission to start sessions, which also opens conversations again and wakes hibernated sessions. */
+const canLaunch = (info: PluginInfo) => info.manifest.permissions?.includes("session.launch") === true;
+const noLaunch = (info: PluginInfo) => `${info.manifest.name} には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。`;
+
 /** The SDK, as plugins get it. */
 export const sdk: GashoSdk = {
   definePlugin: (def: PluginDefinition) => def,
@@ -405,9 +410,7 @@ export const sdk: GashoSdk = {
     const info = usePluginInfo();
     const launchSession = useSessionLauncher();
     return async ({ machine, cwd, name, trust, agent, model, effort, profile }): Promise<LaunchResult> => {
-      if (!info.manifest.permissions?.includes("session.launch")) {
-        return { ok: false, error: `${info.manifest.name} には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。` };
-      }
+      if (!canLaunch(info)) return { ok: false, error: noLaunch(info) };
       const problem = profile && profileProblem(getAppState().machines.find((m) => m.id === machine), profile);
       if (problem) return { ok: false, error: problem };
       const r = await launchSession(machine, {
@@ -424,6 +427,23 @@ export const sdk: GashoSdk = {
         return { ok: false, error: "Claude Code がこのフォルダーを信頼するかを聞いています。", needsTrust: true, ...(r.trustWarnings ? { trustWarnings: r.trustWarnings } : {}) };
       }
       return { ok: false, error: r.error ?? "起動できませんでした。" };
+    };
+  },
+  useResumeSession: () => {
+    const info = usePluginInfo();
+    return async ({ machine, sessionId }): Promise<ResumeSessionResult> => {
+      if (!canLaunch(info)) return { ok: false, error: noLaunch(info) };
+      const r = await resumeSession(machine, sessionId);
+      if (r.ok && r.sessionId) return { ok: true, sessionId: r.sessionId, ...(r.warning ? { warning: r.warning } : {}) };
+      return { ok: false, error: r.error ?? "会話を開き直せませんでした。" };
+    };
+  },
+  useWakeSession: () => {
+    const info = usePluginInfo();
+    return async ({ machine, sessionId }) => {
+      if (!canLaunch(info)) return { ok: false, error: noLaunch(info) };
+      const r = await sendCommand(machine, { type: "session.wake", sessionId });
+      return r.ok ? { ok: true } : { ok: false, error: r.error ?? "再開できませんでした。" };
     };
   },
   useRemoveSession: () => {

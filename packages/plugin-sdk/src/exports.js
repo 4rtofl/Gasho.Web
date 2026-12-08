@@ -14,6 +14,8 @@ export const SDK_EXPORTS = [
   "useNavigation",
   "useSendInput",
   "useLaunchSession",
+  "useResumeSession",
+  "useWakeSession",
   "useRemoveSession",
   "useRemoveWorktree",
   "removeWorktreeProblem",
@@ -39,4 +41,4 @@ export const SDK_EXPORTS = [
 ];
 
 /** The version of the plugin API that this SDK describes (gasho-plugin.json `api`). */
-export const PLUGIN_API = "1.23";
+export const PLUGIN_API = "1.24";

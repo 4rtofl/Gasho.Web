@@ -667,6 +667,22 @@ export type LaunchResult =
   | { ok: true; sessionId: string }
   | { ok: false; error: string; needsTrust?: boolean; trustWarnings?: string[] };
 
+/** A session of a working server (useResumeSession, useWakeSession). */
+export interface SessionTarget {
+  /** The working server (machine id). */
+  machine: string;
+  sessionId: string;
+}
+
+/**
+ * What opening a conversation again gave (useResumeSession, plugin API 1.24). `sessionId`: the session that goes on with
+ * it, whose id is not the one asked for. `warning`: it was opened, but something did not happen as asked.
+ */
+export type ResumeSessionResult = { ok: true; sessionId: string; warning?: string } | { ok: false; error: string };
+
+/** What asking a hibernated session to come back gave (useWakeSession, plugin API 1.24). */
+export type WakeSessionResult = { ok: true } | { ok: false; error: string };
+
 /** What removing a session gave (useRemoveSession, plugin API 1.14). */
 export type RemoveSessionResult = { ok: true } | { ok: false; error: string };
 
@@ -861,6 +877,20 @@ export interface GashoSdk {
    */
   useLaunchSession(): (input: LaunchSessionInput) => Promise<LaunchResult>;
   /**
+   * Opens a conversation of a working server again, as a new session that goes on with it (needs the permission
+   * "session.launch"), as "過去の会話" of a worktree does (session.resume): such as a chat whose session ended and that
+   * Gasho lists no more. `sessionId`: the conversation's (the ended session's id); the result gives the new session's.
+   * A chat comes back as a chat, with its limits. Plugin API 1.24.
+   */
+  useResumeSession(): (input: SessionTarget) => Promise<ResumeSessionResult>;
+  /**
+   * Asks a hibernated session (SessionInfo.hibernation) to come back without sending it anything (needs the permission
+   * "session.launch"), as "もう一度再開" of the session screen does: such as after it could not (SessionInfo.resumeError).
+   * The result comes once the working server took the request; the session's `hibernation` says how it goes. Plugin
+   * API 1.24.
+   */
+  useWakeSession(): (input: SessionTarget) => Promise<WakeSessionResult>;
+  /**
    * Removes a session Gasho started (needs the permission "session.remove"), as "削除" of its menu does, without asking:
    * its Claude Code ends, also in the middle of its work, and Gasho lists it no more. Its conversation stays on the
    * working server. When the screen shows that session, Gasho opens the tab next to it, or its worktree. Plugin API 1.14.
@@ -953,6 +983,8 @@ export declare const useSharedState: GashoSdk["useSharedState"];
 export declare const useNavigation: GashoSdk["useNavigation"];
 export declare const useSendInput: GashoSdk["useSendInput"];
 export declare const useLaunchSession: GashoSdk["useLaunchSession"];
+export declare const useResumeSession: GashoSdk["useResumeSession"];
+export declare const useWakeSession: GashoSdk["useWakeSession"];
 export declare const useRemoveSession: GashoSdk["useRemoveSession"];
 export declare const useRemoveWorktree: GashoSdk["useRemoveWorktree"];
 export declare const removeWorktreeProblem: GashoSdk["removeWorktreeProblem"];

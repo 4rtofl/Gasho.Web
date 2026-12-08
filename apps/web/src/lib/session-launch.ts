@@ -1,5 +1,5 @@
 // Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋", a category's "＋" and
-// a plugin's useLaunchSession.
+// a plugin's useLaunchSession; and opening a conversation again, from "過去の会話" and a plugin's useResumeSession.
 import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
 import { launchAgentField } from "./agents.ts";
 import { sendCommand } from "./store.ts";
@@ -35,6 +35,14 @@ function launchSession(machine: string, input: LaunchInput): Promise<CommandResu
     },
     LAUNCH_WAIT_MS,
   );
+}
+
+/** How long to wait for a conversation opened again (session.resume): a little longer than the Gasho server waits for Claude Code to start. */
+const RESUME_WAIT_MS = 50_000;
+
+/** Opens a conversation again (session.resume), as "過去の会話" and a plugin's useResumeSession do. */
+export function resumeSession(machine: string, sessionId: string): Promise<CommandResult> {
+  return sendCommand(machine, { type: "session.resume", sessionId }, RESUME_WAIT_MS);
 }
 
 /** The one way the screen starts a session. */
