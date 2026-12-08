@@ -23,6 +23,7 @@ import type {
   PushInfo,
   ServerInfo,
   SessionCommand,
+  SessionInfo,
   SessionModel,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
@@ -356,6 +357,7 @@ function connect(): void {
     update({ connected: true });
     // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
     void checkProtocol();
+    send({ type: "features", features: ["machine.sessions"] });
     sendPresence();
     for (const l of connectedListeners) l();
     // Reload the transcripts that are on screen; appends may have been missed while offline.
@@ -644,6 +646,28 @@ function moveDrafts(machines: MachineInfo[]): void {
   }
 }
 
+/** The working servers asked for again (machine.get) after a machine.sessions was missed, until they come. */
+const askedAgain = new Set<string>();
+
+function askAgain(machine: string): void {
+  if (askedAgain.has(machine)) return;
+  askedAgain.add(machine);
+  send({ type: "machine.get", machine });
+}
+
+/** The machine with what machine.sessions says changed; the sessions that did not change stay the same objects. */
+function withSessions(machine: MachineInfo, m: Extract<HubToClient, { type: "machine.sessions" }>): MachineInfo | undefined {
+  const known = new Map(machine.sessions.map((s) => [s.sessionId, s]));
+  for (const s of m.sessions) known.set(s.sessionId, s);
+  const sessions: SessionInfo[] = [];
+  for (const id of m.ids) {
+    const s = known.get(id);
+    if (!s) return undefined;
+    sessions.push(s);
+  }
+  return readableWorktrees({ ...machine, sessions, sessionsSeq: m.seq });
+}
+
 function handle(m: HubToClient): void {
   for (const l of messageListeners) l(m);
   switch (m.type) {
@@ -671,6 +695,7 @@ function handle(m: HubToClient): void {
       break;
     case "snapshot": {
       heartbeat = m.heartbeat === true;
+      askedAgain.clear();
       const machines = m.machines.map(readableWorktrees);
       moveDrafts(machines);
       for (const x of machines) forgetStarting(x);
@@ -696,12 +721,30 @@ function handle(m: HubToClient): void {
       update({ latest: m.latest });
       break;
     case "machine": {
+      askedAgain.delete(m.machine.id);
       const machine = readableWorktrees(m.machine);
       const machines = state.machines.filter((x) => x.id !== machine.id);
       machines.push(machine);
       machines.sort((a, b) => a.name.localeCompare(b.name));
       moveDrafts([machine]);
       forgetStarting(machine);
+      update({ machines });
+      break;
+    }
+    case "machine.sessions": {
+      const i = state.machines.findIndex((x) => x.id === m.machine);
+      const before = state.machines[i];
+      // Already in it: a machine asked for again came first.
+      if (before?.sessionsSeq !== undefined && m.seq <= before.sessionsSeq) break;
+      const after = before?.sessionsSeq === m.seq - 1 ? withSessions(before, m) : undefined;
+      if (!after) {
+        askAgain(m.machine);
+        break;
+      }
+      const machines = state.machines.slice();
+      machines[i] = after;
+      moveDrafts([after]);
+      forgetStarting(after);
       update({ machines });
       break;
     }
