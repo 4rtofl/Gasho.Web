@@ -1,10 +1,12 @@
 // Settings of this browser: the size of the conversation's text on the session screen, with a sample of a
 // conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
-// level, are the Gasho server's, the same for every browser. Then the versions of Gasho running now. Each is a section that folds
+// level, are the Gasho server's, the same for every browser, and so are the headings of the sidebar's worktrees
+// (「手で決めた状態」). Then the versions of Gasho running now. Each is a section that folds
 // (lib/settings-sections).
 import { Check, CircleAlert, Copy, Cpu, Gauge, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentKind, EffortLevel, SessionModel, TranscriptEntry } from "@gasho/protocol";
+import { HeadingSettingsSection } from "@/components/heading-settings";
 import { PushSettingsSection } from "@/components/push-settings";
 import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
@@ -146,6 +148,8 @@ export function SettingsView() {
       <DefaultEffortSection />
 
       <CodexDefaultsSection />
+
+      <HeadingSettingsSection />
 
       <PushSettingsSection />
 

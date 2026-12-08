@@ -7,6 +7,7 @@ import type { Locator, Page } from "@playwright/test";
 import { catalogAnswer, gashoVersion, npmLatestAnswer } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { drag, frames, pointOn, REPO, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
+import { keepsHeadings } from "./plugin-helpers.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -302,13 +303,15 @@ test.describe("絞り込み", () => {
     await shown("repo-12");
     for (let n = 13; n <= 21; n++) await move("ArrowDown", repo(n));
     await shown("repo-21");
-    // Past the last row, the groupings, "worktree を入れ子にする" and "リポジトリを登録・解除…", always shown.
-    for (const name of ["分けない", "リポジトリごと", "作業中・待機中"]) await move("ArrowDown", menu.getByRole("menuitemradio", { name }));
+    // Past the last row, the groupings (「手で決めた状態」 too with a Gasho server that keeps headings), "worktree を入れ子にする"
+    // and "リポジトリを登録・解除…", always shown.
+    const groupings = ["分けない", "リポジトリごと", "作業中・待機中", ...(keepsHeadings() ? ["手で決めた状態"] : [])];
+    for (const name of groupings) await move("ArrowDown", menu.getByRole("menuitemradio", { name }));
     const nest = menu.getByRole("menuitemcheckbox", { name: "worktree を入れ子にする" });
     await move("ArrowDown", nest);
     await move("ArrowDown", menu.getByRole("menuitem", { name: "リポジトリを登録・解除…" }));
     await move("ArrowUp", nest);
-    for (const name of ["作業中・待機中", "リポジトリごと", "分けない"]) await move("ArrowUp", menu.getByRole("menuitemradio", { name }));
+    for (const name of groupings.toReversed()) await move("ArrowUp", menu.getByRole("menuitemradio", { name }));
     await move("ArrowUp", repo(21));
     await shown("repo-21");
     await page.keyboard.press("Home");
