@@ -1,6 +1,6 @@
 // A plugin's web part for the tests of the plugins' parts, written as a plugin's build turns one into: React and the
 // SDK come from what Gasho's screen shares (globalThis.__gasho, sdk.tsx). The screen loads it as it loads any (registry.ts).
-import type { AnswerSelectionProps, FileViewerProps, GashoSdk } from "@gasho/plugin-sdk";
+import type { AnswerSelectionProps, AttachmentViewerProps, FileViewerProps, GashoSdk } from "@gasho/plugin-sdk";
 import type * as ReactType from "react";
 
 const { modules } = (globalThis as unknown as { __gasho: { modules: { react: typeof ReactType; "@gasho/plugin-sdk": GashoSdk } } }).__gasho;
@@ -98,6 +98,12 @@ function Shot({ path, file, entries, openFile }: FileViewerProps) {
 }
 
 /** Its part by text selected in Claude's answers (P22): what it got, and a button that keeps what it shows. */
+/** A file attached in a session's conversation (P23): what it is given, and the session the SDK's hooks find. */
+function Attached({ url, name, session }: AttachmentViewerProps) {
+  const ctx = sdk.useSessionContext();
+  return h("p", null, `添付 ${name}（${session.sessionId}、${ctx?.session.sessionId}）${url}`);
+}
+
 function Word({ text, answer, start, end, session }: AnswerSelectionProps) {
   const [asked, setAsked] = React.useState(false);
   const ctx = sdk.useSessionContext();
@@ -136,9 +142,67 @@ function Shell() {
   );
 }
 
+/**
+ * A chat (plugin API 1.23): starts one on the working server of `machine` with the chat's settings, and shows the
+ * conversation of `session` with a chat box under it. Plugin API 1.24: opens the chat of `session` again once its session
+ * ended, and wakes it when it is hibernated.
+ */
+function Chat({ params }: { params: Record<string, string> }) {
+  const launch = sdk.useLaunchSession();
+  const resume = sdk.useResumeSession();
+  const wake = sdk.useWakeSession();
+  const [said, setSaid] = React.useState("");
+  const machine = params.machine ?? "m1";
+  return h(
+    "div",
+    { style: { height: 600 } },
+    h(
+      "button",
+      {
+        type: "button",
+        onClick: async () => {
+          const r = await launch({ machine, cwd: "/data/chats/c1", agent: "codex", model: "sonnet", effort: "low", profile: "chat" });
+          setSaid(r.ok ? `起動しました ${r.sessionId}` : r.error);
+        },
+      },
+      "チャットを起動",
+    ),
+    h(
+      "button",
+      {
+        type: "button",
+        onClick: async () => {
+          const r = await resume({ machine, sessionId: params.session ?? "c1" });
+          setSaid(r.ok ? `再開しました ${r.sessionId}${r.warning ? ` ${r.warning}` : ""}` : r.error);
+        },
+      },
+      "チャットを再開",
+    ),
+    h(
+      "button",
+      {
+        type: "button",
+        onClick: async () => {
+          const r = await wake({ machine, sessionId: params.session ?? "c1" });
+          setSaid(r.ok ? "起こしました" : r.error);
+        },
+      },
+      "チャットを起こす",
+    ),
+    said && h("p", null, said),
+    params.session &&
+      h(sdk.Transcript, {
+        machine,
+        sessionId: params.session,
+        footer: h(sdk.MessageInput, { machine, sessionId: params.session, placeholder: "チャットに入力", onSent: (r) => setSaid(r.ok ? "送りました" : r.error) }),
+      }),
+  );
+}
+
 export default sdk.definePlugin({
   pages: {
     list: ({ params }) => h(sdk.Page, { title: "メモの一覧" }, `ページ ${params.tag ?? ""}`),
+    chat: Chat,
     boom: () => {
       throw new Error("壊れました");
     },
@@ -157,6 +221,7 @@ export default sdk.definePlugin({
   },
   // With and without the dot, in either case: they are the same.
   fileViewers: [{ id: "shots", extensions: [".PNG", "gif"], component: Shot }],
+  attachmentViewers: [{ id: "attached", extensions: ["png"], component: Attached }],
   // Only for a word: `when` decides.
   answerSelection: [{ id: "word", when: ({ selection }) => selection.text.length <= 20, component: Word }],
   conversationEnd: [

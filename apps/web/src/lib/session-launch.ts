@@ -1,6 +1,6 @@
 // Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋", a category's "＋" and
-// a plugin's useLaunchSession.
-import type { AgentKind, CommandResult } from "@gasho/protocol";
+// a plugin's useLaunchSession; and opening a conversation again, from "過去の会話" and a plugin's useResumeSession.
+import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
 import { launchAgentField } from "./agents.ts";
 import { sendCommand } from "./store.ts";
 
@@ -13,14 +13,36 @@ export interface LaunchInput {
   trust?: boolean;
   /** The agent to start: Claude Code when absent. */
   agent?: AgentKind;
+  /** The model and the effort level to start with: the Gasho server's defaults when absent. */
+  model?: SessionModel;
+  effort?: EffortLevel;
+  /** The kind of session to start (a chat): an ordinary one when absent. */
+  profile?: SessionProfile;
 }
 
 function launchSession(machine: string, input: LaunchInput): Promise<CommandResult> {
   return sendCommand(
     machine,
-    { type: "session.launch", cwd: input.cwd, name: input.name, ...(input.trust ? { trust: true } : {}), ...launchAgentField(input.agent ?? "claude") },
+    {
+      type: "session.launch",
+      cwd: input.cwd,
+      name: input.name,
+      ...(input.trust ? { trust: true } : {}),
+      ...launchAgentField(input.agent ?? "claude"),
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.effort ? { effort: input.effort } : {}),
+      ...(input.profile ? { profile: input.profile } : {}),
+    },
     LAUNCH_WAIT_MS,
   );
+}
+
+/** How long to wait for a conversation opened again (session.resume): a little longer than the Gasho server waits for Claude Code to start. */
+const RESUME_WAIT_MS = 50_000;
+
+/** Opens a conversation again (session.resume), as "過去の会話" and a plugin's useResumeSession do. */
+export function resumeSession(machine: string, sessionId: string): Promise<CommandResult> {
+  return sendCommand(machine, { type: "session.resume", sessionId }, RESUME_WAIT_MS);
 }
 
 /** The one way the screen starts a session. */

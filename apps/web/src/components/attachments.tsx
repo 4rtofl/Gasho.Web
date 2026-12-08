@@ -1,0 +1,114 @@
+// The files the user attached to a message in a session's conversation (sent from Gasho: gasho-daemon saved them and
+// mentioned them as @path), as chips by their names. A chip opens the file in a dialog when a plugin's attachment
+// viewer (P23) shows its extension; the viewer reads the file through the Gasho server (GET /media/…), as the files
+// Claude sent are read.
+import { Paperclip, X } from "lucide-react";
+import { Dialog } from "radix-ui";
+import { useContext, useState } from "react";
+import type { MachineInfo, SessionInfo } from "@gasho/protocol";
+import { SentFilesSource } from "@/components/sent-files";
+import { useFocusBack } from "@/lib/focus-back";
+import { mediaUrl } from "@/lib/sent-files";
+import { useAppSelector } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import { PluginAttachmentView, useAttachmentViewer } from "@/plugins/parts";
+
+const CHIP = "mr-1.5 mb-1 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-white/[0.06] px-2 py-1 text-xs";
+
+/** A file by its name (its path on hover, `title`). */
+export function FileChip({ name, title }: { name: string; title?: string }) {
+  return (
+    <span title={title} className={CHIP}>
+      <Paperclip className="size-3.5 shrink-0" />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/**
+ * A file attached to a message, at `path` on the working server. It can be pressed only while a plugin's viewer shows
+ * its extension and the file can be read (the session's working server is connected); then it opens in that viewer.
+ */
+export function AttachmentChip({ name, path }: { name: string; path: string }) {
+  const source = useContext(SentFilesSource);
+  const found = useAttachmentViewer(name);
+  const machine = useAppSelector((s) => s.machines.find((m) => m.id === source?.machine));
+  const session = machine?.sessions.find((s) => s.sessionId === source?.sessionId);
+  const [open, setOpen] = useState(false);
+  if (!found || !source?.online || !machine || !session) return <FileChip name={name} title={path} />;
+  return (
+    <>
+      <button
+        type="button"
+        title={`${path}（押すと表示）`}
+        onClick={() => setOpen(true)}
+        className={cn(CHIP, "outline-none hover:bg-white/[0.1] focus-visible:ring-2 focus-visible:ring-ring/50")}
+      >
+        <Paperclip className="size-3.5 shrink-0" />
+        <span className="truncate">{name}</span>
+      </button>
+      {open && (
+        <AttachmentDialog
+          viewer={found}
+          machine={machine}
+          session={session}
+          name={name}
+          path={path}
+          url={mediaUrl(machine.id, session.sessionId, path)}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+const CLOSE =
+  "grid size-9 shrink-0 place-items-center rounded-full text-white/85 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60";
+
+/** The plugin's viewer of an attached file, over the whole screen as the viewer of Claude's files, below its name. */
+function AttachmentDialog({
+  viewer,
+  machine,
+  session,
+  name,
+  path,
+  url,
+  onClose,
+}: {
+  viewer: NonNullable<ReturnType<typeof useAttachmentViewer>>;
+  machine: MachineInfo;
+  session: SessionInfo;
+  name: string;
+  path: string;
+  url: string;
+  onClose: () => void;
+}) {
+  // It has no Dialog.Trigger, which Radix would give the focus back to: the chip it was opened from gets it.
+  const back = useFocusBack();
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/90 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Content
+          onOpenAutoFocus={back.opened}
+          onCloseAutoFocus={back.closed}
+          className="fixed inset-0 z-[91] flex flex-col outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0"
+          style={{ padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" }}
+        >
+          <div className="flex shrink-0 items-center gap-1 px-2 py-1.5 text-white sm:px-3">
+            <Dialog.Title className="min-w-0 flex-1 truncate px-1 text-sm font-medium" title={path}>
+              {name}
+            </Dialog.Title>
+            <Dialog.Close aria-label="閉じる" title="閉じる（Esc）" className={CLOSE}>
+              <X className="size-5" />
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className="sr-only">添付したファイル</Dialog.Description>
+          <div className="min-h-0 flex-1 overflow-auto px-2 pb-2 sm:px-4 sm:pb-4">
+            <PluginAttachmentView {...viewer} machine={machine} session={session} url={url} name={name} />
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

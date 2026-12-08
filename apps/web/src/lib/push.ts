@@ -2,6 +2,7 @@
 // sends to, and the app icon's badge.
 import { useEffect, useState } from "react";
 import type { MachineInfo, NotificationKind, PushInfo } from "@gasho/protocol";
+import { shownSessions } from "./sessions";
 import { getAppState, sendToHub, subscribeAppState } from "./store";
 
 export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; note: string }[] = [
@@ -66,7 +67,7 @@ export function waitingCount(machines: MachineInfo[]): number {
   let n = 0;
   for (const m of machines) {
     if (!m.connected) continue;
-    for (const s of m.sessions) if (s.managed && s.status === "waiting") n++;
+    for (const s of shownSessions(m)) if (s.status === "waiting") n++;
   }
   return n;
 }

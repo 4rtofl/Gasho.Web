@@ -147,7 +147,11 @@ export type SidebarSection = {
   itemMove?: (move: SidebarMove) => void;
 };
 
-const SidebarContext = React.createContext({ collapsed: false });
+const SidebarContext = React.createContext<{
+  collapsed: boolean;
+  /** Gasho: shows the sidebar's tooltip beside `el` (as its items' tooltips show), or hides it (null). */
+  tip?: (label: string | null, el?: HTMLElement) => void;
+}>({ collapsed: false });
 /** Use inside `header` / `footer` to adapt to the icon-only state. */
 export const useSidebar = () => React.useContext(SidebarContext);
 
@@ -512,6 +516,11 @@ function Panel({
   const [tip, setTip] = React.useState<{ label: string; x: number; y: number } | null>(null);
   // Gasho: a tooltip shows also while open (`tip`): one of the icon-only sidebar goes once it opens, and back.
   React.useEffect(() => setTip(null), [collapsed]);
+  const showTip = React.useCallback((label: string | null, el?: HTMLElement) => {
+    if (label === null || !el) return setTip(null);
+    const r = el.getBoundingClientRect();
+    setTip({ label, x: r.right + 10, y: r.top + r.height / 2 });
+  }, []);
   const [open, setOpen] = React.useState<Set<string>>(
     () =>
       new Set(
@@ -1045,7 +1054,7 @@ function Panel({
   const last = sections[sections.length - 1];
 
   return (
-    <SidebarContext.Provider value={{ collapsed }}>
+    <SidebarContext.Provider value={{ collapsed, tip: showTip }}>
       <div className="flex h-full flex-col">
         {header && (
           // Gasho: px-2 as the list's, for a header that is a row of its own (the logo, lined up with the items' icons).
@@ -1106,42 +1115,9 @@ function Panel({
           </motion.div>
         </motion.nav>
 
-        {(footer || onToggle) && (
-          <div className="shrink-0 space-y-1 border-t border-neutral-200 p-2 dark:border-neutral-800">
-            {footer}
-            {onToggle && (
-              <button
-                type="button"
-                onClick={onToggle}
-                onMouseEnter={(e) => {
-                  if (!collapsed) return;
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setTip({ label: "開く", x: r.right + 10, y: r.top + r.height / 2 });
-                }}
-                onMouseLeave={() => setTip(null)}
-                aria-label={collapsed ? "サイドバーを開く" : "サイドバーを畳む"}
-                className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-neutral-500 outline-none transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-white"
-              >
-                <span className="grid size-5 shrink-0 place-items-center">
-                  <PanelLeft className="size-[18px]" />
-                </span>
-                <motion.span
-                  initial={false}
-                  animate={{ opacity: collapsed ? 0 : 1 }}
-                  transition={{ duration: 0.15 }}
-                  className="flex-1 whitespace-nowrap text-left"
-                >
-                  畳む
-                </motion.span>
-                {!collapsed && (
-                  <kbd className="rounded border border-neutral-200 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-800">
-                    ⌘B
-                  </kbd>
-                )}
-              </button>
-            )}
-          </div>
-        )}
+        {/* Gasho: the sidebar opens and closes with ⌘B, ⌘K's palette and a phone's header; its foot holds the footer
+            (the アカウント button) alone. */}
+        {footer && <div className="shrink-0 space-y-1 border-t border-neutral-200 p-2 dark:border-neutral-800">{footer}</div>}
       </div>
 
       <AnimatePresence>
