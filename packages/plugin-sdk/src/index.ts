@@ -476,6 +476,32 @@ export interface FileViewer {
   component: ComponentType<FileViewerProps>;
 }
 
+/** A file the user attached to a message in a session's conversation, as an attachment viewer shows it (P23). Plugin API 1.25. */
+export interface AttachmentViewerProps {
+  machine: MachineInfo;
+  session: SessionInfo;
+  /**
+   * Where the browser reads the file (GET /media/…, which the Gasho server reads from the working server): for the
+   * `src` of an <img> or a <video>. It is on the Gasho server's origin, which may not be the screen's.
+   */
+  url: string;
+  /** The file's name, as it was attached ("shot.png"). */
+  name: string;
+}
+
+/**
+ * What shows the files of some extensions that the user attached in a session's conversation (P23). Their chips in the
+ * conversation can be pressed only while a plugin shows their extension; pressed, the component opens in a dialog that
+ * covers the screen, below a line with the file's name and a button that closes it. When several plugins show an
+ * extension, the first in the plugins' order does. Plugin API 1.25.
+ */
+export interface AttachmentViewer {
+  id: string;
+  /** The extensions it shows ("png", "tar.gz"), with or without the dot; upper and lower case are the same. */
+  extensions: string[];
+  component: ComponentType<AttachmentViewerProps>;
+}
+
 /**
  * Text selected in one of Claude's answers in a session's conversation (P22). The answer is its text as the
  * conversation shows it: without Markdown's marks, a newline between its paragraphs, list items and lines. Plugin API
@@ -542,6 +568,8 @@ export interface PluginDefinition {
   fileViewers?: FileViewer[];
   /** Parts shown next to text selected in Claude's answers (P22). Plugin API 1.21. */
   answerSelection?: AnswerSelectionItem[];
+  /** Views of the files attached in a session's conversation, opened from their chips (P23). Plugin API 1.25. */
+  attachmentViewers?: AttachmentViewer[];
 }
 
 /** A call of a method of the plugin's daemon part (P7). */
@@ -647,9 +675,9 @@ export interface LaunchSessionInput {
   trust?: boolean;
   /**
    * Plugin API 1.16: Claude Code unless it says "codex"; the default agent of the settings is not used, because what
-   * plugins send may rely on Claude Code's skills and slash commands. Plugin API 1.25: "antigravity" (Antigravity CLI)
-   * too, on a working server whose MachineInfo.agents lists it with canLaunch; a screen older than 1.25 would start
-   * Claude Code for it, so a plugin that asks for it says api 1.25 or later. `model` and `effort` are Claude Code's:
+   * plugins send may rely on Claude Code's skills and slash commands. Plugin API 1.26: "antigravity" (Antigravity CLI)
+   * too, on a working server whose MachineInfo.agents lists it with canLaunch; a screen older than 1.26 would start
+   * Claude Code for it, so a plugin that asks for it says api 1.26 or later. `model` and `effort` are Claude Code's:
    * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it.
    */
   agent?: AgentKind;

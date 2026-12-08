@@ -1,6 +1,6 @@
 // A plugin's web part for the tests of the plugins' parts, written as a plugin's build turns one into: React and the
 // SDK come from what Gasho's screen shares (globalThis.__gasho, sdk.tsx). The screen loads it as it loads any (registry.ts).
-import type { AnswerSelectionProps, FileViewerProps, GashoSdk } from "@gasho/plugin-sdk";
+import type { AnswerSelectionProps, AttachmentViewerProps, FileViewerProps, GashoSdk } from "@gasho/plugin-sdk";
 import type * as ReactType from "react";
 
 const { modules } = (globalThis as unknown as { __gasho: { modules: { react: typeof ReactType; "@gasho/plugin-sdk": GashoSdk } } }).__gasho;
@@ -98,6 +98,12 @@ function Shot({ path, file, entries, openFile }: FileViewerProps) {
 }
 
 /** Its part by text selected in Claude's answers (P22): what it got, and a button that keeps what it shows. */
+/** A file attached in a session's conversation (P23): what it is given, and the session the SDK's hooks find. */
+function Attached({ url, name, session }: AttachmentViewerProps) {
+  const ctx = sdk.useSessionContext();
+  return h("p", null, `添付 ${name}（${session.sessionId}、${ctx?.session.sessionId}）${url}`);
+}
+
 function Word({ text, answer, start, end, session }: AnswerSelectionProps) {
   const [asked, setAsked] = React.useState(false);
   const ctx = sdk.useSessionContext();
@@ -215,6 +221,7 @@ export default sdk.definePlugin({
   },
   // With and without the dot, in either case: they are the same.
   fileViewers: [{ id: "shots", extensions: [".PNG", "gif"], component: Shot }],
+  attachmentViewers: [{ id: "attached", extensions: ["png"], component: Attached }],
   // Only for a word: `when` decides.
   answerSelection: [{ id: "word", when: ({ selection }) => selection.text.length <= 20, component: Word }],
   conversationEnd: [

@@ -135,11 +135,16 @@ export interface SessionInfo {
   repos?: SessionRepo[];
   /** Absent when the folder is not in a repository. */
   worktree?: SessionWorktree;
-  /** The model the session uses, as Claude Code names it ("Opus 5.5"); from the transcript. */
+  /**
+   * The model the session uses, as Claude Code names it ("Opus 5.5"); from the transcript. A session of an agent that
+   * lists its models (AgentInfo.models): the model's id.
+   */
   model?: string;
   /** Sessions started from Gasho: the effort level and ultracode as Claude Code shows them above the prompt. */
   effort?: EffortLevel;
   ultracode?: boolean;
+  /** A session of an agent that lists its models (AgentInfo.models): the effort level it uses, as the agent names it. */
+  agentEffort?: string;
   /**
    * Sessions started from Gasho: the tokens used so far. Claude Code: by the session's replies and its subagents'.
    * Codex: what the thread's total gained at each thread/tokenUsage/updated of its app-server (the total starts again
@@ -575,10 +580,40 @@ export interface AgentInfo {
   canLaunch?: boolean;
   /** What its sessions can do. Absent from a gasho-daemon that does not tell: there, only Claude Code runs, and it can do all of it. */
   operations?: AgentOperation[];
+  /**
+   * The models its sessions can switch to (session.input's `agentModel`), as the agent lists them. Absent from an agent
+   * whose sessions switch among Claude Code's models (SessionModel), and while gasho-daemon has not read them.
+   */
+  models?: AgentModel[];
+}
+
+/** A model of an agent's list (AgentInfo.models). */
+export interface AgentModel {
+  /** What the agent is given to switch to it. */
+  id: string;
+  /** Its name for people ("GPT-6-Luna"). */
+  name: string;
+  /** The effort levels it can be switched to, as the agent names them, lowest first. */
+  efforts: string[];
+  /** The one it takes when none is given. */
+  defaultEffort?: string;
 }
 
 /** The agents gasho-daemon looked for and found on its working server: one that is not installed is not listed. */
 export type MachineAgents = Partial<Record<AgentKind, AgentInfo>>;
+
+/**
+ * What a new session of an agent that lists its models (AgentInfo.models) starts with: one of its models (AgentModel.id)
+ * and an effort level, as the agent names them. Absent: the agent's own default. gasho-daemon leaves out one the agent on
+ * its working server does not offer, and says why (CommandResult.warning).
+ */
+export interface AgentDefault {
+  model?: string;
+  effort?: string;
+}
+
+/** The defaults of the agents that list their models. Claude Code's are ServerInfo.defaultModel and defaultEffort. */
+export type AgentDefaults = Partial<Record<AgentKind, AgentDefault>>;
 
 /**
  * An account of an agent that gasho-daemon keeps on its working server (4rtofl/Gasho.Epic#161). Its tokens
@@ -832,6 +867,11 @@ export interface ServerInfo {
    * Absent: Claude Code's own default model.
    */
   defaultModel?: SessionModel;
+  /**
+   * What a new session of Codex or Antigravity starts with (from the screen, a plugin, or gasho-daemon session launch),
+   * the same for every browser. Absent from an older Gasho server, which keeps none.
+   */
+  agentDefaults?: AgentDefaults;
   /**
    * Its writes to its database (hub.db) fail (a full disk, an I/O error, no permission): what it relays still goes on,
    * but the events, notifications, records of operations and working servers as last seen are not kept meanwhile.
@@ -1403,6 +1443,13 @@ export type HubToDaemon =
    * this, and an older Gasho server does not send it.
    */
   | { type: "launch.defaults"; effort?: EffortLevel; model?: SessionModel }
+  /**
+   * What every new session of Codex starts with, from the Gasho server and from the control socket alike
+   * (ServerInfo.agentDefaults). Sent after welcome when one is set, and whenever one changes; gasho-daemon forgets them
+   * at each welcome. A message of its own: an older gasho-daemon drops a launch.defaults or a session.launch with a
+   * field it does not know, and ignores a type it does not know.
+   */
+  | { type: "agent.defaults"; defaults: AgentDefaults }
   | { type: "transcript.get"; requestId: string; sessionId: string; before?: number; limit: number }
   | { type: "git.graph.get"; requestId: string; sessionId: string; repo?: string }
   | { type: "dir.get"; requestId: string; sessionId: string; path: string }
@@ -1583,6 +1630,12 @@ export type ClientToHub =
   /** Changes the model a new session of Claude Code starts with; without `model` (or "default"), Claude Code's own default. */
   | { type: "defaultModel.set"; requestId: string; model?: SessionModel }
   /**
+   * Changes the model or the effort level a new session of an agent that lists its models starts with
+   * (ServerInfo.agentDefaults); without `value`, the agent's own default. Claude Code's are defaultModel.set and
+   * defaultEffort.set.
+   */
+  | { type: "agentDefault.set"; requestId: string; agent: AgentKind; field: "model" | "effort"; value?: string }
+  /**
    * Names a worktree of a working server, for every browser (MachineInfo.worktreeNames), or takes its name away (no
    * `name`, or only spaces): it shows its branch again. Answered with server.result. Also while the working server is offline.
    */
@@ -1687,8 +1740,10 @@ export type SessionCommand =
    * Code starts with it (`--effort`, for this session only); the Gasho server gives its default effort level
    * (ServerInfo.defaultEffort) to a launch of Claude Code without one. A model that does not have it starts with one it
    * has, or none. `model`: likewise (`--model`, ServerInfo.defaultModel); "default" passes nothing. A launch from the
-   * control socket gets them from launch.defaults. `profile`: the kind of session to start (SessionProfile); an ordinary
-   * one when absent. Refused by a working server whose `profiles` does not list it.
+   * control socket gets them from launch.defaults. Codex and Antigravity start with their defaults of agent.defaults
+   * (Antigravity: `effort` is one of Claude Code's levels, set as the nearest thinking level its model has). `profile`:
+   * the kind of session to start (SessionProfile); an ordinary one when absent. Refused by a working server whose
+   * `profiles` does not list it.
    */
   | {
       type: "session.launch";
@@ -1719,6 +1774,8 @@ export type SessionCommand =
   /**
    * `model`, `effort`, `ultracode`: switch the session (for this session only) before the text is sent.
    * `files`: saved on the working server and mentioned at the end of the text (`@path`), so Claude reads them.
+   * `agentModel`, `agentEffort`: for a session of an agent that lists its models (AgentInfo.models), one of them (its
+   * `id`) and one of that model's `efforts`, for this reply and the next ones. One the list does not have is refused.
    */
   | {
       type: "session.input";
@@ -1727,6 +1784,8 @@ export type SessionCommand =
       model?: SessionModel;
       effort?: EffortLevel;
       ultracode?: boolean;
+      agentModel?: string;
+      agentEffort?: string;
       files?: InputFile[];
       /** Sent by a plugin (its id), for the operations log. */
       via?: string;
@@ -1855,7 +1914,10 @@ export interface CommandResult {
    */
   sessionId?: string;
   queued?: boolean;
-  /** Sent, but something asked for did not happen (e.g. the model could not be switched). */
+  /**
+   * Sent, but something asked for did not happen (e.g. the model could not be switched). session.launch: a default of
+   * the agent's (AgentDefault) was left out.
+   */
   warning?: string;
   /** session.input: what was asked to switch but was not switched (the session keeps what it had). */
   unapplied?: SwitchField[];

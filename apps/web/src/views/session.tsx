@@ -1,18 +1,18 @@
 import { ArrowLeft, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
+import type { AgentModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BackgroundTasks, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
-import { BackgroundToggle, EffortPicker, MODELS } from "@/components/session-controls";
+import { BackgroundToggle, EffortPicker, effortChoices, MODELS } from "@/components/session-controls";
 import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { PermissionRequests } from "@/components/permission-card";
 import { Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
-import { canDo, offersClaudeChoices, sessionAgent, showsAgents } from "@/lib/agents";
+import { canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
 import {
   branchLabel,
   formatCost,
@@ -295,6 +295,17 @@ function modelOptions(
   }
   return options;
 }
+/**
+ * The picker's options for a session of an agent with its own models (Codex's), with their names. The session's model
+ * comes first when the list does not have it.
+ */
+function ownModelOptions(models: readonly AgentModel[], current: string | undefined): PromptModel[] {
+  const options: PromptModel[] = models.map((m) => ({ id: m.id, name: m.name, ...(m.id === current ? { badge: "いま" } : {}) }));
+  if (current && !models.some((m) => m.id === current)) {
+    options.unshift({ id: current, name: current, description: "このセッションがいま使っているモデル", badge: "いま" });
+  }
+  return options;
+}
 /** Files sent with one input, in all (the Gasho server checks it too). */
 const MAX_FILES_BYTES = 10 * 1024 * 1024;
 /**
@@ -379,15 +390,19 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
     input.current?.focus();
   };
   const [picks, setPicks] = usePicks(key);
-  const { model: pickedModel, effort: pickedEffort, ultracode: pickedUltracode } = picks;
+  const { model: pickedModel, effort: pickedEffort, ultracode: pickedUltracode, agentModel: pickedAgentModel, agentEffort: pickedAgentEffort } = picks;
   const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   const picked = !canPickFable && pickedModel === "fable" ? undefined : pickedModel;
   const reportedModel = currentModel(machine, s.model);
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
   const ultracode = Boolean(s.ultracode);
-  const features = (machine.features ?? legacyFeatures(machine.daemonVersion)).filter(
-    (f) => canDo(machine, s, f) && (offersClaudeChoices(sessionAgent(s)) || (f !== "model" && f !== "effort" && f !== "ultracode")),
-  );
+  const features = (machine.features ?? legacyFeatures(machine.daemonVersion)).filter((f) => canDo(machine, s, f));
+  // A session of Codex switches among Codex's own models and their effort levels, in place of Claude Code's.
+  const own = ownModels(machine, s);
+  const next = own && nextModel(own, s, picks);
+  // Claude Code's models and effort levels are for its sessions only: a Codex session whose list did not come through
+  // (a Gasho server older than its gasho-daemon) shows none rather than Claude Code's.
+  const claudeModels = !own && sessionAgent(s) === "claude";
   const offersSkills = canDo(machine, s, "skills");
   const skills = useSkills(machine.id, s.sessionId);
   const [backgroundOpen, toggleBackground] = useBackgroundListOpen();
@@ -404,6 +419,16 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
       setPicks((p) => (p.ultracode === ultracode ? { ...p, ultracode: undefined } : p));
     }
   }, [pickedUltracode, ultracode, setPicks]);
+  useEffect(() => {
+    if (pickedAgentModel !== undefined && pickedAgentModel === s.model) {
+      setPicks((p) => (p.agentModel === s.model ? { ...p, agentModel: undefined } : p));
+    }
+  }, [pickedAgentModel, s.model, setPicks]);
+  useEffect(() => {
+    if (pickedAgentEffort !== undefined && pickedAgentEffort === s.agentEffort) {
+      setPicks((p) => (p.agentEffort === s.agentEffort ? { ...p, agentEffort: undefined } : p));
+    }
+  }, [pickedAgentEffort, s.agentEffort, setPicks]);
   // Messages that waited on the working server have been typed into the session once it has none waiting.
   useEffect(() => {
     if (!s.pendingInputs) noneWaiting(key);
@@ -488,6 +513,7 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
                 ...(switchTo ? { model: switchTo } : {}),
                 ...(effort ? { effort } : {}),
                 ...(ultra !== undefined ? { ultracode: ultra } : {}),
+                ...(next ? ownModelSwitch(next, s) : {}),
                 ...(encoded.length > 0 ? { files: encoded } : {}),
               },
               // A little longer than the Gasho server waits for the working server.
@@ -523,16 +549,28 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
         streaming={busy}
         onStop={() => void stop()}
         disabled={offline}
-        models={features.includes("model") ? modelOptions(machine, current, s.model, canPickFable, picked) : []}
-        model={picked ?? current ?? "default"}
-        onModelChange={(id) => setPicks((p) => ({ ...p, model: id === KEEP_MODEL ? undefined : (id as SessionModel) }))}
+        models={
+          !features.includes("model")
+            ? []
+            : own
+              ? ownModelOptions(own, s.model)
+              : claudeModels
+                ? modelOptions(machine, current, s.model, canPickFable, picked)
+                : []
+        }
+        model={next ? (next.model ?? "") : (picked ?? current ?? "default")}
+        onModelChange={(id) =>
+          setPicks((p) =>
+            own ? { ...p, agentModel: id === s.model ? undefined : id } : { ...p, model: id === KEEP_MODEL ? undefined : (id as SessionModel) },
+          )
+        }
         actions={
           <>
-            {features.includes("effort") && (
+            {features.includes("effort") && claudeModels && (
               <EffortPicker
                 value={pickedEffort ?? s.effort}
                 current={s.effort}
-                onChange={(level) => setPicks((p) => ({ ...p, effort: level }))}
+                onChange={(level) => setPicks((p) => ({ ...p, effort: level as EffortLevel }))}
                 ultracode={
                   features.includes("ultracode")
                     ? { value: pickedUltracode ?? ultracode, current: ultracode, onChange: (on) => setPicks((p) => ({ ...p, ultracode: on })) }
@@ -541,6 +579,17 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
                 disabled={offline}
               />
             )}
+            {/* Only the effort levels of the model the next reply runs on (none while the list does not have it). */}
+            {features.includes("effort") && next?.efforts?.length ? (
+              <EffortPicker
+                value={next.effort}
+                current={s.agentEffort}
+                onChange={(level) => setPicks((p) => ({ ...p, agentEffort: level }))}
+                // The session's own comes first when its model does not list it.
+                levels={effortChoices(next.effort && !next.efforts.includes(next.effort) ? [next.effort, ...next.efforts] : next.efforts)}
+                disabled={offline}
+              />
+            ) : null}
             {showsBackground && <BackgroundToggle count={s.background?.length ?? 0} open={backgroundOpen} onToggle={toggleBackground} />}
           </>
         }

@@ -135,16 +135,19 @@ test("the mark of Antigravity is a stand-in of its initial, named for screen rea
   expect(mark.querySelectorAll("path")).toHaveLength(2);
 });
 
-test("a session of Antigravity offers neither Claude Code's models nor its effort levels, but takes files", async () => {
-  const m = withAgy(agy({ operations: ["model", "effort", "files", "skills"] }), {
+test("a session of Antigravity offers neither Claude Code's models nor its own (that is for a later change), but takes files", async () => {
+  // Even with the models and thinking levels its gasho-daemon lists, as it does Codex's.
+  const models = [{ id: "gemini-4-neon", name: "Gemini 4 Neon", efforts: ["low", "high"], defaultEffort: "high" }];
+  const m = withAgy(agy({ operations: ["model", "effort", "files", "skills"], models } as Partial<AgentInfo>), {
     features: ["model", "effort", "ultracode", "files"],
-    sessions: [session("a", { agent: "antigravity", model: "gemini-4-neon", agentEffort: "high" } as never)],
+    sessions: [session("a", { agent: "antigravity", model: "gemini-4-neon", agentEffort: "high" })],
   });
   await connectHub({ machines: [m] });
   render(<SessionView machine={m.id} sessionId="a" onSessionAction={() => {}} onAskTrust={() => {}} />);
   expect(screen.getByRole("textbox", { name: "メッセージ" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^モデル：/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Effort/ })).toBeNull();
+  expect(screen.queryByText("Gemini 4 Neon")).toBeNull();
   expect(screen.getByRole("button", { name: /添付/ })).toBeTruthy();
 });
 

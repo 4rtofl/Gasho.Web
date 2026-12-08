@@ -91,6 +91,8 @@ export default sdk.definePlugin({
     { id: "left", side: "left", component: () => h("span", null, "フッター左") },
   ],
   answerSelection: [{ id: "selection", component: ({ text, answer, start, end, session }) => h("p", null, `選んだ文 ${text} ${start}〜${end} ${answer} ${session.name}`) }],
+  // A png attached in the conversation (P23): the picture read from where Gasho says it is.
+  attachmentViewers: [{ id: "attached", extensions: ["png"], component: ({ url, name, session }) => h("img", { src: url, alt: `添付 ${name} ${session.name}` }) }],
   worktreeTabs: [
     {
       id: "tab",

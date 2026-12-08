@@ -1,6 +1,6 @@
 // The agents that run sessions (Claude Code, Codex, Antigravity): what the screen calls them, what a session of each can
 // do, and which one a new session starts with.
-import type { AgentInfo, AgentKind, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
+import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
 import { compareVersions } from "./daemon-update.ts";
 
 /** The version of Codex that Gasho was checked with (docs/research.md). */
@@ -40,11 +40,82 @@ export function canDo(machine: MachineInfo, session: { agent?: AgentKind }, oper
 }
 
 /**
- * Whether the composer offers Claude Code's models and effort levels to a session of this agent. Antigravity has models
- * and thinking levels of its own (AgentInfo.models of gasho-daemon), which the screen does not offer yet: its sessions
- * start with Gasho's defaults for it and keep them.
+ * The models a session switches among when its agent lists its own (Codex's), in place of Claude Code's. None for
+ * Claude Code, and for an agent its gasho-daemon does not list models of. None for Antigravity either, for now: the
+ * screen does not offer its models and thinking levels yet, so its sessions start with Gasho's defaults for it and
+ * keep them.
  */
-export const offersClaudeChoices = (agent: AgentKind): boolean => agent !== "antigravity";
+export const ownModels = (machine: MachineInfo, session: { agent?: AgentKind }): AgentModel[] | undefined =>
+  sessionAgent(session) === "antigravity" ? undefined : machine.agents?.[sessionAgent(session)]?.models;
+
+/** What the next reply of a session of an agent with its own models runs on, with what is picked for it. */
+export interface NextModel {
+  model?: string;
+  effort?: string;
+  /** The effort levels of `model`: none when the list does not have it. */
+  efforts?: string[];
+}
+
+/**
+ * The model and effort level the next reply runs on: those picked, or the session's. A picked effort level the model
+ * does not have is left out. Switching the model to one without the session's effort level switches to the model's
+ * default, so as not to send one it cannot take; the session's own stays while its model does.
+ */
+export function nextModel(
+  models: readonly AgentModel[],
+  session: { model?: string; agentEffort?: string },
+  picks: { agentModel?: string; agentEffort?: string },
+): NextModel {
+  const model = picks.agentModel ?? session.model;
+  const listed = models.find((m) => m.id === model);
+  if (!listed) return { model, effort: picks.agentEffort ?? session.agentEffort };
+  const takes = (e: string | undefined) => e !== undefined && listed.efforts.includes(e);
+  const kept = model === session.model ? session.agentEffort : [session.agentEffort, listed.defaultEffort].find(takes);
+  return { model, effort: takes(picks.agentEffort) ? picks.agentEffort : kept, efforts: listed.efforts };
+}
+
+/** What session.input switches: what the next reply runs on that differs from what the session uses. */
+export function ownModelSwitch(next: NextModel, session: { model?: string; agentEffort?: string }): { agentModel?: string; agentEffort?: string } {
+  return {
+    ...(next.model !== undefined && next.model !== session.model ? { agentModel: next.model } : {}),
+    ...(next.effort !== undefined && next.effort !== session.agentEffort ? { agentEffort: next.effort } : {}),
+  };
+}
+
+/** The models an agent lists on the working servers, each once (named as the first working server names it). */
+export function agentModelsOf(machines: readonly MachineInfo[], agent: AgentKind): AgentModel[] {
+  const seen = new Map<string, AgentModel>();
+  for (const m of machines) for (const model of m.agents?.[agent]?.models ?? []) if (!seen.has(model.id)) seen.set(model.id, model);
+  return [...seen.values()];
+}
+
+/**
+ * The effort levels a default can be: those of `model`, or, for a model the lists do not have (the agent's own default
+ * among them), any a listed model has.
+ */
+export function defaultEfforts(models: readonly AgentModel[], model: string | undefined): string[] {
+  const listed = models.find((m) => m.id === model);
+  return listed ? listed.efforts : [...new Set(models.flatMap((m) => m.efforts))];
+}
+
+/**
+ * Why a saved default of an agent (AgentDefault) will not be used: gasho-daemon starts the session without one its
+ * working server's agent does not offer. Nothing is said while no working server lists the agent's models.
+ */
+export function agentDefaultProblems(agent: AgentKind, models: readonly AgentModel[], saved: AgentDefault | undefined): string[] {
+  if (!saved || models.length === 0) return [];
+  const name = AGENT_NAME[agent];
+  const listed = models.find((m) => m.id === saved.model);
+  const problems: string[] = [];
+  if (saved.model !== undefined && !listed) {
+    problems.push(`既定のモデル「${saved.model}」は、どの working server の ${name} の一覧にもありません。起動では使わず、${name} の既定のモデルで始めます。`);
+  }
+  if (saved.effort !== undefined && !defaultEfforts(models, listed?.id).includes(saved.effort)) {
+    const on = listed ? `${listed.name} では` : `${name} のどのモデルでも`;
+    problems.push(`既定の Effort「${saved.effort}」は、${on}選べません。起動では使わず、${name} の既定の Effort で始めます。`);
+  }
+  return problems;
+}
 
 /** The agent is offered on this working server: it is installed, and its gasho-daemon can start it. Claude Code always is. */
 export const agentOffered = (machine: MachineInfo, agent: AgentKind): boolean =>

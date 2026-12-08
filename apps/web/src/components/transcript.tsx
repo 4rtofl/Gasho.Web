@@ -2,9 +2,10 @@
 // follows new entries only while the reader is at the bottom. The footer (the chat box) floats over the bottom of the
 // conversation: it stays at the bottom of the screen, and the conversation scrolls behind it, blurred.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Paperclip, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Wrench } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import { AttachmentChip, FileChip } from "@/components/attachments";
 import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
@@ -201,7 +202,7 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
     <>
       {parts.map((p, i) =>
         p.kind === "file" ? (
-          <FileChip key={i} name={p.name} title={p.path} />
+          <AttachmentChip key={i} name={p.name} path={p.path} />
         ) : !p.text.trim() ? null : markdown ? (
           <UserMarkdown key={i} text={p.text} />
         ) : (
@@ -211,15 +212,6 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
         ),
       )}
     </>
-  );
-}
-
-function FileChip({ name, title }: { name: string; title?: string }) {
-  return (
-    <span title={title} className="mr-1.5 mb-1 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-white/[0.06] px-2 py-1 text-xs">
-      <Paperclip className="size-3.5 shrink-0" />
-      <span className="truncate">{name}</span>
-    </span>
   );
 }
 

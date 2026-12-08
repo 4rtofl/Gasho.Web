@@ -63,6 +63,8 @@ export function useWorktreeLaunch(worktree: WorktreeSessions, onAskTrust: (initi
       else setError(r.error ?? "起動できませんでした。");
       return;
     }
+    // Started without a default its agent does not offer: said at the top of the session it goes to.
+    if (r.warning) showNotice(r.warning);
     go({ name: "session", machine: machine.id, sessionId: r.sessionId });
   };
   return { canLaunch, launching, error, launch, defaultAgent };
