@@ -1,0 +1,1 @@
+{ "id": "worktree-status", "name": "Worktree Status", "version": "1.0.0", "api": "1.9", "web": { "js": "web.js" } }

@@ -142,6 +142,19 @@ test("Better WorktreeList's grouping picked, and the order and folding kept of i
   assert.equal(s.writes.length, writes);
 });
 
+test("Worktree Status's 「手で決めた状態」 picked, and the order and folding kept of it by its headings' ids, are Gasho's own one's", async () => {
+  const kept = JSON.stringify({ categories: ["h-1", "in-review", "in-progress"], folded: ["in-review"], sessions: { "in-progress": ["mac\u001f/b", "mac\u001f/a"] } });
+  const s = storage({
+    "gasho.worktreeGrouping": JSON.stringify({ plugin: "worktree-status", grouping: "manual" }),
+    "gasho.worktreeGrouping.worktree-status/manual": kept,
+  });
+  const { groupingChoice, takeOverGroupingPrefs } = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
+  assert.deepEqual(groupingChoice(), { plugin: "@gasho", grouping: "manual" });
+  takeOverGroupingPrefs("@gasho/manual");
+  assert.equal(s.items.get("gasho.worktreeGrouping.@gasho/manual"), kept);
+  assert.equal(s.items.has("gasho.worktreeGrouping.worktree-status/manual"), false);
+});
+
 test("「分けない」 picked stays, and so does another plugin's grouping", async () => {
   storage({ "gasho.worktreeGrouping": '"none"' });
   assert.equal((await fresh<Prefs>("../src/lib/session-list-prefs.ts")).groupingChoice(), "none");
