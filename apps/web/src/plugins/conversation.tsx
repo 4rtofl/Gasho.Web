@@ -1,0 +1,163 @@
+// The SDK's Transcript and MessageInput (plugin API 1.23): a session's conversation, drawn as the session screen draws
+// it (components/transcript.tsx), and a chat box that sends messages to it. A plugin can show a session on a page of its
+// own with them, such as a chat that belongs to no folder (Just Chat, 4rtofl/Gasho.Epic#176), which the lists of
+// sessions leave out.
+import { useEffect, useMemo, useState } from "react";
+import type { CallResult, MessageInputProps, SendInput, SendInputResult, TranscriptProps } from "@gasho/plugin-sdk";
+import type { PluginInfo } from "@gasho/protocol";
+import { HibernationNotice } from "@/components/hibernation-notice";
+import { Transcript as TranscriptView } from "@/components/transcript";
+import { PromptInput } from "@/components/ui/prompt-input";
+import { promptDraft } from "@/lib/drafts";
+import { addPending, noneWaiting, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
+import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector } from "@/lib/store";
+import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
+import { usePluginInfo } from "./sdk";
+
+const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。`;
+
+/**
+ * Sends a message from a plugin to a session (useSendInput, MessageInput): it shows at the end of the conversation at
+ * once (lib/pending), and the operations log says which plugin sent it (`via`).
+ */
+export async function sendFromPlugin(info: PluginInfo, input: SendInput): Promise<CallResult<SendInputResult>> {
+  const { machine, sessionId, text, model, effort, ultracode } = input;
+  if (!info.manifest.permissions?.includes("session.input")) return { ok: false, error: noInput(info) };
+  const key = transcriptKey(machine, sessionId);
+  const pending = addPending(key, { text: text.trim(), files: [], after: getAppState().transcripts[key]?.total ?? 0 });
+  const r = await sendCommand(
+    machine,
+    {
+      type: "session.input",
+      sessionId,
+      text,
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+      ...(ultracode !== undefined ? { ultracode } : {}),
+      via: info.id,
+    },
+    // A little longer than the Gasho server waits for the working server.
+    160_000,
+  );
+  if (!r.ok) {
+    removePending(key, pending);
+    return { ok: false, error: r.error ?? "送れませんでした。", ...(r.unknown ? { unknown: true } : {}) };
+  }
+  settlePending(key, pending, r.queued ? "queued" : "sent");
+  return {
+    ok: true,
+    data: { queued: r.queued === true, ...(r.warning ? { warning: r.warning } : {}), ...(r.unapplied?.length ? { unapplied: r.unapplied } : {}) },
+  };
+}
+
+/** Why a session's conversation or chat box cannot be shown, for people; undefined when it can. */
+function sessionProblem(machine: string, sessionId: string, known: { machine: boolean; session: boolean; managed: boolean }): string | undefined {
+  if (!known.machine) return `working server ${machine} のことが分かりません。`;
+  if (!known.session) return `このセッション（${sessionId}）は見つかりません。終了したか、working server の gasho-daemon が接続していません。`;
+  if (!known.managed) return "このセッションは Gasho から起動したものではないので、表示しません。";
+  return undefined;
+}
+
+/**
+ * A session's conversation (Transcript). It reads the latest page when drawn (and when its working server connects),
+ * older ones as the reader scrolls up, and what the session adds as it comes, as the session screen does.
+ */
+export function Transcript({ machine, sessionId, footer, className }: TranscriptProps) {
+  usePluginInfo(); // only in a plugin's part
+  const { m, s, t } = useAppSelector((st) => {
+    const m = st.machines.find((x) => x.id === machine);
+    return { m, s: m?.sessions.find((x) => x.sessionId === sessionId), t: st.transcripts[transcriptKey(machine, sessionId)] };
+  });
+  const now = useNow();
+  const sent = usePending(transcriptKey(machine, sessionId));
+  const shown = s?.managed === true;
+  useEffect(() => (shown ? showTranscript(machine, sessionId) : undefined), [machine, sessionId, shown]);
+  useEffect(() => {
+    if (m?.connected && shown) loadTranscript(machine, sessionId);
+  }, [machine, sessionId, m?.connected, shown]);
+  const online = m?.connected === true;
+  const source = useMemo(() => ({ machine, sessionId, online }), [machine, sessionId, online]);
+
+  const problem = sessionProblem(machine, sessionId, { machine: m !== undefined, session: s !== undefined, managed: shown });
+  if (problem) return <p className={cn("p-4 text-center text-sm text-muted-foreground", className)}>{problem}</p>;
+  const pending = sent.filter((p) => pendingShown(p, t?.entries ?? [], t?.start ?? 0, s?.pendingInputs ?? 0, now));
+  return (
+    <div className={cn("h-full min-h-0", className)}>
+      <TranscriptView
+        key={`${machine}/${sessionId}`}
+        state={t}
+        pending={pending}
+        onLoadOlder={() => loadTranscript(machine, sessionId, true)}
+        footer={footer}
+        source={source}
+      />
+    </div>
+  );
+}
+
+/**
+ * A chat box for a session (MessageInput; needs the permission "session.input"): text only, sent as useSendInput sends
+ * it. While the session works, its send button stops it when the box is empty (and Esc does). What is typed is kept per
+ * session, as in the session screen's chat box.
+ */
+export function MessageInput({ machine, sessionId, placeholder, model, effort, onSent, className }: MessageInputProps) {
+  const info = usePluginInfo();
+  const { m, s } = useAppSelector((st) => {
+    const m = st.machines.find((x) => x.id === machine);
+    return { m, s: m?.sessions.find((x) => x.sessionId === sessionId) };
+  });
+  const key = transcriptKey(machine, sessionId);
+  const [said, setSaid] = useState<{ text: string; error: boolean }>();
+  const permitted = info.manifest.permissions?.includes("session.input") === true;
+  // Messages that waited on the working server have been typed into the session once it has none waiting, and a message
+  // typed while the session works waits in its agent until it is done (lib/pending).
+  useEffect(() => {
+    if (s && !s.pendingInputs) noneWaiting(key);
+  }, [key, s, s?.pendingInputs]);
+  useEffect(() => sessionWorking(key, s?.status === "busy"), [key, s?.status]);
+
+  const problem = !permitted
+    ? noInput(info)
+    : sessionProblem(machine, sessionId, { machine: m !== undefined, session: s !== undefined, managed: s?.managed === true });
+  const offline = m?.connected !== true;
+  const busy = s?.status === "busy";
+  const status = problem ?? (offline ? "working server がオフラインです。" : s?.pendingInputs ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。` : undefined);
+
+  const stop = async () => {
+    const r = await sendCommand(machine, { type: "session.interrupt", sessionId }, 70_000);
+    if (!r.ok) setSaid({ text: r.error ?? "止められませんでした。", error: true });
+    else if (r.warning) setSaid({ text: r.warning, error: false });
+  };
+
+  return (
+    <div className={cn("flex min-h-0 flex-col", className)}>
+      {m && s && <HibernationNotice machine={m} session={s} />}
+      <PromptInput
+        onSend={async ({ text }) => {
+          setSaid(undefined);
+          const r = await sendFromPlugin(info, { machine, sessionId, text, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+          if (!r.ok && !r.unknown) {
+            setSaid({ text: r.error, error: true });
+            // Back in the box, to be sent again.
+            throw new Error(r.error);
+          }
+          if (!r.ok) setSaid({ text: `送れたかが分かりません：${r.error}`, error: true });
+          else if (r.data.warning) setSaid({ text: r.data.warning, error: false });
+          onSent?.(r);
+        }}
+        streaming={busy}
+        onStop={() => void stop()}
+        disabled={problem !== undefined || offline}
+        models={[]}
+        draft={promptDraft(key)}
+        maxLength={20_000}
+        placeholder={placeholder ?? "メッセージを入力…"}
+        hint={false}
+      />
+      {(said || status) && (
+        <p className={cn("mt-1.5 px-3 text-xs", said?.error ? "text-red-400" : said ? "text-amber-400" : "text-muted-foreground")}>{said?.text ?? status}</p>
+      )}
+    </div>
+  );
+}

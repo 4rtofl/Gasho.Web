@@ -4,13 +4,21 @@
 // boundary; what it answers is checked (lib/worktree-groupings) and published here, and the sidebar draws that, outside
 // the boundary: an error of the plugin's brings Gasho's own list of worktrees back, and one of Gasho's is not taken for
 // the plugin's. Its useOnMove, if it has one, is called with it, and the function it gives is kept here for the
-// sidebar to call when a row is dropped in another category (moveWorktree).
-import { Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+// sidebar to call when a row is dropped in another category (moveWorktree). Gasho's own groupings (lib/worktree-groupings,
+// BUILTIN_GROUPINGS) are offered first, and published as a plugin's are (BuiltinProbe), so that the sidebar draws, holds
+// and keeps the order of theirs as it does a plugin's. Of those, 「手で決めた状態」 keeps where a row is dropped on the Gasho
+// server (worktree.place), as a plugin's useOnMove would.
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { WorktreeGrouping, WorktreeListContext, WorktreeMove } from "@gasho/plugin-sdk";
+import { placementOf } from "@/lib/grouping-manual";
 import { countChange, MAX_CHANGES } from "@/lib/session-list";
 import { chooseGrouping, useGroupingChoice } from "@/lib/session-list-prefs";
-import { useAppSelector } from "@/lib/store";
+import { placeWorktree, useAppSelector } from "@/lib/store";
 import {
+  BUILTIN,
+  BUILTIN_VERSION,
+  builtinGrouping,
+  isOffered,
   effectiveChoice,
   groupingKey,
   groupingOptions,
@@ -18,6 +26,8 @@ import {
   worktreeListMode,
   type GroupingChoice,
   type GroupingOption,
+  type BuiltinData,
+  type BuiltinGrouping,
   type PublishedGrouping,
   type WorktreeListMode,
 } from "@/lib/worktree-groupings";
@@ -51,13 +61,21 @@ function usePublished(): PublishedGrouping | undefined {
   );
 }
 
-/** The groupings offered (those of the loaded web parts), what was picked here, and the grouping to use. */
-function useChoice(parts: PluginPart[]): { options: GroupingOption[]; stored: GroupingChoice | undefined; choice: GroupingChoice | undefined } {
+/** What Gasho's own groupings get from the Gasho server. */
+function useBuiltinData(): BuiltinData {
+  const headings = useAppSelector((s) => s.server?.headings);
+  return useMemo(() => (headings ? { headings } : {}), [headings]);
+}
+
+/** The groupings offered (Gasho's own and those of the loaded web parts), what was picked here, and the grouping to use. */
+function useChoice(parts: PluginPart[]): { options: GroupingOption[]; stored: GroupingChoice | undefined; choice: GroupingChoice | undefined; data: BuiltinData } {
   const stored = useGroupingChoice();
+  const data = useBuiltinData();
   const options = groupingOptions(
     parts.flatMap((p) => (p.def.worktreeGroupings?.length ? [{ id: p.info.id, name: p.info.manifest.name, groupings: p.def.worktreeGroupings }] : [])),
+    data,
   );
-  return { options, stored, choice: effectiveChoice(stored, options) };
+  return { options, stored, choice: effectiveChoice(stored, options), data };
 }
 
 export interface WorktreeGroupings {
@@ -80,7 +98,7 @@ export function useWorktreeGroupings(): WorktreeGroupings {
   const { infos, parts, errors } = usePluginRegistry();
   const synced = useAppSelector((s) => s.synced);
   const list = usePublished();
-  const { options, choice } = useChoice(parts);
+  const { options, choice, data } = useChoice(parts);
   const mode = worktreeListMode(
     choice,
     {
@@ -90,6 +108,7 @@ export function useWorktreeGroupings(): WorktreeGroupings {
       errors,
     },
     list,
+    data,
   );
   const picked = typeof choice === "object" ? options.find((o) => o.plugin === choice.plugin && o.grouping === choice.grouping)?.key : undefined;
   const pick = (key: string | undefined) => {
@@ -97,7 +116,11 @@ export function useWorktreeGroupings(): WorktreeGroupings {
     chooseGrouping(o ? { plugin: o.plugin, grouping: o.grouping } : "none");
   };
   const shown = mode.kind === "grouped" ? mode : undefined;
-  const movable = shown && parts.find((p) => p.info.id === shown.plugin)?.def.worktreeGroupings?.find((g) => g.id === shown.grouping)?.useOnMove;
+  const movable =
+    shown &&
+    (shown.plugin === BUILTIN
+      ? builtinGrouping(shown.grouping)?.movable
+      : parts.find((p) => p.info.id === shown.plugin)?.def.worktreeGroupings?.find((g) => g.id === shown.grouping)?.useOnMove);
   return { options, picked, pick, mode, ...(shown && movable ? { move: (m: WorktreeMove) => moveWorktree(shown.plugin, shown.grouping, m) } : {}) };
 }
 
@@ -116,7 +139,7 @@ async function moveWorktree(plugin: string, grouping: string, move: WorktreeMove
  */
 export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListContext; off: boolean }) {
   const { parts } = usePluginRegistry();
-  const { stored, choice } = useChoice(parts);
+  const { stored, choice, data } = useChoice(parts);
   // effectiveChoice makes the choice anew each time: the effect goes by its parts.
   const first = stored === undefined && typeof choice === "object" ? choice : undefined;
   const firstPlugin = first?.plugin;
@@ -125,6 +148,10 @@ export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListCon
     if (firstPlugin !== undefined && firstGrouping !== undefined) chooseGrouping({ plugin: firstPlugin, grouping: firstGrouping });
   }, [firstPlugin, firstGrouping]);
   if (off || typeof choice !== "object") return null;
+  if (choice.plugin === BUILTIN) {
+    const own = builtinGrouping(choice.grouping);
+    return own && isOffered(own, data) ? <BuiltinProbe key={own.id} grouping={own} ctx={ctx} data={data} /> : null;
+  }
   const part = parts.find((p) => p.info.id === choice.plugin);
   const grouping = part?.def.worktreeGroupings?.find((g) => g.id === choice.grouping);
   if (!part || !grouping) return null;
@@ -170,6 +197,40 @@ function Probe({ part, grouping, ctx }: { part: PluginPart; grouping: WorktreeGr
       if (mover?.plugin === plugin && mover.version === version && mover.grouping === id) mover = undefined;
     },
     [plugin, version, id],
+  );
+  return null;
+}
+
+/**
+ * Keeps on the Gasho server where the row of a worktree of `ctx` was dropped (「手で決めた状態」): under the heading, or
+ * under none for 「その他」. Every browser gets the machine again before the answer comes.
+ */
+async function placeDropped(move: WorktreeMove, ctx: WorktreeListContext): Promise<void> {
+  const at = placementOf(move, ctx);
+  if (!at) throw new Error("その worktree は一覧にありません。");
+  const r = await placeWorktree(at.machine, at.path, at.heading);
+  if (!r.ok) throw new Error(r.error ?? "保存できませんでした。");
+}
+
+/** Works out the categories of one of Gasho's own groupings, and publishes them as a plugin's. */
+function BuiltinProbe({ grouping, ctx, data }: { grouping: BuiltinGrouping; ctx: WorktreeListContext; data: BuiltinData }) {
+  const id = grouping.id;
+  const categories = useMemo(() => normalizeWorktreeCategories(grouping.categories(ctx, data), ctx), [grouping, ctx, data]);
+  useLayoutEffect(() => {
+    const json = JSON.stringify(categories);
+    const now = published;
+    if (now && !("failed" in now) && now.plugin === BUILTIN && now.grouping === id && now.json === json) return;
+    publish({ plugin: BUILTIN, version: BUILTIN_VERSION, grouping: id, categories, json });
+  });
+  useLayoutEffect(() => {
+    mover = grouping.movable ? { plugin: BUILTIN, version: BUILTIN_VERSION, grouping: id, onMove: (m: WorktreeMove) => placeDropped(m, ctx) } : undefined;
+  });
+  useLayoutEffect(
+    () => () => {
+      unpublish(BUILTIN, BUILTIN_VERSION, id);
+      if (mover?.plugin === BUILTIN && mover.grouping === id) mover = undefined;
+    },
+    [id],
   );
   return null;
 }

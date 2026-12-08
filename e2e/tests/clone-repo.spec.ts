@@ -256,7 +256,7 @@ test("ほかのリポジトリに絞り込んでいても、clone したリポ�
   });
   await openHome(page, 1);
   const bar = await sidebar(page);
-  await bar.getByRole("button", { name: /^リポジトリで絞り込む/ }).click();
+  await bar.getByRole("button", { name: /^絞り込みと分け方/ }).click();
   await page.getByRole("menuitemcheckbox", { name: "app" }).click();
   await page.keyboard.press("Escape");
   await expect(bar.getByText("worktree · app")).toBeVisible();

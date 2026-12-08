@@ -1,10 +1,12 @@
 // What a plugin adds to Gasho's screen (docs/plugins.md): the sidebar's item and badge (P1), a page (P2), the session
 // header's items (P3), a panel (P4), a home tile (P6), the end of the conversation (P13), the line under the chat box
-// (P14), a worktree's tab and screen (P15); what shows when the plugin is not there, disabled, or cannot be loaded; and
-// a part that throws while it is drawn. The plugin is e2e/plugins/e2e-parts, linked before the Gasho server starts.
+// (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23); what shows when the
+// plugin is not there, disabled, or cannot be loaded; and a part that throws while it is drawn. The plugin is
+// e2e/plugins/e2e-parts, linked before the Gasho server starts.
 import { type FakeDaemon, fakeSession, type GashoHub, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { card, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
+import { mediaAnswer, PNG } from "./session-helpers.ts";
 
 const SESSION = "0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d10";
 const FOLDER = "/work/app";
@@ -83,6 +85,30 @@ test.describe("部品", () => {
       await page.getByRole("navigation", { name: "この worktree のセッション" }).getByRole("button", { name: "E2E 無い画面" }).click();
       await expect(main.getByText("この画面はありません。")).toBeVisible();
     });
+  });
+
+  test("会話の添付は、拡張子が合う部品があるときだけ押せ、押すとダイアログで部品が開いて Gasho サーバーから読む", async ({ page, hub }) => {
+    const dir = `/Users/e2e/.local/share/gasho/attachments/${SESSION}`;
+    const shot = `${dir}/20261208T090000-1-shot.png`;
+    const d = await hub.fakeDaemon({
+      name: "mac",
+      sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })],
+      transcripts: { [SESSION]: [textEntry("user", `見て\n\n@${shot}\n@${dir}/20261208T090000-2-notes.pdf`)] },
+    });
+    d.handle("media.get", (msg) => (msg.path === shot ? mediaAnswer(msg, PNG, "image/png") : { type: "media", requestId: msg.requestId, notFound: true }));
+    await page.goto(sessionUrl(d));
+    const main = page.getByRole("main");
+    const chip = main.getByRole("button", { name: "shot.png" });
+    await expect(chip).toBeVisible();
+    await expect(main.getByText("notes.pdf", { exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "notes.pdf" })).toHaveCount(0);
+
+    await chip.click();
+    const dialog = page.getByRole("dialog", { name: "shot.png" });
+    const image = dialog.getByRole("img", { name: "添付 shot.png 作業" });
+    await expect.poll(() => image.evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth)).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
 
   test("セッションのヘッダーの項目・パネル・会話の末尾・入力欄の下・Footer", async ({ page, hub, context, isMobile }) => {

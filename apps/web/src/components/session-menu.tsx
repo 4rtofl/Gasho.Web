@@ -256,7 +256,9 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                     <p>
                       {sessionAgent(session) === "codex"
                         ? "Gasho と Codex での名前を変えます。"
-                        : "Gasho と公式アプリでの名前を変えます。Claude Code には /rename で伝えます（作業中なら、作業が終わってから）。"}
+                        : sessionAgent(session) === "antigravity"
+                          ? "Gasho での名前を変えます。Antigravity の会話の題名は、そのまま残ります。"
+                          : "Gasho と公式アプリでの名前を変えます。Claude Code には /rename で伝えます（作業中なら、作業が終わってから）。"}
                     </p>
                   )}
                 </div>
@@ -349,12 +351,16 @@ function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: Dial
 
   const lines: ReactNode[] = [
     <>
-      {sessionAgent(session) === "codex" ? `「${sessionLabel(session)}」を Gasho の一覧から外します。` : `「${sessionLabel(session)}」の Claude Code を終了し、Gasho の一覧から外します。`}
+      {sessionAgent(session) !== "claude" ? `「${sessionLabel(session)}」を Gasho の一覧から外します。` : `「${sessionLabel(session)}」の Claude Code を終了し、Gasho の一覧から外します。`}
       {working && "作業の途中で止まります。"}
       {pending ? `送信待ちの ${pending} 件は送りません。` : ""}
     </>,
     sessionAgent(session) === "codex" ? (
       <>会話は Codex に残り、{machine.name} の codex resume で開けます。</>
+    ) : sessionAgent(session) === "antigravity" ? (
+      <>
+        会話は {machine.name} の Antigravity に残ります。{tabsHidden ? "セッションの画面の上の行の、左の" : "タブの左の"}過去の会話から開き直せます（送った画像は戻りません）。
+      </>
     ) : machine.canResume ? (
       <>会話の記録は {machine.name} に残ります。{tabsHidden ? "セッションの画面の上の行の、左の" : "タブの左の"}過去の会話から開き直せます。</>
     ) : (

@@ -10,12 +10,11 @@ import { BUTTON_PRIMARY } from "@/components/dialog-styles";
 import { sessionAgent, showsAgents } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
+import { resumeSession } from "@/lib/session-launch";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-/** A little longer than the Gasho server waits for Claude Code to start. */
-const RESUME_WAIT_MS = 50_000;
 
 export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
   const { machine } = worktree;
@@ -50,7 +49,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
     if (resuming) return;
     setResuming(c.sessionId);
     setError(undefined);
-    const r = await sendCommand(machine.id, { type: "session.resume", sessionId: c.sessionId }, RESUME_WAIT_MS);
+    const r = await resumeSession(machine.id, c.sessionId);
     if (!shown.current) return;
     setResuming(undefined);
     if (!r.ok || !r.sessionId) return setError(r.error ?? "会話を開き直せませんでした。");

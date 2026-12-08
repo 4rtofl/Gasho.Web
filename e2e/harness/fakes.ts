@@ -1,5 +1,5 @@
-// The fake gh, npm and claude that the Gasho server and gasho-daemon run under test (GASHO_GH_BIN, GASHO_NPM_BIN,
-// GASHO_CLAUDE_BIN). Each answers from a table the test writes and records the arguments of every call. The table and
+// The fake gh, npm, claude and agy that the Gasho server and gasho-daemon run under test (GASHO_GH_BIN, GASHO_NPM_BIN,
+// GASHO_CLAUDE_BIN, GASHO_AGY_BIN). Each answers from a table the test writes and records the arguments of every call. The table and
 // the record are files under $HOME/.gasho-e2e: the terminals of the sessions gasho-daemon starts pass Claude Code little
 // more than HOME (cleanEnv in managed.ts of gasho-daemon), so the fakes find them there. The table is read at every
 // call, so a test can change the answers while it runs.
@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export type FakeName = "gh" | "npm" | "claude";
+export type FakeName = "gh" | "npm" | "claude" | "agy";
 
 /** An argument as given, or a regular expression it matches (a string in the table, which is JSON). */
 export type ArgPattern = string | { re: string };
@@ -56,6 +56,12 @@ export interface ClaudeTable extends FakeTable {
   controls?: Record<string, ControlAnswer>;
   /** What the fake answers in a terminal when it is sent `text` (by default, it repeats the text). */
   replies?: { text: string; reply: string }[];
+}
+
+/** The fake agy (bin/agy.ts), which answers from no table of answers: whether it is logged in. */
+export interface AgyTable extends FakeTable {
+  /** false: `agy models` fails as it does logged out (exit code 1), and session/new with -32000. true when absent. */
+  loggedIn?: boolean;
 }
 
 export interface FakeCall {

@@ -10,7 +10,7 @@
 // has no box that does.
 
 import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirror/commands";
-import { Annotation, Compartment, EditorState, Prec } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, Prec, type TransactionSpec } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
 import {
   forwardRef,
@@ -29,7 +29,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
-import { editorTheme, markdownLooks } from "@/lib/markdown-editor";
+import { composedWaits, editorTheme, markdownLooks, whenComposed } from "@/lib/markdown-editor";
 import { motionTransitions } from "@/lib/motion-tokens";
 import { emptyShellInput, isShellInput } from "@/lib/shell";
 import { matchSlash, slashQuery, type SlashCommand, type SlashMatch } from "@/lib/slash";
@@ -727,6 +727,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
             if (u.heightChanged || u.geometryChanged) onHeight.current(u.view);
           }),
           editorTheme,
+          composedWaits,
           parts.looks.of([]),
           parts.attrs.of([]),
           parts.editable.of([]),
@@ -1018,18 +1019,24 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     else blurTimer.current = setTimeout(() => setFocused(false), 200);
   };
 
-  // What the editor shows besides the text, as the box's props and state change.
+  // What the editor shows besides the text, as the box's props and state change: once a word being composed is written
+  // (the list of "/" commands changes the attributes as a word is composed after the "/").
+  const configure = useCallback(
+    (spec: TransactionSpec) => {
+      const view = viewRef.current;
+      if (view) whenComposed(view, () => view.dispatch(spec));
+    },
+    [],
+  );
   useLayoutEffect(() => {
-    viewRef.current?.dispatch({ effects: parts.looks.reconfigure(shellMode ? [] : markdownLooks) });
-  }, [parts, shellMode]);
+    configure({ effects: parts.looks.reconfigure(shellMode ? [] : markdownLooks) });
+  }, [configure, parts, shellMode]);
   useLayoutEffect(() => {
-    viewRef.current?.dispatch({
-      effects: parts.editable.reconfigure([EditorView.editable.of(!disabled), EditorState.readOnly.of(disabled)]),
-    });
-  }, [parts, disabled]);
+    configure({ effects: parts.editable.reconfigure([EditorView.editable.of(!disabled), EditorState.readOnly.of(disabled)]) });
+  }, [configure, parts, disabled]);
   useLayoutEffect(() => {
-    viewRef.current?.dispatch({ effects: parts.placeholder.reconfigure(placeholder ? placeholderText(placeholder) : []) });
-  }, [parts, placeholder]);
+    configure({ effects: parts.placeholder.reconfigure(placeholder ? placeholderText(placeholder) : []) });
+  }, [configure, parts, placeholder]);
   const attrs = JSON.stringify({
     "aria-label": shellMode ? "シェルのコマンド" : "メッセージ",
     "aria-describedby": `${uid}-hint`,
@@ -1044,8 +1051,8 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     autocapitalize: "sentences",
   });
   useLayoutEffect(() => {
-    viewRef.current?.dispatch({ effects: parts.attrs.reconfigure(EditorView.contentAttributes.of(JSON.parse(attrs))) });
-  }, [parts, attrs]);
+    configure({ effects: parts.attrs.reconfigure(EditorView.contentAttributes.of(JSON.parse(attrs))) });
+  }, [configure, parts, attrs]);
 
   /* ----------------------------- drag and drop ----------------------------- */
   const dragProps = allowAttachments

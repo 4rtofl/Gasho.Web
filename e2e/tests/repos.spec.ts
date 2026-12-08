@@ -15,7 +15,7 @@ const LIB: RegisteredRepo = { path: "/work/lib", worktrees: [{ path: "/work/lib"
 
 /** Opens the dialog from the menu of the sidebar's list of worktrees. */
 async function openRepos(page: Page): Promise<Locator> {
-  await (await sidebar(page)).getByRole("button", { name: /^リポジトリで絞り込む/ }).click();
+  await (await sidebar(page)).getByRole("button", { name: /^絞り込みと分け方/ }).click();
   await page.getByRole("menuitem", { name: "リポジトリを登録・解除…" }).click();
   const dialog = page.getByRole("dialog", { name: "リポジトリの登録" });
   await expect(dialog).toBeVisible();

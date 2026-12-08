@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentInfo, AgentKind, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/update-all";
-import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL, CODEX_CHECKED_VERSION, codexOutdated } from "@/lib/agents";
+import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL, ANTIGRAVITY_HUB_VERSION, CODEX_CHECKED_VERSION, antigravityAbsence, codexOutdated } from "@/lib/agents";
 import {
   changesUrl,
   compareVersions,
@@ -103,6 +103,25 @@ function AgentState({ agent, info }: { agent: AgentKind; info: AgentInfo }) {
         </>
       )}
       {agent === "codex" && codexOutdated(info) && <p className="mt-1 text-xs text-amber-500">Gasho で確かめた版（{CODEX_CHECKED_VERSION}）より古いバージョンです。</p>}
+    </div>
+  );
+}
+
+/**
+ * A gasho-daemon that knows Antigravity, on a working server that has none (antigravityAbsence): why, and what to do.
+ * "agy": it did not find agy. "hub": the Gasho server is too old to relay Antigravity.
+ */
+function AntigravityAbsent({ why }: { why: "agy" | "hub" }) {
+  return (
+    <div className="mt-1">
+      <p className="text-xs text-muted-foreground">
+        <span className="font-mono">{AGENT_NAME.antigravity}</span>：{why === "agy" ? "agy が見つかりません" : "Gasho サーバーが古いため、使えません"}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {why === "agy"
+          ? "working server に Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます（PATH に置くか、GASHO_AGY_BIN で指します）。"
+          : `Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新してください。この working server の Antigravity を伝えられるようになります。`}
+      </p>
     </div>
   );
 }
@@ -260,9 +279,10 @@ function MachineRow({
   failure?: string;
   onUpdate: (version: string) => void;
 }) {
-  const { latest } = useAppState();
+  const { latest, server } = useAppState();
   const u = m.update;
   const to = updateTo(m, latest);
+  const antigravity = antigravityAbsence(m, server);
   // The version it came from; after going back from the latest, "update" offers it already.
   const previous = m.connected && u?.canUpdate && (!u.progress || u.progress.step === "trial") && u.previous !== to ? u.previous : undefined;
 
@@ -339,6 +359,8 @@ function MachineRow({
         <div className="mt-0.5">{status}</div>
         {m.connected && m.agents?.claude && <AgentState agent="claude" info={m.agents.claude} />}
         {m.connected && m.agents?.codex && <AgentState agent="codex" info={m.agents.codex} />}
+        {m.connected && m.agents?.antigravity && <AgentState agent="antigravity" info={m.agents.antigravity} />}
+        {m.connected && antigravity && <AntigravityAbsent why={antigravity} />}
         {m.connected && u?.rolledBack && (
           <p className="mt-1 text-xs text-amber-500">
             {u.rolledBack.from} がうまく起動しなかったので、{u.rolledBack.to} に自動で戻しました（{relativeTime(u.rolledBack.at, now)}）。{u.rolledBack.error}

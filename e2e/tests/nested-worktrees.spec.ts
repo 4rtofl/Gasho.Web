@@ -29,7 +29,7 @@ const under = (nav: Locator, label: string) => nav.getByRole("group", { name: `�
 /** The mark at the left of a parent's row that folds what is under it, or unfolds it. */
 const foldMark = (nav: Locator, label: string) => nav.getByRole("button", { name: new RegExp(`^「${label.replace(/\//g, "\\/")}」の下を(畳む|開く)$`) });
 
-const MENU_FLAT = "リポジトリで絞り込む";
+const MENU_FLAT = "絞り込みと分け方";
 
 async function setNesting(page: Page, menuName: RegExp, on: boolean): Promise<void> {
   const nav = await sidebar(page);
@@ -177,7 +177,7 @@ test.describe("分けない一覧", () => {
 });
 
 test.describe("プラグインの分け方（P18）", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] } });
+  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] }, grouping: { plugin: "e2e-groupings", grouping: "branch" } });
 
   test("子は、プラグインが別のカテゴリに入れても、親のカテゴリで親の下に出る。入れ子をやめるとプラグインのカテゴリに戻る", async ({ page, hub }) => {
     const REPO = "/work/app";

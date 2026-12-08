@@ -36,3 +36,15 @@ test("an older version that fails to load once a newer one has loaded says nothi
   await vi.waitFor(() => expect(said).toHaveBeenCalled());
   expect(screen.getByText("版 h2・エラーなし")).toBeTruthy();
 });
+
+test("a plugin Gasho took in is not loaded: what it showed shows once, Gasho's own", async () => {
+  const hub = await connectHub({ plugins: [] });
+  const fetched = vi.fn(() => Promise.resolve({ ok: false }));
+  vi.stubGlobal("fetch", fetched);
+  render(<Shown />);
+  const taken = { ...info("h1", { js: "/test/sample-plugin.ts", css: "/h1/web.css" }), id: "better-worktree-list" };
+  await hub.say({ type: "plugins", plugins: [taken, info("h2", { js: "/test/sample-plugin.ts" })] });
+  // The other plugin loads; the one taken in is not even fetched.
+  expect(await screen.findByText("版 h2・エラーなし")).toBeTruthy();
+  expect(fetched).not.toHaveBeenCalled();
+});

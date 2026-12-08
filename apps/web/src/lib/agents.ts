@@ -1,16 +1,28 @@
-// The agents that run sessions (Claude Code, Codex): what the screen calls them, what a session of each can do, and which
-// one a new session starts with.
-import type { AgentInfo, AgentKind, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
+// The agents that run sessions (Claude Code, Codex, Antigravity): what the screen calls them, what a session of each can
+// do, and which one a new session starts with.
+import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { compareVersions } from "./daemon-update.ts";
 
 /** The version of Codex that Gasho was checked with (docs/research.md). */
 export const CODEX_CHECKED_VERSION = "0.170.0";
 
-export const AGENT_NAME: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
+/** The first gasho-daemon that knows Antigravity (4rtofl/Gasho.Daemon#130): an older one never lists it. */
+export const ANTIGRAVITY_DAEMON_VERSION = "1.23.2";
+
+/**
+ * The first Gasho server that relays Antigravity (4rtofl/Gasho.Hub#101): an older one leaves it out of what a working
+ * server has, so that it looks as if agy were not found there.
+ */
+export const ANTIGRAVITY_HUB_VERSION = "1.27.2";
+
+export const AGENT_NAME: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
 /** The agent as the one who works and answers in a session ("Claude からの質問"). */
-export const AGENT_SPEAKER: Record<AgentKind, string> = { claude: "Claude", codex: "Codex" };
+export const AGENT_SPEAKER: Record<AgentKind, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 /** What to run on the working server to log in. */
-export const AGENT_LOGIN_COMMAND: Record<AgentKind, string> = { claude: "claude auth login", codex: "codex login" };
+export const AGENT_LOGIN_COMMAND: Record<AgentKind, string> = { claude: "claude auth login", codex: "codex login", antigravity: "agy acp --login" };
+
+/** The agents besides Claude Code, which every gasho-daemon starts, in the order the screen offers them. */
+export const OTHER_AGENTS: readonly Exclude<AgentKind, "claude">[] = ["codex", "antigravity"];
 
 export const AGENT_STATUS_LABEL: Record<AgentStatus, string> = {
   available: "使えます",
@@ -33,33 +45,139 @@ export function canDo(machine: MachineInfo, session: { agent?: AgentKind }, oper
   return operations ? operations.includes(operation) : agent === "claude";
 }
 
-/** Codex is offered on this working server: it is installed, and its gasho-daemon can start it. */
-export const codexOffered = (machine: MachineInfo): boolean => machine.agents?.codex?.canLaunch === true;
+/**
+ * The models a session switches among when its agent lists its own (Codex's), in place of Claude Code's. None for
+ * Claude Code, and for an agent its gasho-daemon does not list models of. None for Antigravity either, for now: the
+ * screen does not offer its models and thinking levels yet, so its sessions start with Gasho's defaults for it and
+ * keep them.
+ */
+export const ownModels = (machine: MachineInfo, session: { agent?: AgentKind }): AgentModel[] | undefined =>
+  sessionAgent(session) === "antigravity" ? undefined : machine.agents?.[sessionAgent(session)]?.models;
 
-/** Why Codex cannot be picked on a working server that offers it. */
-export function codexProblem(machine: MachineInfo): string | undefined {
-  const status = machine.agents?.codex?.status;
-  if (status === "available") return undefined;
-  return status === "loginRequired"
-    ? `${machine.name} で codex login を実行すると使えます。`
-    : `${machine.name} の Codex の状態を確かめられません。`;
+/** What the next reply of a session of an agent with its own models runs on, with what is picked for it. */
+export interface NextModel {
+  model?: string;
+  effort?: string;
+  /** The effort levels of `model`: none when the list does not have it. */
+  efforts?: string[];
 }
 
-export const codexUsable = (machine: MachineInfo): boolean => codexOffered(machine) && codexProblem(machine) === undefined;
+/**
+ * The model and effort level the next reply runs on: those picked, or the session's. A picked effort level the model
+ * does not have is left out. Switching the model to one without the session's effort level switches to the model's
+ * default, so as not to send one it cannot take; the session's own stays while its model does.
+ */
+export function nextModel(
+  models: readonly AgentModel[],
+  session: { model?: string; agentEffort?: string },
+  picks: { agentModel?: string; agentEffort?: string },
+): NextModel {
+  const model = picks.agentModel ?? session.model;
+  const listed = models.find((m) => m.id === model);
+  if (!listed) return { model, effort: picks.agentEffort ?? session.agentEffort };
+  const takes = (e: string | undefined) => e !== undefined && listed.efforts.includes(e);
+  const kept = model === session.model ? session.agentEffort : [session.agentEffort, listed.defaultEffort].find(takes);
+  return { model, effort: takes(picks.agentEffort) ? picks.agentEffort : kept, efforts: listed.efforts };
+}
+
+/** What session.input switches: what the next reply runs on that differs from what the session uses. */
+export function ownModelSwitch(next: NextModel, session: { model?: string; agentEffort?: string }): { agentModel?: string; agentEffort?: string } {
+  return {
+    ...(next.model !== undefined && next.model !== session.model ? { agentModel: next.model } : {}),
+    ...(next.effort !== undefined && next.effort !== session.agentEffort ? { agentEffort: next.effort } : {}),
+  };
+}
+
+/** The models an agent lists on the working servers, each once (named as the first working server names it). */
+export function agentModelsOf(machines: readonly MachineInfo[], agent: AgentKind): AgentModel[] {
+  const seen = new Map<string, AgentModel>();
+  for (const m of machines) for (const model of m.agents?.[agent]?.models ?? []) if (!seen.has(model.id)) seen.set(model.id, model);
+  return [...seen.values()];
+}
+
+/**
+ * The effort levels a default can be: those of `model`, or, for a model the lists do not have (the agent's own default
+ * among them), any a listed model has.
+ */
+export function defaultEfforts(models: readonly AgentModel[], model: string | undefined): string[] {
+  const listed = models.find((m) => m.id === model);
+  return listed ? listed.efforts : [...new Set(models.flatMap((m) => m.efforts))];
+}
+
+/**
+ * Why a saved default of an agent (AgentDefault) will not be used: gasho-daemon starts the session without one its
+ * working server's agent does not offer. Nothing is said while no working server lists the agent's models.
+ */
+export function agentDefaultProblems(agent: AgentKind, models: readonly AgentModel[], saved: AgentDefault | undefined): string[] {
+  if (!saved || models.length === 0) return [];
+  const name = AGENT_NAME[agent];
+  const listed = models.find((m) => m.id === saved.model);
+  const problems: string[] = [];
+  if (saved.model !== undefined && !listed) {
+    problems.push(`既定のモデル「${saved.model}」は、どの working server の ${name} の一覧にもありません。起動では使わず、${name} の既定のモデルで始めます。`);
+  }
+  if (saved.effort !== undefined && !defaultEfforts(models, listed?.id).includes(saved.effort)) {
+    const on = listed ? `${listed.name} では` : `${name} のどのモデルでも`;
+    problems.push(`既定の Effort「${saved.effort}」は、${on}選べません。起動では使わず、${name} の既定の Effort で始めます。`);
+  }
+  return problems;
+}
+
+/** The agent is offered on this working server: it is installed, and its gasho-daemon can start it. Claude Code always is. */
+export const agentOffered = (machine: MachineInfo, agent: AgentKind): boolean =>
+  agent === "claude" || machine.agents?.[agent]?.canLaunch === true;
+
+/** Why an agent cannot be picked on a working server that offers it. */
+export function agentProblem(machine: MachineInfo, agent: AgentKind): string | undefined {
+  if (agent === "claude") return undefined;
+  const status = machine.agents?.[agent]?.status;
+  if (status === "available") return undefined;
+  return status === "loginRequired"
+    ? `${machine.name} で ${AGENT_LOGIN_COMMAND[agent]} を実行すると使えます。`
+    : `${machine.name} の ${AGENT_NAME[agent]} の状態を確かめられません。`;
+}
+
+export const agentUsable = (machine: MachineInfo, agent: AgentKind): boolean => agentOffered(machine, agent) && agentProblem(machine, agent) === undefined;
+
+/** The agents besides Claude Code that this working server offers (each may still need a login). */
+export const otherAgentsOffered = (machine: MachineInfo): Exclude<AgentKind, "claude">[] => OTHER_AGENTS.filter((a) => agentOffered(machine, a));
+
+/** Whether there is an agent to choose besides Claude Code on this working server. */
+export const offersChoice = (machine: MachineInfo): boolean => otherAgentsOffered(machine).length > 0;
+
+/** Codex is offered on this working server: it is installed, and its gasho-daemon can start it. */
+export const codexOffered = (machine: MachineInfo): boolean => agentOffered(machine, "codex");
+
+/** Why Codex cannot be picked on a working server that offers it. */
+export const codexProblem = (machine: MachineInfo): string | undefined => agentProblem(machine, "codex");
+
+export const codexUsable = (machine: MachineInfo): boolean => agentUsable(machine, "codex");
+
+/**
+ * Why a working server whose gasho-daemon knows Antigravity has none: "agy" when it did not find agy (it lists none then,
+ * as an older gasho-daemon does, which is told apart by its version), "hub" when the Gasho server is too old to relay it
+ * (whether agy is there cannot be told then). Nothing where it has Antigravity, or while the Gasho server is not known.
+ */
+export function antigravityAbsence(machine: MachineInfo, server: Pick<ServerInfo, "version"> | undefined): "agy" | "hub" | undefined {
+  if (machine.agents?.antigravity || !server) return undefined;
+  const version = machine.daemonVersion;
+  if (version === undefined || compareVersions(version, ANTIGRAVITY_DAEMON_VERSION) < 0) return undefined;
+  return compareVersions(server.version, ANTIGRAVITY_HUB_VERSION) >= 0 ? "agy" : "hub";
+}
 
 /** The agent a new session starts with on a working server: the default one, or Claude Code where that cannot be used. */
 export function launchAgentFor(machine: MachineInfo, defaultAgent: AgentKind | undefined): AgentKind {
-  return defaultAgent === "codex" && codexUsable(machine) ? "codex" : "claude";
+  return defaultAgent !== undefined && defaultAgent !== "claude" && agentUsable(machine, defaultAgent) ? defaultAgent : "claude";
 }
 
 /** What session.launch says about the agent: nothing for Claude Code, which every gasho-daemon starts. */
-export const launchAgentField = (agent: AgentKind): { agent?: AgentKind } => (agent === "codex" ? { agent } : {});
+export const launchAgentField = (agent: AgentKind): { agent?: AgentKind } => (agent === "claude" ? {} : { agent });
 
 /** What a "＋" says it does. Where only Claude Code can be started, it says what it always said. */
 export function launchTitle(machine: MachineInfo, defaultAgent: AgentKind | undefined, what: string): string {
-  if (!codexOffered(machine)) return what;
+  if (!offersChoice(machine)) return what;
   return `${what}：${AGENT_NAME[launchAgentFor(machine, defaultAgent)]}（右クリックか長押しで、エージェントを選べます）`;
 }
 
-/** Sessions show which agent runs them once Codex can be used somewhere. */
-export const showsAgents = (machines: readonly MachineInfo[]): boolean => machines.some(codexUsable);
+/** Sessions show which agent runs them once an agent besides Claude Code can be used somewhere. */
+export const showsAgents = (machines: readonly MachineInfo[]): boolean => machines.some((m) => OTHER_AGENTS.some((a) => agentUsable(m, a)));

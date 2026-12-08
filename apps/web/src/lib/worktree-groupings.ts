@@ -1,22 +1,89 @@
-// The sidebar's worktrees in a plugin's categories (docs/plugins.md, P18): the groupings the plugins offer in the menu
-// of the list (groupingOptions; checkWorktreeGroupings refuses a web part whose groupings are not right), what the
+// The sidebar's worktrees in a plugin's categories (docs/plugins.md, P18), or in those of one of Gasho's own groupings
+// (BUILTIN_GROUPINGS): the groupings offered in the menu of the list, Gasho's first (groupingOptions;
+// checkWorktreeGroupings refuses a web part whose groupings are not right), what the
 // picked one's hook gets (worktreeListContext), what of its answer is kept (normalizeWorktreeCategories), the order
 // dragged into and what is held while the pointer is over the list (arrangeWorktreeCategories), where a row dropped in
 // another category shows until the plugin took it there (withMoves, moveHeldWorktree), and which list the sidebar shows
 // (worktreeListMode). Unlike the session list of P17, a grouping only puts Gasho's rows of worktrees under
 // headings: the rows, the tabs above a session and the rest stay as they are. Pure, so that it can be tested;
 // plugins/worktree-groupings.tsx runs the hook, App draws the result.
-import type { WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
-import type { MachineInfo } from "@gasho/protocol";
+import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
+import type { MachineInfo, WorktreeHeading } from "@gasho/protocol";
+import { headingCategories } from "./grouping-manual.ts";
+import { repoCategories } from "./grouping-repo.ts";
+import { statusCategories } from "./grouping-status.ts";
 import { arrangeSessions } from "./order.ts";
 import { isRecord, listWorktreeOf, MAX_CATEGORIES, MAX_HINT, MAX_ID, MAX_TITLE, OTHER_CATEGORY, savedKeys, text, type CategoryPrefs } from "./session-list.ts";
 import { worktreeLastUsed, worktreeStatus, type WorktreeSessions } from "./sessions.ts";
 
-/** The grouping picked in a browser: none ("分けない"), or one of a plugin. */
+/**
+ * The grouping picked in a browser: none ("分けない"), or one of a plugin. Gasho's own are as a plugin's whose id is
+ * BUILTIN (no plugin's id has an @).
+ */
 export type GroupingChoice = "none" | { plugin: string; grouping: string };
 
 /** The key of a plugin's grouping: what the menu tells it by, and what its preferences are kept under. */
 export const groupingKey = (plugin: string, grouping: string) => `${plugin}/${grouping}`;
+
+/** What stands for Gasho in place of a plugin's id, for its own groupings. */
+export const BUILTIN = "@gasho";
+
+/** The version of Gasho's own groupings, as a plugin's (what the probe publishes for them). */
+export const BUILTIN_VERSION = "builtin";
+
+/** What Gasho's own groupings get besides the worktrees: what the Gasho server keeps for them. */
+export interface BuiltinData {
+  /** ServerInfo.headings: absent from an older Gasho server, or before it told them. */
+  headings?: readonly WorktreeHeading[];
+}
+
+/** A grouping of Gasho's own: its categories (as a plugin's hook would answer), and the plugin's it was taken in from. */
+export interface BuiltinGrouping {
+  id: string;
+  label: string;
+  categories: (ctx: WorktreeListContext, data: BuiltinData) => WorktreeCategory[];
+  /**
+   * Whether it can be used with what the Gasho server keeps (absent: always). It is not offered otherwise, and the
+   * sidebar shows the worktrees ungrouped while it is the one picked.
+   */
+  offered?: (data: BuiltinData) => boolean;
+  /** A row can be dropped in another category: plugins/worktree-groupings has where it is kept then. */
+  movable?: true;
+  /** The plugin's grouping that was this one: what a browser kept of it (picked, the order, the folding) is this one's. */
+  from: { plugin: string; grouping: string };
+}
+
+export const BUILTIN_GROUPINGS: readonly BuiltinGrouping[] = [
+  { id: "repo", label: "リポジトリごと", categories: repoCategories, from: { plugin: "better-worktree-list", grouping: "repo" } },
+  { id: "status", label: "作業中・待機中", categories: statusCategories, from: { plugin: "better-worktree-list", grouping: "status" } },
+  {
+    id: "manual",
+    label: "手で決めた状態",
+    categories: (ctx, data) => headingCategories(data.headings ?? [], ctx),
+    // An older Gasho server keeps no headings, nor where a worktree was put.
+    offered: (data) => data.headings !== undefined,
+    movable: true,
+    from: { plugin: "worktree-status", grouping: "manual" },
+  },
+];
+
+/** Whether Gasho's own grouping `g` can be used with `data`. */
+export const isOffered = (g: BuiltinGrouping, data: BuiltinData): boolean => g.offered?.(data) ?? true;
+
+export const builtinGrouping = (grouping: string): BuiltinGrouping | undefined => BUILTIN_GROUPINGS.find((g) => g.id === grouping);
+
+/** A plugin's grouping that Gasho took in is Gasho's own one; another choice is as it is. */
+export function takenIn(choice: GroupingChoice): GroupingChoice {
+  if (choice === "none") return choice;
+  const g = BUILTIN_GROUPINGS.find((b) => b.from.plugin === choice.plugin && b.from.grouping === choice.grouping);
+  return g ? { plugin: BUILTIN, grouping: g.id } : choice;
+}
+
+/** The key the preferences of Gasho's grouping with the key `key` were kept under as a plugin's; none for another. */
+export function keptAsPlugin(key: string): string | undefined {
+  const g = BUILTIN_GROUPINGS.find((b) => groupingKey(BUILTIN, b.id) === key);
+  return g && groupingKey(g.from.plugin, g.from.grouping);
+}
 
 /** A category's repository's folder is at most this long (as the Gasho server takes it in repo.unregister). */
 const MAX_REPO_PATH = 1024;
@@ -57,15 +124,25 @@ export interface GroupingOption {
   ambiguous: boolean;
 }
 
-/** The groupings of the loaded web parts, in the plugins' order and then in the order each plugin gives them. */
-export function groupingOptions(parts: readonly { id: string; name: string; groupings: readonly { id: string; label: string }[] }[]): GroupingOption[] {
-  const all = parts.flatMap((p) =>
+/**
+ * Gasho's own groupings (those that can be used with `data`), then those of the loaded web parts, in the plugins' order
+ * and then in the order each plugin gives them.
+ */
+export function groupingOptions(
+  parts: readonly { id: string; name: string; groupings: readonly { id: string; label: string }[] }[],
+  data: BuiltinData = {},
+): GroupingOption[] {
+  const own = BUILTIN_GROUPINGS.filter((g) => isOffered(g, data));
+  const all = [{ id: BUILTIN, name: "Gasho", groupings: own }, ...parts].flatMap((p) =>
     p.groupings.map((g) => ({ key: groupingKey(p.id, g.id), plugin: p.id, pluginName: p.name, grouping: g.id, label: text(g.label, MAX_TITLE) ?? g.id })),
   );
   return all.map((o) => ({ ...o, ambiguous: all.some((x) => x !== o && x.label === o.label) }));
 }
 
-/** The grouping to use: the one picked, or while none was ever picked here, the first offered (which is then kept). */
+/**
+ * The grouping to use: the one picked, or while none was ever picked here, the first offered (Gasho's 「リポジトリごと」,
+ * which is then kept).
+ */
 export function effectiveChoice(picked: GroupingChoice | undefined, options: readonly GroupingOption[]): GroupingChoice | undefined {
   if (picked !== undefined) return picked;
   const first = options[0];
@@ -316,9 +393,25 @@ export type WorktreeListMode =
   | { kind: "pending"; plugin: string; grouping: string }
   | { kind: "grouped"; plugin: string; grouping: string; categories: ListedWorktreeCategory[] };
 
-export function worktreeListMode(choice: GroupingChoice | undefined, plugins: GroupingPlugins, published: PublishedGrouping | undefined): WorktreeListMode {
+export function worktreeListMode(
+  choice: GroupingChoice | undefined,
+  plugins: GroupingPlugins,
+  published: PublishedGrouping | undefined,
+  data: BuiltinData = {},
+): WorktreeListMode {
   if (choice === undefined || choice === "none") return { kind: "flat" };
   const { plugin, grouping } = choice;
+  // Gasho's own: its categories once the probe worked them out (at once, as the page is drawn). One that cannot be
+  // used with what the Gasho server keeps waits for its snapshot, then shows the worktrees ungrouped.
+  if (plugin === BUILTIN) {
+    const own = builtinGrouping(grouping);
+    if (!own) return { kind: "flat" };
+    if (!isOffered(own, data)) return plugins.known ? { kind: "flat" } : { kind: "pending", plugin, grouping };
+    if (published?.plugin === plugin && published.version === BUILTIN_VERSION && published.grouping === grouping && !("failed" in published)) {
+      return { kind: "grouped", plugin, grouping, categories: published.categories };
+    }
+    return { kind: "pending", plugin, grouping };
+  }
   const part = plugins.parts.find((p) => p.id === plugin);
   if (part) {
     if (!part.groupings.includes(grouping)) return { kind: "flat" };
