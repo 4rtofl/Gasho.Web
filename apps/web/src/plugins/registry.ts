@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 import type { PluginDefinition } from "@gasho/plugin-sdk";
 import type { PluginInfo } from "@gasho/protocol";
 import { hubUrl } from "@/lib/hub-url";
-import { getAppState, subscribeAppState, useAppState } from "@/lib/store";
+import { getAppState, subscribeAppState, useAppSelector } from "@/lib/store";
 import { importModule } from "./load-module";
 import { ruleText } from "./part-selector";
 import { apiSupported, checkDefinition } from "./definition";
@@ -201,7 +201,7 @@ export interface PluginPart {
  * the Gasho server's first snapshot came (before it, `infos` is empty for not being known yet).
  */
 export function usePluginRegistry(): { infos: PluginInfo[]; parts: PluginPart[]; errors: Record<string, string>; loading: Record<string, boolean>; synced: boolean } {
-  const { plugins, synced } = useAppState();
+  const { plugins, synced } = useAppSelector((st) => ({ plugins: st.plugins, synced: st.synced }));
   const s = useSyncExternalStore(subscribe, () => state);
   const parts = [...plugins]
     .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"))

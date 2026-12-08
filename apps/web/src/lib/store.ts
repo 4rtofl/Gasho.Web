@@ -1,5 +1,5 @@
 // Client state, kept in sync with gasho-hub over /ws/client.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   AgentKind,
   ClientToHub,
@@ -23,6 +23,7 @@ import type {
   PushInfo,
   ServerInfo,
   SessionCommand,
+  SessionInfo,
   SessionModel,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
@@ -356,6 +357,7 @@ function connect(): void {
     update({ connected: true });
     // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
     void checkProtocol();
+    send({ type: "features", features: ["machine.sessions"] });
     sendPresence();
     for (const l of connectedListeners) l();
     // Reload the transcripts that are on screen; appends may have been missed while offline.
@@ -644,6 +646,28 @@ function moveDrafts(machines: MachineInfo[]): void {
   }
 }
 
+/** The working servers asked for again (machine.get) after a machine.sessions was missed, until they come. */
+const askedAgain = new Set<string>();
+
+function askAgain(machine: string): void {
+  if (askedAgain.has(machine)) return;
+  askedAgain.add(machine);
+  send({ type: "machine.get", machine });
+}
+
+/** The machine with what machine.sessions says changed; the sessions that did not change stay the same objects. */
+function withSessions(machine: MachineInfo, m: Extract<HubToClient, { type: "machine.sessions" }>): MachineInfo | undefined {
+  const known = new Map(machine.sessions.map((s) => [s.sessionId, s]));
+  for (const s of m.sessions) known.set(s.sessionId, s);
+  const sessions: SessionInfo[] = [];
+  for (const id of m.ids) {
+    const s = known.get(id);
+    if (!s) return undefined;
+    sessions.push(s);
+  }
+  return readableWorktrees({ ...machine, sessions, sessionsSeq: m.seq });
+}
+
 function handle(m: HubToClient): void {
   for (const l of messageListeners) l(m);
   switch (m.type) {
@@ -671,6 +695,7 @@ function handle(m: HubToClient): void {
       break;
     case "snapshot": {
       heartbeat = m.heartbeat === true;
+      askedAgain.clear();
       const machines = m.machines.map(readableWorktrees);
       moveDrafts(machines);
       for (const x of machines) forgetStarting(x);
@@ -696,12 +721,30 @@ function handle(m: HubToClient): void {
       update({ latest: m.latest });
       break;
     case "machine": {
+      askedAgain.delete(m.machine.id);
       const machine = readableWorktrees(m.machine);
       const machines = state.machines.filter((x) => x.id !== machine.id);
       machines.push(machine);
       machines.sort((a, b) => a.name.localeCompare(b.name));
       moveDrafts([machine]);
       forgetStarting(machine);
+      update({ machines });
+      break;
+    }
+    case "machine.sessions": {
+      const i = state.machines.findIndex((x) => x.id === m.machine);
+      const before = state.machines[i];
+      // Already in it: a machine asked for again came first.
+      if (before?.sessionsSeq !== undefined && m.seq <= before.sessionsSeq) break;
+      const after = before?.sessionsSeq === m.seq - 1 ? withSessions(before, m) : undefined;
+      if (!after) {
+        askAgain(m.machine);
+        break;
+      }
+      const machines = state.machines.slice();
+      machines[i] = after;
+      moveDrafts([after]);
+      forgetStarting(after);
       update({ machines });
       break;
     }
@@ -910,7 +953,7 @@ export function markRead(ids: string[]): void {
  * and those that could not be sent while disconnected once the Gasho server's snapshot brings them back.
  */
 export function useReadWhileOpen(machine: string | undefined, sessionId: string | undefined): void {
-  const { notifications, machines } = useAppState();
+  const { notifications, machines } = useAppSelector((s) => ({ notifications: s.notifications, machines: s.machines }));
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible || !machine || !sessionId) return;
@@ -932,6 +975,35 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+/** The whole state: the component is drawn again on every message from the Gasho server (see useAppSelector). */
 export function useAppState(): State {
   return useSyncExternalStore(subscribe, () => state);
+}
+
+/** Whether two values are the same, or objects (arrays) whose fields (items) are each the same. */
+function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  );
+}
+
+/**
+ * What `select` takes from the state: the component is drawn again only when that changes (`equal`: by default, when
+ * one of its fields is another), not on the messages that change the rest (the memory of the working servers, the
+ * hooks' events, the conversations of other sessions).
+ */
+export function useAppSelector<T>(select: (s: State) => T, equal: (a: T, b: T) => boolean = shallowEqual): T {
+  // What was taken last: an object made anew by `select` but equal to it is not another value (useSyncExternalStore
+  // draws again whenever the value it gets is another).
+  const taken = useRef<{ value: T }>(undefined);
+  return useSyncExternalStore(subscribe, () => {
+    const value = select(state);
+    if (taken.current && equal(taken.current.value, value)) return taken.current.value;
+    taken.current = { value };
+    return value;
+  });
 }

@@ -3,7 +3,7 @@
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
 // opening a conversation never loads anything from other servers.
 // GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images.
-import { Children, isValidElement, useState, type ComponentProps, type ReactNode } from "react";
+import { Children, isValidElement, memo, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -123,7 +123,8 @@ const githubComponents: Components = {
 
 const BODY = "min-w-0 break-words text-sm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
 
-export function MarkdownText({ text }: { text: string }) {
+/** Parsed again only when its text changes: react-markdown parses it on every draw. */
+export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
   return (
     <div className={BODY}>
       <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components} skipHtml>
@@ -131,13 +132,13 @@ export function MarkdownText({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
+});
 
 /**
  * What the user typed, as Markdown like Claude's text. Raw HTML is shown as typed (`<div>`, `<Foo>`): without skipHtml,
- * react-markdown turns it into text.
+ * react-markdown turns it into text. Parsed again only when its text changes, as MarkdownText.
  */
-export function UserMarkdown({ text }: { text: string }) {
+export const UserMarkdown = memo(function UserMarkdown({ text }: { text: string }) {
   return (
     <div className={BODY}>
       <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
@@ -145,7 +146,7 @@ export function UserMarkdown({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
+});
 
 /** The body of an issue, a pull request or a comment on GitHub (plugins' Markdown). */
 export function GitHubMarkdown({ text }: { text: string }) {

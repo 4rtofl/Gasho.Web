@@ -3,7 +3,7 @@
 // conversation: it stays at the bottom of the screen, and the conversation scrolls behind it, blurred.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Paperclip, Wrench } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
@@ -14,7 +14,7 @@ import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
-import { transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
+import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { cn } from "@/lib/utils";
 
@@ -428,22 +428,34 @@ function CompactionView({ item }: { item: Extract<TranscriptItem, { kind: "compa
 }
 
 /**
- * The rows of the conversation, each marked as one for keepAnchor (`data-row`). A row that throws while drawing says
- * so in its place, and the others are drawn.
+ * A row of the conversation, marked as one for keepAnchor (`data-row`). A row that throws while drawing says so in its
+ * place, and the others are drawn. It is drawn again only when it shows something else (sameItem): a long conversation
+ * would otherwise be drawn whole, its Markdown parsed again, on every message from the Gasho server. The results of its
+ * calls come through ToolResults, which draws again the parts that read it.
  */
-function Rows({ items }: { items: TranscriptItem[] }) {
+const Row = memo(
+  function Row({ item }: { item: TranscriptItem }) {
+    return (
+      <div data-row="" className={item.kind === "tools" ? "space-y-2 text-sm" : undefined}>
+        <ErrorBoundary fallback={() => <RowError />}>
+          <RowView item={item} />
+        </ErrorBoundary>
+      </div>
+    );
+  },
+  (prev, next) => sameItem(prev.item, next.item),
+);
+
+/** The rows of the conversation. */
+const Rows = memo(function Rows({ items }: { items: TranscriptItem[] }) {
   return (
     <>
       {items.map((item) => (
-        <div key={item.key} data-row="" className={item.kind === "tools" ? "space-y-2 text-sm" : undefined}>
-          <ErrorBoundary fallback={() => <RowError />}>
-            <RowView item={item} />
-          </ErrorBoundary>
-        </div>
+        <Row key={item.key} item={item} />
       ))}
     </>
   );
-}
+});
 
 function RowView({ item }: { item: TranscriptItem }) {
   if (item.kind === "entry") return <EntryView entry={item.entry} />;

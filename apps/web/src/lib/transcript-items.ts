@@ -25,6 +25,23 @@ export type TranscriptItem =
    */
   | { kind: "compaction"; key: string; summary?: string; ts?: string };
 
+/**
+ * Whether two items show the same. The items are made anew whenever entries come, but from the same entries: a row
+ * whose item is the same is not drawn again.
+ */
+export function sameItem(a: TranscriptItem, b: TranscriptItem): boolean {
+  if (a.key !== b.key) return false;
+  if (a.kind === "entry" && b.kind === "entry") return a.entry === b.entry;
+  if (a.kind === "tools" && b.kind === "tools") {
+    return a.isSidechain === b.isSidechain && a.calls.length === b.calls.length && a.calls.every((c, i) => c === b.calls[i]);
+  }
+  if (a.kind === "shell" && b.kind === "shell") {
+    return a.command === b.command && a.ts === b.ts && a.output?.stdout === b.output?.stdout && a.output?.stderr === b.output?.stderr;
+  }
+  if (a.kind === "compaction" && b.kind === "compaction") return a.summary === b.summary && a.ts === b.ts;
+  return false;
+}
+
 /** A tool call shown as a fold: files Claude sent are shown as they are, on their own. */
 const isToolCall = (b: TranscriptBlock): b is ToolUse => b.type === "tool_use" && !b.sent;
 
