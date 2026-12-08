@@ -57,6 +57,8 @@ import {
   notificationShown,
   rememberedOf,
   repoChoices,
+  // session-list has a shownSessions of its own (the rows of a category).
+  shownSessions as listedSessions,
   sessionDot,
   sessionToOpen,
   unreadSessions,
@@ -401,7 +403,7 @@ export function App() {
     setHeldWorktrees(on && shownGrouping && groupings.mode.kind === "grouped" ? holdWorktreeList(shownGrouping, worktreeCategories) : null);
   };
   const openKey = route.name === "session" ? sessionKey(route.machine, route.sessionId) : undefined;
-  const shownByKey = new Map(machines.flatMap((m) => m.sessions.filter((s) => s.managed).map((s) => [sessionKey(m.id, s.sessionId), { m, s }] as const)));
+  const shownByKey = new Map(machines.flatMap((m) => listedSessions(m).map((s) => [sessionKey(m.id, s.sessionId), { m, s }] as const)));
   const listWorktrees = new Map(listContext.worktrees.map((w) => [w.key, w]));
   const folded = new Set(listPrefs.folded ?? []);
   // "＋" of a category: a session in its worktree's folder, at once (as the "＋" after a worktree's tabs). When it does

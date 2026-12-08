@@ -20,12 +20,11 @@ import type {
   RequestOptions,
   RemoveWorktreeResult,
   RequestTarget,
-  SendInputResult,
   SessionActivity,
   SessionContext,
 } from "@gasho/plugin-sdk";
 import { PLUGIN_API, SDK_EXPORTS } from "@gasho/plugin-sdk/exports";
-import type { PluginInfo, PluginSettingSpec, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, PluginInfo, PluginSettingSpec, SessionInfo, SessionProfile } from "@gasho/protocol";
 import { GitHubMarkdown } from "@/components/markdown";
 import { removeSession } from "@/components/session-menu";
 import { removeWorktree } from "@/components/worktree-menu";
@@ -34,14 +33,14 @@ import { PANEL_BUTTON, panelRepo, RepoTabs, SidePanel } from "@/components/side-
 import { TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { sessionActivity } from "@/lib/activity";
 import { relativeTime } from "@/lib/format";
-import { addPending, removePending, settlePending } from "@/lib/pending";
 import { backTo, go, hrefOf, noteOpenedFrom, useRoute, type Route } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
-import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
+import { getAppState, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useEventFor } from "./events";
 import { callPlugin, useRequestFor } from "./requests";
+import { MessageInput, sendFromPlugin, Transcript } from "./conversation";
 import { Terminal, useTerminalEnd } from "./terminal";
 
 /** The plugin a part belongs to (set by PluginScope). */
@@ -78,6 +77,18 @@ export function readiness(info: PluginInfo, machine: string): DaemonReadiness {
     default:
       return { ready: false, reason: "この working server のことが分かりません。" };
   }
+}
+
+/**
+ * Why a session of this kind (a chat) cannot be started on a working server, for people; undefined when it can. Checked
+ * before sending, so that a Gasho server that does not know `profile` (and would start an ordinary session, with files
+ * and a shell) is never asked to: a working server says the kinds it starts (MachineInfo.profiles).
+ */
+export function profileProblem(machine: MachineInfo | undefined, profile: SessionProfile): string | undefined {
+  if (!machine) return "この working server のことが分かりません。";
+  if (machine.profiles?.includes(profile)) return undefined;
+  if (!machine.connected) return "working server がオフラインです。";
+  return "この working server の gasho-daemon は古いため、チャットを起動できません。gasho-daemon を更新してください。";
 }
 
 // ---- settings and state Gasho keeps for plugins ----
@@ -388,44 +399,26 @@ export const sdk: GashoSdk = {
   useNavigation,
   useSendInput: () => {
     const info = usePluginInfo();
-    return async ({ machine, sessionId, text, model, effort, ultracode }): Promise<CallResult<SendInputResult>> => {
-      if (!info.manifest.permissions?.includes("session.input")) {
-        return { ok: false, error: `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。` };
-      }
-      const key = transcriptKey(machine, sessionId);
-      const pending = addPending(key, { text: text.trim(), files: [], after: getAppState().transcripts[key]?.total ?? 0 });
-      const r = await sendCommand(
-        machine,
-        {
-          type: "session.input",
-          sessionId,
-          text,
-          ...(model ? { model } : {}),
-          ...(effort ? { effort } : {}),
-          ...(ultracode !== undefined ? { ultracode } : {}),
-          via: info.id,
-        },
-        160_000,
-      );
-      if (!r.ok) {
-        removePending(key, pending);
-        return { ok: false, error: r.error ?? "送れませんでした。", ...(r.unknown ? { unknown: true } : {}) };
-      }
-      settlePending(key, pending, r.queued ? "queued" : "sent");
-      return {
-        ok: true,
-        data: { queued: r.queued === true, ...(r.warning ? { warning: r.warning } : {}), ...(r.unapplied?.length ? { unapplied: r.unapplied } : {}) },
-      };
-    };
+    return (input) => sendFromPlugin(info, input);
   },
   useLaunchSession: () => {
     const info = usePluginInfo();
     const launchSession = useSessionLauncher();
-    return async ({ machine, cwd, name, trust, agent }): Promise<LaunchResult> => {
+    return async ({ machine, cwd, name, trust, agent, model, effort, profile }): Promise<LaunchResult> => {
       if (!info.manifest.permissions?.includes("session.launch")) {
         return { ok: false, error: `${info.manifest.name} には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。` };
       }
-      const r = await launchSession(machine, { cwd, name: name?.trim() || undefined, trust, agent });
+      const problem = profile && profileProblem(getAppState().machines.find((m) => m.id === machine), profile);
+      if (problem) return { ok: false, error: problem };
+      const r = await launchSession(machine, {
+        cwd,
+        name: name?.trim() || undefined,
+        trust,
+        agent,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        ...(profile ? { profile } : {}),
+      });
       if (r.ok && r.sessionId) return { ok: true, sessionId: r.sessionId };
       if (r.needsTrust) {
         return { ok: false, error: "Claude Code がこのフォルダーを信頼するかを聞いています。", needsTrust: true, ...(r.trustWarnings ? { trustWarnings: r.trustWarnings } : {}) };
@@ -469,6 +462,8 @@ export const sdk: GashoSdk = {
   Popover,
   Terminal,
   useTerminalEnd,
+  Transcript,
+  MessageInput,
 };
 
 let installed = false;

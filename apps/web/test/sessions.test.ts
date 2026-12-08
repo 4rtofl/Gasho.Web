@@ -11,6 +11,7 @@ import {
   repoKeyOf,
   sessionDot,
   sessionDotStatus,
+  shownSessions,
   shownStatus,
   startingSession,
   tabAfterRemoval,
@@ -144,6 +145,27 @@ test("the sessions open outside Gasho go with the worktree they are in, make no 
   assert.deepEqual(
     list.map((w) => `${w.label}: ${w.sessions.map((s) => s.sessionId).join(",")} / ${w.outside.map((s) => s.sessionId).join(",")}`),
     ["main: a / o1,o2", "feat/x:  / x"],
+  );
+});
+
+test("a chat (profile \"chat\") is in no list: no worktree, no tab, no outside session; the others stay", () => {
+  const app = { path: "/src/app", repo: "/src/app", branch: "main" };
+  const chats = "/home/me/.local/share/gasho/plugins/just-chat/chats";
+  const mac = machine("mac", [
+    session("a", { cwd: "/src/app", worktree: app, status: "waiting" }),
+    session("chat1", { cwd: `${chats}/c1`, profile: "chat", status: "waiting" }),
+    // A chat in a worktree's folder is left out of its tabs as well.
+    session("chat2", { cwd: "/src/app", worktree: app, profile: "chat" }),
+    session("chat3", { cwd: "/src/app", worktree: app, profile: "chat", managed: undefined, pid: 100 }),
+  ]);
+  assert.deepEqual(
+    shownSessions(mac).map((s) => s.sessionId),
+    ["a"],
+  );
+  const list = worktreesByLastUse([mac]);
+  assert.deepEqual(
+    list.map((w) => `${w.label}: ${w.sessions.map((s) => s.sessionId).join(",")} / ${w.outside.map((s) => s.sessionId).join(",")}`),
+    ["main: a / "],
   );
 });
 

@@ -34,7 +34,9 @@ export const SDK_EXPORTS = [
   "Popover",
   "Terminal",
   "useTerminalEnd",
+  "Transcript",
+  "MessageInput",
 ];
 
 /** The version of the plugin API that this SDK describes (gasho-plugin.json `api`). */
-export const PLUGIN_API = "1.22";
+export const PLUGIN_API = "1.23";

@@ -136,9 +136,42 @@ function Shell() {
   );
 }
 
+/**
+ * A chat (plugin API 1.23): starts one on the working server of `machine` with the chat's settings, and shows the
+ * conversation of `session` with a chat box under it.
+ */
+function Chat({ params }: { params: Record<string, string> }) {
+  const launch = sdk.useLaunchSession();
+  const [said, setSaid] = React.useState("");
+  const machine = params.machine ?? "m1";
+  return h(
+    "div",
+    { style: { height: 600 } },
+    h(
+      "button",
+      {
+        type: "button",
+        onClick: async () => {
+          const r = await launch({ machine, cwd: "/data/chats/c1", agent: "codex", model: "sonnet", effort: "low", profile: "chat" });
+          setSaid(r.ok ? `起動しました ${r.sessionId}` : r.error);
+        },
+      },
+      "チャットを起動",
+    ),
+    said && h("p", null, said),
+    params.session &&
+      h(sdk.Transcript, {
+        machine,
+        sessionId: params.session,
+        footer: h(sdk.MessageInput, { machine, sessionId: params.session, placeholder: "チャットに入力", onSent: (r) => setSaid(r.ok ? "送りました" : r.error) }),
+      }),
+  );
+}
+
 export default sdk.definePlugin({
   pages: {
     list: ({ params }) => h(sdk.Page, { title: "メモの一覧" }, `ページ ${params.tag ?? ""}`),
+    chat: Chat,
     boom: () => {
       throw new Error("壊れました");
     },
