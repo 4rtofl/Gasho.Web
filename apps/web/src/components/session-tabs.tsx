@@ -95,8 +95,12 @@ export function SessionTabs({
   }, []);
   const { canLaunch, launching, error, launch, defaultAgent } = useWorktreeLaunch(worktree, onAskTrust);
   const hidden = hidesSessionTabs(useSessionListMode());
-  const { notifications, marks } = useAppSelector((s) => ({ notifications: s.notifications, marks: showsAgents(s.machines) }));
-  const unread = unreadSessions(notifications);
+  const { notifications, marks, homeKinds } = useAppSelector((s) => ({
+    notifications: s.notifications,
+    marks: showsAgents(s.machines),
+    homeKinds: s.server?.homeNotificationKinds,
+  }));
+  const unread = unreadSessions(notifications, homeKinds);
 
   return (
     <>

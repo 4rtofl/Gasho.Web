@@ -1,24 +1,26 @@
 // Settings of this browser: the size of the conversation's text on the session screen, with a sample of a
 // conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
 // level, are the Gasho server's, the same for every browser, and so are the headings of the sidebar's worktrees
-// (「手で決めた状態」). Then the versions of Gasho running now. Each is a section that folds
-// (lib/settings-sections).
-import { Check, CircleAlert, Copy, Cpu, Gauge, Info, RotateCcw, Type } from "lucide-react";
+// (「手で決めた状態」) and the kinds of notification the home shows. Then the versions of Gasho running now. Each is a
+// section that folds (lib/settings-sections).
+import { Check, CircleAlert, Copy, Cpu, Gauge, Home, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AgentKind, EffortLevel, SessionModel, TranscriptEntry } from "@gasho/protocol";
+import type { AgentKind, EffortLevel, NotificationKind, SessionModel, TranscriptEntry } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { PushSettingsSection } from "@/components/push-settings";
 import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
 import { SemiGauge } from "@/components/ui/semi-gauge";
 import { AGENT_NAME, OTHER_AGENTS, agentDefaultProblems, agentModelsOf, agentOffered, codexOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
+import { NOTIFICATION_KINDS } from "@/lib/push";
 import { go } from "@/lib/route";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
-import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, useAppState } from "@/lib/store";
+import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, setHomeNotificationKinds, useAppState } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { versionRows, versionsText } from "@/lib/versions";
 import { PluginSettingsSections } from "@/plugins/parts";
@@ -150,6 +152,8 @@ export function SettingsView() {
       <CodexDefaultsSection />
 
       <HeadingSettingsSection />
+
+      <HomeNotificationsSection />
 
       <PushSettingsSection />
 
@@ -393,6 +397,59 @@ export function CodexDefaultsSection() {
         </p>
       ))}
       {error && <p className="text-xs text-red-400">{error}</p>}
+    </AccordionSection>
+  );
+}
+
+/**
+ * The kinds of notification the home lists and counts, and the bells of the sidebar and the tabs ring for. Not shown
+ * with an older Gasho server, which shows them all.
+ */
+export function HomeNotificationsSection() {
+  const { server, connected } = useAppState();
+  const [error, setError] = useState<string>();
+  const [open, setOpen] = useSettingsSectionOpen("home-notifications");
+  // The kinds last sent, shown and changed further while the Gasho server's list is still the one they were made from
+  // (as PushSettingsSection).
+  const [sent, setSent] = useState<{ from: NotificationKind[]; kinds: NotificationKind[] }>();
+  const told = server?.homeNotificationKinds;
+  if (!told) return null;
+  const kinds = sent && sent.from === told ? sent.kinds : told;
+  const toggle = async (kind: NotificationKind, on: boolean) => {
+    const changed = NOTIFICATION_KINDS.map((k) => k.kind).filter((k) => (k === kind ? on : kinds.includes(k)));
+    setSent({ from: told, kinds: changed });
+    setError(undefined);
+    const r = await setHomeNotificationKinds(changed);
+    if (!r.ok) {
+      setSent(undefined);
+      setError(r.error ?? "変えられませんでした。");
+    }
+  };
+  const shown = NOTIFICATION_KINDS.filter((k) => kinds.includes(k.kind));
+  const summary = shown.length === NOTIFICATION_KINDS.length ? "すべて" : shown.length === 0 ? "なし" : shown.map((k) => k.label).join("・");
+  return (
+    <AccordionSection
+      icon={<Home className="size-4" />}
+      title="ホームに出す通知"
+      description="ホームの通知の一覧と「ホーム」の横の数、サイドバーとタブのベルに出す種類です。どのブラウザーでも同じです。オフにした種類の通知も残り、この端末に届く通知は「この端末に通知する」で決めます。"
+      open={open}
+      onOpenChange={setOpen}
+      actions={<span className="text-sm">{summary}</span>}
+      notes={error && <p className="text-xs text-red-400">{error}</p>}
+    >
+      <ul className="divide-y divide-border rounded-xl border border-border bg-background">
+        {NOTIFICATION_KINDS.map(({ kind, label, note }) => (
+          <li key={kind}>
+            <label className="flex cursor-pointer items-center justify-between gap-3 p-3">
+              <span className="min-w-0">
+                <span className="block text-sm">{label}</span>
+                <span className="block text-xs text-muted-foreground">{note}</span>
+              </span>
+              <Switch checked={kinds.includes(kind)} disabled={!connected} onCheckedChange={(v) => void toggle(kind, v)} />
+            </label>
+          </li>
+        ))}
+      </ul>
     </AccordionSection>
   );
 }

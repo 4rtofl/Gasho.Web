@@ -353,8 +353,9 @@ export function App() {
   if (auth === "unreachable") return <Centered>Gasho サーバーにつながりません。再試行しています…</Centered>;
   if (auth === "unregistered") return <PairView />;
 
-  const unread = notifications.filter((n) => !n.read && notificationShown(n, machines)).length;
-  const unreadOnes = unreadSessions(notifications);
+  const homeKinds = server?.homeNotificationKinds;
+  const unread = notifications.filter((n) => !n.read && notificationShown(n, machines, homeKinds)).length;
+  const unreadOnes = unreadSessions(notifications, homeKinds);
   // The worktrees of all working servers in one list: the one used last first, then those without sessions, or as held,
   // then in the order they were dragged into (worktrees that got their first session since then come first).
   const byId = new Map(allWorktrees.map((w) => [w.id, w]));
