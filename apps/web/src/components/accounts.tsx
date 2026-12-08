@@ -199,7 +199,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
         {!login && (
           <button type="button" className={SMALL_BUTTON} disabled={offline || busy !== undefined} onClick={() => void startLogin()}>
             {busy === "login" ? <LoaderCircle className="size-3 animate-spin" /> : <LogIn className="size-3" />}
-            {accounts.some((a) => a.status === "available") ? "アカウントを足す" : "ログイン"}
+            {accounts.some((a) => a.status === "available") ? "アカウントを追加" : "ログイン"}
           </button>
         )}
       </div>
@@ -287,7 +287,8 @@ function AccountRow({
           )}
         </span>
         <span className="block truncate text-[11px] text-muted-foreground">
-          {[plan, AGENT_STATUS_LABEL[a.status]].filter(Boolean).join(" · ")}
+          {/* A logged-in account shows its plan alone: "使えます" tells nothing here. */}
+          {[plan, a.status !== "available" && AGENT_STATUS_LABEL[a.status]].filter(Boolean).join(" · ")}
         </span>
       </span>
       {!a.default && a.status === "available" && (
@@ -297,8 +298,9 @@ function AccountRow({
         </button>
       )}
       {a.status !== "loginRequired" && (
-        <button type="button" className={SMALL_BUTTON} disabled={disabled} onClick={onLogout} aria-label={`${name} をログアウト`} title="ログアウト">
+        <button type="button" className={SMALL_BUTTON} disabled={disabled} onClick={onLogout} aria-label={`${name} をログアウト`}>
           <LogOut className="size-3" />
+          ログアウト
         </button>
       )}
     </li>
@@ -447,7 +449,6 @@ export function AccountsButton() {
         >
           <div className="flex items-baseline justify-between gap-2 px-3.5 pt-3 pb-2">
             <h2 className="font-semibold">アカウント</h2>
-            <span className="text-[11px] text-muted-foreground">新しく始めるセッションが既定のアカウントを使います</span>
           </div>
           <div className="min-h-0 overflow-y-auto px-3 pb-3">
             <AccountsPanel />

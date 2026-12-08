@@ -54,6 +54,9 @@ test.describe("アカウント", () => {
     await expect(claude.getByRole("listitem").first()).toContainText("me@example.com");
     await expect(claude.getByRole("listitem").first()).toContainText("既定");
     await expect(claude.getByRole("listitem").first()).toContainText("Max");
+    // A logged-in account shows its plan alone, and its logout button says so.
+    await expect(claude.getByRole("listitem").first()).not.toContainText("使えます");
+    await expect(claude.getByRole("button", { name: "me@example.com をログアウト" })).toHaveText("ログアウト");
 
     await claude.getByRole("listitem", { name: "work@example.com" }).getByRole("button", { name: "既定にする" }).click();
     await expect(claude.getByRole("status")).toContainText("work@example.com に切り替えました");
@@ -91,7 +94,7 @@ test.describe("アカウント", () => {
     const where = await openAccounts(page);
 
     const claude = where.getByRole("group", { name: "Claude Code", exact: true });
-    await claude.getByRole("button", { name: "アカウントを足す" }).click();
+    await claude.getByRole("button", { name: "アカウントを追加" }).click();
     const steps = where.getByRole("group", { name: "Claude Code のログイン" });
     await expect(steps.getByRole("link", { name: "認証のページを開く" })).toHaveAttribute("href", claudeLogin.url);
     // Enter sends it, as the 送る button does.
@@ -101,7 +104,7 @@ test.describe("アカウント", () => {
     expect(codes).toEqual(["the-code#state"]);
 
     const codex = where.getByRole("group", { name: "Codex", exact: true });
-    await codex.getByRole("button", { name: "アカウントを足す" }).click();
+    await codex.getByRole("button", { name: "アカウントを追加" }).click();
     const codexSteps = where.getByRole("group", { name: "Codex のログイン" });
     await expect(codexSteps).toContainText("ABCD-1234");
     await expect(codexSteps).toContainText("ログインが終わるのを待っています");

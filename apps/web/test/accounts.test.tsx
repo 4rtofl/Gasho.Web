@@ -29,7 +29,10 @@ test("each working server lists Claude Code's and Codex's accounts, the default 
   const rows = within(claude).getAllByRole("listitem");
   expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["me@example.com", "work@example.com"]);
   expect(rows[0]!.textContent).toContain("既定");
-  expect(rows[0]!.textContent).toContain("Max · 使えます");
+  // A logged-in account shows its plan alone, and its logout button says so.
+  expect(rows[0]!.textContent).toContain("Max");
+  expect(rows[0]!.textContent).not.toContain("使えます");
+  expect(within(rows[0]!).getByRole("button", { name: "me@example.com をログアウト" }).textContent).toBe("ログアウト");
   expect(within(rows[0]!).queryByRole("button", { name: "既定にする" })).toBeNull();
   expect(within(rows[1]!).getByRole("button", { name: "既定にする" })).toBeTruthy();
   // Offline: nothing can be done.
@@ -55,7 +58,7 @@ test("Claude Code logs in with the page's URL and the code typed back here", asy
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux(both)] });
   render(<AccountsPanel />);
-  await user.click(within(part("Claude Code")).getByRole("button", { name: "アカウントを足す" }));
+  await user.click(within(part("Claude Code")).getByRole("button", { name: "アカウントを追加" }));
   expect(hub.commands().at(-1)).toMatchObject({ type: "account.login.start", machine: "linux", agent: "claude" });
   const login: AccountLogin = { loginId: "l1", url: "https://claude.ai/oauth/authorize?x=1", needsCode: true, startedAt: 0 };
   await hub.answer({ ok: true, login });
@@ -89,7 +92,7 @@ test("Codex's login shows its device code, waits for the next capabilities, and 
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux(both)] });
   render(<AccountsPanel />);
-  await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを足す" }));
+  await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを追加" }));
   const login: AccountLogin = { loginId: "c-l1", url: "https://auth.openai.com/codex/device", userCode: "ABCD-1234", needsCode: false, startedAt: 0 };
   await hub.answer({ ok: true, login });
   let steps = screen.getByRole("group", { name: "Codex のログイン" });
@@ -107,7 +110,7 @@ test("Codex's login shows its device code, waits for the next capabilities, and 
   expect(within(part("Codex")).getByRole("status").textContent).toBe("ログインしました。");
 
   // Another, cancelled.
-  await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを足す" }));
+  await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを追加" }));
   await hub.answer({ ok: true, login: { ...login, loginId: "c-l2" } });
   steps = screen.getByRole("group", { name: "Codex のログイン" });
   await user.click(within(steps).getByRole("button", { name: "取り消す" }));
@@ -188,7 +191,7 @@ test("a login that gasho-daemon's capabilities never told ends once the accounts
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux(both)] });
   render(<AccountsPanel />);
-  await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを足す" }));
+  await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを追加" }));
   await hub.answer({ ok: true, login: { loginId: "x", url: "https://auth.openai.com/codex/device", userCode: "WXYZ-0000", needsCode: false, startedAt: 0 } });
   // Something else changes: the login stays.
   await hub.say({ type: "machine", machine: linux(both, { name: "Linux" }) });
