@@ -580,6 +580,45 @@ export interface AgentInfo {
 /** The agents gasho-daemon looked for and found on its working server: one that is not installed is not listed. */
 export type MachineAgents = Partial<Record<AgentKind, AgentInfo>>;
 
+/**
+ * An account of an agent that gasho-daemon keeps on its working server (4rtofl/Gasho.Epic#161). Its tokens
+ * (.credentials.json, auth.json) are never sent: only who it is, its plan and whether it is logged in.
+ */
+export interface AgentAccount {
+  /** "home": the login of ~/.claude or ~/.codex, which is always listed. Another: one added from Gasho (a random id). */
+  id: string;
+  status: AgentStatus;
+  email?: string;
+  /** Claude Code's subscriptionType, Codex's planType. */
+  plan?: string;
+  /** The account that sessions started from now on use (one per agent). */
+  default: boolean;
+}
+
+/** A login under way (account.login.start), until it is done, fails or is cancelled. */
+export interface AccountLogin {
+  loginId: string;
+  /** The page the person opens to log in. */
+  url: string;
+  /** Codex's device code, which the page asks for. */
+  userCode?: string;
+  /** Claude Code: the code the page shows after the login is typed into Gasho (account.login.code). */
+  needsCode: boolean;
+  /** ms since the epoch. */
+  startedAt: number;
+  /** Why the last code did not work (Claude Code); the login goes on, and another code can be sent. */
+  error?: string;
+}
+
+/** An agent's accounts on a working server, and its login under way (one per agent). */
+export interface AgentAccounts {
+  accounts: AgentAccount[];
+  login?: AccountLogin;
+}
+
+/** The accounts of the agents of a working server: Claude Code's and Codex's only. */
+export type MachineAccounts = { claude?: AgentAccounts; codex?: AgentAccounts };
+
 /** A working server: a machine that runs Claude Code and gasho-daemon. */
 export interface MachineInfo {
   /** Id issued when the machine was registered. */
@@ -644,6 +683,10 @@ export interface MachineInfo {
   canFollowHub?: boolean;
   /** The agents found on this working server (absent from a gasho-daemon that does not look for them). */
   agents?: MachineAgents;
+  /** The accounts of its agents (canManageAccounts). Absent from a gasho-daemon that does not keep them. */
+  accounts?: MachineAccounts;
+  /** Whether gasho-daemon logs its agents in and out and switches their accounts (account.*). Absent from an older one. */
+  canManageAccounts?: boolean;
   /** Whether Gasho can update this gasho-daemon, and how an update goes (absent from one older than updates from Gasho). */
   update?: DaemonUpdateInfo;
   /**
@@ -1297,6 +1340,10 @@ export type DaemonToHub =
       canFollowHub?: boolean;
       /** The agents found on the working server (sent again when they change). */
       agents?: MachineAgents;
+      /** The accounts of its agents (sent again when they change, and when a login starts, ends or fails). */
+      accounts?: MachineAccounts;
+      /** Answers account.*. */
+      canManageAccounts?: boolean;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
       update?: DaemonUpdateInfo;
     }
@@ -1773,7 +1820,23 @@ export type SessionCommand =
    * merged pull request, whose branch on GitHub may be gone). `branch`: the branch the worktree has checked out, also
    * deleted (`git branch -D`) once the worktree is gone. `via`: sent by a plugin (its id), for the operations log.
    */
-  | { type: "worktree.remove"; path: string; branch?: string; force?: boolean; pushed?: string[]; via?: string };
+  | { type: "worktree.remove"; path: string; branch?: string; force?: boolean; pushed?: string[]; via?: string }
+  /**
+   * Starts the login of a new account of the agent (canManageAccounts): answered once its URL is known, with `login`
+   * (gasho-daemon gives up after 10 s). Codex's login ends by itself once the person has logged in: the next
+   * capabilities show it (its `login` gone, one more account).
+   */
+  | { type: "account.login.start"; agent: AgentKind }
+  /** Claude Code: the code its page showed after the login. Answered once the login is done or has failed (up to 30 s). */
+  | { type: "account.login.code"; loginId: string; code: string }
+  | { type: "account.login.cancel"; loginId: string }
+  /** Logs an account out. One added from Gasho leaves the list; "home" stays, not logged in. A default one gives way to "home". */
+  | { type: "account.logout"; agent: AgentKind; account: string }
+  /**
+   * Makes an account the agent's default, for the sessions started from now on. Claude Code's running sessions go on
+   * as they are; Codex's app-server starts again, and the turns of its sessions under way stop (`stoppedTurns`).
+   */
+  | { type: "account.default.set"; agent: AgentKind; account: string };
 
 /** What keeps a worktree from being removed without `force` (worktree.remove). */
 export interface WorktreeChanges {
@@ -1820,6 +1883,10 @@ export interface CommandResult {
   changes?: WorktreeChanges;
   /** session.skills: what can be typed after "/", by name. */
   skills?: SkillInfo[];
+  /** account.login.start: the login, with the URL to open. */
+  login?: AccountLogin;
+  /** account.default.set of Codex: the turns it stopped. */
+  stoppedTurns?: number;
 }
 
 /** A skill or custom command that a session's Claude Code takes after "/". */
