@@ -5,7 +5,7 @@
 // and what to run there to log in.
 import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, X } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AccountLogin, AgentAccount, AgentKind, MachineInfo } from "@gasho/protocol";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CommandLine } from "@/components/command-line";
@@ -64,6 +64,9 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
           {agents.map((agent) =>
             managesAccounts(m) ? <AgentAccountsPart key={agent} machine={m} agent={agent} /> : <AgentStateOnly key={agent} machine={m} agent={agent} />,
           )}
+          {!managesAccounts(m) && (
+            <p className="text-[11px] text-muted-foreground">この gasho-daemon は、画面からのログインと切替に対応していません。更新すると使えます。</p>
+          )}
         </div>
       )}
     </section>
@@ -87,7 +90,6 @@ function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: Ag
           <CommandLine command={AGENT_LOGIN_COMMAND[agent]} />
         </>
       )}
-      <p className="mt-1 text-[11px] text-muted-foreground">この gasho-daemon は、画面からのログインと切替に対応していません。更新すると使えます。</p>
     </div>
   );
 }
@@ -109,16 +111,34 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
-  const [asking, setAsking] = useState<Asking>();
+  // Why the last code did not work: shown in the login's own part, once (gasho-daemon may tell it too, login.error).
+  const [codeError, setCodeError] = useState<string>();
+  const [asking, setAskingState] = useState<Asking>();
+  const setAsking = (a: Asking | undefined) => {
+    setAskingState(a);
+    if (a) setDone(undefined);
+  };
   const offline = !m.connected;
+  // A login shown here that is gone with one more account listed is done (Codex's, which no command answers).
+  const shownLogin = useRef<{ id: string; count: number }>(undefined);
+  useEffect(() => {
+    if (login) {
+      if (shownLogin.current?.id !== login.loginId) shownLogin.current = { id: login.loginId, count: accounts.length };
+      return;
+    }
+    const was = shownLogin.current;
+    shownLogin.current = undefined;
+    if (was && accounts.length > was.count) setDone("ログインしました。");
+  }, [login, accounts.length]);
 
   const run = async <R extends { ok: boolean; error?: string }>(what: string, act: () => Promise<R>, after?: (r: R) => string) => {
     setBusy(what);
     setError(undefined);
+    setCodeError(undefined);
     setDone(undefined);
     const r = await act();
     setBusy(undefined);
-    if (!r.ok) setError(r.error ?? "できませんでした。");
+    if (!r.ok) (what === "code" ? setCodeError : setError)(r.error ?? "できませんでした。");
     else if (after) setDone(after(r));
     return r.ok;
   };
@@ -202,6 +222,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
           disabled={offline}
           sending={busy === "code"}
           cancelling={busy === "cancel"}
+          codeError={codeError}
           onCode={(code) => sendCode(login, code)}
           onCancel={() => void cancelLogin(login)}
         />
@@ -290,6 +311,7 @@ function LoginSteps({
   disabled,
   sending,
   cancelling,
+  codeError,
   onCode,
   onCancel,
 }: {
@@ -298,6 +320,7 @@ function LoginSteps({
   disabled: boolean;
   sending: boolean;
   cancelling: boolean;
+  codeError?: string;
   onCode: (code: string) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -368,9 +391,9 @@ function LoginSteps({
           ログインが終わるのを待っています…
         </p>
       )}
-      {login.error && (
+      {(login.error ?? codeError) && (
         <p role="alert" className="break-words text-red-400">
-          {login.error}
+          {login.error ?? codeError}
         </p>
       )}
       <div className="flex justify-end">
@@ -417,7 +440,9 @@ export function AccountsButton() {
           sideOffset={10}
           collisionPadding={12}
           aria-label="アカウント"
-          className="z-50 flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-surface text-sm shadow-xl"
+          // A height of its own, kept while what is in it grows or shrinks (a login, a question): the buttons stay where
+          // they are, and the list scrolls in it.
+          className="z-50 flex h-[min(36rem,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-24px)] flex-col rounded-xl border border-border bg-surface text-sm shadow-xl"
         >
           <div className="flex items-baseline justify-between gap-2 px-3.5 pt-3 pb-2">
             <h2 className="font-semibold">アカウント</h2>

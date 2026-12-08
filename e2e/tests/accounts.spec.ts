@@ -94,8 +94,9 @@ test.describe("アカウント", () => {
     await claude.getByRole("button", { name: "アカウントを足す" }).click();
     const steps = where.getByRole("group", { name: "Claude Code のログイン" });
     await expect(steps.getByRole("link", { name: "認証のページを開く" })).toHaveAttribute("href", claudeLogin.url);
+    // Enter sends it, as the 送る button does.
     await steps.getByRole("textbox").fill("the-code#state");
-    await steps.getByRole("button", { name: "送る" }).click();
+    await steps.getByRole("textbox").press("Enter");
     await expect(claude.getByRole("status")).toContainText("ログインしました");
     expect(codes).toEqual(["the-code#state"]);
 

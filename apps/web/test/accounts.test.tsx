@@ -48,6 +48,7 @@ test("a gasho-daemon that does not keep accounts says whether its agents are log
   expect(server.textContent).toContain("Max");
   expect(within(server).getByRole("button", { name: /codex login/ })).toBeTruthy();
   expect(within(server).queryByRole("button", { name: /ログイン$/ })).toBeNull();
+  expect(within(server).getAllByText(/画面からのログインと切替に対応していません/)).toHaveLength(1);
 });
 
 test("Claude Code logs in with the page's URL and the code typed back here", async () => {
@@ -69,11 +70,17 @@ test("Claude Code logs in with the page's URL and the code typed back here", asy
 
   // A code that did not work: the login goes on, and says why.
   await hub.answer({ ok: false, error: "コードが違います" });
-  expect(within(part("Claude Code")).getByText("コードが違います")).toBeTruthy();
+  expect(within(steps).getByRole("alert").textContent).toBe("コードが違います");
+  // gasho-daemon tells it too: said once.
+  await hub.say({ type: "machine", machine: linux({ ...both, claude: { accounts: [work, home()], login: { ...login, error: "コードが通りませんでした" } } }) });
+  expect(within(part("Claude Code")).getAllByRole("alert").map((a) => a.textContent)).toEqual(["コードが通りませんでした"]);
+  await hub.say({ type: "machine", machine: linux({ ...both, claude: { accounts: [work, home()], login } }) });
   expect(screen.getByRole("group", { name: "Claude Code のログイン" })).toBeTruthy();
 
-  await user.click(within(steps).getByRole("button", { name: "送る" }));
+  await user.click(within(screen.getByRole("group", { name: "Claude Code のログイン" })).getByRole("button", { name: "送る" }));
   await hub.answer({ ok: true });
+  // Done: gasho-daemon lists one more, and no login.
+  await hub.say({ type: "machine", machine: linux({ ...both, claude: { accounts: [work, home(), { id: "a2", status: "available", email: "new@example.com", default: false }] } }) });
   expect(screen.queryByRole("group", { name: "Claude Code のログイン" })).toBeNull();
   expect(within(part("Claude Code")).getByText("ログインしました。")).toBeTruthy();
 });
@@ -97,6 +104,7 @@ test("Codex's login shows its device code, waits for the next capabilities, and 
   await hub.say({ type: "machine", machine: linux({ ...both, codex: { accounts: [codexHome, codexWork, added] } }) });
   expect(screen.queryByRole("group", { name: "Codex のログイン" })).toBeNull();
   expect(row(part("Codex"), "new@example.com")).toBeTruthy();
+  expect(within(part("Codex")).getByRole("status").textContent).toBe("ログインしました。");
 
   // Another, cancelled.
   await user.click(within(part("Codex")).getByRole("button", { name: "アカウントを足す" }));
