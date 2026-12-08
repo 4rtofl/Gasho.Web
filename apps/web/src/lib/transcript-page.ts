@@ -2,6 +2,40 @@
 import type { TranscriptEntry, TranscriptPage } from "@gasho/protocol";
 import type { TranscriptState } from "./store.ts";
 
+/** An entry as this page keeps it: one it cannot draw is kept without its blocks, marked, so that its row says so. */
+export type LoadedEntry = TranscriptEntry & { unreadable?: true };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Blocks each of a type, a text block with its text: what is read of every entry loaded, to draw any of them. */
+function hasBlocks(e: unknown): e is TranscriptEntry {
+  return (
+    isRecord(e) &&
+    Array.isArray(e.blocks) &&
+    e.blocks.every((b: unknown) => isRecord(b) && typeof b.type === "string" && (b.type !== "text" || typeof b.text === "string"))
+  );
+}
+
+/**
+ * Entries as the Gasho server sent them, kept so that the conversation can be drawn: one without its blocks (from a
+ * gasho-daemon of another version, relayed by a gasho-hub that does not leave it out) would stop the whole conversation
+ * drawing (4rtofl/Gasho.Epic#46). It is kept in its place, marked, with its uuid and time.
+ */
+export function readableEntries(list: unknown): LoadedEntry[] {
+  if (!Array.isArray(list)) return [];
+  return list.map((e: unknown) =>
+    hasBlocks(e)
+      ? e
+      : {
+          uuid: isRecord(e) && typeof e.uuid === "string" ? e.uuid : "",
+          ...(isRecord(e) && typeof e.ts === "string" ? { ts: e.ts } : {}),
+          role: "system",
+          blocks: [],
+          unreadable: true,
+        },
+  );
+}
+
 export function sameEntry(a: TranscriptEntry, b: TranscriptEntry): boolean {
   return a.uuid !== "" && a.uuid === b.uuid;
 }

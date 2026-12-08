@@ -1,10 +1,13 @@
-// The button before the session tabs: the worktree's past conversations, those Claude Code keeps for its folder that no
-// Claude Code has open now, the latest first. Picking one opens it again as a session started from Gasho.
+// The button before the session tabs: the worktree's past conversations, those Claude Code and Codex keep for its folder
+// that no session has open now, the latest first, each with its agent's mark as the tabs have it. Picking one opens it
+// again as a session started from Gasho.
 import { History, LoaderCircle } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import type { PastConversation } from "@gasho/protocol";
+import { AgentMark } from "@/components/agent-mark";
 import { BUTTON_PRIMARY } from "@/components/dialog-styles";
+import { sessionAgent, showsAgents } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
@@ -58,7 +61,8 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
 
   // Opened while the Gasho server could not be reached, or the connection dropped meanwhile: read again once the page
   // connects to it again.
-  const { connected } = useAppState();
+  const { connected, machines } = useAppState();
+  const marks = showsAgents(machines);
   const wasConnected = useRef(connected);
   useEffect(() => {
     const back = connected && !wasConnected.current;
@@ -139,6 +143,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
                         resuming !== undefined && resuming !== c.sessionId && "opacity-50",
                       )}
                     >
+                      {marks && <AgentMark agent={sessionAgent(c)} />}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{c.title ?? "（題のない会話）"}</span>
                         <span className="block truncate text-xs text-muted-foreground">

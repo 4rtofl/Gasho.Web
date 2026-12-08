@@ -24,7 +24,6 @@ import type {
   ServerInfo,
   SessionCommand,
   SessionModel,
-  TranscriptEntry,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
 import { hasDrafts, moveDraft } from "./drafts";
@@ -34,15 +33,15 @@ import { usePageVisible } from "./media";
 import { movePending } from "./pending";
 import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./protocol-range.ts";
 import { type AutoReload, onOutOfDate, outOfDate } from "./server-update";
-import { forgetStarting, movedSession, rememberStarting, unreadOfSession } from "./sessions";
+import { forgetStarting, movedSession, readableWorktrees, rememberStarting, unreadOfSession } from "./sessions";
 import { mergeTokenDays } from "./token-days.ts";
-import { sameEntry, takePage } from "./transcript-page";
+import { type LoadedEntry, readableEntries, sameEntry, takePage } from "./transcript-page";
 
 /** Close code the Gasho server uses when this browser is not (or no longer) registered. */
 const CLOSE_UNAUTHORIZED = 4401;
 
 export interface TranscriptState {
-  entries: TranscriptEntry[];
+  entries: LoadedEntry[];
   /** Index of entries[0] in the whole transcript. */
   start: number;
   total: number;
@@ -94,9 +93,16 @@ export interface State {
   events: MachineHookEvent[];
   /**
    * The Gasho server's records of what it was asked to do (the events named Gasho:…), oldest first: of the last 48
-   * hours at least. Kept apart from `events`, where the hooks of tools outnumber them.
+   * hours at least, or the latest 20 from a Gasho server that tells the times of the instructions (`sent`). Kept apart
+   * from `events`, where the hooks of tools outnumber them.
    */
   operations: MachineHookEvent[];
+  /**
+   * The times of the instructions sent from Gasho (Gasho:session.input), oldest first: of the last 48 hours at least,
+   * as the Gasho server told them (sentAt) and since. Absent from an older Gasho server, which tells none: its
+   * `operations` hold them.
+   */
+  sent?: number[];
   transcripts: Record<string, TranscriptState>;
   /** Keyed by graphKey(machine, sessionId, repo). */
   graphs: Record<string, GraphState>;
@@ -129,7 +135,7 @@ export interface State {
 
 const PAGE_SIZE = 80;
 const MAX_EVENTS = 300;
-/** As many as the Gasho server sends at most (Store.recentOperations). */
+/** As many as the Gasho server sends at most (RecentOperations, SentTimes of its store). */
 export const MAX_OPERATIONS = 2000;
 const MAX_NOTIFICATIONS = 200;
 
@@ -336,7 +342,9 @@ async function checkProtocol(): Promise<void> {
 
 function connect(): void {
   if (socket) return; // already connecting or connected
-  const ws = new WebSocket(hubWebSocketUrl("/ws/client"));
+  // Only the latest operations: the instructions are counted from their times (sentAt). An older Gasho server sends
+  // those of 48 hours still.
+  const ws = new WebSocket(hubWebSocketUrl("/ws/client?operations=latest"));
   socket = ws;
   // Closing it ends as a dropped connection does: onclose tries again after the back-off.
   const opening = setTimeout(() => {
@@ -665,18 +673,20 @@ function handle(m: HubToClient): void {
     case "push":
       update({ push: m.push });
       break;
-    case "snapshot":
+    case "snapshot": {
       heartbeat = m.heartbeat === true;
-      moveDrafts(m.machines);
-      for (const x of m.machines) forgetStarting(x);
+      const machines = m.machines.map(readableWorktrees);
+      moveDrafts(machines);
+      for (const x of machines) forgetStarting(x);
       update({
         push: m.push,
-        machines: m.machines,
+        machines,
         memory: m.memory ?? {},
         usage: m.usage ?? {},
         notifications: m.notifications,
         events: m.events.slice(-MAX_EVENTS),
         operations: (m.operations ?? m.events.filter(isOperation)).slice(-MAX_OPERATIONS),
+        sent: m.sentAt?.slice(-MAX_OPERATIONS),
         plugins: m.plugins ?? [],
         catalog: m.catalog,
         latest: m.latest,
@@ -685,15 +695,17 @@ function handle(m: HubToClient): void {
       // After the lists: a page that reloads itself does so once it knows what it is in.
       takeServer(m.server);
       break;
+    }
     case "latest":
       update({ latest: m.latest });
       break;
     case "machine": {
-      const machines = state.machines.filter((x) => x.id !== m.machine.id);
-      machines.push(m.machine);
+      const machine = readableWorktrees(m.machine);
+      const machines = state.machines.filter((x) => x.id !== machine.id);
+      machines.push(machine);
       machines.sort((a, b) => a.name.localeCompare(b.name));
-      moveDrafts([m.machine]);
-      forgetStarting(m.machine);
+      moveDrafts([machine]);
+      forgetStarting(machine);
       update({ machines });
       break;
     }
@@ -744,14 +756,14 @@ function handle(m: HubToClient): void {
         setTranscript(key, { entries: cur?.entries ?? [], start: cur?.start ?? 0, total: cur?.total ?? 0, loading: false, error: m.error });
         break;
       }
-      setTranscript(key, takePage(cur, m));
+      setTranscript(key, takePage(cur, { ...m, entries: readableEntries(m.entries) }));
       break;
     }
     case "transcript.append": {
       const key = transcriptKey(m.machine, m.sessionId);
       const cur = state.transcripts[key];
       if (!cur) break;
-      const add = m.entries.filter((e) => !cur.entries.some((c) => sameEntry(c, e)));
+      const add = readableEntries(m.entries).filter((e) => !cur.entries.some((c) => sameEntry(c, e)));
       if (add.length === 0) break;
       setTranscript(key, { ...cur, entries: [...cur.entries, ...add], total: cur.total + add.length });
       break;
@@ -768,6 +780,7 @@ function handle(m: HubToClient): void {
       update({
         events: [...state.events, m.event].slice(-MAX_EVENTS),
         ...(isOperation(m.event) ? { operations: [...state.operations, m.event].slice(-MAX_OPERATIONS) } : {}),
+        ...(m.event.event === "Gasho:session.input" && state.sent ? { sent: [...state.sent, m.event.at].slice(-MAX_OPERATIONS) } : {}),
       });
       break;
     case "command.result":
