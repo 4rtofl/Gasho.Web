@@ -493,6 +493,14 @@ export function setDefaultEffort(effort: EffortLevel | undefined, timeoutMs = 20
   return askServer((id) => ({ type: "defaultEffort.set", requestId: id, ...(effort ? { effort } : {}) }), timeoutMs);
 }
 
+/**
+ * Changes the model or the effort level a new session of an agent that lists its models (Codex) starts with, for every
+ * browser (undefined: the agent's own default).
+ */
+export function setAgentDefault(agent: AgentKind, field: "model" | "effort", value: string | undefined, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "agentDefault.set", requestId: id, agent, field, ...(value !== undefined ? { value } : {}) }), timeoutMs);
+}
+
 /** Names a worktree for every browser, or takes its name away (`name` empty): it shows its branch again. */
 export function setWorktreeName(machine: string, path: string, name: string, timeoutMs = 20_000): Promise<CommandResult> {
   const given = name.trim();

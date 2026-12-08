@@ -1,6 +1,6 @@
 // The agents that run sessions (Claude Code, Codex): what the screen calls them, what a session of each can do, and which
 // one a new session starts with.
-import type { AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
+import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo } from "@gasho/protocol";
 import { compareVersions } from "./daemon-update.ts";
 
 /** The version of Codex that Gasho was checked with (docs/research.md). */
@@ -72,6 +72,41 @@ export function ownModelSwitch(next: NextModel, session: { model?: string; agent
     ...(next.model !== undefined && next.model !== session.model ? { agentModel: next.model } : {}),
     ...(next.effort !== undefined && next.effort !== session.agentEffort ? { agentEffort: next.effort } : {}),
   };
+}
+
+/** The models an agent lists on the working servers, each once (named as the first working server names it). */
+export function agentModelsOf(machines: readonly MachineInfo[], agent: AgentKind): AgentModel[] {
+  const seen = new Map<string, AgentModel>();
+  for (const m of machines) for (const model of m.agents?.[agent]?.models ?? []) if (!seen.has(model.id)) seen.set(model.id, model);
+  return [...seen.values()];
+}
+
+/**
+ * The effort levels a default can be: those of `model`, or, for a model the lists do not have (the agent's own default
+ * among them), any a listed model has.
+ */
+export function defaultEfforts(models: readonly AgentModel[], model: string | undefined): string[] {
+  const listed = models.find((m) => m.id === model);
+  return listed ? listed.efforts : [...new Set(models.flatMap((m) => m.efforts))];
+}
+
+/**
+ * Why a saved default of an agent (AgentDefault) will not be used: gasho-daemon starts the session without one its
+ * working server's agent does not offer. Nothing is said while no working server lists the agent's models.
+ */
+export function agentDefaultProblems(agent: AgentKind, models: readonly AgentModel[], saved: AgentDefault | undefined): string[] {
+  if (!saved || models.length === 0) return [];
+  const name = AGENT_NAME[agent];
+  const listed = models.find((m) => m.id === saved.model);
+  const problems: string[] = [];
+  if (saved.model !== undefined && !listed) {
+    problems.push(`既定のモデル「${saved.model}」は、どの working server の ${name} の一覧にもありません。起動では使わず、${name} の既定のモデルで始めます。`);
+  }
+  if (saved.effort !== undefined && !defaultEfforts(models, listed?.id).includes(saved.effort)) {
+    const on = listed ? `${listed.name} では` : `${name} のどのモデルでも`;
+    problems.push(`既定の Effort「${saved.effort}」は、${on}選べません。起動では使わず、${name} の既定の Effort で始めます。`);
+  }
+  return problems;
 }
 
 /** Codex is offered on this working server: it is installed, and its gasho-daemon can start it. */
