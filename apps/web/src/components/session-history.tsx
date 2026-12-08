@@ -11,7 +11,7 @@ import { sessionAgent, showsAgents } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
-import { sendCommand, useAppState } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** A little longer than the Gasho server waits for Claude Code to start. */
@@ -61,8 +61,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
 
   // Opened while the Gasho server could not be reached, or the connection dropped meanwhile: read again once the page
   // connects to it again.
-  const { connected, machines } = useAppState();
-  const marks = showsAgents(machines);
+  const { connected, marks } = useAppSelector((s) => ({ connected: s.connected, marks: showsAgents(s.machines) }));
   const wasConnected = useRef(connected);
   useEffect(() => {
     const back = connected && !wasConnected.current;

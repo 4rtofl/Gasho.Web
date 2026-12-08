@@ -8,7 +8,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "
 import { ComboboxList, type ComboboxListOption } from "@/components/ui/combobox-list";
 import { useFocusBack } from "@/lib/focus-back";
 import { folderRepoName, registeredRepoName } from "@/lib/sessions";
-import { sendCommand, useAppState } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,7 @@ function repoOptions(m: MachineInfo): ComboboxListOption[] | undefined {
 }
 
 export function ReposDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { machines } = useAppState();
+  const machines = useAppSelector((s) => s.machines);
   const back = useFocusBack();
   return (
     <Dialog.Root

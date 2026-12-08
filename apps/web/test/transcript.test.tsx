@@ -1,11 +1,26 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Profiler } from "react";
+import Markdown from "react-markdown";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
+import { App } from "@/App";
 import { Transcript } from "@/components/transcript";
+import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { getAppState, KEEP_HIDDEN_MS, loadTranscript, showTranscript, transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
+
+// Counted, to tell which rows were drawn again: react-markdown parses a text each time it is drawn, and each row of an
+// entry, a shell command or a compaction reads its time with clockTime each time it is drawn.
+vi.mock("react-markdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-markdown")>();
+  return { ...actual, default: vi.fn(actual.default) };
+});
+vi.mock("@/lib/format", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/format")>();
+  return { ...actual, clockTime: vi.fn(actual.clockTime) };
+});
 
 let n = 0;
 const entry = (role: TranscriptEntry["role"], blocks: TranscriptBlock[], extra: Partial<TranscriptEntry> = {}): TranscriptEntry => ({
@@ -80,6 +95,70 @@ test("a result whose call is on an older page is shown on its own, and a call wi
   );
   expect(within(fold("結果（8 文字）")).getByText("前のページの結果")).toBeTruthy();
   expect(within(fold("TODO")).getByText("（まだありません）")).toBeTruthy();
+});
+
+test("what comes after the rows it belongs to shows in them: results in their calls' folds, a shell command's output under it", () => {
+  const orphan = result("t0", "前のページの結果");
+  const single = entry("assistant", [call("t1", "Bash", { command: "npm test" })]);
+  const between = said("assistant", "ビルドもします。");
+  const group = entry("assistant", [call("t2", "Read", { file_path: "/repo/a.ts" }), call("t3", "Bash", { command: "npm run build" })]);
+  const shell = said("user", "<bash-input>git status</bash-input>");
+  const shown = (entries: TranscriptEntry[], start: number) => (
+    <Transcript state={loaded(entries, { start, total: start + entries.length })} onLoadOlder={() => {}} />
+  );
+  const { rerender } = render(shown([orphan, single, between, group, shell], 40));
+  expect(fold("結果（8 文字）")).toBeTruthy();
+  expect(within(fold("npm test")).getByText("（まだありません）")).toBeTruthy();
+  expect(within(fold("ツール 2 回")).queryByText(/エラー/)).toBeNull();
+  expect(screen.getByText("git status")).toBeTruthy();
+  expect(screen.queryByText("clean")).toBeNull();
+
+  // The entries drawn stay as they were; only what came is new. A command's output is recorded right after it.
+  const came = [said("user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"), result("t1", "通りました"), result("t3", "ビルドに失敗しました", true)];
+  rerender(shown([orphan, single, between, group, shell, ...came], 40));
+  expect(within(fold("npm test")).getByText("通りました")).toBeTruthy();
+  expect(within(fold("ツール 2 回")).getByText("エラー 1 回")).toBeTruthy();
+  expect(screen.getByText("clean")).toBeTruthy();
+
+  // The page before comes with the call of the result shown on its own: the result goes into its fold.
+  rerender(shown([entry("assistant", [call("t0", "Grep", { pattern: "TODO" })]), orphan, single, between, group, shell, ...came], 39));
+  expect(within(fold("TODO")).getByText("前のページの結果")).toBeTruthy();
+  expect(screen.getAllByText("前のページの結果")).toHaveLength(1);
+});
+
+test("on a session's screen, messages about other things draw nothing again, and the list or a new entry draws none of the rows already drawn", async () => {
+  location.hash = "#/s/m1/s1";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業" })]), machine("m2")] });
+  const drawn = vi.fn();
+  render(
+    <Profiler id="app" onRender={drawn}>
+      <App />
+    </Profiler>,
+  );
+  const entries = Array.from({ length: 200 }, (_, i) => said(i % 2 ? "assistant" : "user", `**発言 ${i}**`));
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length });
+  expect(await screen.findByText("発言 199")).toBeTruthy();
+  const parsed = vi.mocked(Markdown).mock.calls.length;
+  const rows = vi.mocked(clockTime).mock.calls.length;
+  drawn.mockClear();
+
+  // Another working server's memory and the hooks' events change nothing on screen: neither the session's screen nor
+  // the sidebar is drawn again.
+  await hub.say({ type: "machine.memory", machine: "m2", memory: { total: 16, used: 8 } });
+  await hub.say({ type: "event", event: { machine: "m1", sessionId: "s1", event: "PreToolUse", at: 1, toolName: "Bash" } });
+  expect(drawn).not.toHaveBeenCalled();
+
+  // The list again, as each time the tokens of a session change: the session's screen shows it, but no row is drawn again.
+  await hub.say({ type: "machine", machine: machine("m1", [session("s1", { name: "名前を変えた" })]) });
+  expect(screen.getAllByText("名前を変えた").length).toBeGreaterThan(0);
+  expect(vi.mocked(Markdown).mock.calls.length).toBe(parsed);
+  expect(vi.mocked(clockTime).mock.calls.length).toBe(rows);
+
+  // A new entry: only its row is drawn.
+  await hub.say({ type: "transcript.append", machine: "m1", sessionId: "s1", entries: [said("assistant", "**追加**")] });
+  expect(screen.getByText("追加")).toBeTruthy();
+  expect(vi.mocked(Markdown).mock.calls.length).toBe(parsed + 1);
+  expect(vi.mocked(clockTime).mock.calls.length).toBe(rows + 1);
 });
 
 test("files sent from Gasho are shown as chips by their names, and the text around them as Markdown, with raw HTML as typed", () => {

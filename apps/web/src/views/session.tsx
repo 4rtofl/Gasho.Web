@@ -28,7 +28,7 @@ import { go, type SessionPanel } from "@/lib/route";
 import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-header";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
-import { loadTranscript, sendCommand, type SentResult, showTranscript, transcriptKey, type TranscriptState, useAppState } from "@/lib/store";
+import { loadTranscript, sendCommand, type SentResult, showTranscript, transcriptKey, type TranscriptState, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, useAnswerSelectionParts, useComposerFooterParts } from "@/plugins/parts";
@@ -54,12 +54,16 @@ export function SessionView({
   onSessionAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
-  const { machines, transcripts } = useAppState();
+  // Not drawn again for what this session does not show: the memory of the working servers, the hooks' events, other
+  // conversations.
+  const { m, t, agents } = useAppSelector((st) => ({
+    m: st.machines.find((x) => x.id === machine),
+    t: st.transcripts[transcriptKey(machine, sessionId)],
+    agents: showsAgents(st.machines),
+  }));
   const now = useNow();
   const headerShown = useSessionHeaderShown();
-  const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
-  const t = transcripts[transcriptKey(machine, sessionId)];
   // Messages sent from here that the conversation does not show yet.
   const sent = usePending(transcriptKey(machine, sessionId));
   // Gasho shows only the sessions it started.
@@ -106,7 +110,7 @@ export function SessionView({
               {/* A phone has the name and the state in its top bar (see App). */}
               <h1 className="hidden truncate text-lg font-semibold tracking-tight md:block">{sessionLabel(s)}</h1>
               <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                {showsAgents(machines) && <AgentMark agent={sessionAgent(s)} />}
+                {agents && <AgentMark agent={sessionAgent(s)} />}
                 <span className="truncate">
                   {m.name} · {s.cwd}
                 </span>

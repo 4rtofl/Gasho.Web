@@ -32,7 +32,7 @@ import { SELECTION_POPUP_ATTR, type TrackedSelection } from "@/lib/answer-select
 import { go, hrefOf, useRoute, type PagePanel, type Route, type SessionPanel, type WorktreeView } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { setSettingsSectionOpen, useSettingsSectionOpen } from "@/lib/settings-sections";
-import { useAppState } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { viewerShows } from "./definition";
@@ -198,11 +198,10 @@ export function PluginPagePanelView({ plugin, panel, docked, onClose }: { plugin
 
 export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: { machine: string; sessionId: string; panel: SessionPanel; docked: boolean; onClose: () => void }) {
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
-  const { machines } = useAppState();
+  const m = useAppSelector((st) => st.machines.find((x) => x.id === machine));
   const plugin = panel.plugin ?? "";
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
-  const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   const why = unavailable(info, part, errors, loading, synced);
   const Panel = part && Object.hasOwn(part.def.sessionPanels ?? {}, panel.id ?? "") ? part.def.sessionPanels?.[panel.id ?? ""] : undefined;
