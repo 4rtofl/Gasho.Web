@@ -188,10 +188,67 @@ const tree = StateField.define<Tree>({
   update: (value, tr) => (tr.docChanged ? parseMarkdown(tr.newDoc.toString()) : value),
 });
 
+/** What waits for the word being composed in an editor to be written (whenComposed), in the order asked. */
+const waiting = new WeakMap<EditorView, (() => void)[]>();
+const SETTLE = {};
+
+/**
+ * Runs what waits once CodeMirror has read what the input method wrote, and no word is being composed. CodeMirror reads
+ * it at its next measure (iOS's Safari has it read a frame late, as the input method there takes the word away and puts
+ * it back as the conversion ends): a transaction dispatched before then throws away what is not read yet, and the
+ * editor writes its old text and selection back over the word.
+ */
+function settle(view: EditorView) {
+  view.requestMeasure({
+    key: SETTLE,
+    read: () => null,
+    // Nothing may be dispatched while CodeMirror measures.
+    write: () => queueMicrotask(() => runWaiting(view)),
+  });
+}
+
+function runWaiting(view: EditorView) {
+  // Another word is begun (iOS ends a conversion of several parts, and begins it again, between them): after it.
+  if (view.compositionStarted) return;
+  const runs = waiting.get(view);
+  if (!runs) return;
+  waiting.delete(view);
+  for (const run of runs) run();
+}
+
+/**
+ * Runs `run`, which dispatches to the editor, at once, or, while a word is being composed in it, once the word is
+ * written: a change made by the page while the input method is writing breaks the conversion (on iOS the word stays
+ * selected, or is not converted). Needs `composedWaits` in the editor.
+ */
+export function whenComposed(view: EditorView, run: () => void): void {
+  const runs = waiting.get(view);
+  if (!runs && !view.compositionStarted) return run();
+  if (runs) runs.push(run);
+  else waiting.set(view, [run]);
+  settle(view);
+}
+
+/** Runs what waits for a composition (whenComposed) once it ends. */
+export const composedWaits: Extension = [
+  ViewPlugin.define(() => ({}), {
+    eventObservers: {
+      compositionend: (_e, view) => {
+        if (waiting.has(view)) settle(view);
+      },
+    },
+  }),
+  // A composition that CodeMirror ends without a compositionend (when the browser leaves it out), or that ended before
+  // what waits was asked for.
+  EditorView.updateListener.of((u) => {
+    if (waiting.has(u.view) && !u.view.compositionStarted) settle(u.view);
+  }),
+];
+
 const preview = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
-    /** The looks were kept through a composition, and are to be made again (at the update that ends it). */
+    /** The looks were kept through a composition, and are to be made again (once it has ended). */
     stale = false;
     constructor(view: EditorView) {
       this.decorations = this.make(view);
@@ -201,8 +258,10 @@ const preview = ViewPlugin.fromClass(
     }
     update(u: ViewUpdate) {
       // While a word is being composed (Japanese), the text around it is left as it is drawn, so that the editor does
-      // not change the page next to what the input method is writing.
-      if (u.view.composing) {
+      // not change the page next to what the input method is writing. Until the composition has ended for good: iOS
+      // ends a conversion of several parts and begins it again between them, with no word changed yet (composing is
+      // false, compositionStarted true).
+      if (u.view.composing || (this.stale && u.view.compositionStarted)) {
         this.decorations = this.decorations.map(u.changes);
         this.stale = true;
       } else if (this.stale || u.docChanged || u.selectionSet || u.focusChanged) {
@@ -215,11 +274,11 @@ const preview = ViewPlugin.fromClass(
     decorations: (p) => p.decorations,
     eventObservers: {
       // When the composed text came in before the composition ended, no update may come after it, and the looks would
-      // stay as they were until the next key. This runs before CodeMirror marks the composition ended, and an empty
-      // transaction is dispatched as view.update([]) does not update the plugins.
+      // stay as they were until the next key. An empty transaction is dispatched, as view.update([]) does not update
+      // the plugins: once the word is written (whenComposed), not at once.
       compositionend(_e, view) {
-        setTimeout(() => {
-          if (this.stale && !view.composing) view.dispatch({});
+        whenComposed(view, () => {
+          if (this.stale && view.plugin(preview) === this) view.dispatch({});
         });
       },
     },
@@ -227,7 +286,7 @@ const preview = ViewPlugin.fromClass(
 );
 
 /** The marks hidden and the text styled, as in the conversation. Left out for a shell command. */
-export const markdownLooks: Extension = [tree, preview];
+export const markdownLooks: Extension = [tree, preview, composedWaits];
 
 const MONO = "var(--font-mono, ui-monospace, monospace)";
 

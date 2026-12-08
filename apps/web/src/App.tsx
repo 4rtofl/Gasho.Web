@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, BookOpen, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, CircleUserRound, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import { GasshoOverlay } from "@/components/gassho";
@@ -19,6 +19,9 @@ import { LaunchMenu } from "@/components/launch-menu";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
 import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
+import { AccountsButton } from "@/components/accounts";
+import { needsLogin } from "@/lib/accounts";
+import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
 import { hubUpdateToTell } from "@/lib/server-update";
@@ -57,6 +60,8 @@ import {
   notificationShown,
   rememberedOf,
   repoChoices,
+  // session-list has a shownSessions of its own (the rows of a category).
+  shownSessions as listedSessions,
   sessionDot,
   sessionToOpen,
   unreadSessions,
@@ -401,7 +406,7 @@ export function App() {
     setHeldWorktrees(on && shownGrouping && groupings.mode.kind === "grouped" ? holdWorktreeList(shownGrouping, worktreeCategories) : null);
   };
   const openKey = route.name === "session" ? sessionKey(route.machine, route.sessionId) : undefined;
-  const shownByKey = new Map(machines.flatMap((m) => m.sessions.filter((s) => s.managed).map((s) => [sessionKey(m.id, s.sessionId), { m, s }] as const)));
+  const shownByKey = new Map(machines.flatMap((m) => listedSessions(m).map((s) => [sessionKey(m.id, s.sessionId), { m, s }] as const)));
   const listWorktrees = new Map(listContext.worktrees.map((w) => [w.key, w]));
   const folded = new Set(listPrefs.folded ?? []);
   // "＋" of a category: a session in its worktree's folder, at once (as the "＋" after a worktree's tabs). When it does
@@ -724,6 +729,8 @@ export function App() {
         // The plugins that the catalog has a newer version of, or no longer lists.
         { id: "plugins", label: "プラグイン", icon: <Puzzle />, badge: updateCount(plugins, catalog) + notInCatalog(plugins, catalog).size || undefined },
         { id: "settings", label: "設定", icon: <Settings /> },
+        // A phone's: a computer has the アカウント button at the sidebar's foot.
+        ...(desktop ? [] : [{ id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: needsLogin(machines) ? "要ログイン" : undefined }]),
       ],
     },
     listMode.kind === "gasho" ? worktreeSection : categorySection,
@@ -740,7 +747,7 @@ export function App() {
         : route.name;
   // A row of the sidebar opened (pressed, moved to with ⌥⌘↑↓, or picked from ⌘K).
   const openItem = (id: string) => {
-    if (id === "home" || id === "devices" || id === "settings" || id === "plugins") return go({ name: id });
+    if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "accounts") return go({ name: id });
     const item = pluginItems.find((i) => i.id === id);
     if (item) return go({ name: "plugin", plugin: item.plugin, page: item.page.id, params: item.page.params ?? {} });
     // A session's row of the plugin's categories.
@@ -874,6 +881,7 @@ export function App() {
           if (inside || !mobileOpen) holdList(inside);
         }}
         header={<Brand away={gassho !== null} onGassho={setGassho} />}
+        footer={desktop ? <AccountsButton /> : undefined}
       />
       <div className="flex min-w-0 flex-1 flex-col pt-(--safe-top)">
         {/* The Gasho server serves a new build of the screen, and this page did not reload itself: something is being written in it. */}
@@ -946,6 +954,7 @@ export function App() {
               {route.name === "devices" && <DevicesView />}
               {route.name === "settings" && <SettingsView />}
               {route.name === "plugins" && <PluginsView />}
+              {route.name === "accounts" && <AccountsView />}
               {/* The page stays where it is while its panel opens beside it, so it keeps its state and its scroll. */}
               {route.name === "plugin" && (desktop || !pagePanel) && <PluginPageView plugin={route.plugin} page={route.page} params={route.params} />}
               {route.name === "plugin" && !desktop && pagePanel && (
