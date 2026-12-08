@@ -1,0 +1,233 @@
+// Antigravity (agy acp, 4rtofl/Gasho.Epic#79), the third agent beside Claude Code and Codex: picked from a "＋"'s menu
+// and the launch form, its sessions marked and named as its own, and what to do where it cannot be used. First with a
+// fake gasho-daemon that says what it has; then with the Rust gasho-daemon, which runs the fake agy (harness/bin/agy.ts,
+// the Agent Client Protocol in the shapes agy 1.5.26 gave): talking, answering its permission and its question,
+// stopping it, renaming and removing it. The tests never run a real agy.
+import type { Page } from "@playwright/test";
+import type { AgentInfo } from "@gasho/protocol";
+import { type GashoHub, runsRust } from "../harness/index.ts";
+import { chatBox, expect, test } from "./fixtures.ts";
+import { CATEGORIES_PLUGIN, launches, openHome, started } from "./launch-helpers.ts";
+
+const agy = (extra: Partial<AgentInfo> = {}): AgentInfo => ({
+  status: "available",
+  version: "1.5.26",
+  canLaunch: true,
+  operations: ["effort", "files", "skills"],
+  ...extra,
+});
+
+/**
+ * Skips the test where the Gasho server does not relay Antigravity: one older than 4rtofl/Gasho.Hub#71 leaves it out of
+ * what a working server has (its agentsOf). Told by the row of the working server `name` on the 端末 screen, which says
+ * how its Antigravity is once it is relayed.
+ */
+async function needsRelay(page: Page, name: string): Promise<void> {
+  await page.goto("/#/devices/updates");
+  const row = page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+  await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
+  const relayed = await row
+    .getByText(/^Antigravity /)
+    .first()
+    .waitFor({ timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+  test.skip(!relayed, "Antigravity を中継する gasho-hub（4rtofl/Gasho.Hub#71 から。GASHO_E2E_HUB_BIN）が要る");
+}
+
+/** The first Gasho server that relays Antigravity (4rtofl/Gasho.Hub#101): the screen tells it by this version. */
+const ANTIGRAVITY_HUB_VERSION = "1.27.2";
+
+/** Whether version `a` (major.minor.patch) is `b` or later. */
+const atLeast = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
+  const d = [0, 1, 2].map((i) => (x![i] ?? 0) - (y![i] ?? 0)).find((n) => n !== 0);
+  return (d ?? 0) >= 0;
+};
+
+/** The launch form of the home screen, opened once it tells `machines` working servers. */
+async function openForm(page: Page, machines?: number) {
+  if (machines === undefined) await page.goto("/");
+  else await openHome(page, machines);
+  await page.getByRole("main").getByRole("button", { name: "新しいセッション", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("heading", { name: "新しいセッションを起動する" })).toBeVisible();
+  return page.getByRole("main");
+}
+
+test.describe("カテゴリーの「＋」", () => {
+  test.use({ hubOptions: { plugins: [CATEGORIES_PLUGIN] } });
+
+  test("＋のメニューで Antigravity を選ぶと、Antigravity のセッションが起動し、印と呼び名が Antigravity になる", async ({ page, hub, isMobile }) => {
+    test.skip(isMobile, "右クリックのメニュー");
+    const daemon = await hub.fakeDaemon({
+      name: "mac",
+      capabilities: { agents: { antigravity: agy() } },
+      repos: [{ path: "/work/app", worktrees: [{ path: "/work/app", branch: "main" }] }],
+    });
+    daemon.handle("session.launch", (msg) => started(daemon, msg, {}, { agent: msg.agent, name: "Antigravity の作業" }));
+    await needsRelay(page, "mac");
+    await openHome(page, 1);
+    const plus = page.getByRole("navigation", { name: "メニュー" }).getByRole("button", { name: /^main で新しいセッションを起動/ });
+    await expect(plus).toHaveAttribute("title", /：Claude Code（右クリックか長押しで、エージェントを選べます）$/);
+    await plus.click({ button: "right" });
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveText(["Claude Code", "Antigravity"]);
+    await menu.getByRole("menuitem", { name: "Antigravity" }).click();
+    await expect(chatBox(page)).toBeVisible();
+    expect(launches(daemon).map((m) => m.agent)).toEqual(["antigravity"]);
+    // Its mark, named for screen readers, beside its name in the sidebar and above its conversation.
+    await expect(page.getByRole("main").getByRole("img", { name: "Antigravity" }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "メニュー" }).getByRole("img", { name: "Antigravity" })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("antigravity-session.png") });
+  });
+});
+
+test.describe("偽の gasho-daemon", () => {
+
+  test("起動フォームで Antigravity を選んで起動する。ログインしていない working server では選べず、ログインのコマンドを出す", async ({ page, hub }) => {
+    const ok = await hub.fakeDaemon({ name: "mac", capabilities: { folders: ["/work/a"], agents: { antigravity: agy() } } });
+    await hub.fakeDaemon({ name: "linux", capabilities: { folders: ["/work/b"], agents: { antigravity: agy({ status: "loginRequired" }) } } });
+    ok.handle("session.launch", (msg) => started(ok, msg, {}, { agent: msg.agent }));
+    await needsRelay(page, "linux");
+    const dialog = await openForm(page, 2);
+    await dialog.getByRole("combobox", { name: "working server" }).selectOption({ label: "linux" });
+    const agent = dialog.getByRole("combobox", { name: /^エージェント/ });
+    await expect(agent.getByRole("option", { name: "Antigravity" })).toHaveJSProperty("disabled", true);
+    await expect(dialog.getByText("linux で agy acp --login を実行すると使えます。")).toBeVisible();
+
+    await dialog.getByRole("combobox", { name: "working server" }).selectOption({ label: "mac" });
+    await agent.selectOption("antigravity");
+    await expect(dialog.getByPlaceholder("空なら、最初のメッセージから付けます")).toBeVisible();
+    await dialog.getByRole("button", { name: "起動する", exact: true }).click();
+    await expect(chatBox(page)).toBeVisible();
+    expect(launches(ok).map((m) => m.agent)).toEqual(["antigravity"]);
+  });
+
+  test("端末の画面に、Antigravity の状態と、ログインのコマンドが出る", async ({ page, hub }) => {
+    await hub.fakeDaemon({ name: "login", version: "1.24.1", capabilities: { agents: { antigravity: agy({ status: "loginRequired" }) } } });
+    await needsRelay(page, "login");
+    const row = page.getByRole("listitem").filter({ has: page.getByText("login", { exact: true }) });
+    await expect(row).toContainText("Antigravity 1.5.26：ログインしていません");
+    await expect(row).toContainText("agy acp --login");
+  });
+
+  test("agy が無い working server では、Antigravity を中継する Gasho サーバー（1.27.2 から）なら agy の入れ方を、古い Gasho サーバーなら更新を出す", async ({ page, hub }) => {
+    // A gasho-daemon that knows Antigravity and did not find agy lists none; an older Gasho server leaves it out anyway.
+    await hub.fakeDaemon({ name: "none", version: "1.24.1", capabilities: { agents: {} } });
+    await page.goto("/#/devices/updates");
+    const version = (await page.getByText(/^gasho-hub \d/).textContent())!.replace("gasho-hub ", "");
+    const relays = atLeast(version, ANTIGRAVITY_HUB_VERSION);
+    const row = page.getByRole("listitem").filter({ has: page.getByText("none", { exact: true }) });
+    await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
+    if (relays) {
+      await expect(row).toContainText("Antigravity：agy が見つかりません");
+      await expect(row).toContainText("Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます");
+      await expect(row).not.toContainText("Gasho サーバーが古い");
+    } else {
+      await expect(row).toContainText("Antigravity：Gasho サーバーが古いため、使えません");
+      await expect(row).toContainText(`Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新してください`);
+      await expect(row).not.toContainText("agy が見つかりません");
+    }
+    await page.screenshot({ path: test.info().outputPath(`antigravity-devices-${relays ? "relays" : "old-hub"}.png`) });
+  });
+});
+
+test.describe("本物の gasho-daemon と偽の agy", () => {
+  test.skip(!runsRust("daemon"), "Antigravity を動かす Rust 版の gasho-daemon（1.23.2 から。GASHO_E2E_DAEMON_BIN）が要る");
+
+  /** Starts a session of Antigravity from the launch form, named `name`, and waits until its chat box shows. */
+  async function launchAntigravity(page: Page, name: string): Promise<void> {
+    const dialog = await openForm(page);
+    await dialog.getByRole("combobox", { name: /^エージェント/ }).selectOption("antigravity");
+    await dialog.getByLabel(/^名前/).fill(name);
+    await dialog.getByRole("button", { name: "起動する", exact: true }).click();
+    await expect(chatBox(page)).toBeVisible({ timeout: 30_000 });
+  }
+
+  async function say(page: Page, text: string): Promise<void> {
+    await chatBox(page).fill(text);
+    await page.getByRole("button", { name: "送信" }).click();
+  }
+
+  /** The methods of the Agent Client Protocol gasho-daemon sent the fake agy, oldest first. */
+  async function sent(hub: GashoHub): Promise<string[]> {
+    const fs = await import("node:fs/promises");
+    const text = await fs.readFile(`${hub.home}/.gasho-e2e/agy.acp.jsonl`, "utf8").catch(() => "");
+    return text
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => (JSON.parse(l) as { m: { method?: string } }).m.method ?? "")
+      .filter(Boolean);
+  }
+
+  test("画面から起動し、発言と応答、権限の許可と拒否、質問への回答、割り込み、名前の変更、削除ができる", async ({ page, hub, isMobile }) => {
+    test.skip(isMobile, "タブの右クリックのメニュー");
+    test.slow();
+    await hub.startDaemon({ name: "real", folders: ["work/gasho"], antigravity: true });
+    await needsRelay(page, "real");
+    await expect(page.getByText("Antigravity 1.5.26：使えます")).toBeVisible();
+    await launchAntigravity(page, "ACP の試験");
+    await expect(page.getByRole("main").getByRole("img", { name: "Antigravity" }).first()).toBeVisible();
+    // Neither Claude Code's models nor its effort levels.
+    await expect(page.getByRole("button", { name: /^モデル：/ })).toHaveCount(0);
+
+    await say(page, "はじめの発言");
+    await expect(page.getByText("応答：はじめの発言")).toBeVisible();
+
+    // Only allow and deny: agy offers no "always".
+    await say(page, "権限を許可して");
+    await expect(page.getByRole("button", { name: "許可", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /今後も許可/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "許可", exact: true }).click();
+    await expect(page.getByText("許可を受けました")).toBeVisible();
+    await say(page, "権限を拒否して");
+    await page.getByRole("button", { name: "拒否", exact: true }).click();
+    await expect(page.getByText("拒否を受けました")).toBeVisible();
+
+    await say(page, "質問して");
+    await expect(page.getByText("Antigravity からの質問")).toBeVisible();
+    await page.getByRole("radio", { name: /^B/ }).check();
+    await page.getByRole("button", { name: "回答する" }).click();
+    await expect(page.getByText("答え：B")).toBeVisible();
+
+    // Stopped while it writes: the button that sends turns into 停止 once the chat box is empty.
+    await say(page, "長く書いて");
+    await page.getByRole("button", { name: "停止" }).click();
+    await expect.poll(() => sent(hub)).toContain("session/cancel");
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+
+    // Renamed in Gasho only: agy is told nothing.
+    // From the menu of the session's tab, which names its agent before its name.
+    const nav = page.getByRole("navigation", { name: "この worktree のセッション" });
+    await nav.getByRole("button", { name: "Antigravity ACP の試験" }).click({ button: "right" });
+    await page.getByRole("menu").getByRole("menuitem", { name: "名前を変更…" }).click();
+    const rename = page.getByRole("dialog", { name: /名前/ });
+    await expect(rename).toContainText("Gasho での名前を変えます。Antigravity の会話の題名は、そのまま残ります。");
+    await rename.getByRole("textbox", { name: "名前" }).fill("新しい名前");
+    await rename.getByRole("button", { name: "変更する" }).click();
+    await expect(nav.getByRole("button", { name: "Antigravity 新しい名前" })).toBeVisible();
+
+    // Removed from Gasho: agy closes the conversation, and keeps it.
+    await nav.getByRole("button", { name: "Antigravity 新しい名前" }).click({ button: "right" });
+    await page.getByRole("menu").getByRole("menuitem", { name: "削除…" }).click();
+    const remove = page.getByRole("alertdialog", { name: "セッションを削除しますか？" });
+    await expect(remove).toContainText("「新しい名前」を Gasho の一覧から外します。");
+    await expect(remove).toContainText("会話は real の Antigravity に残ります。");
+    await remove.getByRole("button", { name: "削除する" }).click();
+    await expect(nav.getByRole("button", { name: "Antigravity 新しい名前" })).toHaveCount(0);
+    await expect.poll(() => sent(hub)).toContain("session/close");
+  });
+
+  test("ログインしていない agy では、Antigravity を選べず、working server で実行するコマンドを出す", async ({ page, hub }) => {
+    await hub.agy.set({ loggedIn: false });
+    await hub.startDaemon({ name: "real", folders: ["work/gasho"], antigravity: true });
+    await needsRelay(page, "real");
+    await expect(page.getByText("Antigravity 1.5.26：ログインしていません")).toBeVisible();
+    await expect(page.getByText("agy acp --login", { exact: true })).toBeVisible();
+    const dialog = await openForm(page);
+    await expect(dialog.getByRole("combobox", { name: /^エージェント/ }).getByRole("option", { name: "Antigravity" })).toHaveJSProperty("disabled", true);
+    await expect(dialog.getByText("real で agy acp --login を実行すると使えます。")).toBeVisible();
+    // gasho-daemon asked agy whether it is logged in, and started no conversation.
+    expect((await hub.agy.calls()).map((c) => c.args[0])).not.toContain("acp");
+  });
+});

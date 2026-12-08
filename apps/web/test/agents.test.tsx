@@ -5,6 +5,7 @@ import type { AgentInfo, MachineInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { LaunchMenu } from "@/components/launch-menu";
 import { useWorktreeLaunch } from "@/components/session-tabs";
+import { showNotice, useNotice } from "@/lib/notice";
 import { canDo, codexOffered, codexProblem, launchAgentFor, launchTitle, nextModel, ownModelSwitch, showsAgents } from "@/lib/agents";
 import type { WorktreeSessions } from "@/lib/sessions";
 import type { LaunchInitial } from "@/views/launch";
@@ -113,6 +114,18 @@ test("a \"＋\" sends the default agent, and the one picked from its menu instea
   act(() => void result.current.launch("claude"));
   await waitFor(() => expect(hub.commands().length).toBe(before + 1));
   expect(hub.commands().at(-1)).not.toHaveProperty("agent");
+});
+
+test("a session a \"＋\" starts without a default its agent does not offer says why at the top of the screen", async () => {
+  const m = withCodex();
+  const hub = await connectHub({ machines: [m], server: server("codex") });
+  const { result } = renderHook(() => ({ launcher: useWorktreeLaunch(worktree(m), () => undefined), notice: useNotice() }));
+  act(() => void result.current.launcher.launch());
+  await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.launch", agent: "codex" }));
+  const why = "既定のモデル「gpt-gone」は、この working server の Codex にないため、使わずに起動しました。";
+  await act(() => hub.answer({ ok: true, sessionId: "s1", warning: why }));
+  await waitFor(() => expect(result.current.notice).toBe(why));
+  act(() => showNotice(undefined));
 });
 
 test("with Codex as the default, Claude Code picked from the menu goes on as Claude Code after the question about trust", async () => {

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import Markdown from "react-markdown";
@@ -8,7 +8,7 @@ import { App } from "@/App";
 import { Transcript } from "@/components/transcript";
 import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
-import { transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
+import { getAppState, KEEP_HIDDEN_MS, loadTranscript, showTranscript, transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
 
 // Counted, to tell which rows were drawn again: react-markdown parses a text each time it is drawn, and each row of an
@@ -287,4 +287,52 @@ test("a row that throws while drawing says so in its place, and the other rows a
   expect(screen.getAllByText("この行を表示できません")).toHaveLength(1);
   expect(screen.getByText("まえ")).toBeTruthy();
   expect(screen.getByText("あと")).toBeTruthy();
+});
+
+test("the page tells the Gasho server which conversations it shows, forgets one a minute after it is no longer shown, and reloads only those shown when it connects again", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1"), session("s2")])] });
+  const watched = (sent: { type: string }[] = hub.sent) => sent.filter((m) => m.type === "transcript.watch").at(-1);
+  const open = async (sessionId: string) => {
+    const end = showTranscript("m1", sessionId);
+    loadTranscript("m1", sessionId);
+    await hub.say({ type: "transcript.page", machine: "m1", sessionId, entries: [said("assistant", sessionId)], start: 0, total: 1 });
+    return end;
+  };
+  const loaded = () => Object.keys(getAppState().transcripts);
+  const [s1, s2] = [transcriptKey("m1", "s1"), transcriptKey("m1", "s2")];
+
+  const endS1 = await open("s1");
+  // Said before the page is asked for: what is added after it was read reaches this page.
+  expect(hub.sent.map((m) => m.type).slice(-2)).toEqual(["transcript.watch", "transcript.get"]);
+  expect(watched()).toEqual({ type: "transcript.watch", sessions: [{ machine: "m1", sessionId: "s1" }] });
+  const endS2 = await open("s2");
+  expect(watched()).toEqual({ type: "transcript.watch", sessions: [{ machine: "m1", sessionId: "s1" }, { machine: "m1", sessionId: "s2" }] });
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    act(() => {
+      endS1();
+      endS2();
+    });
+    expect(watched()).toEqual({ type: "transcript.watch", sessions: [] });
+    // s2 is shown again before its minute is over: kept.
+    const againS2 = showTranscript("m1", "s2");
+    act(() => vi.advanceTimersByTime(KEEP_HIDDEN_MS - 1));
+    expect(loaded()).toEqual([s1, s2]);
+    act(() => vi.advanceTimersByTime(1));
+    expect(loaded()).toEqual([s2]);
+
+    vi.useRealTimers();
+    // s1 is read again and closed: kept for its minute, but not read again on the new connection.
+    await open("s1").then((end) => act(() => end()));
+    expect(loaded()).toEqual([s2, s1]);
+    hub.drop();
+    const sent = await hub.reopen();
+    expect(watched(sent)).toEqual({ type: "transcript.watch", sessions: [{ machine: "m1", sessionId: "s2" }] });
+    expect(sent.filter((m) => m.type === "transcript.get")).toEqual([{ type: "transcript.get", machine: "m1", sessionId: "s2", before: undefined, limit: expect.any(Number) }]);
+    expect(sent.findIndex((m) => m.type === "transcript.watch")).toBeLessThan(sent.findIndex((m) => m.type === "transcript.get"));
+    againS2();
+  } finally {
+    vi.useRealTimers();
+  }
 });

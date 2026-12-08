@@ -58,7 +58,7 @@ class FakeSocket {
 }
 
 /** What the Gasho server answers itself, with server.result. */
-const SERVER_REQUESTS = new Set<ClientToHub["type"]>(["hub.update", "defaultAgent.set", "defaultEffort.set", "worktree.name"]);
+const SERVER_REQUESTS = new Set<ClientToHub["type"]>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "worktree.name"]);
 
 export interface Hub {
   /** The URL the page's WebSocket was opened to. */
@@ -76,8 +76,11 @@ export interface Hub {
   answer(result: CommandResult, request?: ClientToHub): Promise<void>;
   /** Closes the page's connection, as a network that lost it. */
   drop(): void;
-  /** Opens the connection the page makes again after drop() (its back-off is 1 s). The functions above keep to the first one. */
-  reopen(): Promise<void>;
+  /**
+   * Opens the connection the page makes again after drop() (its back-off is 1 s): what the page sent on it. The functions
+   * above keep to the first one.
+   */
+  reopen(): Promise<ClientToHub[]>;
 }
 
 /**
@@ -120,6 +123,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {},
         next.readyState = FakeSocket.OPEN;
         next.onopen?.();
       });
+      return next.sent;
     },
     answer(result, request = socket.sent.findLast((m) => "requestId" in m)) {
       if (!request || !("requestId" in request)) throw new Error("no request was sent");

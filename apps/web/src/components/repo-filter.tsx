@@ -1,12 +1,14 @@
-// The repositories the sidebar's worktrees are narrowed to, checked in a menu at the right of their title. When plugins
-// offer groupings of the worktrees (docs/plugins.md, P18), the menu also picks one of them, or none. It also opens the
+// The repositories the sidebar's worktrees are narrowed to, checked in a menu at the right of their title. The menu
+// also picks a grouping of the worktrees: none, Gasho's own, or one a plugin offers (docs/plugins.md, P18). It also opens the
 // dialog that registers repositories with a working server (repos-dialog). Under "表示", it turns on or off the nesting
 // of the worktrees under those they were started from (lib/worktree-nesting). While a plugin's categories list the
 // sessions instead (P17), they need no narrowing: a button opens that dialog alone. Beside the menu, a button opens the
 // dialog that clones a repository (clone-repo-dialog).
 //
 // The menu is a column as tall as the window allows: the repositories' rows, under "すべて", scroll in a box of about
-// eight rows, which shrinks further on a low window; the sections below them (Section) always show whole.
+// eight rows, which shrinks further on a low window; the sections below them (Section) always show whole. On a computer
+// it opens at the right of the button, where it has the window's whole height (4rtofl/Gasho#299: with the groupings,
+// below the button it no longer fits a low window); in the phone's drawer, below it.
 import { BookOpen, FolderGit2, ListFilter } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useRef, type FocusEvent, type ReactNode } from "react";
@@ -71,6 +73,7 @@ export function RepoFilter({
   onGroup,
   nested,
   onNest,
+  beside = false,
 }: {
   choices: RepoChoice[];
   /** The repositories the worktrees are narrowed to, of choices; none: all of them. */
@@ -80,7 +83,7 @@ export function RepoFilter({
   onRegister: () => void;
   /** Name each repository's working server too (there are several). */
   machineNames: boolean;
-  /** The groupings of the worktrees that the plugins offer; none: the menu does not offer "分け方". */
+  /** The groupings of the worktrees offered (Gasho's own, then the plugins'); none: the menu does not offer "分け方". */
   groupings?: GroupingOption[];
   /** The key of the grouping in use; undefined: "分けない". */
   grouping?: string;
@@ -88,6 +91,8 @@ export function RepoFilter({
   /** Whether the worktrees are nested under those they were started from ("worktree を入れ子にする"). */
   nested: boolean;
   onNest: (on: boolean) => void;
+  /** Open the menu at the right of the button (on a computer), not below it. */
+  beside?: boolean;
 }) {
   // The dialog opens once the menu has closed and given the focus back to the button: the dialog then gives it back
   // there too once it closes.
@@ -112,7 +117,8 @@ export function RepoFilter({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          align="end"
+          side={beside ? "right" : "bottom"}
+          align={beside ? "start" : "end"}
           sideOffset={4}
           collisionPadding={8}
           className={cn(MENU, "flex max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-y-auto")}

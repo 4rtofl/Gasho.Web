@@ -7,6 +7,7 @@ import type { Locator, Page } from "@playwright/test";
 import { catalogAnswer, gashoVersion, npmLatestAnswer } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { drag, frames, pointOn, REPO, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
+import { keepsHeadings } from "./plugin-helpers.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -215,12 +216,12 @@ test.describe("絞り込み", () => {
     await page.goto("/");
     let nav = await sidebar(page, isMobile);
     await expect(nav.getByText("worktree", { exact: true })).toBeVisible();
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
     await page.getByRole("menuitemcheckbox", { name: "notes" }).click();
     await page.getByRole("menuitemcheckbox", { name: "gasho" }).click();
     await closeMenu(page);
     await expect(nav.getByText("worktree · gasho、notes", { exact: true })).toBeVisible();
-    await nav.getByRole("button", { name: "リポジトリで絞り込む（gasho、notes）" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方（絞り込み：gasho、notes）" }).click();
     await page.getByRole("menuitemcheckbox", { name: "notes" }).click();
     await closeMenu(page);
     await expect(nav.getByText("worktree · gasho", { exact: true })).toBeVisible();
@@ -231,7 +232,7 @@ test.describe("絞り込み", () => {
     nav = await sidebar(page, isMobile);
     await expect(nav.getByText("worktree · gasho", { exact: true })).toBeVisible();
     expect(await rowLabels(nav)).toHaveLength(2);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む（gasho）" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方（絞り込み：gasho）" }).click();
     await page.getByRole("menuitemcheckbox", { name: "すべて" }).click();
     await closeMenu(page);
     await expect(nav.getByText("worktree", { exact: true })).toBeVisible();
@@ -253,7 +254,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: manyRepos() });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
     const menu = page.getByRole("menu");
     const box = menu.getByRole("group", { name: "リポジトリ" });
     await expect(box.getByRole("menuitemcheckbox")).toHaveCount(21);
@@ -276,7 +277,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: manyRepos() });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).focus();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).focus();
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
     const box = menu.getByRole("group", { name: "リポジトリ" });
@@ -302,11 +303,15 @@ test.describe("絞り込み", () => {
     await shown("repo-12");
     for (let n = 13; n <= 21; n++) await move("ArrowDown", repo(n));
     await shown("repo-21");
-    // Past the last row, "worktree を入れ子にする" and "リポジトリを登録・解除…", always shown.
+    // Past the last row, the groupings (「手で決めた状態」 too with a Gasho server that keeps headings), "worktree を入れ子にする"
+    // and "リポジトリを登録・解除…", always shown.
+    const groupings = ["分けない", "リポジトリごと", "作業中・待機中", ...(keepsHeadings() ? ["手で決めた状態"] : [])];
+    for (const name of groupings) await move("ArrowDown", menu.getByRole("menuitemradio", { name }));
     const nest = menu.getByRole("menuitemcheckbox", { name: "worktree を入れ子にする" });
     await move("ArrowDown", nest);
     await move("ArrowDown", menu.getByRole("menuitem", { name: "リポジトリを登録・解除…" }));
     await move("ArrowUp", nest);
+    for (const name of groupings.toReversed()) await move("ArrowUp", menu.getByRole("menuitemradio", { name }));
     await move("ArrowUp", repo(21));
     await shown("repo-21");
     await page.keyboard.press("Home");
@@ -325,7 +330,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: manyRepos() });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+    await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
     const menu = page.getByRole("menu");
     const box = menu.getByRole("group", { name: "リポジトリ" });
     const m = await edges(menu);
@@ -347,7 +352,7 @@ test.describe("絞り込み", () => {
       await hub.fakeDaemon({ sessions: manyRepos() });
       await page.goto("/");
       const nav = await sidebar(page, true);
-      await nav.getByRole("button", { name: "リポジトリで絞り込む" }).click();
+      await nav.getByRole("button", { name: "絞り込みと分け方" }).click();
       const menu = page.getByRole("menu");
       const box = menu.getByRole("group", { name: "リポジトリ" });
       await expect(box.getByRole("menuitemcheckbox", { name: "repo-01" })).toBeVisible();
@@ -382,7 +387,7 @@ test.describe("絞り込み", () => {
     await hub.fakeDaemon({ sessions: [worktreeSession("g1", { branch: "feat/g1" })] });
     await page.goto("/");
     const nav = await sidebar(page, isMobile);
-    const filter = nav.getByRole("button", { name: "リポジトリで絞り込む" });
+    const filter = nav.getByRole("button", { name: "絞り込みと分け方" });
     await filter.click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -473,31 +478,35 @@ test.describe("幅（PC）", () => {
 });
 
 test.describe("畳む・開く", () => {
-  test("PC の幅では ⌘B・Ctrl+B と「畳む」ボタンで畳んで開き、畳むとアイコンとツールチップになる", async ({ page, isMobile }) => {
+  test("PC の幅では ⌘B・Ctrl+B と ⌘K のパレットで畳んで開き、畳むとアイコンとツールチップになる。下には「畳む」の代わりに「アカウント」がある", async ({ page, isMobile }) => {
     test.skip(isMobile, "畳めるのは PC の幅のサイドバーだけ（スマホはドロワーの試験で試す）");
     await page.goto("/");
-    const toggle = (name: string) => page.getByRole("button", { name });
     const aside = page.getByRole("navigation", { name: "メニュー" }).locator("xpath=../..");
     const tip = page.getByRole("tooltip");
-    await expect(toggle("サイドバーを畳む")).toContainText("⌘B");
+    const account = page.getByRole("button", { name: "アカウント", exact: true });
+    await expect(account).toBeVisible();
+    await expect(page.getByRole("button", { name: /サイドバーを畳む/ })).toHaveCount(0);
 
     await page.keyboard.press("Meta+b");
-    await expect(toggle("サイドバーを開く")).toBeVisible();
     await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(56);
     await expect(page.getByText("Gasho", { exact: true })).toHaveCount(0);
-    // Named by their tooltips.
+    // Named by their tooltips, the アカウント button too.
     await page.getByRole("button", { name: "ホーム", exact: true }).hover();
     await expect(tip).toHaveText("ホーム");
-    await toggle("サイドバーを開く").hover();
-    await expect(tip).toHaveText("開く");
+    await account.hover();
+    await expect(tip).toHaveText("アカウント");
 
     await page.keyboard.press("Control+b");
-    await expect(toggle("サイドバーを畳む")).toBeVisible();
     await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(248);
-    await toggle("サイドバーを畳む").click();
-    await expect(toggle("サイドバーを開く")).toBeVisible();
-    await toggle("サイドバーを開く").click();
-    await expect(toggle("サイドバーを畳む")).toBeVisible();
+    await expect(account).toContainText("アカウント");
+
+    // ⌘K's palette.
+    await page.keyboard.press("Meta+k");
+    await page.getByRole("option", { name: /サイドバーを畳む/ }).click();
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(56);
+    await page.keyboard.press("Meta+k");
+    await page.getByRole("option", { name: /サイドバーを開く/ }).click();
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(248);
   });
 });
 
@@ -537,5 +546,15 @@ test.describe("ドロワー（スマホ）", () => {
     await drawer.getByRole("button", { name: /^設定/ }).click();
     await expect(drawer).toHaveCount(0);
     await expect(page).toHaveURL(/#\/settings$/);
+
+    // 設定 の下の アカウント: the accounts screen (a computer has the button at the sidebar's foot instead).
+    await open();
+    const items = await drawer.getByRole("navigation", { name: "メニュー" }).getByRole("button").allInnerTexts();
+    const at = items.findIndex((t) => t.startsWith("設定"));
+    expect(items[at + 1]).toMatch(/^アカウント/);
+    await drawer.getByRole("button", { name: /^アカウント/ }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/accounts$/);
+    await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
   });
 });

@@ -116,6 +116,54 @@ test("the grouping picked is saved when it changes, not when the one saved (in a
   assert.equal(s.items.get("gasho.worktreeGrouping"), JSON.stringify({ plugin: "p", grouping: "repo" }));
 });
 
+test("Better WorktreeList's grouping picked, and the order and folding kept of it, are Gasho's own grouping's", async () => {
+  const kept = JSON.stringify({ categories: ["waiting", "busy"], folded: ["busy"] });
+  const s = storage({
+    "gasho.worktreeGrouping": JSON.stringify({ plugin: "better-worktree-list", grouping: "status" }),
+    "gasho.worktreeGrouping.better-worktree-list/status": kept,
+    "gasho.worktreeGrouping.better-worktree-list/repo": JSON.stringify({ folded: ["x"] }),
+    "gasho.worktreeGrouping.@gasho/repo": JSON.stringify({ folded: ["y"] }),
+  });
+  const { chooseGrouping, groupingChoice, takeOverGroupingPrefs } = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
+  assert.deepEqual(groupingChoice(), { plugin: "@gasho", grouping: "status" });
+  // Picking it again writes nothing: it is the one picked.
+  chooseGrouping({ plugin: "@gasho", grouping: "status" });
+  assert.equal(s.writes.length, 0);
+  // The plugin's order and folding move to Gasho's grouping, once.
+  takeOverGroupingPrefs("@gasho/status");
+  assert.equal(s.items.get("gasho.worktreeGrouping.@gasho/status"), kept);
+  assert.equal(s.items.has("gasho.worktreeGrouping.better-worktree-list/status"), false);
+  // What Gasho's grouping has kept already stays.
+  takeOverGroupingPrefs("@gasho/repo");
+  assert.equal(s.items.get("gasho.worktreeGrouping.@gasho/repo"), JSON.stringify({ folded: ["y"] }));
+  // Another plugin's grouping has nothing to take over.
+  const writes = s.writes.length;
+  takeOverGroupingPrefs("other/status");
+  assert.equal(s.writes.length, writes);
+});
+
+test("Worktree Status's 「手で決めた状態」 picked, and the order and folding kept of it by its headings' ids, are Gasho's own one's", async () => {
+  const kept = JSON.stringify({ categories: ["h-1", "in-review", "in-progress"], folded: ["in-review"], sessions: { "in-progress": ["mac\u001f/b", "mac\u001f/a"] } });
+  const s = storage({
+    "gasho.worktreeGrouping": JSON.stringify({ plugin: "worktree-status", grouping: "manual" }),
+    "gasho.worktreeGrouping.worktree-status/manual": kept,
+  });
+  const { groupingChoice, takeOverGroupingPrefs } = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
+  assert.deepEqual(groupingChoice(), { plugin: "@gasho", grouping: "manual" });
+  takeOverGroupingPrefs("@gasho/manual");
+  assert.equal(s.items.get("gasho.worktreeGrouping.@gasho/manual"), kept);
+  assert.equal(s.items.has("gasho.worktreeGrouping.worktree-status/manual"), false);
+});
+
+test("「分けない」 picked stays, and so does another plugin's grouping", async () => {
+  storage({ "gasho.worktreeGrouping": '"none"' });
+  assert.equal((await fresh<Prefs>("../src/lib/session-list-prefs.ts")).groupingChoice(), "none");
+  storage({ "gasho.worktreeGrouping": JSON.stringify({ plugin: "worktree-status", grouping: "status" }) });
+  assert.deepEqual((await fresh<Prefs>("../src/lib/session-list-prefs.ts")).groupingChoice(), { plugin: "worktree-status", grouping: "status" });
+  storage();
+  assert.equal((await fresh<Prefs>("../src/lib/session-list-prefs.ts")).groupingChoice(), undefined);
+});
+
 test("the plugin list shown last is saved when it changes, and forgotten when none is shown", async () => {
   const s = storage({ "gasho.sessionList": JSON.stringify({ plugin: "p", hideTabs: true }) });
   const { rememberList } = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
