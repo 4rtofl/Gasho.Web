@@ -8,7 +8,7 @@ import { AgentMark } from "@/components/agent-mark";
 import { DaemonUpdates } from "@/components/daemon-updates";
 import { LaunchMenu } from "@/components/launch-menu";
 import { PermissionRequests } from "@/components/permission-card";
-import { agentProblem, canDo, launchAgentField, launchAgentFor, launchTitle, showsAgents } from "@/lib/agents";
+import { agentProblem, antigravityAbsence, canDo, launchAgentField, launchAgentFor, launchTitle, showsAgents } from "@/lib/agents";
 import { LaunchDialog } from "@/views/launch";
 import { SessionView } from "@/views/session";
 import { DefaultAgentSection } from "@/views/settings";
@@ -24,7 +24,8 @@ const agy = (extra: Partial<AgentInfo> = {}): AgentInfo => ({
 const codex: AgentInfo = { status: "available", version: "0.170.0", canLaunch: true, operations: [] };
 const withAgy = (info: AgentInfo = agy(), extra: Partial<MachineInfo> = {}): MachineInfo =>
   machine("m", [], { name: "Linux", canLaunch: true, daemonVersion: "1.24.1", agents: { antigravity: info }, ...extra });
-const server = (defaultAgent: "claude" | "codex" | "antigravity"): ServerInfo => ({ version: "1.24.1", update: { canUpdate: false }, defaultAgent });
+/** A Gasho server that relays Antigravity (1.27.2, 4rtofl/Gasho.Hub#101), unless it says an older version. */
+const server = (defaultAgent: "claude" | "codex" | "antigravity", version = "1.27.2"): ServerInfo => ({ version, update: { canUpdate: false }, defaultAgent });
 
 test("Antigravity is started where it is logged in, and Claude Code where it cannot be used", () => {
   expect(launchAgentFor(withAgy(), "antigravity")).toBe("antigravity");
@@ -192,19 +193,43 @@ test("the row of a working server says whether Antigravity can be used, and how 
   expect(within(row("Login")).getByText("agy acp --login")).toBeTruthy();
 });
 
-test("a gasho-daemon that knows Antigravity but found no agy says how to set it up; an older one says nothing of it", async () => {
-  await connectHub({
-    machines: [
-      machine("none", [], { name: "None", daemonVersion: "1.23.2", agents: {} }),
-      machine("old", [], { name: "Old", daemonVersion: "1.23.1", agents: {} }),
-      machine("ts", [], { name: "Ts", daemonVersion: "0.41.0" }),
-    ],
-    server: server("claude"),
-  });
+test("a gasho-daemon that knows Antigravity has none because agy is not found, or because the Gasho server is older than 1.27.2", () => {
+  const none = machine("none", [], { daemonVersion: "1.23.2", agents: {} });
+  expect(antigravityAbsence(none, { version: "1.27.2" })).toBe("agy");
+  expect(antigravityAbsence(none, { version: "1.30.0" })).toBe("agy");
+  // 1.27.1, and the TypeScript Gasho server (0.x): they leave Antigravity out of what they relay.
+  expect(antigravityAbsence(none, { version: "1.27.1" })).toBe("hub");
+  expect(antigravityAbsence(none, { version: "0.28.1" })).toBe("hub");
+  // Nothing while the Gasho server is not known, where Antigravity is there, and for a gasho-daemon that does not know it.
+  expect(antigravityAbsence(none, undefined)).toBeUndefined();
+  expect(antigravityAbsence(withAgy(), { version: "1.27.1" })).toBeUndefined();
+  expect(antigravityAbsence(machine("old", [], { daemonVersion: "1.23.1", agents: {} }), { version: "1.27.2" })).toBeUndefined();
+  expect(antigravityAbsence(machine("ts", [], { daemonVersion: "0.41.0" }), { version: "1.27.2" })).toBeUndefined();
+});
+
+const absent = [
+  machine("none", [], { name: "None", daemonVersion: "1.23.2", agents: {} }),
+  machine("old", [], { name: "Old", daemonVersion: "1.23.1", agents: {} }),
+  machine("ts", [], { name: "Ts", daemonVersion: "0.41.0" }),
+];
+const row = (name: string) => screen.getByText(name, { selector: "span" }).closest("li")!;
+
+test("with a Gasho server that relays Antigravity, a gasho-daemon that found no agy says how to set it up; an older one says nothing of it", async () => {
+  await connectHub({ machines: absent, server: server("claude") });
   render(<DaemonUpdates />);
-  const row = (name: string) => screen.getByText(name, { selector: "span" }).closest("li")!;
   expect(within(row("None")).getByText(/agy が見つかりません/).textContent).toBe("Antigravity：agy が見つかりません");
-  expect(within(row("None")).getByText(/Antigravity CLI（agy）を入れ/).textContent).toContain("Gasho サーバーを更新してください");
+  expect(within(row("None")).getByText(/Antigravity CLI（agy）を入れ/)).toBeTruthy();
+  expect(within(row("None")).queryByText(/Gasho サーバー/)).toBeNull();
+  expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
+  expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
+});
+
+test("with a Gasho server older than 1.27.2, it does not say agy is not found, but to update the Gasho server", async () => {
+  await connectHub({ machines: absent, server: server("claude", "1.27.1") });
+  render(<DaemonUpdates />);
+  expect(within(row("None")).queryByText(/agy が見つかりません/)).toBeNull();
+  expect(within(row("None")).getByText(/Gasho サーバーが古い/).textContent).toBe("Antigravity：Gasho サーバーが古いため、使えません");
+  expect(within(row("None")).getByText(/1\.27\.2 以降に更新してください/)).toBeTruthy();
   expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
   expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
 });

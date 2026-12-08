@@ -35,6 +35,16 @@ async function needsRelay(page: Page, name: string): Promise<void> {
   test.skip(!relayed, "Antigravity を中継する gasho-hub（4rtofl/Gasho.Hub#71 から。GASHO_E2E_HUB_BIN）が要る");
 }
 
+/** The first Gasho server that relays Antigravity (4rtofl/Gasho.Hub#101): the screen tells it by this version. */
+const ANTIGRAVITY_HUB_VERSION = "1.27.2";
+
+/** Whether version `a` (major.minor.patch) is `b` or later. */
+const atLeast = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
+  const d = [0, 1, 2].map((i) => (x![i] ?? 0) - (y![i] ?? 0)).find((n) => n !== 0);
+  return (d ?? 0) >= 0;
+};
+
 /** The launch form of the home screen, opened once it tells `machines` working servers. */
 async function openForm(page: Page, machines?: number) {
   if (machines === undefined) await page.goto("/");
@@ -93,17 +103,32 @@ test.describe("偽の gasho-daemon", () => {
     expect(launches(ok).map((m) => m.agent)).toEqual(["antigravity"]);
   });
 
-  test("端末の画面に、Antigravity の状態と、ログインのコマンドと、agy が無いときの直し方が出る", async ({ page, hub }) => {
+  test("端末の画面に、Antigravity の状態と、ログインのコマンドが出る", async ({ page, hub }) => {
     await hub.fakeDaemon({ name: "login", version: "1.24.1", capabilities: { agents: { antigravity: agy({ status: "loginRequired" }) } } });
-    // A gasho-daemon that knows Antigravity and did not find agy lists none.
-    await hub.fakeDaemon({ name: "none", version: "1.24.1", capabilities: { agents: {} } });
     await needsRelay(page, "login");
-    const row = (name: string) => page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
-    await expect(row("login")).toContainText("Antigravity 1.5.26：ログインしていません");
-    await expect(row("login")).toContainText("agy acp --login");
-    await expect(row("none")).toContainText("Antigravity：agy が見つかりません");
-    await expect(row("none")).toContainText("Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます");
-    await page.screenshot({ path: test.info().outputPath("antigravity-devices.png") });
+    const row = page.getByRole("listitem").filter({ has: page.getByText("login", { exact: true }) });
+    await expect(row).toContainText("Antigravity 1.5.26：ログインしていません");
+    await expect(row).toContainText("agy acp --login");
+  });
+
+  test("agy が無い working server では、Antigravity を中継する Gasho サーバー（1.27.2 から）なら agy の入れ方を、古い Gasho サーバーなら更新を出す", async ({ page, hub }) => {
+    // A gasho-daemon that knows Antigravity and did not find agy lists none; an older Gasho server leaves it out anyway.
+    await hub.fakeDaemon({ name: "none", version: "1.24.1", capabilities: { agents: {} } });
+    await page.goto("/#/devices/updates");
+    const version = (await page.getByText(/^gasho-hub \d/).textContent())!.replace("gasho-hub ", "");
+    const relays = atLeast(version, ANTIGRAVITY_HUB_VERSION);
+    const row = page.getByRole("listitem").filter({ has: page.getByText("none", { exact: true }) });
+    await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
+    if (relays) {
+      await expect(row).toContainText("Antigravity：agy が見つかりません");
+      await expect(row).toContainText("Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます");
+      await expect(row).not.toContainText("Gasho サーバーが古い");
+    } else {
+      await expect(row).toContainText("Antigravity：Gasho サーバーが古いため、使えません");
+      await expect(row).toContainText(`Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新してください`);
+      await expect(row).not.toContainText("agy が見つかりません");
+    }
+    await page.screenshot({ path: test.info().outputPath(`antigravity-devices-${relays ? "relays" : "old-hub"}.png`) });
   });
 });
 
