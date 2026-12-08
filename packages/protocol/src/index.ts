@@ -147,8 +147,9 @@ export interface SessionInfo {
    */
   tokens?: TokenUsage;
   /**
-   * While the session works (busy or waiting): the work it is on, as the Gasho server saw it start. Absent out of work,
-   * and from a Gasho server before it kept it (4rtofl/Gasho.Hub#100).
+   * While the session is at work (busy, or waiting for an answer: the same work goes on), when that work started and
+   * the tokens the session had written then; absent out of work. Added by gasho-hub (1.28 and later), not sent by
+   * gasho-daemon. Gasho.Hub docs/sessions.md.
    */
   work?: SessionWork;
   /** …and per hour over the last 48 hours, oldest first: [start of the hour (ms), use]. Hours without use are left out. */
@@ -279,13 +280,12 @@ export type PermissionDecision = "allow" | "always" | "deny";
  * A session's context window, from Claude Code's status line (its `context_window`) or Codex's
  * thread/tokenUsage/updated (its `last` and `modelContextWindow`).
  */
-/** The work a session is on, as the Gasho server keeps it, so that every screen shows the same from its start. */
 export interface SessionWork {
-  /** When the Gasho server first saw the session busy or waiting (ms, its clock). It stays through busy and waiting. */
+  /** When the work started (ms, gasho-hub's clock): when gasho-hub first saw the session at work. */
   startedAt: number;
   /**
-   * The session's `tokens.output` then; absent when it had no tokens (and so through the work). Codex: 0 when it had
-   * reported none yet.
+   * The session's tokens.output then. Absent when the session had no tokens then (Claude Code's not counted yet, an
+   * agent without them); for Codex, which has none until it reports some, 0.
    */
   outputTokens?: number;
 }
