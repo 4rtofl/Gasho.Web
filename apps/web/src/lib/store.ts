@@ -317,6 +317,8 @@ export function becomeUnregistered(): void {
   socket = undefined;
   ws?.close();
   endWaits();
+  for (const timer of hidden.values()) clearTimeout(timer);
+  hidden.clear();
   state = { auth: "unregistered", ...EMPTY };
   for (const l of listeners) l();
 }
@@ -359,11 +361,13 @@ function connect(): void {
     void checkProtocol();
     send({ type: "features", features: ["machine.sessions"] });
     sendPresence();
+    // Before transcript.get: the Gasho server takes them in order, so what is added after the page read reaches it.
+    sendWatch();
     for (const l of connectedListeners) l();
     // Reload the transcripts that are on screen; appends may have been missed while offline.
-    for (const key of Object.keys(state.transcripts)) {
+    for (const key of shown.keys()) {
       const [machine, sessionId] = key.split("\u0000");
-      if (machine && sessionId) requestPage(machine, sessionId, undefined);
+      if (machine && sessionId && state.transcripts[key]) requestPage(machine, sessionId, undefined);
     }
     // Requests sent just before the connection dropped are lost; ask again.
     for (const [key, g] of Object.entries(state.graphs)) {
@@ -924,6 +928,58 @@ function requestPage(machine: string, sessionId: string, before: number | undefi
     loading: true,
   });
   send({ type: "transcript.get", machine, sessionId, before, limit: PAGE_SIZE });
+}
+
+/**
+ * How long a conversation no longer shown is kept, in case it is opened again (the older pages read stay above the
+ * latest one, read again). The Gasho server no longer sends what is added to it meanwhile.
+ */
+export const KEEP_HIDDEN_MS = 60_000;
+/** The conversations shown now (transcriptKey): how many parts of the page show each. */
+const shown = new Map<string, number>();
+/** The conversations no longer shown, forgotten when their time comes. */
+const hidden = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Tells the Gasho server which conversations the page shows: it sends what is added to those only. */
+function sendWatch(): void {
+  const sessions = [...shown.keys()].map((key) => {
+    const [machine = "", sessionId = ""] = key.split("\u0000");
+    return { machine, sessionId };
+  });
+  send({ type: "transcript.watch", sessions });
+}
+
+/**
+ * Shows a conversation on the page until the function returned is called: the Gasho server sends what is added to it
+ * meanwhile. Call it before loading the conversation. One no longer shown is forgotten after KEEP_HIDDEN_MS.
+ */
+export function showTranscript(machine: string, sessionId: string): () => void {
+  const key = transcriptKey(machine, sessionId);
+  clearTimeout(hidden.get(key));
+  hidden.delete(key);
+  const parts = shown.get(key) ?? 0;
+  shown.set(key, parts + 1);
+  if (parts === 0) sendWatch();
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    const left = (shown.get(key) ?? 1) - 1;
+    if (left > 0) {
+      shown.set(key, left);
+      return;
+    }
+    shown.delete(key);
+    sendWatch();
+    hidden.set(
+      key,
+      setTimeout(() => {
+        hidden.delete(key);
+        const { [key]: _gone, ...transcripts } = state.transcripts;
+        if (_gone) update({ transcripts });
+      }, KEEP_HIDDEN_MS),
+    );
+  };
 }
 
 /** Loads the latest page, or the page before what is loaded when `older` is true. */
