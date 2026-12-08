@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { PermissionRequests } from "@/components/permission-card";
 import { Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
-import { canDo, sessionAgent, showsAgents } from "@/lib/agents";
+import { canDo, offersClaudeChoices, sessionAgent, showsAgents } from "@/lib/agents";
 import {
   branchLabel,
   formatCost,
@@ -385,7 +385,9 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
   const reportedModel = currentModel(machine, s.model);
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
   const ultracode = Boolean(s.ultracode);
-  const features = (machine.features ?? legacyFeatures(machine.daemonVersion)).filter((f) => canDo(machine, s, f));
+  const features = (machine.features ?? legacyFeatures(machine.daemonVersion)).filter(
+    (f) => canDo(machine, s, f) && (offersClaudeChoices(sessionAgent(s)) || (f !== "model" && f !== "effort" && f !== "ultracode")),
+  );
   const offersSkills = canDo(machine, s, "skills");
   const skills = useSkills(machine.id, s.sessionId);
   const [backgroundOpen, toggleBackground] = useBackgroundListOpen();
