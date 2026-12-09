@@ -20,6 +20,8 @@ type fakeUpdater struct {
 	latestErr string
 	started   []string
 	protocols []int
+	// channels are the channels Latest was asked on.
+	channels []string
 }
 
 func (f *fakeUpdater) Info() map[string]any {
@@ -30,7 +32,8 @@ func (f *fakeUpdater) Info() map[string]any {
 	return out
 }
 
-func (f *fakeUpdater) Latest(context.Context) (release.Manifest, bool, string) {
+func (f *fakeUpdater) Latest(_ context.Context, channel string) (release.Manifest, bool, string) {
+	f.channels = append(f.channels, channel)
 	return f.latest, f.latestOK, f.latestErr
 }
 
@@ -40,8 +43,14 @@ func (f *fakeUpdater) Start(_ context.Context, version string, hubProtocol int) 
 	return map[string]any{"ok": true}
 }
 
-// fakeHub is gasho-hub that knows the browser with the cookie gasho_device=good (or answers err), and speaks protocol.
+// fakeHub is gasho-hub that knows the browser with the cookie gasho_device=good (or answers err), and speaks protocol
+// on Beta.
 func fakeHub(err error, protocol int) Hub {
+	return channelHub(err, protocol, hub.Beta)
+}
+
+// channelHub is fakeHub on the release channel.
+func channelHub(err error, protocol int, channel string) Hub {
 	return Hub{
 		Registered: func(_ context.Context, base, cookie string) error {
 			if err != nil {
@@ -52,7 +61,9 @@ func fakeHub(err error, protocol int) Hub {
 			}
 			return nil
 		},
-		Protocol: func(context.Context, string) (int, error) { return protocol, nil },
+		Health: func(context.Context, string) (hub.Health, error) {
+			return hub.Health{Protocol: protocol, Channel: channel}, nil
+		},
 	}
 }
 
@@ -109,6 +120,76 @@ func TestTheUpdateSaysTheLatestVersionAndWhetherTheGashoServerIsNewEnough(t *tes
 	cannot := Handler(config.Config{WebDist: t.TempDir()}, &fakeUpdater{info: map[string]any{"canUpdate": false, "reason": "r"}, latestOK: true}, fakeHub(nil, 1))
 	if _, v := ask(cannot, "GET", "", "Cookie", "gasho_device=good"); v["latest"] != nil || v["reason"] != "r" {
 		t.Errorf("cannot update: %v", v)
+	}
+}
+
+func TestTheLatestVersionIsOfTheChannelOfGashoHub(t *testing.T) {
+	// Beta, as before: the latest release, and the channel said.
+	u := &fakeUpdater{latest: release.Manifest{Version: "0.2.0"}, latestOK: true}
+	beta := Handler(config.Config{WebDist: t.TempDir()}, u, fakeHub(nil, 1))
+	if _, v := ask(beta, "GET", "", "Cookie", "gasho_device=good"); v["channel"] != "beta" || v["latest"].(map[string]any)["version"] != "0.2.0" || v["ahead"] != nil {
+		t.Errorf("beta: %v", v)
+	}
+	if len(u.channels) != 1 || u.channels[0] != hub.Beta {
+		t.Errorf("asked on %v", u.channels)
+	}
+
+	// Stable, newer than the running version (0.1.0): an update, as on Beta.
+	u = &fakeUpdater{latest: release.Manifest{Version: "0.2.0", HubProtocol: 2}, latestOK: true}
+	stable := Handler(config.Config{WebDist: t.TempDir()}, u, channelHub(nil, 1, hub.Stable))
+	if _, v := ask(stable, "GET", "", "Cookie", "gasho_device=good"); v["channel"] != "stable" || v["latest"].(map[string]any)["version"] != "0.2.0" || v["ahead"] != nil || v["blocked"] == nil {
+		t.Errorf("stable newer: %v", v)
+	}
+	if len(u.channels) != 1 || u.channels[0] != hub.Stable {
+		t.Errorf("asked on %v", u.channels)
+	}
+
+	// Stable, older than the running version: said as Stable's version, the running one ahead of it, and not blocked
+	// (it is no update, whatever it needs of gasho-hub).
+	for _, older := range []string{"0.0.9", "0.0.10"} {
+		u = &fakeUpdater{info: map[string]any{"version": "0.1.0"}, latest: release.Manifest{Version: older, HubProtocol: 9}, latestOK: true}
+		stable = Handler(config.Config{WebDist: t.TempDir()}, u, channelHub(nil, 1, hub.Stable))
+		if _, v := ask(stable, "GET", "", "Cookie", "gasho_device=good"); v["latest"].(map[string]any)["version"] != older || v["ahead"] != true || v["blocked"] != nil {
+			t.Errorf("stable older %s: %v", older, v)
+		}
+	}
+
+	// Stable, the same version: not ahead.
+	u = &fakeUpdater{latest: release.Manifest{Version: "0.1.0"}, latestOK: true}
+	stable = Handler(config.Config{WebDist: t.TempDir()}, u, channelHub(nil, 1, hub.Stable))
+	if _, v := ask(stable, "GET", "", "Cookie", "gasho_device=good"); v["ahead"] != nil || v["blocked"] != nil {
+		t.Errorf("stable same: %v", v)
+	}
+
+	// Beta, older (a version gone back to by hand): not ahead, which is Stable's only.
+	u = &fakeUpdater{latest: release.Manifest{Version: "0.0.9"}, latestOK: true}
+	beta = Handler(config.Config{WebDist: t.TempDir()}, u, fakeHub(nil, 1))
+	if _, v := ask(beta, "GET", "", "Cookie", "gasho_device=good"); v["ahead"] != nil {
+		t.Errorf("beta older: %v", v)
+	}
+
+	// /api/health not read: neither the channel nor a latest version of another channel.
+	u = &fakeUpdater{latest: release.Manifest{Version: "0.2.0"}, latestOK: true}
+	unknown := Handler(config.Config{WebDist: t.TempDir()}, u, Hub{
+		Registered: func(context.Context, string, string) error { return nil },
+		Health: func(context.Context, string) (hub.Health, error) {
+			return hub.Health{}, &hub.Unreachable{Err: context.DeadlineExceeded}
+		},
+	})
+	if _, v := ask(unknown, "GET", "", "Cookie", "gasho_device=good"); v["channel"] != nil || v["latest"] != nil || !strings.Contains(v["latestError"].(string), "Gasho サーバーに届きませんでした") {
+		t.Errorf("health unknown: %v", v)
+	}
+	if len(u.channels) != 0 {
+		t.Errorf("asked on %v", u.channels)
+	}
+}
+
+func TestAStableVersionOlderThanTheRunningOneCanStillBeGoneBackToByHand(t *testing.T) {
+	u := &fakeUpdater{latest: release.Manifest{Version: "0.0.9"}, latestOK: true}
+	h := Handler(config.Config{WebDist: t.TempDir()}, u, channelHub(nil, 1, hub.Stable))
+	w, v := ask(h, "POST", `{"version":"0.0.9"}`, "Cookie", "gasho_device=good", "Content-Type", "application/json")
+	if w.Code != 200 || v["ok"] != true || len(u.started) != 1 || u.started[0] != "0.0.9" {
+		t.Errorf("%d %v %v", w.Code, v, u.started)
 	}
 }
 

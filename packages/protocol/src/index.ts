@@ -883,6 +883,13 @@ export interface WebUpdateInfo {
   hubProtocol?: number;
   /** Why the latest release is not offered: it needs a newer gasho-hub. */
   blocked?: string;
+  /**
+   * The channel the latest release is of: the channel of gasho-hub (its /api/health). On stable, latest is the release
+   * stable.json names, which may be older than the running one. Absent from an older gasho-web: beta.
+   */
+  channel?: ReleaseChannel;
+  /** On stable: the running gasho-web is newer than stable's (latest). It stays as it is until stable catches up. */
+  ahead?: boolean;
 }
 
 /** The Gasho server itself, as browsers see it. */
@@ -933,6 +940,12 @@ export interface ServerInfo {
    * every browser. At first "in-progress" and "in-review"; empty when all were removed. Absent from an older Gasho server.
    */
   headings?: WorktreeHeading[];
+  /**
+   * The release channel (4rtofl/Gasho.Epic#261), the same for every browser: beta (the default, the latest releases) or
+   * stable (the versions 4rtofl/Gasho.Epic's stable.json names). Set with server.channel.set. Absent from an older
+   * Gasho server: beta.
+   */
+  releaseChannel?: ReleaseChannel;
 }
 
 // The Beta features (4rtofl/Gasho.Epic#262): the list of them is gasho-hub's (go/internal/beta/features.json of
@@ -1001,10 +1014,16 @@ export interface BetaConcluded {
 /** The Beta features as the Gasho server tells a page of them. */
 export interface BetaInfo {
   /** The release channel (4rtofl/Gasho.Epic#261): on stable, none is enabled. */
-  channel: "beta" | "stable";
+  channel: ReleaseChannel;
   features: BetaFeature[];
   concluded: BetaConcluded[];
 }
+
+/**
+ * The release channel (4rtofl/Gasho.Epic#261): beta, the latest releases, or stable, the set of them raised by hand
+ * (4rtofl/Gasho.Epic's stable.json). No version is taken back on stable: while the running one is newer, it stays.
+ */
+export type ReleaseChannel = "beta" | "stable";
 
 /** How the writes of the Gasho server to its database fail. */
 export interface DbWriteFailure {
@@ -1018,12 +1037,19 @@ export interface DbWriteFailure {
 
 /** The latest published versions, as the Gasho server last looked them up on the package registry. */
 export interface LatestVersions {
-  /** gasho-daemon (@4rtofl/gasho-daemon). */
+  /** The channel the versions are of (ServerInfo.releaseChannel). Absent from an older Gasho server: beta. */
+  channel?: ReleaseChannel;
+  /**
+   * gasho-daemon (@4rtofl/gasho-daemon). On stable, the version stable.json names, which may be older than the one
+   * running: offer an update only for a newer one.
+   */
   daemon?: string;
   /** The Gasho server (@4rtofl/gasho-hub). */
   hub?: string;
   /** Why the Gasho server's version could not be looked up (it is published later than gasho-daemon). */
   hubError?: string;
+  /** On stable: the running Gasho server is newer than stable's (hub). It stays as it is until stable catches up. */
+  hubAhead?: boolean;
   /** When they were last looked up (ms since the epoch). */
   checkedAt?: number;
   /** Why the last look-up failed. */
@@ -1760,6 +1786,11 @@ export type ClientToHub =
   | { type: "hub.update"; requestId: string; version: string }
   /** Changes the agent a new session starts with (answered with server.result; every browser gets the new server). */
   | { type: "defaultAgent.set"; requestId: string; agent: AgentKind }
+  /**
+   * Changes the release channel (ServerInfo.releaseChannel; answered with server.result). Every browser gets the new
+   * server, the Beta features again and the latest versions of the channel. An older Gasho server does not answer this.
+   */
+  | { type: "server.channel.set"; requestId: string; channel: ReleaseChannel }
   /** Changes the effort level a new session of Claude Code starts with; without `effort`, Claude Code's own default (as defaultAgent.set). */
   | { type: "defaultEffort.set"; requestId: string; effort?: EffortLevel }
   /** Changes the model a new session of Claude Code starts with; without `model` (or "default"), Claude Code's own default. */

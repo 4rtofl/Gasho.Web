@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/4rtofl/Gasho.Web/go/internal/hub"
 	"github.com/4rtofl/Gasho.Web/go/internal/install"
 	"github.com/4rtofl/Gasho.Web/go/internal/release"
 	"github.com/4rtofl/Gasho.Web/go/internal/weblog"
@@ -168,11 +169,12 @@ type state struct {
 	// trial is this version's trial, when it was started by an update as the service and is not confirmed yet.
 	trial    Trial
 	hasTrial bool
-	// latest is the latest release as last looked up (latestOK: there is one), and when.
+	// latest is the latest release as last looked up on latestOn, the channel (latestOK: there is one), and when.
 	latest    release.Manifest
 	latestOK  bool
 	latestErr string
 	latestAt  time.Time
+	latestOn  string
 }
 
 // Updater is the update of this gasho-web from the screen: whether it can be, the one under way, and this version's
@@ -312,23 +314,27 @@ func (u *Updater) Info() map[string]any {
 	return info
 }
 
-// Latest is the latest release (<releases>/latest.json): false when there is none yet, and why it could not be looked
-// up. It is looked up again once latestFor has gone by.
-func (u *Updater) Latest(ctx context.Context) (release.Manifest, bool, string) {
+// Latest is the latest release on the release channel of gasho-hub (hub.Beta: <releases>/latest.json; hub.Stable:
+// <releases>/stable/latest.json, which may be older than this version): false when there is none yet, and why it
+// could not be looked up. It is looked up again once latestFor has gone by, or at once on another channel.
+func (u *Updater) Latest(ctx context.Context, channel string) (release.Manifest, bool, string) {
 	u.mu.Lock()
-	if !u.s.latestAt.IsZero() && time.Since(u.s.latestAt) < latestFor {
+	if !u.s.latestAt.IsZero() && u.s.latestOn == channel && time.Since(u.s.latestAt) < latestFor {
 		defer u.mu.Unlock()
 		return u.s.latest, u.s.latestOK, u.s.latestErr
 	}
 	u.mu.Unlock()
-	m, ok, err := release.Latest(ctx, u.o.Releases)
+	m, ok, err := release.LatestOn(ctx, u.o.Releases, channel)
 	why := ""
-	if err != nil {
+	switch {
+	case err != nil:
 		why = "gasho-web の最新の版を調べられませんでした：" + err.Error()
+	case !ok && channel == hub.Stable:
+		why = "Stable の gasho-web の版は、まだ公開されていません。"
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.s.latest, u.s.latestOK, u.s.latestErr, u.s.latestAt = m, ok && err == nil, why, time.Now()
+	u.s.latest, u.s.latestOK, u.s.latestErr, u.s.latestAt, u.s.latestOn = m, ok && err == nil, why, time.Now(), channel
 	return u.s.latest, u.s.latestOK, u.s.latestErr
 }
 

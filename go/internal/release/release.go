@@ -3,6 +3,8 @@
 // of gasho-hub a release needs.
 //
 //	<base>/latest.json                       the latest release's manifest.json (404 while there are pre-releases only)
+//	<base>/stable/latest.json                the manifest.json of the release on the Stable channel (4rtofl/Gasho.Epic's
+//	                                         stable.json names it; 404 while it names none)
 //	<base>/<version>/manifest.json           { version, hubProtocol?, platforms: { <machine>: { file, sha256, size } } }
 //	<base>/<version>/<file>                  the tarball of a machine: a redirect to GitHub, which redirects again
 //
@@ -163,6 +165,15 @@ func Latest(ctx context.Context, base string) (Manifest, bool, error) {
 		return Manifest{}, false, fmt.Errorf("%s: %v", url, err)
 	}
 	return m, true, nil
+}
+
+// LatestOn is the latest release on the channel ("stable": <base>/stable/latest.json; any other, Beta:
+// <base>/latest.json); false when the channel has none yet.
+func LatestOn(ctx context.Context, base, channel string) (Manifest, bool, error) {
+	if channel == "stable" {
+		return Latest(ctx, base+"/stable")
+	}
+	return Latest(ctx, base)
 }
 
 // FetchManifest is the manifest of version (<base>/<version>/manifest.json).

@@ -10,6 +10,7 @@ import (
 
 	"github.com/4rtofl/Gasho.Web/go/internal/config"
 	"github.com/4rtofl/Gasho.Web/go/internal/hub"
+	"github.com/4rtofl/Gasho.Web/go/internal/install"
 	"github.com/4rtofl/Gasho.Web/go/internal/release"
 	"github.com/4rtofl/Gasho.Web/go/internal/selfupdate"
 	"github.com/4rtofl/Gasho.Web/go/internal/weblog"
@@ -23,18 +24,20 @@ const UpdatePath = "/web/update"
 // Updater is the update of gasho-web, as /web/update reaches it (*selfupdate.Updater).
 type Updater interface {
 	Info() map[string]any
-	Latest(ctx context.Context) (release.Manifest, bool, string)
+	// Latest is the latest release on the channel (hub.Beta or hub.Stable).
+	Latest(ctx context.Context, channel string) (release.Manifest, bool, string)
 	Start(ctx context.Context, version string, hubProtocol int) map[string]any
 }
 
 // Hub is what /web/update asks of gasho-hub (package hub).
 type Hub struct {
 	Registered func(ctx context.Context, base, cookie string) error
-	Protocol   func(ctx context.Context, base string) (int, error)
+	// Health is its protocol and its release channel (/api/health).
+	Health func(ctx context.Context, base string) (hub.Health, error)
 }
 
 // TheHub is gasho-hub as it is.
-var TheHub = Hub{Registered: hub.Registered, Protocol: hub.Protocol}
+var TheHub = Hub{Registered: hub.Registered, Health: hub.HealthOf}
 
 // update answers /web/update, to a browser registered with gasho-hub (its cookie, passed to gasho-hub's /api/me).
 func update(cfg config.Config, u Updater, h Hub) http.HandlerFunc {
@@ -64,7 +67,8 @@ func update(cfg config.Config, u Updater, h Hub) http.HandlerFunc {
 			JSON(w, http.StatusBadGateway, errorBody{err.Error()})
 			return
 		}
-		protocol, protocolErr := h.Protocol(r.Context(), base)
+		health, protocolErr := h.Health(r.Context(), base)
+		protocol := health.Protocol
 		if r.Method == http.MethodPost {
 			var body struct {
 				Version string `json:"version"`
@@ -87,18 +91,30 @@ func update(cfg config.Config, u Updater, h Hub) http.HandlerFunc {
 		info := u.Info()
 		if protocolErr == nil {
 			info["hubProtocol"] = protocol
+			info["channel"] = health.Channel
 		}
-		if info["canUpdate"] == true {
-			latest, ok, why := u.Latest(r.Context())
+		switch {
+		case info["canUpdate"] != true:
+		case protocolErr != nil:
+			// Without the channel, the latest version of the other one could be offered (Beta's to a gasho-hub on Stable).
+			info["latestError"] = "gasho-web の最新の版を調べられませんでした：" + protocolErr.Error()
+		default:
+			latest, ok, why := u.Latest(r.Context(), health.Channel)
 			if why != "" {
 				info["latestError"] = why
 			}
 			if ok {
 				info["latest"] = map[string]any{"version": latest.Version, "hubProtocol": latest.HubProtocol}
-				if protocolErr == nil && latest.Version != info["version"] {
+				// On Stable the latest may be older than this version: it is no update, and this one stays until Stable
+				// catches up (no version is taken back, 4rtofl/Gasho.Epic#261).
+				running, _ := info["version"].(string)
+				switch c := install.CompareVersions(latest.Version, running); {
+				case c > 0:
 					if blocked := selfupdate.TooOld(latest.Version, latest.HubProtocol, protocol); blocked != "" {
 						info["blocked"] = blocked
 					}
+				case c < 0 && health.Channel == hub.Stable:
+					info["ahead"] = true
 				}
 			}
 		}

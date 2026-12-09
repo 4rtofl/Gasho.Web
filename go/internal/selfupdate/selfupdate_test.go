@@ -332,3 +332,51 @@ func TestAGashoWebNotInstalledOrNotTheServiceCannotBeUpdated(t *testing.T) {
 		t.Error("TooOld")
 	}
 }
+
+func TestTheLatestVersionIsLookedUpOnTheChannel(t *testing.T) {
+	var mu sync.Mutex
+	stable := `{"version":"0.1.0","platforms":{}}`
+	asked := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, r.URL.Path)
+		switch r.URL.Path {
+		case "/latest.json":
+			_, _ = w.Write([]byte(`{"version":"0.3.0","platforms":{}}`))
+		case "/stable/latest.json":
+			if stable == "" {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write([]byte(stable))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	u := updater(install.LayoutIn(t.TempDir()), "0.2.0", srv.URL, &exits{})
+	ctx := context.Background()
+	if m, ok, why := u.Latest(ctx, "beta"); !ok || m.Version != "0.3.0" || why != "" {
+		t.Errorf("beta: %v %v %q", m, ok, why)
+	}
+	// Another channel is looked up at once, not said from what the other one found.
+	if m, ok, why := u.Latest(ctx, "stable"); !ok || m.Version != "0.1.0" || why != "" {
+		t.Errorf("stable: %v %v %q", m, ok, why)
+	}
+	// The same channel again within latestFor: not looked up again.
+	_, _, _ = u.Latest(ctx, "stable")
+	mu.Lock()
+	if strings.Join(asked, " ") != "/latest.json /stable/latest.json" {
+		t.Errorf("asked %v", asked)
+	}
+	stable = ""
+	mu.Unlock()
+	// While Stable has no version of gasho-web: none, saying so.
+	if _, ok, why := u.Latest(ctx, "beta"); !ok || why != "" {
+		t.Errorf("beta again: %v %q", ok, why)
+	}
+	if _, ok, why := u.Latest(ctx, "stable"); ok || why != "Stable の gasho-web の版は、まだ公開されていません。" {
+		t.Errorf("stable none: %v %q", ok, why)
+	}
+}

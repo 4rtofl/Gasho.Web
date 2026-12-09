@@ -1,13 +1,14 @@
 // Settings of this browser: the size of the conversation's text on the session screen, with a sample of a
 // conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
 // level, are the Gasho server's, the same for every browser, and so are the headings of the sidebar's worktrees
-// (「手で決めた状態」) and the kinds of notification the home shows. Then the versions of Gasho running now. Each is a
-// section that folds (lib/settings-sections).
+// (「手で決めた状態」) and the kinds of notification the home shows, and so is 「Beta を有効にする」, the release channel.
+// Then the versions of Gasho running now. Each is a section that folds (lib/settings-sections).
 import { Check, CircleAlert, Copy, Cpu, Gauge, Home, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentKind, EffortLevel, NotificationKind, SessionModel, TranscriptEntry } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { PushSettingsSection } from "@/components/push-settings";
+import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
@@ -161,6 +162,8 @@ export function SettingsView() {
 
       {/* The settings of the enabled plugins (docs/plugins.md, P5). */}
       <PluginSettingsSections />
+
+      <ReleaseChannelSection />
 
       <VersionsSection />
     </div>
