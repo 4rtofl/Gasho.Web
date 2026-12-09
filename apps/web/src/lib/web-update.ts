@@ -32,6 +32,17 @@ export function webUpdateTo(info: WebUpdateInfo | undefined): string | undefined
   return compareVersions(to, info.version) > 0 ? to : undefined;
 }
 
+/**
+ * The version 「すべて更新」 updates gasho-web to, if any: webUpdateTo's, or, when it updates the Gasho server first
+ * (`hubFirst`), the latest that needs a newer gasho-hub (`blocked` is read again once the Gasho server is updated). Not
+ * one it went back from by itself (the row still offers it), as the sidebar's badge does for the Gasho server.
+ */
+export function webUpdateAllTo(info: WebUpdateInfo | undefined, hubFirst: boolean): string | undefined {
+  const to = info?.latest?.version;
+  if (!to || !info.canUpdate || (info.blocked && !hubFirst) || webBusy(info) || info.rolledBack?.from === to) return undefined;
+  return compareVersions(to, info.version) > 0 ? to : undefined;
+}
+
 /** Whether a newer gasho-web is published than the one running (updatable from Gasho or not). */
 export function webNewerPublished(info: WebUpdateInfo | undefined): boolean {
   const to = info?.latest?.version;

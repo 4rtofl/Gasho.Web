@@ -1,6 +1,7 @@
 // The 端末 screen's section for updates: the Gasho server's own version (hub.update, its row first), gasho-web's
 // (/web/update, web-update-row.tsx) and each working server's gasho-daemon (daemon.update), the latest ones published,
-// and each update with what it will do, its steps while it runs, and why one cannot be updated from here.
+// and each update with what it will do, its steps while it runs, and why one cannot be updated from here; and
+// 「すべて更新」, which updates them all, the gasho-daemons first, then the Gasho server, then gasho-web.
 import { CircleArrowUp, ExternalLink, LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
@@ -26,13 +27,14 @@ import {
 } from "@/lib/daemon-update";
 import { useFocusBack } from "@/lib/focus-back";
 import { elapsedTime, relativeTime } from "@/lib/format";
-import { HUB_INSTALL_COMMAND, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, hubUpdateTo } from "@/lib/server-update";
+import { HUB_INSTALL_COMMAND, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, hubUpdateOutcome, hubUpdateTo, hubUpdateToTell } from "@/lib/server-update";
 import { useRoute } from "@/lib/route";
 import { checkLatest, getAppState, sendCommand, subscribeAppState, updateServer, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { CommandLine } from "@/components/command-line";
-import { WebRow } from "@/components/web-update-row";
+import { useWebUpdate, WebRow } from "@/components/web-update-row";
 import { cn } from "@/lib/utils";
+import { readWebUpdate, startWebUpdate, webChangesUrl, webNewerPublished, webUpdateAllTo, webUpdateTo } from "@/lib/web-update";
 
 const SMALL_BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:border-border-hover disabled:opacity-50";
 
@@ -61,24 +63,25 @@ function keepInTab(started: Record<string, string>): void {
   }
 }
 
+/** The ids of the Gasho server and of gasho-web among 「すべて更新」's items; a working server's is its own (a UUID). */
+const HUB_ITEM = "gasho-hub";
+const WEB_ITEM = "gasho-web";
+
 /**
- * Waits for a working server's update, started by 「すべて更新」, to be done or to fail (updateOutcome): "timeout" after
- * UPDATE_ALL_WAIT_MS, and "left" when the screen goes.
+ * Waits for an update started by 「すべて更新」 to be done or to fail, as `outcome` says it from the page's state each
+ * time it changes ("running" until then): "timeout" after UPDATE_ALL_WAIT_MS, and "left" when the screen goes.
  */
-function waitForUpdate(id: string, version: string, failedBefore: number | undefined, signal: AbortSignal): Promise<string> {
+function waitForUpdate(outcome: () => string, signal: AbortSignal): Promise<string> {
   return new Promise((resolve) => {
-    let seen = false;
     const check = () => {
-      const m = getAppState().machines.find((x) => x.id === id);
-      if (m?.update?.progress?.version === version && m.update.progress.step !== "trial") seen = true;
-      const outcome = updateOutcome(m, version, failedBefore, seen);
-      if (outcome !== "running") finish(outcome);
+      const result = outcome();
+      if (result !== "running") finish(result);
     };
-    const finish = (outcome: string) => {
+    const finish = (result: string) => {
       unsubscribe();
       clearTimeout(timer);
       signal.removeEventListener("abort", left);
-      resolve(outcome);
+      resolve(result);
     };
     const left = () => finish("left");
     const unsubscribe = subscribeAppState(check);
@@ -108,27 +111,22 @@ function AgentState({ agent, info }: { agent: AgentKind; info: AgentInfo }) {
 }
 
 /**
- * A gasho-daemon that knows Antigravity, on a working server that has none (antigravityAbsence): why, and what to do.
- * "agy": it did not find agy. "hub": the Gasho server is too old to relay Antigravity.
+ * A gasho-daemon that knows Antigravity, on a working server that has none (antigravityAbsence): why, and what to do,
+ * in a line. "agy": it did not find agy. "hub": the Gasho server is too old to relay Antigravity.
  */
 function AntigravityAbsent({ why }: { why: "agy" | "hub" }) {
   return (
-    <div className="mt-1">
-      <p className="text-xs text-muted-foreground">
-        <span className="font-mono">{AGENT_NAME.antigravity}</span>：{why === "agy" ? "agy が見つかりません" : "Gasho サーバーが古いため、使えません"}
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {why === "agy"
-          ? "working server に Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます（PATH に置くか、GASHO_AGY_BIN で指します）。"
-          : `Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新してください。この working server の Antigravity を伝えられるようになります。`}
-      </p>
-    </div>
+    <p className="mt-1 text-xs text-muted-foreground">
+      <span className="font-mono">{AGENT_NAME.antigravity}</span>：
+      {why === "agy" ? "agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）" : `Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新すると使えます`}
+    </p>
   );
 }
 
 export function DaemonUpdates() {
   const { machines, latest, connected, server, synced } = useAppState();
   const now = useNow(5000);
+  const web = useWebUpdate();
   // The update the dialog asks about.
   const [asking, setAsking] = useState<{ machine: MachineInfo; version: string }>();
   const [askingServer, setAskingServer] = useState<string>();
@@ -146,11 +144,18 @@ export function DaemonUpdates() {
   useEffect(() => {
     if (opened) ref.current?.scrollIntoView({ block: "start" });
   }, [opened]);
-  // 「すべて更新」: the working servers whose gasho-daemon can be updated now (as the sidebar's badge counts them), one
-  // after another, each once its update is done. Not the Gasho server: its restart drops this page's connection.
+  // 「すべて更新」: what can be updated now (as the sidebar's badge counts them), one after another, each once its update
+  // is done: the working servers' gasho-daemons, the Gasho server, and gasho-web last, as its update reloads the page.
+  // The Gasho server's restart drops this page's connection, and the run goes on once the page connects again and the
+  // Gasho server is past its trial. A Go gasho-hub's update installs gasho-web's latest too (its release says gashoWeb),
+  // and the page reloads to it: gasho-web's own step then has nothing left to do, or is not reached.
   const updatable = machines.filter((m) => updateToTell(m, latest));
+  const hubTo = connected ? hubUpdateToTell(server, latest) : undefined;
+  const webInfo = web.read?.kind === "info" && web.unreachableSince === undefined ? web.read.info : undefined;
+  const webTo = webUpdateAllTo(webInfo, hubTo !== undefined);
+  const count = updatable.length + (hubTo ? 1 : 0) + (webTo ? 1 : 0);
   const [askingAll, setAskingAll] = useState(false);
-  const all = useUpdateAll(async ({ id }, signal) => {
+  const updateDaemon = async (id: string, signal: AbortSignal) => {
     const { machines: now, latest: newest } = getAppState();
     const m = now.find((x) => x.id === id);
     const to = m && updateTo(m, newest);
@@ -160,10 +165,45 @@ export function DaemonUpdates() {
     const r = await sendCommand(id, { type: "daemon.update", version: to }, 20_000);
     if (!r.ok) return `${to} への更新を始められませんでした。${r.error ?? ""}`;
     setStarted((s) => ({ ...s, [id]: to }));
-    const outcome = await waitForUpdate(id, to, failedBefore, signal);
+    // The answer to daemon.update may come before the working server's state says it started.
+    let seen = false;
+    const outcome = await waitForUpdate(() => {
+      const it = getAppState().machines.find((x) => x.id === id);
+      if (it?.update?.progress?.version === to && it.update.progress.step !== "trial") seen = true;
+      return updateOutcome(it, to, failedBefore, seen);
+    }, signal);
     // "failed": the row says why, as for an update of its own.
-    return outcome === "timeout" ? `${to} への更新が10分たっても終わらないので、待たずに次の working server に進みました。` : undefined;
-  });
+    return outcome === "timeout" ? `${to} への更新が10分たっても終わらないので、待たずに次に進みました。` : undefined;
+  };
+  const updateHub = async (signal: AbortSignal) => {
+    const { server: s, latest: newest, connected: online } = getAppState();
+    const to = online ? hubUpdateTo(s, newest) : undefined;
+    if (!s || !to) return undefined;
+    const before = { failed: s.update.failed?.at, rolledBack: s.update.rolledBack?.at };
+    const r = await updateServer(to);
+    if (!r.ok) return `${to} への更新を始められませんでした。${r.error ?? ""}`;
+    setStarted((st) => ({ ...st, "": to }));
+    const outcome = await waitForUpdate(() => {
+      const { server: now, connected: online } = getAppState();
+      return hubUpdateOutcome(now, online, to, before);
+    }, signal);
+    return outcome === "timeout" ? `${to} への更新が10分たっても終わらないので、待たずに次に進みました。` : undefined;
+  };
+  // Last: not waited for. Its row shows the steps, and the page reloads to it once it runs it.
+  const updateWeb = async () => {
+    // Read again: the Gasho server updated just before may have updated it already, or be the one its latest needed (blocked).
+    const r = await readWebUpdate();
+    if (r.kind === "none") return undefined;
+    if (r.kind === "error") return r.error;
+    const to = webUpdateTo(r.info);
+    // Still blocked: the Gasho server did not get to the version its latest needs (its row says why).
+    if (!to) return r.info.blocked && webNewerPublished(r.info) ? `Gasho サーバーが、${r.info.latest?.version} が必要とするバージョンになっていないので、更新しませんでした。` : undefined;
+    const started = await startWebUpdate(to);
+    if (!started.ok) return `${to} への更新を始められませんでした。${started.error ?? ""}`;
+    web.markStarted(to);
+    return undefined;
+  };
+  const all = useUpdateAll(({ id }, signal) => (id === HUB_ITEM ? updateHub(signal) : id === WEB_ITEM ? updateWeb() : updateDaemon(id, signal)));
 
   return (
     <section ref={ref} className="scroll-mt-4 space-y-3 rounded-2xl border border-border bg-surface/40 p-4">
@@ -186,7 +226,7 @@ export function DaemonUpdates() {
           {latest?.hubError && <p className="mt-1 text-xs text-muted-foreground">{latest.hubError}</p>}
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <UpdateAllButton count={updatable.length} progress={all.progress} disabled={!connected} onClick={() => setAskingAll(true)} />
+          <UpdateAllButton count={count} progress={all.progress} disabled={!connected} onClick={() => setAskingAll(true)} />
           {latest && (
             <button type="button" className={SMALL_BUTTON} disabled={!connected || latest.checking} onClick={checkLatest}>
               <RefreshCw className={cn("size-3.5", latest.checking && "animate-spin")} />
@@ -202,10 +242,20 @@ export function DaemonUpdates() {
           connected={connected}
           now={now}
           updated={started[""] !== undefined && started[""] === server?.version}
+          updating={all.progress?.item.id === HUB_ITEM}
+          updatingAll={Boolean(all.progress)}
+          failure={all.failures[HUB_ITEM]}
           onUpdate={setAskingServer}
         />
         {/* gasho-web, when it serves this page: it answers its own updates, so the row works without the Gasho server. */}
-        <WebRow now={now} />
+        <WebRow
+          web={web}
+          now={now}
+          updating={all.progress?.item.id === WEB_ITEM}
+          updatingAll={Boolean(all.progress)}
+          failure={all.failures[WEB_ITEM]}
+          onStarted={() => all.forget(WEB_ITEM)}
+        />
       </ul>
 
       {machines.length === 0 ? (
@@ -233,7 +283,10 @@ export function DaemonUpdates() {
           server={server}
           version={askingServer}
           onClose={() => setAskingServer(undefined)}
-          onStarted={() => setStarted((s) => ({ ...s, "": askingServer }))}
+          onStarted={() => {
+            setStarted((s) => ({ ...s, "": askingServer }));
+            all.forget(HUB_ITEM);
+          }}
         />
       )}
       {asking && (
@@ -248,11 +301,18 @@ export function DaemonUpdates() {
         />
       )}
       {askingAll && (
-        <ConfirmUpdateAllDaemons
+        <ConfirmUpdateEverything
           machines={updatable}
-          serverToo={Boolean(connected && hubUpdateTo(server, latest))}
+          hub={hubTo && server ? { from: server.version, to: hubTo } : undefined}
+          web={webTo && webInfo ? { from: webInfo.version, to: webTo } : undefined}
           onClose={() => setAskingAll(false)}
-          onConfirm={() => void all.run(updatable.map((m) => ({ id: m.id, name: m.name })))}
+          onConfirm={() =>
+            void all.run([
+              ...updatable.map((m) => ({ id: m.id, name: m.name })),
+              ...(hubTo ? [{ id: HUB_ITEM, name: "Gasho サーバー" }] : []),
+              ...(webTo ? [{ id: WEB_ITEM, name: "Web" }] : []),
+            ])
+          }
         />
       )}
     </section>
@@ -340,11 +400,9 @@ function MachineRow({
       </>
     );
   } else {
-    status = (
-      <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>
-        {updated ? `${m.daemonVersion} に更新しました。` : to ? `${to} に更新できます。` : latest?.daemon ? "最新のバージョンです。" : ""}
-      </p>
-    );
+    // One to update to says nothing: its button says it.
+    const said = updated ? `${m.daemonVersion} に更新しました。` : !to && latest?.daemon ? "最新のバージョンです。" : undefined;
+    status = said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>;
   }
 
   return (
@@ -356,7 +414,7 @@ function MachineRow({
           <span className="font-medium">{m.name}</span>
           <span className="font-mono text-xs text-muted-foreground">{m.daemonVersion ? `gasho-daemon ${m.daemonVersion}` : "バージョンは不明"}</span>
         </p>
-        <div className="mt-0.5">{status}</div>
+        {status && <div className="mt-0.5">{status}</div>}
         {m.connected && m.agents?.claude && <AgentState agent="claude" info={m.agents.claude} />}
         {m.connected && m.agents?.codex && <AgentState agent="codex" info={m.agents.codex} />}
         {m.connected && m.agents?.antigravity && <AgentState agent="antigravity" info={m.agents.antigravity} />}
@@ -397,62 +455,69 @@ function MachineRow({
   );
 }
 
-/** 「すべて更新」's dialog: the working servers it updates, one after another, and what waits on each. */
-function ConfirmUpdateAllDaemons({
+/** The link to the changes from the running version to the one an update takes it to, on GitHub. */
+function ChangesLink({ from, href }: { from: string; href: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline">
+      {from} からの変更を GitHub で見る
+      <ExternalLink className="size-3.5" />
+    </a>
+  );
+}
+
+/** A line of 「すべて更新」's dialog: its name, and the version it goes from and to. */
+function UpdateLabel({ name, from, to }: { name: string; from: string | undefined; to: string }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <span className="font-medium">{name}</span>
+      <span className="font-mono text-xs text-muted-foreground">{from ? `${from} → ${to}` : to}</span>
+    </span>
+  );
+}
+
+/**
+ * 「すべて更新」's dialog: what it updates, in its order (the working servers' gasho-daemons, the Gasho server, gasho-web),
+ * with what waits on a working server, and how it goes on.
+ */
+function ConfirmUpdateEverything({
   machines,
-  serverToo,
+  hub,
+  web,
   onClose,
   onConfirm,
 }: {
   machines: MachineInfo[];
-  /** The Gasho server can be updated too (by its own row). */
-  serverToo: boolean;
+  /** The Gasho server's update, when it is updated too. */
+  hub?: { from: string; to: string };
+  /** gasho-web's update, when it is updated too. */
+  web?: { from: string; to: string };
   onClose: () => void;
   onConfirm: () => void;
 }) {
   const { latest } = useAppState();
-  const trials = machines.map((m) => m.update?.trialMs);
   const items = machines.map((m) => {
     const to = updateTo(m, latest) ?? "";
     const from = m.daemonVersion;
     const { inputs, requests } = pendingWork(m);
     return {
       id: m.id,
-      label: (
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-medium">{m.name}</span>
-          <span className="font-mono text-xs text-muted-foreground">
-            {from ? `${from} → ${to}` : to}
-          </span>
-        </span>
-      ),
+      label: <UpdateLabel name={m.name} from={from} to={to} />,
       detail: (inputs > 0 || requests > 0 || from) && (
         <>
           {inputs > 0 && <p>送るのを待っている入力が {inputs} 件あります。送り終えてから切り替えます。5分たっても残っているときは、この working server の更新をやめます。</p>}
           {requests > 0 && <p>権限の確認を待っているものが {requests} 件あります。動かし直したあとは Gasho から答えられなくなるので、端末か公式アプリで答えてください。</p>}
-          {from && (
-            <a href={changesUrl(from, to)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline">
-              {from} からの変更を GitHub で見る
-              <ExternalLink className="size-3.5" />
-            </a>
-          )}
+          {from && <ChangesLink from={from} href={changesUrl(from, to)} />}
         </>
       ),
     };
   });
-  const notes = [
-    "1台ずつ、新しいバージョンを取り込み、起動できることを確かめてから切り替えて、gasho-daemon を動かし直します。1台の更新が終わってから、次の working server に進みます。うまくいかなかった working server は何も変えずに、残りを続けます。",
-    "セッションは止まりません。動かし直すあいだ（10秒ほど）は、その working server の様子が届きません。",
-    trials.every((t) => t !== undefined) &&
-      `新しいバージョンがうまく起動しなかったとき（${new Set(trials).size === 1 && trials[0] !== undefined ? `${trialLength(trials[0])}のうちに止まったとき` : "確かめているうちに止まったとき"}）は、自動で前のバージョンに戻します。`,
-    "この画面を離れると、そのとき更新している working server のあとは更新しません。",
-    serverToo && "Gasho サーバーは含みません（更新するあいだ、この画面とのつながりが切れるため）。Gasho サーバーの行から更新してください。",
-  ].filter((l): l is string => typeof l === "string");
+  if (hub) items.push({ id: HUB_ITEM, label: <UpdateLabel name="Gasho サーバー" {...hub} />, detail: <ChangesLink from={hub.from} href={hubChangesUrl(hub.from, hub.to)} /> });
+  if (web) items.push({ id: WEB_ITEM, label: <UpdateLabel name="Web" {...web} />, detail: <ChangesLink from={web.from} href={webChangesUrl(web.from, web.to)} /> });
   return (
     <ConfirmUpdateAll
-      title={`${machines.length} 台の gasho-daemon を更新しますか？`}
+      title={`${items.length} 件を順に更新しますか？`}
       items={items}
-      notes={notes}
+      notes={["上から順に、前の更新が終わってから次を更新します。うまくいかなかったものは何も変えずに、残りを続けます。この画面を離れると、そのあとは更新しません。"]}
       onClose={onClose}
       onConfirm={onConfirm}
     />
@@ -514,17 +579,7 @@ function ConfirmUpdate({ machine, version, onClose, onStarted }: { machine: Mach
               {lines.map((line, i) => (
                 <p key={i}>{line}</p>
               ))}
-              {from && !back && (
-                <a
-                  href={changesUrl(from, version)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
-                >
-                  {from} からの変更を GitHub で見る
-                  <ExternalLink className="size-3.5" />
-                </a>
-              )}
+              {from && !back && <ChangesLink from={from} href={changesUrl(from, version)} />}
             </div>
           </AlertDialog.Description>
           {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
@@ -554,12 +609,19 @@ function ServerRow({
   connected,
   now,
   updated,
+  updating,
+  updatingAll,
+  failure,
   onUpdate,
 }: {
   server: ServerInfo | undefined;
   connected: boolean;
   now: number;
   updated: boolean;
+  /** As a working server's row (MachineRow). */
+  updating: boolean;
+  updatingAll: boolean;
+  failure?: string;
   onUpdate: (version: string) => void;
 }) {
   const { latest } = useAppState();
@@ -612,22 +674,20 @@ function ServerRow({
       </>
     );
   } else {
-    status = (
-      <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>
-        {updated ? `${server.version} に更新しました。` : to ? `${to} に更新できます。` : latest?.hub ? "最新のバージョンです。" : ""}
-      </p>
-    );
+    // As a working server's row.
+    const said = updated ? `${server.version} に更新しました。` : !to && latest?.hub ? "最新のバージョンです。" : undefined;
+    status = said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>;
   }
 
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 p-3">
+    <li className="flex flex-wrap items-start justify-between gap-3 p-3" aria-current={updating || undefined}>
       {/* At least 10rem wide, as a gasho-daemon's row. */}
       <div className="min-w-0 flex-1 basis-40">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">Gasho サーバー</span>
           <span className="font-mono text-xs text-muted-foreground">{server ? `gasho-hub ${server.version}` : "バージョンは不明"}</span>
         </p>
-        <div className="mt-0.5">{status}</div>
+        {status && <div className="mt-0.5">{status}</div>}
         {connected && u?.rolledBack && (
           <p className="mt-1 text-xs text-amber-500">
             {u.rolledBack.from} がうまく起動しなかったので、{u.rolledBack.to} に自動で戻しました（{relativeTime(u.rolledBack.at, now)}）。{u.rolledBack.error}
@@ -644,17 +704,23 @@ function ServerRow({
             {server.dbWriteFailed.error}
           </p>
         )}
+        {failure && <p className="mt-1 text-xs text-red-400">{failure}</p>}
       </div>
       {(to || previous) && (
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           {previous && (
-            <button type="button" className={SMALL_BUTTON} onClick={() => onUpdate(previous)}>
+            <button type="button" className={SMALL_BUTTON} disabled={updatingAll} onClick={() => onUpdate(previous)}>
               <RotateCcw className="size-3.5" />
               {previous} に戻す
             </button>
           )}
           {to && (
-            <button type="button" className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground" onClick={() => onUpdate(to)}>
+            <button
+              type="button"
+              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+              disabled={updatingAll}
+              onClick={() => onUpdate(to)}
+            >
               {to} に更新
             </button>
           )}
@@ -713,17 +779,7 @@ function ConfirmServerUpdate({ server, version, onClose, onStarted }: { server: 
               {lines.map((line, i) => (
                 <p key={i}>{line}</p>
               ))}
-              {!back && (
-                <a
-                  href={hubChangesUrl(from, version)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
-                >
-                  {from} からの変更を GitHub で見る
-                  <ExternalLink className="size-3.5" />
-                </a>
-              )}
+              {!back && <ChangesLink from={from} href={hubChangesUrl(from, version)} />}
             </div>
           </AlertDialog.Description>
           {error && <p className="mt-3 text-sm text-red-400">{error}</p>}

@@ -111,7 +111,7 @@ export function pendingWork(m: MachineInfo): { inputs: number; requests: number 
   return { inputs, requests };
 }
 
-/** How long 「すべて更新」 waits for one working server's update before going on to the next. */
+/** How long 「すべて更新」 waits for one working server's update, or the Gasho server's, before going on to the next. */
 export const UPDATE_ALL_WAIT_MS = 10 * 60_000;
 
 /**

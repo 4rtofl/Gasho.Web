@@ -1,9 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { MachineInfo, ServerInfo } from "@gasho/protocol";
+import type { MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { DaemonUpdates } from "@/components/daemon-updates";
-import { connectHub, machine, session } from "./hub";
+import { connectHub, machine, pageFetch, session } from "./hub";
 
 const latest = { daemon: "0.22.0", hub: "0.8.0", checkedAt: Date.now() };
 const server: ServerInfo = { version: "0.7.3", update: { canUpdate: true } };
@@ -26,7 +26,8 @@ test("a working server is updated after its dialog says what the update does to 
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()], latest, server });
   render(<DaemonUpdates />);
-  expect(within(row("Linux")).getByText("0.22.0 に更新できます。")).toBeTruthy();
+  // The button says what it updates to: no sentence says it again.
+  expect(within(row("Linux")).queryByText(/に更新できます/)).toBeNull();
 
   await user.click(within(row("Linux")).getByRole("button", { name: "0.22.0 に更新" }));
   const dialog = screen.getByRole("alertdialog", { name: "「Linux」の gasho-daemon を 0.22.0 に更新しますか？" });
@@ -114,7 +115,7 @@ test("a TypeScript gasho-daemon (0.x) is not offered a Rust one (1.x), which npm
   const npm = "npx @4rtofl/gasho-daemon@latest service install";
   await connectHub({
     machines: [linux(), mac({ update: { canUpdate: false, reason: `working server で ${npm} を実行してください。`, command: npm } })],
-    latest: { ...latest, daemon: "1.0.2" },
+    latest: { daemon: "1.0.2", checkedAt: latest.checkedAt },
     server,
   });
   render(<DaemonUpdates />);
@@ -221,20 +222,19 @@ test("a working server's row says which Claude Code it has, above Codex, and how
 
 test("「すべて更新」 updates the working servers one after another, each once the one before is done, and goes on past one that fails", async () => {
   const user = userEvent.setup();
-  // Not counted: the Gasho server, one that cannot be updated from Gasho, and one offline.
+  // Not counted: one that cannot be updated from Gasho, one offline, and the Gasho server, which runs the latest.
   const hub = await connectHub({
     machines: [linux(), mac(), machine("old", [], { name: "Old", daemonVersion: "0.10.0" }), mac({ id: "away", name: "Away", connected: false })],
     latest,
-    server,
+    server: { ...server, version: "0.8.0" },
   });
   render(<DaemonUpdates />);
   await user.click(screen.getByRole("button", { name: "すべて更新（2）" }));
 
-  const dialog = screen.getByRole("alertdialog", { name: "2 台の gasho-daemon を更新しますか？" });
+  const dialog = screen.getByRole("alertdialog", { name: "2 件を順に更新しますか？" });
   const items = within(within(dialog).getByRole("list", { name: "更新するもの" })).getAllByRole("listitem");
   expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining("Linux0.21.4 → 0.22.0"), expect.stringContaining("Mac0.21.4 → 0.22.0")]);
   expect(within(items[0]!).getByText(/送るのを待っている入力が 2 件あります/)).toBeTruthy();
-  expect(within(dialog).getByText(/Gasho サーバーは含みません/)).toBeTruthy();
   await user.click(within(dialog).getByRole("button", { name: "更新する" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
@@ -255,8 +255,85 @@ test("「すべて更新」 updates the working servers one after another, each 
   expect(screen.getByRole("button", { name: "すべて更新（2）" })).toBeTruthy();
 });
 
-test("「すべて更新」 is not shown when no gasho-daemon can be updated", async () => {
-  await connectHub({ machines: [linux({ daemonVersion: "0.22.0" }), machine("old", [], { name: "Old", daemonVersion: "0.10.0" })], latest, server });
+/** gasho-web 0.1.0, whose latest (0.2.0) needs the Gasho server's next protocol: it waits for the Gasho server. */
+const blockedWeb: WebUpdateInfo = {
+  version: "0.1.0",
+  canUpdate: true,
+  latest: { version: "0.2.0", hubProtocol: 2 },
+  hubProtocol: 1,
+  blocked: "Gasho サーバーを先に上げてください。",
+};
+const webRow = () => screen.getByText("Web", { selector: "span" }).closest("li")!;
+
+test("「すべて更新」 updates the gasho-daemons, then the Gasho server, and Web once the page is connected again to the Gasho server past its trial", async () => {
+  const user = userEvent.setup();
+  let web: WebUpdateInfo = blockedWeb;
+  const posted: unknown[] = [];
+  const hub = await connectHub({ machines: [linux(), machine("old", [], { name: "Old", daemonVersion: "0.10.0" })], latest, server }, pageFetch(() => ({ status: 200, body: web }), posted));
   render(<DaemonUpdates />);
+
+  // Web counts, though its latest needs a newer Gasho server: the Gasho server is updated before it.
+  await user.click(await screen.findByRole("button", { name: "すべて更新（3）" }));
+  const dialog = screen.getByRole("alertdialog", { name: "3 件を順に更新しますか？" });
+  const items = within(within(dialog).getByRole("list", { name: "更新するもの" })).getAllByRole("listitem");
+  expect(items.map((i) => i.textContent)).toEqual([
+    expect.stringContaining("Linux0.21.4 → 0.22.0"),
+    expect.stringContaining("Gasho サーバー0.7.3 → 0.8.0"),
+    expect.stringContaining("Web0.1.0 → 0.2.0"),
+  ]);
+  await user.click(within(dialog).getByRole("button", { name: "更新する" }));
+
+  // The gasho-daemon first, done once it runs the new version.
+  expect(hub.commands().at(-1)).toMatchObject({ type: "daemon.update", machine: "linux", version: "0.22.0" });
+  await hub.answer({ ok: true });
+  await hub.say({ type: "machine", machine: linux({ daemonVersion: "0.22.0", update: { canUpdate: true, previous: "0.21.4" } }) });
+
+  // Then the Gasho server, whose restart drops the page's connection.
+  await vi.waitFor(() => expect(hub.sent.at(-1)).toMatchObject({ type: "hub.update", version: "0.8.0" }));
+  expect(screen.getByRole("button", { name: "更新しています（2/3）：Gasho サーバー" })).toBeTruthy();
+  expect(row("Gasho サーバー").getAttribute("aria-current")).toBe("true");
+  // Its own buttons wait, as the working servers' do.
+  expect(within(row("Gasho サーバー")).getByRole("button", { name: "0.8.0 に更新" })).toHaveProperty("disabled", true);
+  await hub.answer({ ok: true });
+  await hub.say({ type: "server", server: { ...server, update: { canUpdate: true, progress: { version: "0.8.0", step: "restart", at: Date.now() } } } });
+  hub.drop();
+  await hub.reopen();
+  // Connected again, on its trial: Web waits, as a going back by itself would take its protocol away again.
+  await hub.say({ type: "server", server: { version: "0.8.0", update: { canUpdate: true, previous: "0.7.3", progress: { version: "0.8.0", step: "trial", at: Date.now() } } } });
+  web = { ...blockedWeb, hubProtocol: 2, blocked: undefined };
+  await new Promise((r) => setTimeout(r, 50));
+  expect(posted).toEqual([]);
+
+  // Past its trial: Web, read again (no longer blocked), is updated.
+  await hub.say({ type: "server", server: { version: "0.8.0", update: { canUpdate: true, previous: "0.7.3" } } });
+  await vi.waitFor(() => expect(posted).toEqual([{ version: "0.2.0" }]));
+  expect(within(row("Gasho サーバー")).getByText("0.8.0 に更新しました。")).toBeTruthy();
+  expect(within(webRow()).queryByText(/更新しませんでした|始められませんでした/)).toBeNull();
+});
+
+test("「すべて更新」 goes on past the Gasho server's update that could not start, and the Web row says why it was left as it was", async () => {
+  const user = userEvent.setup();
+  const posted: unknown[] = [];
+  const hub = await connectHub({ machines: [], latest, server }, pageFetch(() => ({ status: 200, body: blockedWeb }), posted));
+  render(<DaemonUpdates />);
+  await user.click(await screen.findByRole("button", { name: "すべて更新（2）" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "更新する" }));
+
+  await vi.waitFor(() => expect(hub.sent.at(-1)).toMatchObject({ type: "hub.update", version: "0.8.0" }));
+  await hub.answer({ ok: false, error: "処理中の命令が2分たっても終わりません。" });
+  expect(within(row("Gasho サーバー")).getByText("0.8.0 への更新を始められませんでした。処理中の命令が2分たっても終わりません。")).toBeTruthy();
+  // Web goes on, and is still blocked: not updated, and its row says why.
+  await vi.waitFor(() => expect(within(webRow()).getByText("Gasho サーバーが、0.2.0 が必要とするバージョンになっていないので、更新しませんでした。")).toBeTruthy());
+  expect(posted).toEqual([]);
+  expect(screen.getByRole("button", { name: "すべて更新（2）" })).toBeTruthy();
+});
+
+test("「すべて更新」 is not shown when nothing can be updated, nor counts a Web whose latest needs a Gasho server it does not update", async () => {
+  await connectHub(
+    { machines: [linux({ daemonVersion: "0.22.0" }), machine("old", [], { name: "Old", daemonVersion: "0.10.0" })], latest, server: { ...server, version: "0.8.0" } },
+    pageFetch(() => ({ status: 200, body: blockedWeb }), []),
+  );
+  render(<DaemonUpdates />);
+  await vi.waitFor(() => expect(within(webRow()).getByText("0.2.0 が公開されています。Gasho サーバーを先に上げてください。")).toBeTruthy());
   expect(screen.queryByRole("button", { name: /すべて更新/ })).toBeNull();
 });
