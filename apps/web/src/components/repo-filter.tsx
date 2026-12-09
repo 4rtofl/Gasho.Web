@@ -8,10 +8,10 @@
 // The menu is a column as tall as the window allows: the repositories' rows, under "すべて", scroll in a box of about
 // eight rows, which shrinks further on a low window; the sections below them (Section) always show whole. On a computer
 // it opens at the right of the button, where it has the window's whole height (4rtofl/Gasho#299: with the groupings,
-// below the button it no longer fits a low window); in the phone's drawer, below it. There, when even its smallest
-// column (the repositories' box of one row) does not fit below the button, it moves up over the button, as far as it
-// needs (4rtofl/Gasho.Web#135: with "Beta 機能" above the list, the button is too low on an iPhone, and above it there is
-// less room still); only a window too low for that column at all scrolls the menu whole.
+// below the button it no longer fits a low window); in the phone's drawer, below it. There, when the menu (its
+// repositories' box of up to eight rows) does not fit below the button, it moves up over the button, as far as it
+// needs and the window's top edge lets it (4rtofl/Gasho.Web#135: with "Beta 機能" above the list, the button is too low
+// on an iPhone even for the box of one row, and above it there is less room still); only then does the box shrink.
 import { BookOpen, FolderGit2, ListFilter } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useCallback, useRef, useState, type FocusEvent, type ReactNode } from "react";
@@ -28,32 +28,33 @@ const keepOpen = (e: Event) => e.preventDefault();
 /** The room kept between the menu and the button, and between the menu and the window's edges. */
 const GAP = 4;
 const EDGE = 8;
-/** The smallest the repositories' box gets (one row: its min-h-8). */
-const BOX_MIN = 32;
+/** The tallest the repositories' box gets (about eight rows: its max-h-64). */
+const BOX_MAX = 256;
 
 /**
- * The distance from the button to the menu below it (Radix's sideOffset): GAP when its smallest column fits below
- * the button, else less, down to over the button, so that the column ends at the window's bottom edge, and its top
+ * The distance from the button to the menu below it (Radix's sideOffset): GAP when the menu, `height` high, fits below
+ * the button, else less, down to over the button, so that the menu ends at the window's bottom edge, and its top
  * stays in the window.
  */
-export function offsetBelow(trigger: { bottom: number }, smallest: number, windowHeight: number): number {
+export function offsetBelow(trigger: { bottom: number }, height: number, windowHeight: number): number {
   const room = windowHeight - EDGE - trigger.bottom;
-  if (smallest + GAP <= room) return GAP;
-  return Math.max(room - smallest, EDGE - trigger.bottom);
+  if (height + GAP <= room) return GAP;
+  return Math.max(room - height, EDGE - trigger.bottom);
 }
 
 /**
- * The height of the menu `menu` with its repositories' box at its smallest, whatever the box is now: its parts (flex
- * items, whose margins stay theirs), the box at one row, and its own padding and borders. Not from its scrollHeight,
- * which WebKit gives without the bottom padding while the menu is cut short: the menu would move once it fits.
+ * The height of the menu `menu` with its repositories' box not shrunk, whatever the box is now: its parts (flex items,
+ * whose margins stay theirs), the box at its rows up to BOX_MAX, and its own padding and borders. Not from its
+ * scrollHeight, which WebKit gives without the bottom padding while the menu is cut short: the menu would move once it
+ * fits.
  */
-function smallestHeight(menu: HTMLElement): number {
+function wholeHeight(menu: HTMLElement): number {
   const style = getComputedStyle(menu);
   const own = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
   let height = own.reduce((sum, p) => sum + parseFloat(style[p]), 0);
   for (const part of menu.children) {
     if (!(part instanceof HTMLElement)) continue;
-    height += part.matches("[data-repo-box]") ? Math.min(part.scrollHeight, BOX_MIN) : part.offsetHeight;
+    height += part.matches("[data-repo-box]") ? Math.min(part.scrollHeight, BOX_MAX) : part.offsetHeight;
   }
   return height;
 }
@@ -141,7 +142,7 @@ export function RepoFilter({
       if (!menu || beside) return;
       const place = () => {
         const t = trigger.current;
-        if (t) setOffset(offsetBelow(t.getBoundingClientRect(), smallestHeight(menu), window.innerHeight));
+        if (t) setOffset(offsetBelow(t.getBoundingClientRect(), wholeHeight(menu), window.innerHeight));
       };
       place();
       const observer = new ResizeObserver(place);
