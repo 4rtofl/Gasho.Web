@@ -168,8 +168,8 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await expect(page.getByText("Antigravity 1.5.26：使えます")).toBeVisible();
     await launchAntigravity(page, "ACP の試験");
     await expect(page.getByRole("main").getByRole("img", { name: "Antigravity" }).first()).toBeVisible();
-    // Neither Claude Code's models nor its effort levels.
-    await expect(page.getByRole("button", { name: /^モデル：/ })).toHaveCount(0);
+    // Antigravity's own model, not Claude Code's.
+    await expect(page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ })).toBeVisible({ timeout: 15_000 });
 
     await say(page, "はじめの発言");
     await expect(page.getByText("応答：はじめの発言")).toBeVisible();
@@ -216,6 +216,92 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await remove.getByRole("button", { name: "削除する" }).click();
     await expect(nav.getByRole("button", { name: "Antigravity 新しい名前" })).toHaveCount(0);
     await expect.poll(() => sent(hub)).toContain("session/close");
+  });
+
+  /** What gasho-daemon set with session/set_config_option, oldest first: [configId, value]. */
+  async function configured(hub: GashoHub): Promise<[string, string][]> {
+    const fs = await import("node:fs/promises");
+    const text = await fs.readFile(`${hub.home}/.gasho-e2e/agy.acp.jsonl`, "utf8").catch(() => "");
+    return text
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => (JSON.parse(l) as { m: { method?: string; params?: { configId?: string; value?: string } } }).m)
+      .filter((m) => m.method === "session/set_config_option")
+      .map((m) => [m.params?.configId ?? "", String(m.params?.value ?? "")]);
+  }
+
+  test("入力欄で Antigravity のモデルと、そのモデルの Effort を選んで送る。Effort の無いモデルでは出さず、設定の既定で起動する（4rtofl/Gasho.Web#62）", async ({ page, hub }) => {
+    test.slow();
+    await hub.startDaemon({ name: "real", folders: ["work/gasho"], antigravity: true });
+    await needsRelay(page, "real");
+
+    // Before a session of Antigravity was opened on the working server, gasho-daemon has not learned its models.
+    await page.goto("/#/settings");
+    await page.getByRole("button", { name: /Antigravity の既定のモデルと Effort/ }).click();
+    await expect(page.getByText("Antigravity のセッションを開くと、Antigravity のモデルの一覧から選べます。")).toBeVisible();
+
+    await launchAntigravity(page, "モデルの試験");
+    // Learned from the session: Gemini 4 Neon at its default, High.
+    await expect(page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
+    await page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ }).click();
+    const models = page.getByRole("listbox", { name: "モデル" });
+    await expect(models.getByRole("option")).toHaveText([/Gemini 4 Neon.*いま/, /Gemini 4 Carbon/, /Gemini Pro Orchestrator/, /Claude Sonnet 5.5/]);
+    await page.keyboard.press("Escape");
+
+    // xHigh, which Neon has.
+    await page.getByRole("button", { name: "Effort：High" }).click();
+    await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, /High.*いま/, /xHigh/]);
+    await page.getByRole("menuitemradio", { name: /xHigh/ }).click();
+    await say(page, "上げて");
+    await expect(page.getByText("応答：上げて")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Effort：xHigh" })).toBeVisible();
+    expect(await configured(hub)).toContainEqual(["thought_level", "xhigh"]);
+
+    // Claude Sonnet 5.5, not used yet: gasho-daemon offers four levels for it until it learns its own. It has no xHigh:
+    // the screen sends the model only, agy moves the level to High, and its levels are learned.
+    await page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ }).click();
+    await models.getByRole("option", { name: /Claude Sonnet 5.5/ }).click();
+    const before = (await configured(hub)).length;
+    await say(page, "モデルを変えて");
+    await expect(page.getByText("応答：モデルを変えて")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^モデル：Claude Sonnet 5.5/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
+    expect((await configured(hub)).slice(before)).toEqual([["model", "claude-sonnet-5-5"]]);
+    await page.getByRole("button", { name: "Effort：High" }).click();
+    await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, /High.*いま/]);
+    await page.keyboard.press("Escape");
+
+    // An Orchestrator model has no Effort.
+    await page.getByRole("button", { name: /^モデル：Claude Sonnet 5.5/ }).click();
+    await models.getByRole("option", { name: /Gemini Pro Orchestrator/ }).click();
+    await say(page, "まとめて");
+    await expect(page.getByText("応答：まとめて")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^モデル：Gemini Pro Orchestrator/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Effort：/ })).toHaveCount(0);
+
+    // The defaults, from the models learned: a new session starts with them.
+    await page.goto("/#/settings");
+    const section = page.getByRole("button", { name: /Antigravity の既定のモデルと Effort/ });
+    if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
+    const box = page.getByRole("combobox", { name: "Antigravity の既定のモデル" });
+    await box.selectOption("claude-sonnet-5-5");
+    await expect(box).toHaveValue("claude-sonnet-5-5");
+    // Only Claude Sonnet 5.5's levels.
+    const gauge = page.getByRole("radiogroup", { name: "Antigravity の既定の Effort" });
+    await expect(gauge.getByRole("radio", { name: /xHigh/ })).toHaveCount(0);
+    await gauge.getByRole("radio", { name: /^Low/ }).click();
+    await expect(gauge.getByRole("radio", { name: /^Low/ })).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({ path: test.info().outputPath("antigravity-defaults.png") });
+    const launched = (await configured(hub)).length;
+    await launchAntigravity(page, "既定の試験");
+    await expect(page.getByRole("button", { name: /^モデル：Claude Sonnet 5.5/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Effort：Low" })).toBeVisible();
+    expect((await configured(hub)).slice(launched)).toEqual([
+      ["model", "claude-sonnet-5-5"],
+      ["thought_level", "low"],
+    ]);
+    await page.screenshot({ path: test.info().outputPath("antigravity-models.png") });
   });
 
   test("ログインしていない agy では、Antigravity を選べず、working server で実行するコマンドを出す", async ({ page, hub }) => {

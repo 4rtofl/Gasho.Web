@@ -46,13 +46,18 @@ export function canDo(machine: MachineInfo, session: { agent?: AgentKind }, oper
 }
 
 /**
- * The models a session switches among when its agent lists its own (Codex's), in place of Claude Code's. None for
- * Claude Code, and for an agent its gasho-daemon does not list models of. None for Antigravity either, for now: the
- * screen does not offer its models and thinking levels yet, so its sessions start with Gasho's defaults for it and
- * keep them.
+ * The models a session switches among when its agent lists its own (Codex's, Antigravity's), in place of Claude Code's.
+ * None for Claude Code, and for an agent its gasho-daemon does not list models of (one that has not learned them yet).
  */
 export const ownModels = (machine: MachineInfo, session: { agent?: AgentKind }): AgentModel[] | undefined =>
-  sessionAgent(session) === "antigravity" ? undefined : machine.agents?.[sessionAgent(session)]?.models;
+  machine.agents?.[sessionAgent(session)]?.models;
+
+/**
+ * Whether the agent's gasho-daemon moves an effort level that a model does not have to a near one the model has (the
+ * nearest lower), rather than leaving it out: Antigravity's does, on switching the model and on a launch with Gasho's
+ * default (4rtofl/Gasho.Daemon#147). For Codex, the screen picks the model's default itself.
+ */
+export const adjustsEffort = (agent: AgentKind): boolean => agent === "antigravity";
 
 /** What the next reply of a session of an agent with its own models runs on, with what is picked for it. */
 export interface NextModel {
@@ -65,18 +70,21 @@ export interface NextModel {
 /**
  * The model and effort level the next reply runs on: those picked, or the session's. A picked effort level the model
  * does not have is left out. Switching the model to one without the session's effort level switches to the model's
- * default, so as not to send one it cannot take; the session's own stays while its model does.
+ * default, so as not to send one it cannot take; the session's own stays while its model does. Where gasho-daemon moves
+ * the effort level itself (`adjusts`, adjustsEffort), the session's own stays and is not sent: the session then says
+ * the one it moved to.
  */
 export function nextModel(
   models: readonly AgentModel[],
   session: { model?: string; agentEffort?: string },
   picks: { agentModel?: string; agentEffort?: string },
+  adjusts = false,
 ): NextModel {
   const model = picks.agentModel ?? session.model;
   const listed = models.find((m) => m.id === model);
   if (!listed) return { model, effort: picks.agentEffort ?? session.agentEffort };
   const takes = (e: string | undefined) => e !== undefined && listed.efforts.includes(e);
-  const kept = model === session.model ? session.agentEffort : [session.agentEffort, listed.defaultEffort].find(takes);
+  const kept = model === session.model || adjusts ? session.agentEffort : [session.agentEffort, listed.defaultEffort].find(takes);
   return { model, effort: takes(picks.agentEffort) ? picks.agentEffort : kept, efforts: listed.efforts };
 }
 
@@ -105,8 +113,9 @@ export function defaultEfforts(models: readonly AgentModel[], model: string | un
 }
 
 /**
- * Why a saved default of an agent (AgentDefault) will not be used: gasho-daemon starts the session without one its
- * working server's agent does not offer. Nothing is said while no working server lists the agent's models.
+ * Why a saved default of an agent (AgentDefault) will not be used as it is: gasho-daemon starts the session without one
+ * its working server's agent does not offer, or, where it moves effort levels (adjustsEffort), with a near one the
+ * model has. Nothing is said while no working server lists the agent's models.
  */
 export function agentDefaultProblems(agent: AgentKind, models: readonly AgentModel[], saved: AgentDefault | undefined): string[] {
   if (!saved || models.length === 0) return [];
@@ -116,7 +125,13 @@ export function agentDefaultProblems(agent: AgentKind, models: readonly AgentMod
   if (saved.model !== undefined && !listed) {
     problems.push(`既定のモデル「${saved.model}」は、どの working server の ${name} の一覧にもありません。起動では使わず、${name} の既定のモデルで始めます。`);
   }
-  if (saved.effort !== undefined && !defaultEfforts(models, listed?.id).includes(saved.effort)) {
+  if (saved.effort === undefined || defaultEfforts(models, listed?.id).includes(saved.effort)) return problems;
+  if (adjustsEffort(agent) && listed && listed.efforts.length === 0) {
+    // A model without effort levels (Antigravity's Orchestrator ones): gasho-daemon starts it without one.
+    problems.push(`${listed.name} には Effort がありません。既定の Effort「${saved.effort}」は使わずに起動します。`);
+  } else if (adjustsEffort(agent) && listed && defaultEfforts(models, undefined).includes(saved.effort)) {
+    problems.push(`既定の Effort「${saved.effort}」は、${listed.name} にはありません。起動では、${listed.name} の近い Effort に寄せます。`);
+  } else {
     const on = listed ? `${listed.name} では` : `${name} のどのモデルでも`;
     problems.push(`既定の Effort「${saved.effort}」は、${on}選べません。起動では使わず、${name} の既定の Effort で始めます。`);
   }

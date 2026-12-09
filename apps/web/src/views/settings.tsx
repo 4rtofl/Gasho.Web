@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
 import { SemiGauge } from "@/components/ui/semi-gauge";
-import { AGENT_NAME, OTHER_AGENTS, agentDefaultProblems, agentModelsOf, agentOffered, codexOffered, defaultEfforts, offersChoice } from "@/lib/agents";
+import { AGENT_NAME, OTHER_AGENTS, adjustsEffort, agentDefaultProblems, agentModelsOf, agentOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
 import { NOTIFICATION_KINDS } from "@/lib/push";
 import { go } from "@/lib/route";
@@ -149,7 +149,9 @@ export function SettingsView() {
 
       <DefaultEffortSection />
 
-      <CodexDefaultsSection />
+      <AgentDefaultsSection agent="codex" />
+
+      <AgentDefaultsSection agent="antigravity" />
 
       <HeadingSettingsSection />
 
@@ -312,52 +314,56 @@ export function DefaultEffortSection() {
   );
 }
 
-const CODEX_DEFAULT = "Codex の既定";
-
 /**
- * The model and effort level a new session of Codex starts with: one of the models the working servers' Codex lists, and
- * one of its effort levels. Shown once Codex is offered, by a Gasho server that keeps them. A saved one that a list does
- * not have stays shown, with why it will not be used.
+ * The model and effort level a new session of an agent with its own models (Codex, Antigravity) starts with: one of the
+ * models the working servers' agent lists, and one of its effort levels. Shown once the agent is offered, by a Gasho
+ * server that keeps them. A saved one that a list does not have stays shown, with why it will not be used as it is.
  */
-export function CodexDefaultsSection() {
+export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "claude"> }) {
   const { machines, server } = useAppState();
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useSettingsSectionOpen("codex-defaults");
+  const [open, setOpen] = useSettingsSectionOpen(`${agent}-defaults`);
   const saved = server?.agentDefaults;
-  if (!saved || !machines.some(codexOffered)) return null;
-  const current = saved.codex ?? {};
-  const models = agentModelsOf(machines, "codex");
+  if (!saved || !machines.some((m) => agentOffered(m, agent))) return null;
+  const name = AGENT_NAME[agent];
+  const own = `${name} の既定`;
+  const current = saved[agent] ?? {};
+  const models = agentModelsOf(machines, agent);
   const listed = models.find((m) => m.id === current.model);
   const levels = defaultEfforts(models, listed?.id);
-  const shown = current.effort === undefined || levels.includes(current.effort) ? levels : [...levels, current.effort];
+  // A model without effort levels (Antigravity's Orchestrator ones) offers none, and the saved one is not used on it.
+  const noEfforts = listed !== undefined && listed.efforts.length === 0;
+  const shown = noEfforts || current.effort === undefined || levels.includes(current.effort) ? levels : [...levels, current.effort];
   const steps = effortChoices(shown).map((e) => ({ ...e, description: e.description ?? "" }));
-  const problems = agentDefaultProblems("codex", models, saved.codex);
+  const problems = agentDefaultProblems(agent, models, saved[agent]);
   const set = async (field: "model" | "effort", value: string | undefined) => {
     setError(undefined);
-    const r = await setAgentDefault("codex", field, value);
+    const r = await setAgentDefault(agent, field, value);
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
     return r.ok;
   };
   const pickModel = async (model: string | undefined) => {
     if (!(await set("model", model))) return;
-    // The saved effort level would be left out on the new model: Codex's own is taken instead.
+    // The saved effort level would be left out on the new model: the agent's own is taken instead. Antigravity's
+    // gasho-daemon moves it to a near one the model has (or uses none on a model without them), so it is kept.
     const effort = current.effort;
-    if (effort !== undefined && models.length > 0 && !defaultEfforts(models, model).includes(effort)) await set("effort", undefined);
+    if (adjustsEffort(agent) || effort === undefined || models.length === 0) return;
+    if (!defaultEfforts(models, model).includes(effort)) await set("effort", undefined);
   };
-  const effortName = steps.find((e) => e.id === current.effort)?.name ?? CODEX_DEFAULT;
+  const effortName = noEfforts ? "Effort なし" : (steps.find((e) => e.id === current.effort)?.name ?? own);
   return (
     <AccordionSection
       icon={<Cpu className="size-4" />}
-      title="Codex の既定のモデルと Effort"
-      description="新しく起動する Codex のセッション（画面、プラグイン、gasho-daemon session launch）のモデルと Effort です。どのブラウザーでも同じです。working server の Codex に無いモデルや Effort は使わずに起動し、そのことを画面に出します。開き直し・フォークには使いません。"
+      title={`${name} の既定のモデルと Effort`}
+      description={`新しく起動する ${name} のセッション（画面、プラグイン、gasho-daemon session launch）のモデルと Effort です。どのブラウザーでも同じです。${adjustsEffort(agent) ? `working server の ${name} に無いモデルは使わずに起動し、そのモデルに無い Effort は近いものに寄せて、` : `working server の ${name} に無いモデルや Effort は使わずに起動し、`}そのことを画面に出します。開き直し・フォークには使いません。`}
       open={open}
       onOpenChange={setOpen}
-      actions={<span className="text-sm">{`${listed?.name ?? current.model ?? CODEX_DEFAULT}・${effortName}`}</span>}
+      actions={<span className="text-sm">{`${listed?.name ?? current.model ?? own}・${effortName}`}</span>}
     >
       <label className="block max-w-sm space-y-1.5">
-        <span className="text-xs text-muted-foreground">Codex の既定のモデル</span>
+        <span className="text-xs text-muted-foreground">{`${name} の既定のモデル`}</span>
         <select value={current.model ?? ""} onChange={(e) => void pickModel(e.target.value || undefined)} className={FIELD}>
-          <option value="">{`${CODEX_DEFAULT}（working server の Codex の設定のまま）`}</option>
+          <option value="">{`${own}（working server の ${name} の設定のまま）`}</option>
           {current.model !== undefined && !listed && <option value={current.model}>{`${current.model}（一覧にありません）`}</option>}
           {models.map((m) => (
             <option key={m.id} value={m.id}>
@@ -366,14 +372,14 @@ export function CodexDefaultsSection() {
           ))}
         </select>
       </label>
-      {models.length === 0 && <p className="text-xs text-muted-foreground">Codex のセッションを開くと、Codex のモデルの一覧から選べます。</p>}
+      {models.length === 0 && <p className="text-xs text-muted-foreground">{`${name} のセッションを開くと、${name} のモデルの一覧から選べます。`}</p>}
       {steps.length > 0 && (
         <SemiGauge
           steps={steps}
           value={current.effort}
           onChange={(effort) => void set("effort", effort)}
-          label="Codex の既定の Effort"
-          empty={{ name: "既定", description: "Codex の設定のまま起動します" }}
+          label={`${name} の既定の Effort`}
+          empty={{ name: "既定", description: `${name} の設定のまま起動します` }}
         >
           <button
             type="button"
@@ -386,10 +392,11 @@ export function CodexDefaultsSection() {
                 : "rounded-lg border border-border px-3 py-1.5 text-sm hover:border-border-hover"
             }
           >
-            {CODEX_DEFAULT}
+            {own}
           </button>
         </SemiGauge>
       )}
+      {noEfforts && current.effort === undefined && <p className="text-xs text-muted-foreground">{`${listed.name} には Effort がありません。`}</p>}
       {problems.map((p) => (
         <p key={p} className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
           <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -520,3 +527,6 @@ function VersionsSection() {
     </AccordionSection>
   );
 }
+
+/** Codex's defaults (AgentDefaultsSection). */
+export const CodexDefaultsSection = () => <AgentDefaultsSection agent="codex" />;
