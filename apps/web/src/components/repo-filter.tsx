@@ -8,10 +8,13 @@
 // The menu is a column as tall as the window allows: the repositories' rows, under "すべて", scroll in a box of about
 // eight rows, which shrinks further on a low window; the sections below them (Section) always show whole. On a computer
 // it opens at the right of the button, where it has the window's whole height (4rtofl/Gasho#299: with the groupings,
-// below the button it no longer fits a low window); in the phone's drawer, below it.
+// below the button it no longer fits a low window); in the phone's drawer, below it. There, when even its smallest
+// column (the repositories' box of one row) does not fit below the button, it moves up over the button, as far as it
+// needs (4rtofl/Gasho.Web#135: with "Beta 機能" above the list, the button is too low on an iPhone, and above it there is
+// less room still); only a window too low for that column at all scrolls the menu whole.
 import { BookOpen, FolderGit2, ListFilter } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useRef, type FocusEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { DrawCheckbox } from "@/components/ui/draw-checkbox";
 import { SECTION_BUTTON } from "@/components/ui/sidebar";
@@ -21,6 +24,30 @@ import type { GroupingOption } from "@/lib/worktree-groupings";
 
 // Checking a repository leaves the menu open, to check another.
 const keepOpen = (e: Event) => e.preventDefault();
+
+/** The room kept between the menu and the button, and between the menu and the window's edges. */
+const GAP = 4;
+const EDGE = 8;
+/** The smallest the repositories' box gets (one row: its min-h-8). */
+const BOX_MIN = 32;
+
+/**
+ * The distance from the button to the menu below it (Radix's sideOffset): GAP when its smallest column fits below
+ * the button, else less, down to over the button, so that the column ends at the window's bottom edge, and its top
+ * stays in the window.
+ */
+export function offsetBelow(trigger: { bottom: number }, smallest: number, windowHeight: number): number {
+  const room = windowHeight - EDGE - trigger.bottom;
+  if (smallest + GAP <= room) return GAP;
+  return Math.max(room - smallest, EDGE - trigger.bottom);
+}
+
+/** The height of the menu `menu` with its repositories' box at its smallest, whatever the box is now. */
+function smallestHeight(menu: HTMLElement): number {
+  const box = menu.querySelector<HTMLElement>("[data-repo-box]");
+  const borders = menu.offsetHeight - menu.clientHeight;
+  return menu.scrollHeight + borders - (box ? box.offsetHeight - Math.min(box.scrollHeight, BOX_MIN) : 0);
+}
 
 /** The value of "分けない" among the groupings (theirs are `<plugin>/<grouping>`). */
 const UNGROUPED = "\u001f";
@@ -97,6 +124,27 @@ export function RepoFilter({
   // The dialog opens once the menu has closed and given the focus back to the button: the dialog then gives it back
   // there too once it closes.
   const registering = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [offset, setOffset] = useState(GAP);
+  // Below the button, the offset that lets the menu fit, measured again as the menu or the window changes size.
+  const measure = useCallback(
+    (menu: HTMLElement | null) => {
+      if (!menu || beside) return;
+      const place = () => {
+        const t = trigger.current;
+        if (t) setOffset(offsetBelow(t.getBoundingClientRect(), smallestHeight(menu), window.innerHeight));
+      };
+      place();
+      const observer = new ResizeObserver(place);
+      observer.observe(menu);
+      window.addEventListener("resize", place);
+      return () => {
+        observer.disconnect();
+        window.removeEventListener("resize", place);
+      };
+    },
+    [beside],
+  );
   const narrowing = picked.length > 0 ? picked.map((r) => r.name).join("、") : undefined;
   const grouped = groupings.find((g) => g.key === grouping)?.label;
   const states = [narrowing && `絞り込み：${narrowing}`, grouped && `分け方：${grouped}`].filter(Boolean).join("、");
@@ -111,16 +159,17 @@ export function RepoFilter({
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <button type="button" aria-label={label} title={label} className={cn(SECTION_BUTTON, (picked.length > 0 || grouped) && "text-neutral-900 dark:text-white")}>
+        <button ref={trigger} type="button" aria-label={label} title={label} className={cn(SECTION_BUTTON, (picked.length > 0 || grouped) && "text-neutral-900 dark:text-white")}>
           <ListFilter />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
+          ref={measure}
           side={beside ? "right" : "bottom"}
           align={beside ? "start" : "end"}
-          sideOffset={4}
-          collisionPadding={8}
+          sideOffset={beside ? GAP : offset}
+          collisionPadding={EDGE}
           className={cn(MENU, "flex max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-y-auto")}
           onCloseAutoFocus={() => {
             if (!registering.current) return;
@@ -142,6 +191,7 @@ export function RepoFilter({
             // About eight rows (32px each); at least one on a window too low for the rest, when the menu scrolls whole.
             <DropdownMenu.Group
               aria-label="リポジトリ"
+              data-repo-box
               onFocus={revealFocused}
               className="max-h-64 min-h-8 shrink overflow-y-auto overscroll-contain"
             >
