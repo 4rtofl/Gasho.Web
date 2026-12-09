@@ -6,7 +6,20 @@
 // fake daemons drive; and the sidebar's 更新 badge. Times shown relative to now are moved on with Playwright's clock.
 import type { Locator, Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { commandResult, fakeSession, gashoVersion, HUB_PACKAGE, hubServiceProblem, hubServiceVersions, npmLatestAnswer, runsFromClone, runsGo, runsRust } from "../harness/index.ts";
+import {
+  commandResult,
+  fakeSession,
+  gashoVersion,
+  HUB_PACKAGE,
+  hubServiceProblem,
+  hubServiceVersions,
+  npmLatestAnswer,
+  runsFromClone,
+  runsGo,
+  runsRust,
+  WEB_SERVICE_VERSIONS,
+  webServiceProblem,
+} from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
 const DAEMON_PACKAGE = "@4rtofl/gasho-daemon";
@@ -39,6 +52,11 @@ function serverRow(page: Page): Locator {
 
 function machineRow(page: Page, name: string): Locator {
   return updates(page).getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+}
+
+/** gasho-web's row, while it runs `version`. */
+function webRow(page: Page, version: string): Locator {
+  return updates(page).getByRole("listitem").filter({ has: page.getByText(`gasho-web ${version}`, { exact: true }) });
 }
 
 const narrow = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
@@ -316,14 +334,14 @@ test.describe("gasho-daemon をまとめて更新できる working server", () =
       await expect(section.getByRole("button", { name: "今すぐ調べる" })).toBeVisible();
     });
 
-    const dialog = page.getByRole("alertdialog", { name: "2 台の gasho-daemon を更新しますか？" });
+    const dialog = page.getByRole("alertdialog", { name: "2 件を順に更新しますか？" });
     await test.step("押すと、更新する working server とバージョンを出して確かめる", async () => {
       await all.click();
       await expect(dialog.getByRole("list", { name: "更新するもの" }).getByRole("listitem")).toHaveText([
         new RegExp(`^alpha\\s*${DAEMON.replaceAll(".", "\\.")} → ${NEWER.replaceAll(".", "\\.")}`),
         new RegExp(`^beta\\s*${DAEMON.replaceAll(".", "\\.")} → ${NEWER.replaceAll(".", "\\.")}`),
       ]);
-      await expect(dialog).toContainText("1台の更新が終わってから、次の working server に進みます。");
+      await expect(dialog).toContainText("上から順に、前の更新が終わってから次を更新します。");
       await dialog.getByRole("button", { name: "更新する" }).click();
       await expect(dialog).toBeHidden();
     });
@@ -579,6 +597,57 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
     const item = await devicesItem(page);
     await expect(item).not.toContainText("更新");
     await openDevices(page, item);
+  });
+});
+
+test.describe("gasho-daemon・Gasho サーバー・Web のすべてに新しいバージョンがある Gasho", () => {
+  // The Go Gasho server and gasho-web, each as its service (Linux).
+  const problem = hubServiceProblem() ?? (runsGo("hub") ? webServiceProblem() : "Go の Gasho サーバーでだけ試す（TypeScript 版は画面を自分で配る）");
+  test.skip(!!problem, problem);
+  const [WEB_OLD, WEB_NEW] = WEB_SERVICE_VERSIONS;
+  test.use({
+    hubOptions: {
+      service: { version: OLD },
+      webService: { version: WEB_OLD },
+      npm: [npmLatestAnswer(DAEMON_PACKAGE, NEWER), npmLatestAnswer(HUB_PACKAGE, NEW)],
+      env: { GASHO_HUB_PROBATION_MS: "3000" },
+    },
+  });
+
+  test("「すべて更新」を 1 回押すと、gasho-daemon・Gasho サーバー・Web の順に新しいバージョンになり、Gasho サーバーでつなぎ直したあと Web を更新する", async ({ page, hub }) => {
+    test.slow();
+    const daemon = await hub.fakeDaemon({ name: "mac", capabilities: { update: { canUpdate: true } } });
+    await page.goto("/#/devices/updates");
+    const section = updates(page);
+    await expect(webRow(page, WEB_OLD).getByRole("button", { name: `${WEB_NEW} に更新` })).toBeVisible();
+    await mark(page);
+
+    await test.step("数に 3 つとも入り、確認のダイアログに更新する順に出る", async () => {
+      await section.getByRole("button", { name: "すべて更新（3）" }).click();
+      const dialog = page.getByRole("alertdialog", { name: "3 件を順に更新しますか？" });
+      await expect(dialog.getByRole("list", { name: "更新するもの" }).getByRole("listitem")).toHaveText([
+        new RegExp(`^mac\\s*${DAEMON.replaceAll(".", "\\.")} → ${NEWER.replaceAll(".", "\\.")}`),
+        new RegExp(`^Gasho サーバー\\s*${OLD.replaceAll(".", "\\.")} → ${NEW.replaceAll(".", "\\.")}`),
+        new RegExp(`^Web\\s*${WEB_OLD.replaceAll(".", "\\.")} → ${WEB_NEW.replaceAll(".", "\\.")}`),
+      ]);
+      await dialog.getByRole("button", { name: "更新する" }).click();
+      await expect(dialog).toBeHidden();
+    });
+
+    await test.step("gasho-daemon が新しいバージョンでつながると、Gasho サーバーを更新する", async () => {
+      expect(await daemon.waitFor("daemon.update")).toMatchObject({ version: NEWER });
+      await daemon.startAgain({ version: NEWER, capabilities: { update: { canUpdate: true, previous: DAEMON } } });
+      await expect(section.getByRole("button", { name: "更新しています（2/3）：Gasho サーバー" })).toBeVisible();
+    });
+
+    await test.step("Gasho サーバーが起動し直して接続が切れても、つなぎ直して試験が済むと、Web を更新する", async () => {
+      await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${NEW} started well; it is no longer on trial`);
+      await expect(serverRow(page)).toContainText(`gasho-hub ${NEW}`, AFTER_RESTART);
+      // gasho-web restarts on the new version, and the page reloads to it (nothing is being written).
+      await expect(webRow(page, WEB_NEW)).toContainText(`${WEB_NEW} に更新しました。`, AFTER_RESTART);
+      await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
+      await expect(serverRow(page)).toContainText(`gasho-hub ${NEW}`);
+    });
   });
 });
 

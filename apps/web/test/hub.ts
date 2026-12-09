@@ -67,7 +67,7 @@ export interface Hub {
   readonly sent: ClientToHub[];
   /** The commands for working servers among them (not those the Gasho server answers itself, such as worktree.name). */
   commands(): SentCommand[];
-  /** Tells the page something, as the Gasho server does. */
+  /** Tells the page something, as the Gasho server does, on the connection open now (after reopen(), the new one). */
   say(m: HubToClient): Promise<void>;
   /**
    * Answers a request as the Gasho server does: a command for a working server, a plugin's command (plugin.result) or
@@ -78,7 +78,7 @@ export interface Hub {
   drop(): void;
   /**
    * Opens the connection the page makes again after drop() (its back-off is 1 s): what the page sent on it. The functions
-   * above keep to the first one.
+   * above but say keep to the first one.
    */
   reopen(): Promise<ClientToHub[]>;
 }
@@ -97,9 +97,10 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {},
     socket.readyState = FakeSocket.OPEN;
     socket.onopen?.();
   });
+  let open = socket;
   const say = (m: HubToClient) =>
     act(async () => {
-      socket.onmessage?.({ data: JSON.stringify(m) });
+      open.onmessage?.({ data: JSON.stringify(m) });
     });
   const commands = () =>
     socket.sent.filter((m): m is ClientToHub & SentCommand => "machine" in m && "requestId" in m && m.type !== "plugin.request" && !SERVER_REQUESTS.has(m.type));
@@ -123,6 +124,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {},
         next.readyState = FakeSocket.OPEN;
         next.onopen?.();
       });
+      open = next;
       return next.sent;
     },
     answer(result, request = socket.sent.findLast((m) => "requestId" in m)) {
@@ -132,6 +134,24 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {},
       if (!("machine" in request)) return say({ type: "plugin.result", requestId, result });
       return say({ type: "command.result", requestId, machine: request.machine, result });
     },
+  };
+}
+
+/**
+ * The page's fetch (connectHub's `fetch`), with gasho-web answering /web/update with `web()` (a status and a body) and
+ * recording the versions posted to it; anything else is answered as GET /api/me.
+ */
+export function pageFetch(web: () => { status: number; body: unknown }, posted: unknown[]): typeof globalThis.fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === "/web/update") {
+      if (init?.method === "POST") {
+        posted.push(JSON.parse(String(init.body)));
+        return Response.json({ ok: true });
+      }
+      const { status, body } = web();
+      return Response.json(body, { status });
+    }
+    return Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 });
   };
 }
 

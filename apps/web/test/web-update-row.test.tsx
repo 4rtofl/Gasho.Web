@@ -5,26 +5,9 @@ import type { WebUpdateInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { DaemonUpdates } from "@/components/daemon-updates";
 import { WebRowView } from "@/components/web-update-row";
-import { connectHub } from "./hub";
+import { connectHub, pageFetch } from "./hub";
 
-const ME = { id: "browser", kind: "browser", name: "test", createdAt: 0 };
 const base: WebUpdateInfo = { version: "0.1.0", canUpdate: true, latest: { version: "0.2.0", hubProtocol: 1 }, previous: "0.0.9" };
-
-/** The page's fetch, with gasho-web answering /web/update with `web()` (a status and a body) and recording what was posted. */
-function pageFetch(web: () => { status: number; body: unknown }, posted: unknown[]) {
-  return async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url === "/web/update") {
-      if (init?.method === "POST") {
-        posted.push(JSON.parse(String(init.body)));
-        return Response.json({ ok: true });
-      }
-      const { status, body } = web();
-      return Response.json(body, { status });
-    }
-    return Response.json(ME);
-  };
-}
 
 const row = () => screen.getByText("Web", { selector: "span" }).closest("li")!;
 
