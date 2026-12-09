@@ -214,6 +214,7 @@ export function SessionView({
         <Transcript
           key={`${machine}/${sessionId}`}
           state={t}
+          working={m.connected && (s.status === "busy" || s.status === "waiting")}
           pending={pending}
           onLoadOlder={() => loadTranscript(machine, sessionId, true)}
           footer={<Composer machine={m} session={s} transcript={t} />}

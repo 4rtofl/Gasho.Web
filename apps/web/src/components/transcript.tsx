@@ -9,6 +9,7 @@ import { AttachmentChip, FileChip } from "@/components/attachments";
 import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
+import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
 import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
@@ -47,6 +48,7 @@ type ToolResult = Extract<TranscriptBlock, { type: "tool_result" }>;
 interface ToolResultsOf {
   of: (id: string | undefined) => ToolResult | undefined;
   called: (id: string | undefined) => boolean;
+  state: (id: string | undefined) => ActivityStatus;
 }
 
 /**
@@ -57,20 +59,35 @@ interface ToolResultsOf {
 const ToolResults = createContext<ToolResultsOf>({
   of: () => undefined,
   called: () => false,
+  state: () => "stopped",
 });
 
-function toolResultsOf(entries: readonly TranscriptEntry[]): ToolResultsOf {
+/**
+ * …and the state of each call. One without its result is running while the session is at its work (`working`) and
+ * nothing was written after it: Claude writes nothing while it waits for a result, so a call that something was written
+ * after has stopped without one (it was interrupted, or the session ended), as all of them have once the work is over.
+ */
+function toolResultsOf(entries: readonly TranscriptEntry[], working = false): ToolResultsOf {
   const calls = new Set<string>();
   const results = new Map<string, ToolResult>();
+  let open = new Set<string>();
   for (const e of entries) {
+    if (!e.isSidechain && e.blocks.some((b) => b.type === "text" || b.type === "image")) open = new Set();
     for (const b of e.blocks) {
-      if (b.type === "tool_use" && b.id) calls.add(b.id);
-      else if (b.type === "tool_result" && b.toolUseId) results.set(b.toolUseId, b);
+      if (b.type === "tool_use" && b.id) {
+        calls.add(b.id);
+        open.add(b.id);
+      } else if (b.type === "tool_result" && b.toolUseId) results.set(b.toolUseId, b);
     }
   }
   return {
     of: (id) => (id ? results.get(id) : undefined),
     called: (id) => Boolean(id && calls.has(id)),
+    state: (id) => {
+      const r = id ? results.get(id) : undefined;
+      if (r) return r.isError ? "error" : "success";
+      return working && id && open.has(id) ? "running" : "stopped";
+    },
   };
 }
 
@@ -78,27 +95,23 @@ const FOLD_BOX = "rounded-lg border border-border/60 bg-surface/60 text-xs";
 const FOLD_SUMMARY =
   "flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden";
 
-/**
- * A fold of the conversation (a tool call), closed by default. Its parts are labelled, each scrolls on its own.
- * A nested fold is a row of a group of folds (see ToolsFold), indented under the group's icon.
- */
-function Fold({
-  summary,
-  parts,
-  nested = false,
-}: {
-  summary: ReactNode;
-  parts: { label: string; text: string; tone?: "error" }[];
-  nested?: boolean;
-}) {
+/** A labelled part of a fold: a call's input, or its result. */
+interface FoldPart {
+  label: string;
+  text: string;
+  tone?: "error";
+}
+
+/** A fold of the conversation (a tool call), closed by default. Its parts are labelled, each scrolls on its own. */
+function Fold({ summary, parts }: { summary: ReactNode; parts: FoldPart[] }) {
   return (
-    <details className={cn("group", nested ? "border-t border-border/60" : FOLD_BOX)}>
-      <summary className={cn(FOLD_SUMMARY, nested && "pl-8")}>
+    <details className={cn("group", FOLD_BOX)}>
+      <summary className={FOLD_SUMMARY}>
         <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
         {summary}
       </summary>
       {parts.map((p) => (
-        <div key={p.label} className={cn("border-t border-border/60", nested && "ml-8")}>
+        <div key={p.label} className="border-t border-border/60">
           <div className={cn("px-3 pt-2 text-[length:calc(10.5px*var(--chat-scale,1))] text-muted-foreground", p.tone === "error" && "text-red-400")}>{p.label}</div>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all px-3 pt-1 pb-2 font-mono text-[length:calc(11px*var(--chat-scale,1))] leading-relaxed text-foreground/80">
             {p.text}
@@ -129,33 +142,38 @@ function ToolLabel({ call }: { call: ToolUse }) {
   );
 }
 
-/** A tool call and, once it has come, its result, in one fold. In a group, the group's icon stands for its own. */
-function ToolFold({ block, nested = false }: { block: ToolUse; nested?: boolean }) {
+/** What a call's fold shows: its input, and its result once it has come. */
+function callParts(call: ToolUse, result: ToolResult | undefined): FoldPart[] {
+  return [
+    { label: "入力", text: pretty(call.input) },
+    result
+      ? { label: resultLabel(result), text: result.content || "（出力なし）", ...(result.isError ? { tone: "error" as const } : {}) }
+      : { label: "結果", text: "（まだありません）" },
+  ];
+}
+
+/** A tool call and, once it has come, its result, in one fold. */
+function ToolFold({ block }: { block: ToolUse }) {
   const result = useContext(ToolResults).of(block.id);
   return (
     <Fold
-      nested={nested}
       summary={
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          {!nested && <Wrench className={cn("size-3.5 shrink-0", result?.isError && "text-red-400")} />}
+          <Wrench className={cn("size-3.5 shrink-0", result?.isError && "text-red-400")} />
           <ToolLabel call={block} />
           {result?.isError && <span className="ml-auto shrink-0 text-red-400">エラー</span>}
         </span>
       }
-      parts={[
-        { label: "入力", text: pretty(block.input) },
-        result
-          ? { label: resultLabel(result), text: result.content || "（出力なし）", ...(result.isError ? { tone: "error" as const } : {}) }
-          : { label: "結果", text: "（まだありません）" },
-      ]}
+      parts={callParts(block, result)}
     />
   );
 }
 
 /**
  * Tool calls that came in a row, in one fold: how many, the latest call (the one running, while the agent works)
- * and how many failed. Opened, it lists the calls, each in a fold of its own. The group is named so that its open
- * state does not reach the folds inside it, which use the plain group.
+ * and how many failed. Opened, it lists the calls on a timeline, each with an icon of its state (running, done, failed,
+ * or stopped without its result), and opened to show its input and result. The group is named so that its open state
+ * does not reach the steps inside it.
  */
 function ToolsFold({ calls }: { calls: ToolUse[] }) {
   const results = useContext(ToolResults);
@@ -176,9 +194,17 @@ function ToolsFold({ calls }: { calls: ToolUse[] }) {
           {errors > 0 && <span className="ml-auto shrink-0 text-red-400">エラー {errors} 回</span>}
         </span>
       </summary>
-      {calls.map((c, i) => (
-        <ToolFold key={c.id ?? i} block={c} nested />
-      ))}
+      <AgentActivity className="border-t border-border/60">
+        {calls.map((c, i) => (
+          <AgentActivityItem key={c.id ?? i} status={results.state(c.id)} title={<ToolLabel call={c} />}>
+            {callParts(c, results.of(c.id)).map((p) => (
+              <AgentActivityDetail key={p.label} label={p.label} tone={p.tone}>
+                {p.text}
+              </AgentActivityDetail>
+            ))}
+          </AgentActivityItem>
+        ))}
+      </AgentActivity>
     </details>
   );
 }
@@ -546,10 +572,13 @@ interface Anchor {
  * the messages sent that are loaded, to scroll to one. `onLoadOlder` asks for the page before what
  * is loaded. `source`: the session, to read the files Claude sent from; while its working server is offline, a
  * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
- * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read.
+ * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read. `working`:
+ * the session is at its work (Claude works, or waits for an answer); only then is a tool call without its result shown
+ * as running.
  */
 export function Transcript({
   state,
+  working = false,
   pending,
   onLoadOlder,
   footer,
@@ -558,6 +587,7 @@ export function Transcript({
   selection: shownBySelection,
 }: {
   state: TranscriptState | undefined;
+  working?: boolean;
   pending?: PendingMessage[];
   onLoadOlder: () => void;
   footer?: ReactNode;
@@ -605,7 +635,7 @@ export function Transcript({
   // The row above the entries, while there are older ones: where they are being read, or why they were not.
   const topRow = start > 0 || failed;
 
-  const toolResults = useMemo(() => toolResultsOf(entries), [entries]);
+  const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
   const [textSize] = useChatTextSize();
   // The messages sent, newest first.
