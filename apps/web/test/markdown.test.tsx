@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { TaskToggle } from "@gasho/plugin-sdk";
 import { expect, test } from "vitest";
-import { MarkdownText } from "@/components/markdown";
+import { GitHubMarkdown, MarkdownText } from "@/components/markdown";
 
 const draw = (text: string) => render(<MarkdownText text={text} />).container;
 
@@ -48,4 +49,49 @@ test("a single newline breaks the line, and tables, task lists and code blocks a
   ]);
   expect(screen.getByText("const a = 1;")).toBeTruthy();
   expect(screen.getByText("ts")).toBeTruthy();
+});
+
+test("a GitHub body's task lists can be pressed only when the plugin says what a press does; a press says which item and the new text", () => {
+  const text = [
+    "- [ ] 1 つめ <input type=\"checkbox\">",
+    "  - [x] 入れ子",
+    "",
+    "```",
+    "- [ ] コードの中",
+    "```",
+    "",
+    "> 1. [X] 引用の中",
+    "",
+    "* [ ] ゆるいリスト",
+    "",
+    "* [ ] 2 段落目",
+  ].join("\r\n");
+  const { rerender } = render(<GitHubMarkdown text={text} />);
+  expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((b) => b.disabled)).toEqual([true, true, true, true, true, true]);
+
+  const pressed: TaskToggle[] = [];
+  rerender(<GitHubMarkdown text={text} onTaskToggle={(t) => pressed.push(t)} />);
+  const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+  // The second is the <input> written as HTML in the first item: it is not an item.
+  expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, false],
+    [false, false],
+    [false, false],
+  ]);
+  for (const b of boxes) fireEvent.click(b);
+  expect(pressed.map((p) => [p.index, p.checked])).toEqual([
+    [0, true],
+    [1, false],
+    [2, false],
+    [3, true],
+    [4, true],
+  ]);
+  expect(pressed[0]?.text).toBe(text.replace("- [ ] 1 つめ", "- [x] 1 つめ"));
+  expect(pressed[2]?.text).toBe(text.replace("1. [X]", "1. [ ]"));
+  expect(pressed[4]?.text).toBe(text.replace("* [ ] 2 段落目", "* [x] 2 段落目"));
+  // A box shows what the text says until the plugin draws the new text.
+  expect(boxes[0]?.checked).toBe(false);
 });
