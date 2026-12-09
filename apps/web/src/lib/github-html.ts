@@ -32,3 +32,12 @@ export function webImageSrc(raw: unknown): string | undefined {
   if (url.username || url.password) return undefined;
   return url.href;
 }
+
+/**
+ * A plugin's copy of an image of a body (GitHubMarkdown's `images`), when it is an image in the page's memory: a data:
+ * image or a blob: address. Other addresses would load from other servers, and are not used.
+ */
+export function localImageSrc(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  return /^(?:data:image\/[\w.+-]+[;,]|blob:)/i.test(raw) ? raw : undefined;
+}
