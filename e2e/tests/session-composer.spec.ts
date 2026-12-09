@@ -15,6 +15,7 @@ import {
   SESSION_ID,
   sessionPath,
 } from "./session-helpers.ts";
+import { sidebarWidth } from "./screen.ts";
 
 const conversation = (page: Page) => page.locator(".chat-text");
 const sendButton = (page: Page) => page.getByRole("button", { name: "送信", exact: true });
@@ -627,14 +628,16 @@ test("Mac 以外の PC では、チャット欄で Ctrl+B を押すとサイド�
   test.skip(isMobile, "サイドバーは 768px 以上の幅で開閉する");
   // Desktop Chrome's User-Agent is that of Windows, where Ctrl+B does nothing in a text box.
   await openSession(page, hub);
-  await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
+  // Open, and then folded into its icons (56px) and opened again.
+  await expect.poll(() => sidebarWidth(page)).toBe(248);
   const box = chatBox(page);
   await box.fill("ab");
   await box.press("Control+B");
-  await expect(page.getByRole("button", { name: "サイドバーを開く" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toHaveCount(0);
+  await expect.poll(() => sidebarWidth(page)).toBe(56);
   await box.press("Control+B");
-  await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
+  await expect.poll(() => sidebarWidth(page)).toBe(248);
+  // Not made bold, nor anything else written in the box.
+  await expect(box).toHaveEditorText("ab");
 });
 
 test.describe("Mac の Chrome", () => {
@@ -643,14 +646,13 @@ test.describe("Mac の Chrome", () => {
   test("Mac では、チャット欄で Ctrl+B を押してもサイドバーを開閉しない（#108）", async ({ page, hub, isMobile }) => {
     test.skip(isMobile, "サイドバーは 768px 以上の幅で開閉する");
     await openSession(page, hub);
-    await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
+    await expect.poll(() => sidebarWidth(page)).toBe(248);
     const box = chatBox(page);
     await box.fill("ab");
     await box.press("Control+B");
     // Typed after it: by then the screen has done what Ctrl+B does.
     await box.press("x");
     await expect(box).toHaveEditorText(/x/);
-    await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "サイドバーを開く" })).toHaveCount(0);
+    expect(await sidebarWidth(page)).toBe(248);
   });
 });

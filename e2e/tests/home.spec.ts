@@ -5,6 +5,7 @@ import type { SessionInfo } from "@gasho/protocol";
 import { type FakeDaemon, gashoVersion, runsGo } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
+import { sidebarWidth } from "./screen.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -453,7 +454,9 @@ test.describe("列の数", () => {
     }
     await page.setViewportSize({ width: 1100, height: 800 });
     await expect.poll(() => columns(page)).toBe(3);
-    await page.getByRole("button", { name: "サイドバーを畳む" }).click();
+    // Folded with Ctrl+B: its foot has no button that folds it.
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect.poll(() => sidebarWidth(page)).toBe(56);
     await expect.poll(() => columns(page)).toBe(4);
   });
 });

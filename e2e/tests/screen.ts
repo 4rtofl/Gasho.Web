@@ -71,3 +71,10 @@ export async function expectConnection(page: Page, connected: boolean, deviceNam
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "使用量" })).toBeHidden();
 }
+
+/**
+ * The width of the sidebar on a computer, rounded: 248 open (by default), 56 folded into its icons. Its foot has no
+ * 「サイドバーを畳む」 button (4rtofl/Gasho.Epic#161): ⌘B / Ctrl+B and ⌘K's palette fold it.
+ */
+export const sidebarWidth = async (page: Page): Promise<number> =>
+  Math.round((await page.getByRole("navigation", { name: "メニュー" }).locator("xpath=../..").boundingBox())?.width ?? 0);
