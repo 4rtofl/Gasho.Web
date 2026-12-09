@@ -1,5 +1,8 @@
-import { expect, test } from "vitest";
-import { offsetBelow } from "@/components/repo-filter";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import { offsetBelow, RepoFilter } from "@/components/repo-filter";
+import type { RepoChoice } from "@/lib/sessions";
 
 // An iPhone 15's window (659 high), the button of the menu 24 high.
 const H = 659;
@@ -23,4 +26,34 @@ test("収まらないときは、下端が画面の端から 8px になるまで
 test("それでも収まらないときは、上端を画面の端から 8px に留める（そこからはリポジトリの枠が縮む）", () => {
   const offset = offsetBelow(at(298), 700, H);
   expect(322 + offset).toBe(8);
+});
+
+const choices = ["gasho", "notes"].map((name) => ({ key: `m/${name}`, name, machine: { name: "m" } }) as unknown as RepoChoice);
+
+function renderFilter(onPick = vi.fn()) {
+  render(<RepoFilter choices={choices} picked={[]} onPick={onPick} onRegister={() => {}} machineNames={false} nested onNest={() => {}} />);
+  return onPick;
+}
+
+test("ボタンを押して開いたメニューがボタンに重なっても、その指をボタンの上で離したときは、下の行を選ばない", async () => {
+  const onPick = renderFilter();
+  const user = userEvent.setup();
+  // jsdom lays nothing out: the button and every row are at (0, 0), where the pointer is pressed and released.
+  await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("button", { name: "リポジトリで絞り込む" }) });
+  const row = await screen.findByRole("menuitemcheckbox", { name: "gasho" });
+  await user.pointer({ keys: "[/MouseLeft]", target: row });
+  expect(onPick).not.toHaveBeenCalled();
+  expect(screen.getByRole("menu")).toBeTruthy();
+  // A press of its own on the row checks it.
+  await user.click(row);
+  expect(onPick).toHaveBeenCalledWith(["m/gasho"]);
+});
+
+test("ボタンを押したまま行まで滑らせて離すと、その行を選ぶ", async () => {
+  const onPick = renderFilter();
+  const user = userEvent.setup();
+  await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("button", { name: "リポジトリで絞り込む" }) });
+  const row = await screen.findByRole("menuitemcheckbox", { name: "notes" });
+  await user.pointer({ keys: "[/MouseLeft]", target: row, coords: { clientX: 100, clientY: 200 } });
+  expect(onPick).toHaveBeenCalledWith(["m/notes"]);
 });

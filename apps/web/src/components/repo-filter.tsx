@@ -12,9 +12,11 @@
 // repositories' box of up to eight rows) does not fit below the button, it moves up over the button, as far as it
 // needs and the window's top edge lets it (4rtofl/Gasho.Web#135: with "Beta 機能" above the list, the button is too low
 // on an iPhone even for the box of one row, and above it there is less room still); only then does the box shrink.
+// Over the button, the menu lets the tap that opened it go: Radix opens it on the pointer's press, and selects the row
+// the pointer is released on.
 import { BookOpen, FolderGit2, ListFilter } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useCallback, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { DrawCheckbox } from "@/components/ui/draw-checkbox";
 import { SECTION_BUTTON } from "@/components/ui/sidebar";
@@ -135,6 +137,15 @@ export function RepoFilter({
   // there too once it closes.
   const registering = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  // The press on the button that opens the menu, until its release.
+  const opening = useRef(false);
+  /** Keeps the release of the press that opened the menu, on the button under it, from selecting a row there. */
+  const letTapGo = (e: PointerEvent) => {
+    if (!opening.current) return;
+    opening.current = false;
+    const b = trigger.current?.getBoundingClientRect();
+    if (b && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) e.preventDefault();
+  };
   const [offset, setOffset] = useState(GAP);
   // Below the button, the offset that lets the menu fit, measured again as the menu or the window changes size.
   const measure = useCallback(
@@ -169,7 +180,17 @@ export function RepoFilter({
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <button ref={trigger} type="button" aria-label={label} title={label} className={cn(SECTION_BUTTON, (picked.length > 0 || grouped) && "text-neutral-900 dark:text-white")}>
+        <button
+          ref={trigger}
+          type="button"
+          onPointerDown={() => {
+            opening.current = true;
+            window.addEventListener("pointerup", () => (opening.current = false), { once: true });
+          }}
+          aria-label={label}
+          title={label}
+          className={cn(SECTION_BUTTON, (picked.length > 0 || grouped) && "text-neutral-900 dark:text-white")}
+        >
           <ListFilter />
         </button>
       </DropdownMenu.Trigger>
@@ -180,6 +201,7 @@ export function RepoFilter({
           align={beside ? "start" : "end"}
           sideOffset={beside ? GAP : offset}
           collisionPadding={EDGE}
+          onPointerUpCapture={letTapGo}
           className={cn(MENU, "flex max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-y-auto")}
           onCloseAutoFocus={() => {
             if (!registering.current) return;
