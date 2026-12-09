@@ -77,6 +77,8 @@ export type Route =
   | { name: "settings"; plugin?: string }
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
+  /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
+  | { name: "beta" }
   /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
   | { name: "accounts" }
   /**
@@ -98,6 +100,7 @@ export function parseHash(hash: string): Route {
   const settings = hash.match(/^#\/settings\/p\/([^/?]+)$/);
   if (settings?.[1]) return PLUGIN_ID.test(settings[1]) ? { name: "settings", plugin: settings[1] } : { name: "home" };
   if (hash === "#/plugins") return { name: "plugins" };
+  if (hash === "#/beta") return { name: "beta" };
   if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
   // params as the query.
@@ -181,6 +184,7 @@ export function hrefOf(r: Route): string {
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
+  if (r.name === "beta") return "#/beta";
   if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {
     const page = `#/p/${encodeURIComponent(r.plugin)}/${encodeURIComponent(r.page)}`;

@@ -10,7 +10,7 @@ test("a change replaces only the sessions it names, at once, and the rest stay a
   const hub = await connectHub({
     machines: [machine("m1", [session("s1", { status: "busy" }), session("s2")], { sessionsSeq: 0 }), machine("m2", [session("s3")], { sessionsSeq: 0 })],
   });
-  expect(hub.sent).toContainEqual({ type: "features", features: ["machine.sessions"] });
+  expect(hub.sent).toContainEqual(expect.objectContaining({ type: "features", features: ["machine.sessions"] }));
   const [m1, m2] = getAppState().machines;
 
   const request = { id: "perm-1", toolName: "Bash", input: "{}", at: 0 };

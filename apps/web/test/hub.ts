@@ -58,7 +58,7 @@ class FakeSocket {
 }
 
 /** What the Gasho server answers itself, with server.result. */
-const SERVER_REQUESTS = new Set<ClientToHub["type"]>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name"]);
+const SERVER_REQUESTS = new Set<ClientToHub["type"]>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "beta.set"]);
 
 export interface Hub {
   /** The URL the page's WebSocket was opened to. */
