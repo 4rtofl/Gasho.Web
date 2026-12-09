@@ -42,11 +42,20 @@ export function offsetBelow(trigger: { bottom: number }, smallest: number, windo
   return Math.max(room - smallest, EDGE - trigger.bottom);
 }
 
-/** The height of the menu `menu` with its repositories' box at its smallest, whatever the box is now. */
+/**
+ * The height of the menu `menu` with its repositories' box at its smallest, whatever the box is now: its parts (flex
+ * items, whose margins stay theirs), the box at one row, and its own padding and borders. Not from its scrollHeight,
+ * which WebKit gives without the bottom padding while the menu is cut short: the menu would move once it fits.
+ */
 function smallestHeight(menu: HTMLElement): number {
-  const box = menu.querySelector<HTMLElement>("[data-repo-box]");
-  const borders = menu.offsetHeight - menu.clientHeight;
-  return menu.scrollHeight + borders - (box ? box.offsetHeight - Math.min(box.scrollHeight, BOX_MIN) : 0);
+  const style = getComputedStyle(menu);
+  const own = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
+  let height = own.reduce((sum, p) => sum + parseFloat(style[p]), 0);
+  for (const part of menu.children) {
+    if (!(part instanceof HTMLElement)) continue;
+    height += part.matches("[data-repo-box]") ? Math.min(part.scrollHeight, BOX_MIN) : part.offsetHeight;
+  }
+  return height;
 }
 
 /** The value of "分けない" among the groupings (theirs are `<plugin>/<grouping>`). */
