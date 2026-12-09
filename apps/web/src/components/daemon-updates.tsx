@@ -146,8 +146,9 @@ export function DaemonUpdates() {
   }, [opened]);
   // 「すべて更新」: what can be updated now (as the sidebar's badge counts them), one after another, each once its update
   // is done: the working servers' gasho-daemons, the Gasho server, and gasho-web last, as its update reloads the page.
-  // The Gasho server's restart drops this page's connection; the page stays (gasho-web serves it, not the Gasho
-  // server) and connects again, and the run goes on once the Gasho server is past its trial.
+  // The Gasho server's restart drops this page's connection, and the run goes on once the page connects again and the
+  // Gasho server is past its trial. A Go gasho-hub's update installs gasho-web's latest too (its release says gashoWeb),
+  // and the page reloads to it: gasho-web's own step then has nothing left to do, or is not reached.
   const updatable = machines.filter((m) => updateToTell(m, latest));
   const hubTo = connected ? hubUpdateToTell(server, latest) : undefined;
   const webInfo = web.read?.kind === "info" && web.unreachableSince === undefined ? web.read.info : undefined;
@@ -190,7 +191,7 @@ export function DaemonUpdates() {
   };
   // Last: not waited for. Its row shows the steps, and the page reloads to it once it runs it.
   const updateWeb = async () => {
-    // Read again: the Gasho server updated just before may be the one its latest needed (blocked).
+    // Read again: the Gasho server updated just before may have updated it already, or be the one its latest needed (blocked).
     const r = await readWebUpdate();
     if (r.kind === "none") return undefined;
     if (r.kind === "error") return r.error;

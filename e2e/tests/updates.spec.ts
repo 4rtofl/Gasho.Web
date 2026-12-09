@@ -614,7 +614,7 @@ test.describe("gasho-daemon・Gasho サーバー・Web のすべてに新しい�
     },
   });
 
-  test("「すべて更新」を 1 回押すと、gasho-daemon・Gasho サーバー・Web の順に新しいバージョンになり、Gasho サーバーでつなぎ直したあと Web を更新する", async ({ page, hub }) => {
+  test("「すべて更新」を 1 回押すと、gasho-daemon・Gasho サーバーの順に更新し、つなぎ直したあと Web も新しいバージョンになる", async ({ page, hub }) => {
     test.slow();
     const daemon = await hub.fakeDaemon({ name: "mac", capabilities: { update: { canUpdate: true } } });
     await page.goto("/#/devices/updates");
@@ -640,13 +640,14 @@ test.describe("gasho-daemon・Gasho サーバー・Web のすべてに新しい�
       await expect(section.getByRole("button", { name: "更新しています（2/3）：Gasho サーバー" })).toBeVisible();
     });
 
-    await test.step("Gasho サーバーが起動し直して接続が切れても、つなぎ直して試験が済むと、Web を更新する", async () => {
+    await test.step("Gasho サーバーが起動し直して接続が切れても、試験が済み、Web も新しいバージョンになる", async () => {
       await expect.poll(() => hub.proc.log(), AFTER_RESTART).toContain(`${NEW} started well; it is no longer on trial`);
-      await expect(serverRow(page)).toContainText(`gasho-hub ${NEW}`, AFTER_RESTART);
-      // gasho-web restarts on the new version, and the page reloads to it (nothing is being written).
-      await expect(webRow(page, WEB_NEW)).toContainText(`${WEB_NEW} に更新しました。`, AFTER_RESTART);
+      // The Gasho server's update installs gasho-web's latest too (its release says gashoWeb), and the page reloads to it
+      // (nothing is being written): 「すべて更新」's own step for Web has nothing left to do.
       await expect.poll(() => marked(page), AFTER_RESTART).toBe(false);
-      await expect(serverRow(page)).toContainText(`gasho-hub ${NEW}`);
+      await expect(serverRow(page)).toContainText(`gasho-hub ${NEW}`, AFTER_RESTART);
+      await expect(webRow(page, WEB_NEW)).toContainText("最新のバージョンです。", AFTER_RESTART);
+      await expect(webRow(page, WEB_NEW)).not.toContainText(/更新しませんでした|始められませんでした/);
     });
   });
 });
