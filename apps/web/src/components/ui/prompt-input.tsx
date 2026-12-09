@@ -714,7 +714,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
   const onTyped = useRef<(value: string) => void>(() => {});
   const onFocus = useRef<(focused: boolean) => void>(() => {});
   const onHeight = useRef<(view: EditorView) => void>(() => {});
-  const onCaret = useRef<(view: EditorView) => void>(() => {});
+  const onCaret = useRef<(view: EditorView, typed: boolean) => void>(() => {});
   // Made once: what it shows besides the text is set by the effects below, and its text comes from the store.
   useLayoutEffect(() => {
     const view = new EditorView({
@@ -735,7 +735,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
           EditorView.lineWrapping,
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBox))) onTyped.current(u.state.doc.toString());
-            if (u.docChanged || u.selectionSet) onCaret.current(u.view);
+            if (u.docChanged || u.selectionSet) onCaret.current(u.view, u.docChanged);
             if (u.focusChanged) onFocus.current(u.view.hasFocus);
             if (u.heightChanged || u.geometryChanged) onHeight.current(u.view);
           }),
@@ -909,25 +909,27 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
   };
 
   /* ------------------------------- ":" emoji ------------------------------- */
-  // The ":" and name before the cursor, read from the editor as its text or cursor changes. None while a word is being
-  // composed (the name is the input method's until it is written), and read again once it is.
+  // The ":" and name before the cursor, read from the editor as its text or cursor changes. Only a change of the text
+  // finds one: a cursor moved into a name, or back to one closed by Esc, would make the next Enter put an emoji in place
+  // of the part before it instead of sending. None while a word is being composed (the name is the input method's until
+  // it is written), and read again once it is.
   const [emojiTyped, setEmojiTyped] = useState<EmojiQuery>();
   const composedRead = useRef(false);
-  onCaret.current = (view) => {
+  onCaret.current = (view, changed) => {
     if (view.compositionStarted) {
       setEmojiTyped(undefined);
       if (!composedRead.current) {
         composedRead.current = true;
         whenComposed(view, () => {
           composedRead.current = false;
-          onCaret.current(view);
+          onCaret.current(view, true);
         });
       }
       return;
     }
     const at = view.state.selection.main;
     const typed = at.empty ? emojiQuery(view.state.doc.sliceString(0, at.head)) : undefined;
-    setEmojiTyped((was) => (was && typed && was.from === typed.from && was.name === typed.name ? was : typed));
+    setEmojiTyped((was) => (was && typed && was.from === typed.from && was.name === typed.name ? was : changed ? typed : undefined));
   };
   const emojiKey = emojiTyped && `${emojiTyped.from}:${emojiTyped.name}`;
   // Closed by Esc until something else is typed, as the "/" list.

@@ -107,6 +107,24 @@ test("↑↓ choose a row, Tab puts it, a press on a row puts it, and Esc closes
   expect(sent.map((p) => p.text)).toEqual(["😏 🎉 :+1"]);
 });
 
+test("a cursor moved back to a list closed by Esc, or into a ':' name, offers nothing, and Enter sends", async () => {
+  const sent = await box();
+  type("see :ok");
+  await screen.findByRole("listbox", { name: "絵文字" });
+  press("Escape");
+  await closed();
+  act(() => editor().dispatch({ selection: { anchor: 2 } }));
+  act(() => editor().dispatch({ selection: { anchor: "see :ok".length } }));
+  expect(emojiList()).toBeNull();
+  press("Enter");
+
+  type("OK :thumbsup: thanks|");
+  act(() => editor().dispatch({ selection: { anchor: "OK :thu".length } }));
+  expect(emojiList()).toBeNull();
+  press("Enter");
+  expect(sent.map((p) => p.text)).toEqual(["see :ok", "OK :thumbsup: thanks"]);
+});
+
 test("the '/' list still offers the commands, and Tab puts the first", async () => {
   const sent = await box({ commands: [{ name: "impl-review", description: "レビューする" }, { name: "issue-implement" }] });
   type("/impl");
