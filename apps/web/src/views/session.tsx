@@ -10,6 +10,7 @@ import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { PermissionRequests } from "@/components/permission-card";
+import { Pondering } from "@/components/pondering";
 import { Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
 import { adjustsEffort, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
@@ -216,7 +217,12 @@ export function SessionView({
           pending={pending}
           onLoadOlder={() => loadTranscript(machine, sessionId, true)}
           footer={<Composer machine={m} session={s} transcript={t} />}
-          end={<PluginConversationEnd machine={m} session={s} />}
+          end={
+            <>
+              <Pondering machine={m} session={s} />
+              <PluginConversationEnd machine={m} session={s} />
+            </>
+          }
           source={source}
           selection={selectable ? (sel, close) => <PluginAnswerSelection machine={m} session={s} selection={sel} onClose={close} /> : undefined}
         />

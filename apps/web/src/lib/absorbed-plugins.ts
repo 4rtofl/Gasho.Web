@@ -6,6 +6,8 @@ export const ABSORBED_PLUGINS: readonly string[] = [
   "better-worktree-list",
   // 「手で決めた状態」 of the sidebar's worktrees (lib/grouping-manual), and its headings on the settings screen.
   "worktree-status",
+  // The line at the end of a session's conversation while it works (components/pondering).
+  "pondering",
 ];
 
 export const isAbsorbed = (plugin: string): boolean => ABSORBED_PLUGINS.includes(plugin);
