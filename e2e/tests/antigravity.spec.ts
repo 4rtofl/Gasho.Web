@@ -5,7 +5,7 @@
 // stopping it, renaming and removing it. The tests never run a real agy.
 import type { Page } from "@playwright/test";
 import type { AgentInfo } from "@gasho/protocol";
-import { type GashoHub, runsRust } from "../harness/index.ts";
+import { type GashoHub, gashoVersion, runsRust } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { CATEGORIES_PLUGIN, launches, openHome, started } from "./launch-helpers.ts";
 
@@ -133,13 +133,35 @@ test.describe("偽の gasho-daemon", () => {
 test.describe("本物の gasho-daemon と偽の agy", () => {
   test.skip(!runsRust("daemon"), "Antigravity を動かす Rust 版の gasho-daemon（1.23.2 から。GASHO_E2E_DAEMON_BIN）が要る");
 
-  /** Starts a session of Antigravity from the launch form, named `name`, and waits until its chat box shows. */
-  async function launchAntigravity(page: Page, name: string): Promise<void> {
+  /**
+   * The first gasho-daemon that puts its hook in ~/.gemini/config/hooks.json the first time it starts Antigravity, and
+   * tells so in the answer to the launch (4rtofl/Gasho.Daemon#153).
+   */
+  const HOOK_DAEMON_VERSION = "1.27.2";
+  const putsHook = (): boolean => atLeast(gashoVersion("daemon"), HOOK_DAEMON_VERSION);
+
+  /**
+   * Starts a session of Antigravity from the launch form, named `name`, and waits until its chat box shows. Where
+   * gasho-daemon told something with the launch, the form says 起動しました。 and it, and stays until セッションを開く is
+   * pressed (launch.tsx, by design): pressed here. Gives what was told, or undefined where the session opened at once.
+   */
+  async function launchAntigravity(page: Page, name: string): Promise<string | undefined> {
     const dialog = await openForm(page);
     await dialog.getByRole("combobox", { name: /^エージェント/ }).selectOption("antigravity");
     await dialog.getByLabel(/^名前/).fill(name);
     await dialog.getByRole("button", { name: "起動する", exact: true }).click();
+    const open = dialog.getByRole("button", { name: "セッションを開く" });
+    await expect(chatBox(page).or(open)).toBeVisible({ timeout: 30_000 });
+    let warning: string | undefined;
+    if (await open.isVisible()) {
+      await expect(dialog.getByText("起動しました。")).toBeVisible();
+      await expect(page).not.toHaveURL(/#\/s\//);
+      warning = (await dialog.getByText("起動しました。").locator("xpath=following-sibling::p[1]").textContent()) ?? "";
+      await open.click();
+    }
+    await expect(page).toHaveURL(/#\/s\/[^/]+\/[^/]+/);
     await expect(chatBox(page)).toBeVisible({ timeout: 30_000 });
+    return warning;
   }
 
   async function say(page: Page, text: string): Promise<void> {
@@ -164,7 +186,13 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await hub.startDaemon({ name: "real", folders: ["work/gasho"], antigravity: true });
     await needsRelay(page, "real");
     await expect(page.getByText("Antigravity 1.5.26：使えます")).toBeVisible();
-    await launchAntigravity(page, "ACP の試験");
+    // HOME is new for each test, so this is the first launch: gasho-daemon puts its hook in and tells so.
+    const warning = await launchAntigravity(page, "ACP の試験");
+    if (putsHook()) {
+      expect(warning).toContain("~/.gemini/config/hooks.json");
+      const fs = await import("node:fs/promises");
+      await expect(fs.access(`${hub.home}/.gemini/config/hooks.json`)).resolves.toBeUndefined();
+    }
     await expect(page.getByRole("main").getByRole("img", { name: "Antigravity" }).first()).toBeVisible();
     // Antigravity's own model, not Claude Code's.
     await expect(page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ })).toBeVisible({ timeout: 15_000 });
@@ -238,7 +266,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await page.getByRole("button", { name: /Antigravity の既定のモデルと Effort/ }).click();
     await expect(page.getByText("Antigravity のセッションを開くと、Antigravity のモデルの一覧から選べます。")).toBeVisible();
 
-    await launchAntigravity(page, "モデルの試験");
+    expect(await launchAntigravity(page, "モデルの試験")).toEqual(putsHook() ? expect.stringContaining("~/.gemini/config/hooks.json") : undefined);
     // Learned from the session: Gemini 4 Neon at its default, High.
     await expect(page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
@@ -292,7 +320,8 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await expect(gauge.getByRole("radio", { name: /^Low/ })).toHaveAttribute("aria-checked", "true");
     await page.screenshot({ path: test.info().outputPath("antigravity-defaults.png") });
     const launched = (await configured(hub)).length;
-    await launchAntigravity(page, "既定の試験");
+    // The hook is in already: the second launch opens the session at once.
+    expect(await launchAntigravity(page, "既定の試験")).toBeUndefined();
     await expect(page.getByRole("button", { name: /^モデル：Claude Sonnet 5.5/ })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Effort：Low" })).toBeVisible();
     expect((await configured(hub)).slice(launched)).toEqual([
