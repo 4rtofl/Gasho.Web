@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { MarkdownText } from "@/components/markdown";
+import { GitHubMarkdown, MarkdownText } from "@/components/markdown";
 
 const draw = (text: string) => render(<MarkdownText text={text} />).container;
 
@@ -48,4 +48,23 @@ test("a single newline breaks the line, and tables, task lists and code blocks a
   ]);
   expect(screen.getByText("const a = 1;")).toBeTruthy();
   expect(screen.getByText("ts")).toBeTruthy();
+});
+
+const PRIVATE = "https://github.com/user-attachments/assets/1b2c3d";
+const PUBLIC = "https://github.com/user-attachments/assets/4e5f6a";
+const COPY = "data:image/png;base64,iVBORw0KGgo=";
+
+test("a GitHub body's image is drawn from the plugin's copy of it; images without one load from their addresses", () => {
+  const box = render(<GitHubMarkdown text={`<img alt="非公開" src="${PRIVATE}">\n\n![公開](${PUBLIC})`} images={{ [PRIVATE]: COPY }} />).container;
+  expect([...box.querySelectorAll("img")].map((i) => [i.alt, i.getAttribute("src")])).toEqual([
+    ["非公開", COPY],
+    ["公開", PUBLIC],
+  ]);
+});
+
+test("a copy that does not load, or that is not in the page's memory, leaves the link to the body's address", () => {
+  const box = render(<GitHubMarkdown text={`![壊れた](${PRIVATE})\n\n![外の](${PUBLIC})`} images={{ [PRIVATE]: COPY, [PUBLIC]: "https://example.test/copy.png" }} />).container;
+  expect(box.querySelector(`img[src="${PUBLIC}"]`)).toBeTruthy();
+  fireEvent.error(box.querySelector(`img[src="${COPY}"]`)!);
+  expect(screen.getByRole("link", { name: "画像：壊れた" }).getAttribute("href")).toBe(PRIVATE);
 });

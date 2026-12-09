@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { GITHUB_HTML, webImageSrc } from "../src/lib/github-html.ts";
+import { GITHUB_HTML, localImageSrc, webImageSrc } from "../src/lib/github-html.ts";
 
 // The Markdown of a body, drawn with the same plugins as GitHubMarkdown (markdown.tsx), without its own parts.
 function html(text: string): string {
@@ -77,4 +77,13 @@ test("an image is loaded only from http or https", () => {
   assert.equal(webImageSrc("//example.com/a.png"), undefined);
   assert.equal(webImageSrc("https://user:pass@example.com/a.png"), undefined);
   assert.equal(webImageSrc(undefined), undefined);
+});
+
+test("a plugin's copy of an image is used only when it is in the page's memory", () => {
+  assert.equal(localImageSrc("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(localImageSrc("blob:http://dev1.localhost:7810/0b1c"), "blob:http://dev1.localhost:7810/0b1c");
+  assert.equal(localImageSrc("https://example.com/a.png"), undefined);
+  assert.equal(localImageSrc("data:text/html,<script>alert(1)</script>"), undefined);
+  assert.equal(localImageSrc("javascript:alert(1)"), undefined);
+  assert.equal(localImageSrc(undefined), undefined);
 });

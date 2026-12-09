@@ -771,6 +771,19 @@ export interface SessionActivity {
   tool?: { name: string; summary?: string; startedAt: number };
 }
 
+/** What Markdown draws: GitHub's Markdown of an issue, a pull request or a comment. */
+export interface MarkdownProps {
+  text: string;
+  /**
+   * Copies of the body's images that the plugin read itself (plugin API 1.27), by their addresses in the body (the src
+   * of an <img>, or the address of a Markdown image), each a data: URL of an image (data:image/…) or a blob: URL. An
+   * image with a copy is shown from it, and as a link to its address when the copy does not load; a copy of any other
+   * kind is not used. The others load from their addresses, as before: an image GitHub shows only to people signed in
+   * (pasted in a private repository) needs a copy.
+   */
+  images?: Readonly<Record<string, string>>;
+}
+
 /**
  * A popup that `trigger` opens, in Gasho's look (plugin API 1.4). It closes on Esc, on a press outside it, and on a
  * press of the trigger. It is not modal: the page behind it scrolls. What it shows is drawn only while it is open,
@@ -969,9 +982,10 @@ export interface GashoSdk {
   Tile: ComponentType<{ title?: string; icon?: ReactNode; className?: string; children?: ReactNode }>;
   /**
    * GitHub's Markdown of issues, pull requests and comments: also the HTML GitHub shows in them (<img>, <details>,
-   * <br> and the like; no scripts, event attributes or style), and images from http or https.
+   * <br> and the like; no scripts, event attributes or style), and images from http or https, or from the plugin's
+   * copies of them (MarkdownProps.images, plugin API 1.27).
    */
-  Markdown: ComponentType<{ text: string }>;
+  Markdown: ComponentType<MarkdownProps>;
   /** "3分前", with the exact time on hover. */
   RelativeTime: ComponentType<{ at: string | number; now: number }>;
   /** A popup that a button opens (plugin API 1.4). */
