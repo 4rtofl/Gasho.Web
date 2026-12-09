@@ -217,7 +217,8 @@ test.describe("gasho-daemon を更新できる working server", () => {
 
     await test.step("working server の行に、更新できるバージョンとボタンが出る", async () => {
       await expect(row).toContainText(`gasho-daemon ${DAEMON}`);
-      await expect(row).toContainText(`${NEWER} に更新できます。`);
+      // The button says the version: no sentence says it again.
+      await expect(row).not.toContainText("に更新できます");
       await row.getByRole("button", { name: `${NEWER} に更新` }).click();
     });
 
@@ -311,7 +312,7 @@ test.describe("前のバージョンに戻せて、新しいバージョンに�
     await expect(row.getByRole("button", { name: `${NEWER} に更新` })).toBeVisible();
     // On one line: 20px high (text-sm).
     expect((await row.getByText("macbook-air", { exact: true }).boundingBox())!.height).toBeLessThan(30);
-    expect((await row.getByText(`${NEWER} に更新できます。`).boundingBox())!.height).toBeLessThan(24);
+    expect((await row.getByText(`gasho-daemon ${DAEMON}`, { exact: true }).boundingBox())!.height).toBeLessThan(24);
   });
 });
 
@@ -482,7 +483,6 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
 
     await test.step("Gasho サーバーの行に、動いているバージョンと、更新できるバージョンとボタンが出る", async () => {
       await expect(row).toContainText(`gasho-hub ${OLD}`);
-      await expect(row).toContainText(`${NEW} に更新できます。`);
       await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
     });
 
@@ -685,7 +685,6 @@ test.describe("試験中の Gasho サーバー", () => {
     });
 
     await test.step("自動で戻したバージョンは、行では更新できるが、サイドバーのバッジには出ない", async () => {
-      await expect(row).toContainText(`${NEW} に更新できます。`);
       await expect(row.getByRole("button", { name: `${NEW} に更新` })).toBeVisible();
       const item = await devicesItem(page);
       await expect(item).not.toContainText("更新");

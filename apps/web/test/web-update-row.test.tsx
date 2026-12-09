@@ -17,8 +17,10 @@ test("gasho-web is updated from its row, which then shows the steps and, once it
   const posted: unknown[] = [];
   await connectHub({}, pageFetch(() => ({ status: 200, body: state }), posted));
   render(<DaemonUpdates />);
-  await vi.waitFor(() => expect(within(row()).getByText("0.2.0 に更新できます。")).toBeTruthy());
+  await vi.waitFor(() => expect(within(row()).getByRole("button", { name: "0.2.0 に更新" })).toBeTruthy());
   expect(within(row()).getByText("gasho-web 0.1.0")).toBeTruthy();
+  // The button says what it updates to: no sentence says it again.
+  expect(within(row()).queryByText(/に更新できます/)).toBeNull();
   expect(within(row()).getByRole("button", { name: "0.0.9 に戻す" })).toBeTruthy();
 
   await user.click(within(row()).getByRole("button", { name: "0.2.0 に更新" }));

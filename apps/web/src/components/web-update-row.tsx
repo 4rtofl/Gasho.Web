@@ -243,11 +243,11 @@ export function WebRowView({
       </>
     );
   } else {
+    // One to update to says nothing: its button says it.
+    const said = updated ? `${info.version} に更新しました。` : !to && info.latest && !info.blocked ? "最新のバージョンです。" : undefined;
     status = (
       <>
-        <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>
-          {updated ? `${info.version} に更新しました。` : to ? `${to} に更新できます。` : info.latest && !info.blocked ? "最新のバージョンです。" : ""}
-        </p>
+        {said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>}
         {/* The latest needs a newer gasho-hub: the Gasho server first. */}
         {info.blocked && webNewerPublished(info) && (
           <p className="mt-1 text-xs text-amber-500">

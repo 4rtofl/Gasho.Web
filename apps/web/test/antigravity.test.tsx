@@ -406,8 +406,8 @@ const row = (name: string) => screen.getByText(name, { selector: "span" }).close
 test("with a Gasho server that relays Antigravity, a gasho-daemon that found no agy says how to set it up; an older one says nothing of it", async () => {
   await connectHub({ machines: absent, server: server("claude") });
   render(<DaemonUpdates />);
-  expect(within(row("None")).getByText(/agy が見つかりません/).textContent).toBe("Antigravity：agy が見つかりません");
-  expect(within(row("None")).getByText(/Antigravity CLI（agy）を入れ/)).toBeTruthy();
+  // In a line: why, and what to do.
+  expect(within(row("None")).getByText(/agy が見つかりません/).textContent).toBe("Antigravity：agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）");
   expect(within(row("None")).queryByText(/Gasho サーバー/)).toBeNull();
   expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
   expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
@@ -417,8 +417,7 @@ test("with a Gasho server older than 1.27.2, it does not say agy is not found, b
   await connectHub({ machines: absent, server: server("claude", "1.27.1") });
   render(<DaemonUpdates />);
   expect(within(row("None")).queryByText(/agy が見つかりません/)).toBeNull();
-  expect(within(row("None")).getByText(/Gasho サーバーが古い/).textContent).toBe("Antigravity：Gasho サーバーが古いため、使えません");
-  expect(within(row("None")).getByText(/1\.27\.2 以降に更新してください/)).toBeTruthy();
+  expect(within(row("None")).getByText(/1\.27\.2 以降に更新すると使えます/).textContent).toBe("Antigravity：Gasho サーバーを 1.27.2 以降に更新すると使えます");
   expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
   expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
 });

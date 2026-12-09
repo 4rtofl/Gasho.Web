@@ -27,8 +27,6 @@ test("gasho-hub より古い画面は案内を出し、端末の画面から gas
   // On the updates already: the band does not offer to go there again.
   await expect(band.getByRole("button", { name: "端末の画面を開く" })).toHaveCount(0);
   const row = page.getByRole("listitem").filter({ has: page.getByText(`gasho-web ${OLD}`, { exact: true }) });
-  await expect(row.getByText(`${NEW} に更新できます。`)).toBeVisible();
-
   await row.getByRole("button", { name: `${NEW} に更新` }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog.getByText(`Web（gasho-web）を ${NEW} に更新しますか？`)).toBeVisible();

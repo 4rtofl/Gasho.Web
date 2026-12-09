@@ -111,21 +111,15 @@ function AgentState({ agent, info }: { agent: AgentKind; info: AgentInfo }) {
 }
 
 /**
- * A gasho-daemon that knows Antigravity, on a working server that has none (antigravityAbsence): why, and what to do.
- * "agy": it did not find agy. "hub": the Gasho server is too old to relay Antigravity.
+ * A gasho-daemon that knows Antigravity, on a working server that has none (antigravityAbsence): why, and what to do,
+ * in a line. "agy": it did not find agy. "hub": the Gasho server is too old to relay Antigravity.
  */
 function AntigravityAbsent({ why }: { why: "agy" | "hub" }) {
   return (
-    <div className="mt-1">
-      <p className="text-xs text-muted-foreground">
-        <span className="font-mono">{AGENT_NAME.antigravity}</span>：{why === "agy" ? "agy が見つかりません" : "Gasho サーバーが古いため、使えません"}
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {why === "agy"
-          ? "working server に Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます（PATH に置くか、GASHO_AGY_BIN で指します）。"
-          : `Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新してください。この working server の Antigravity を伝えられるようになります。`}
-      </p>
-    </div>
+    <p className="mt-1 text-xs text-muted-foreground">
+      <span className="font-mono">{AGENT_NAME.antigravity}</span>：
+      {why === "agy" ? "agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）" : `Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新すると使えます`}
+    </p>
   );
 }
 
@@ -405,11 +399,9 @@ function MachineRow({
       </>
     );
   } else {
-    status = (
-      <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>
-        {updated ? `${m.daemonVersion} に更新しました。` : to ? `${to} に更新できます。` : latest?.daemon ? "最新のバージョンです。" : ""}
-      </p>
-    );
+    // One to update to says nothing: its button says it.
+    const said = updated ? `${m.daemonVersion} に更新しました。` : !to && latest?.daemon ? "最新のバージョンです。" : undefined;
+    status = said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>;
   }
 
   return (
@@ -421,7 +413,7 @@ function MachineRow({
           <span className="font-medium">{m.name}</span>
           <span className="font-mono text-xs text-muted-foreground">{m.daemonVersion ? `gasho-daemon ${m.daemonVersion}` : "バージョンは不明"}</span>
         </p>
-        <div className="mt-0.5">{status}</div>
+        {status && <div className="mt-0.5">{status}</div>}
         {m.connected && m.agents?.claude && <AgentState agent="claude" info={m.agents.claude} />}
         {m.connected && m.agents?.codex && <AgentState agent="codex" info={m.agents.codex} />}
         {m.connected && m.agents?.antigravity && <AgentState agent="antigravity" info={m.agents.antigravity} />}
@@ -681,11 +673,9 @@ function ServerRow({
       </>
     );
   } else {
-    status = (
-      <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>
-        {updated ? `${server.version} に更新しました。` : to ? `${to} に更新できます。` : latest?.hub ? "最新のバージョンです。" : ""}
-      </p>
-    );
+    // As a working server's row.
+    const said = updated ? `${server.version} に更新しました。` : !to && latest?.hub ? "最新のバージョンです。" : undefined;
+    status = said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>;
   }
 
   return (
@@ -696,7 +686,7 @@ function ServerRow({
           <span className="font-medium">Gasho サーバー</span>
           <span className="font-mono text-xs text-muted-foreground">{server ? `gasho-hub ${server.version}` : "バージョンは不明"}</span>
         </p>
-        <div className="mt-0.5">{status}</div>
+        {status && <div className="mt-0.5">{status}</div>}
         {connected && u?.rolledBack && (
           <p className="mt-1 text-xs text-amber-500">
             {u.rolledBack.from} がうまく起動しなかったので、{u.rolledBack.to} に自動で戻しました（{relativeTime(u.rolledBack.at, now)}）。{u.rolledBack.error}

@@ -120,12 +120,10 @@ test.describe("偽の gasho-daemon", () => {
     const row = page.getByRole("listitem").filter({ has: page.getByText("none", { exact: true }) });
     await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
     if (relays) {
-      await expect(row).toContainText("Antigravity：agy が見つかりません");
-      await expect(row).toContainText("Antigravity CLI（agy）を入れ、gasho-daemon から agy を実行できるようにすると使えます");
+      await expect(row).toContainText("Antigravity：agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）");
       await expect(row).not.toContainText("Gasho サーバーが古い");
     } else {
-      await expect(row).toContainText("Antigravity：Gasho サーバーが古いため、使えません");
-      await expect(row).toContainText(`Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新してください`);
+      await expect(row).toContainText(`Antigravity：Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新すると使えます`);
       await expect(row).not.toContainText("agy が見つかりません");
     }
     await page.screenshot({ path: test.info().outputPath(`antigravity-devices-${relays ? "relays" : "old-hub"}.png`) });

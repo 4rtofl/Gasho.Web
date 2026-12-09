@@ -26,7 +26,8 @@ test("a working server is updated after its dialog says what the update does to 
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()], latest, server });
   render(<DaemonUpdates />);
-  expect(within(row("Linux")).getByText("0.22.0 に更新できます。")).toBeTruthy();
+  // The button says what it updates to: no sentence says it again.
+  expect(within(row("Linux")).queryByText(/に更新できます/)).toBeNull();
 
   await user.click(within(row("Linux")).getByRole("button", { name: "0.22.0 に更新" }));
   const dialog = screen.getByRole("alertdialog", { name: "「Linux」の gasho-daemon を 0.22.0 に更新しますか？" });
