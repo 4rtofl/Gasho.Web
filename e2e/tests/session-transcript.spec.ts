@@ -92,10 +92,42 @@ test("ツールの呼び出しを折り畳み、続いた呼び出しを「ツ�
   await group.click();
   await expect(conversation.locator("summary").filter({ hasText: "npm test" })).toBeVisible();
   const failed = conversation.locator("summary").filter({ hasText: "npm run build" });
-  await expect(failed).toContainText("エラー");
+  await expect(failed.getByRole("img", { name: "エラー" })).toBeVisible();
   await failed.click();
   await expect(conversation.getByText("エラー（10 文字）")).toBeVisible();
   await expect(conversation.getByText("ビルドに失敗しました")).toBeVisible();
+});
+
+test("続いた呼び出しを開くと、実行中・成功・エラーのアイコンで並べ、動きを減らす設定では回さず、作業が止まると実行中を外す", async ({ page, hub }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const daemon = await openSession(page, hub, {
+    session: { status: "busy" },
+    transcript: [
+      textEntry("user", "テストを流して"),
+      ...toolCall("Bash", { command: "npm test" }, "テストが通りました"),
+      ...toolCall("Bash", { command: "npm run build" }, "ビルドに失敗しました", true),
+      entry("assistant", [{ type: "tool_use", id: "toolu_e2e_running", name: "Bash", input: JSON.stringify({ command: "npm run e2e" }) }]),
+    ],
+  });
+  const conversation = page.locator(".chat-text");
+  await conversation.locator("summary").filter({ hasText: "ツール 3 回" }).click();
+  const step = (text: string) => conversation.locator("details details summary").filter({ hasText: text });
+  await expect(step("npm test").getByRole("img", { name: "成功" })).toBeVisible();
+  await expect(step("npm run build").getByRole("img", { name: "エラー" })).toBeVisible();
+  const running = step("npm run e2e").getByRole("img", { name: "実行中" });
+  await expect(running).toBeVisible();
+  await expect(running.locator("svg")).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(running.locator("svg")).toHaveCSS("animation-name", "spin");
+
+  // Opened, the running call shows its input, and that its result has not come.
+  await step("npm run e2e").click();
+  await expect(conversation.getByText('"command": "npm run e2e"')).toBeVisible();
+  await expect(conversation.getByText("（まだありません）")).toBeVisible();
+
+  daemon.updateSession(SESSION_ID, { status: "idle" });
+  await expect(step("npm run e2e").getByRole("img", { name: "結果なし" })).toBeVisible();
+  await expect(conversation.getByRole("img", { name: "実行中" })).toHaveCount(0);
 });
 
 test("長い名前のツールの行は幅に収め、会話の欄は横にスクロールしない。コードブロックは中で横にスクロールする", async ({ page, hub }) => {

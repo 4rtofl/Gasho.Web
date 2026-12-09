@@ -86,6 +86,46 @@ test("a tool call is shown with its result in one fold, and calls in a row are o
   expect(screen.getByText("終わりました。")).toBeTruthy();
 });
 
+test("calls in a row, opened, are a timeline: each call's icon says whether it runs, ended or failed, and none runs once the work is over", async () => {
+  const user = userEvent.setup();
+  const entries = [
+    said("user", "調べて"),
+    entry("assistant", [call("a1", "Grep", { pattern: "TODO" })]),
+    entry("assistant", [call("a2", "Bash", { command: "npm test" })]),
+    // Written after the calls, which never got their results.
+    entry("user", [{ type: "text", text: "[Request interrupted by user]" }], { interrupted: true }),
+    entry("assistant", [call("b1", "Read", { file_path: "/repo/a.ts" }), call("b2", "Bash", { command: "npm run build" }), call("b3", "Bash", { command: "npm run lint" })]),
+    result("b1", "中身"),
+    result("b2", "ビルドに失敗しました", true),
+  ];
+  const { rerender } = render(<Transcript state={loaded(entries)} working onLoadOlder={() => {}} />);
+  for (const group of [fold("ツール 2 回"), fold("ツール 3 回")]) await user.click(group.querySelector("summary")!);
+  /** The step of the timeline that worked on `text`. */
+  const step = (text: string) => screen.getAllByText(text).map((e) => e.closest("li")).find(Boolean)!;
+  const stateOf = (text: string) => within(step(text).querySelector("summary")!).getByRole("img").getAttribute("aria-label");
+
+  expect(stateOf("TODO")).toBe("結果なし");
+  expect(stateOf("npm test")).toBe("結果なし");
+  expect(stateOf("/repo/a.ts")).toBe("成功");
+  expect(stateOf("npm run build")).toBe("エラー");
+  expect(stateOf("npm run lint")).toBe("実行中");
+
+  // Opened, a step shows its input and its result, or that there is none yet.
+  await user.click(step("npm run lint").querySelector("summary")!);
+  expect(within(step("npm run lint")).getByText("入力")).toBeTruthy();
+  expect(within(step("npm run lint")).getByText(/"command": "npm run lint"/)).toBeTruthy();
+  expect(within(step("npm run lint")).getByText("（まだありません）")).toBeTruthy();
+  await user.click(step("/repo/a.ts").querySelector("summary")!);
+  expect(within(step("/repo/a.ts")).getByText("結果（2 文字）")).toBeTruthy();
+  expect(within(step("/repo/a.ts")).getByText("中身")).toBeTruthy();
+
+  // The work is over: the call without its result has stopped, and the steps stay open.
+  rerender(<Transcript state={loaded(entries)} onLoadOlder={() => {}} />);
+  expect(stateOf("npm run lint")).toBe("結果なし");
+  expect(stateOf("npm run build")).toBe("エラー");
+  expect(step("/repo/a.ts").querySelector("details")!.open).toBe(true);
+});
+
 test("a result whose call is on an older page is shown on its own, and a call without its result says so", () => {
   render(
     <Transcript
