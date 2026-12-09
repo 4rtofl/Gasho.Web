@@ -510,6 +510,35 @@ test("日本語の変換中の Enter では送らない", async ({ page, hub, br
   expect(daemon.received.filter((m) => m.type === "session.input")).toHaveLength(1);
 });
 
+test("「:」に続けて名前を打つと絵文字の候補を出し、Enter か行を押すと「:名前」を絵文字に置き換える。変換中は出さない（4rtofl/Gasho.Epic#241）", async ({ page, hub, isMobile, browserName }) => {
+  const daemon = await openSession(page, hub);
+  const box = chatBox(page);
+  const list = page.getByRole("listbox", { name: "絵文字" });
+  await box.click();
+  await page.keyboard.type("できた :tad");
+  await expect(list.getByRole("option")).toHaveText(["🎉:tada:"]);
+  // A phone puts it by a tap on the row, and keeps its keyboard: the keys after it still go to the box.
+  if (isMobile) await list.getByRole("option").tap();
+  else await page.keyboard.press("Enter");
+  await expect(box).toHaveEditorText("できた 🎉");
+  await expect(list).toBeHidden();
+  if (browserName === "chromium") {
+    // A ":" and a name composed by an input method, and the Enter that ends the conversion.
+    const cdp = await page.context().newCDPSession(page);
+    await page.keyboard.type(" ");
+    await cdp.send("Input.imeSetComposition", { text: ":tad", selectionStart: 4, selectionEnd: 4 });
+    await expect(box).toHaveEditorText("できた 🎉 :tad");
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await cdp.send("Input.insertText", { text: "ね" });
+    // No emoji was put in. The Enter pressed through CDP also adds lines after the word, which an input method's does not.
+    await expect(box).toHaveEditorText(/^できた 🎉 ね\n*$/);
+  }
+  // With no list, the keys send as before.
+  await page.keyboard.press(isMobile ? "ControlOrMeta+Enter" : "Enter");
+  expect(await daemon.waitFor("session.input")).toMatchObject({ text: isMobile ? "できた 🎉" : "できた 🎉 ね" });
+});
+
 test("入力欄は Markdown の記号を隠して整形し、カーソルのある所だけ記号を出す。送る文は打ったまま。シェルのコマンドは整形しない（#317）", async ({ page, hub }) => {
   const daemon = await openSession(page, hub);
   const box = chatBox(page);
