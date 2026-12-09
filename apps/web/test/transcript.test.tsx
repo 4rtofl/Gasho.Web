@@ -1,9 +1,9 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import Markdown from "react-markdown";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { App } from "@/App";
 import { Transcript } from "@/components/transcript";
 import { clockTime } from "@/lib/format";
@@ -186,6 +186,65 @@ test("what Claude told a subagent is shown as the subagent's, not as what the pe
   const told = screen.getByText("a.ts を読んで要約して");
   expect(told.closest(".rounded-2xl")).toBeNull();
   expect(within(told.closest(".space-y-2")! as HTMLElement).getByText("サブエージェント")).toBeTruthy();
+});
+
+test("a pill over the conversation shows the message sent that the answer read is to, while its bubble is out of view, and its list scrolls to a message sent", async () => {
+  const user = userEvent.setup();
+  const { container } = render(
+    <Transcript
+      state={loaded([
+        said("user", "最初の依頼"),
+        said("assistant", "返答 1"),
+        said("user", "二つめの依頼\n@/home/me/.cache/gasho/attachments/abc/20261118T010203-1-shot.png"),
+        said("assistant", "返答 2"),
+      ])}
+      onLoadOlder={() => {}}
+    />,
+  );
+  // The conversation's box is 600px tall at the top of the screen, and its rows are 300px tall, one under the other.
+  const box = container.firstElementChild as HTMLElement;
+  let scrolled = 0;
+  Object.defineProperty(box, "scrollTop", { configurable: true, get: () => scrolled, set: (y: number) => (scrolled = y) });
+  Object.defineProperty(box, "clientHeight", { configurable: true, value: 600 });
+  Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1200 });
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const row = Array.from(box.querySelectorAll("[data-row]")).indexOf(this);
+    return row < 0 ? DOMRect.fromRect({ width: 400, height: 600 }) : DOMRect.fromRect({ y: row * 300 - scrolled, width: 400, height: 300 });
+  });
+  onTestFinished(() => rect.mockRestore());
+  const scrollTo = vi.spyOn(box, "scrollTo").mockImplementation(() => {});
+  const scroll = async (y: number) => {
+    scrolled = y;
+    await act(async () => {
+      fireEvent.scroll(box);
+      await new Promise((done) => requestAnimationFrame(done));
+    });
+  };
+  const pill = () => screen.queryByRole("button", { name: /^送った文：/ })?.getAttribute("aria-label");
+
+  // The first message's bubble is in view: no pill.
+  await scroll(0);
+  expect(pill()).toBeUndefined();
+  // Its answer read, the bubble above the box: the pill shows it.
+  await scroll(400);
+  expect(pill()).toBe("送った文：最初の依頼");
+  // The next message's bubble in view: no pill. Its answer read: the pill shows it, with the file sent by its name.
+  await scroll(700);
+  expect(pill()).toBeUndefined();
+  await scroll(1000);
+  expect(pill()).toBe("送った文：二つめの依頼 shot.png");
+  // Back to the first answer.
+  await scroll(400);
+  expect(pill()).toBe("送った文：最初の依頼");
+
+  // The list: the messages sent, newest first, the one whose answer is read marked. Picking one scrolls to its bubble.
+  await user.click(screen.getByRole("button", { name: "送った文：最初の依頼" }));
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["二つめの依頼 shot.png", "最初の依頼"]);
+  expect(screen.getByRole("menuitem", { current: true }).textContent).toBe("最初の依頼");
+  // Its row starts 600px down the conversation: it is put 16px below the top of the box.
+  await user.click(screen.getByRole("menuitem", { name: "二つめの依頼 shot.png" }));
+  expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 600 - 16 }));
+  expect(screen.queryByRole("menu")).toBeNull();
 });
 
 test("older pages are asked for one at a time while near the top, and when one fails it says why and can be asked again", async () => {
