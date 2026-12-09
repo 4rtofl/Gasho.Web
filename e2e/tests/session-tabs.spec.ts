@@ -1,9 +1,11 @@
-// The row above a session: the tabs of the sessions in its worktree and "＋", each tab's menu (rename, fork, remove),
+// The row above a session: the tabs of the sessions in its worktree (and their order, dragged with a mouse) and "＋",
+// each tab's menu (rename, fork, remove),
 // the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho.
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import type { SessionInfo } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
+import { frames, pointOn, startDrag } from "./home-sidebar.ts";
 
 const WORKTREE = { path: "/work/gasho", repo: "/work/gasho", branch: "main" };
 const HOUR = 3_600_000;
@@ -94,6 +96,75 @@ test("同じ worktree のセッションのタブが起動した順に並び、�
   await expect(openTab(page)).toHaveText("四つ目");
   expect(daemon.received.filter((m) => m.type === "session.launch").at(-1)).toMatchObject({ cwd: WORKTREE.path });
   await expect(tabsOf(page).getByRole("button").filter({ hasText: /\S/ })).toHaveText(["一つ目", "二つ目", "三つ目", "四つ目"]);
+});
+
+test("タブはマウスのドラッグで並び替わり、Esc で戻り、読み込み直しても残る。後から起動したタブは右端に出て、ほかの worktree の順は変わらない。指では並び替わらない", async ({ page, hub }, testInfo) => {
+  const OTHER = { path: "/work/other", repo: "/work/gasho", branch: "other" };
+  const other = (sessionId: string, name: string, ago: number) => tabSession(sessionId, name, ago, { cwd: OTHER.path, worktree: OTHER });
+  const daemon = await openTabs(page, hub, {
+    sessions: [
+      tabSession(ONE, "一つ目", 3 * HOUR),
+      tabSession(TWO, "二つ目", 2 * HOUR),
+      tabSession(THREE, "三つ目", 1 * HOUR),
+      other(id(8), "別の一つ目", 2 * HOUR),
+      other(id(9), "別の二つ目", 1 * HOUR),
+    ],
+  });
+  const labels = tabsOf(page).getByRole("button").filter({ hasText: /\S/ });
+  await expect(labels).toHaveText(["一つ目", "二つ目", "三つ目"]);
+  // The left edge of a tab: a tab dragged there by its middle goes before it.
+  const leftOf = async (name: string) => pointOn(tab(page, name), -((await tab(page, name).boundingBox())!.width / 2) + 2, 0);
+
+  if (testInfo.project.use.hasTouch) {
+    // A finger does not drag the tabs: it scrolls the row, and a long press opens the menu.
+    const d = await startDrag(page, true, tab(page, "三つ目"));
+    await d.to(await leftOf("一つ目"));
+    await d.drop();
+    await frames(page);
+    await expect(labels).toHaveText(["一つ目", "二つ目", "三つ目"]);
+    return;
+  }
+
+  // Esc while dragging: back where it was, and nothing opens.
+  let d = await startDrag(page, false, tab(page, "三つ目"));
+  await d.to(await leftOf("一つ目"));
+  await expect(labels).toHaveText(["三つ目", "一つ目", "二つ目"]);
+  await page.keyboard.press("Escape");
+  await expect(labels).toHaveText(["一つ目", "二つ目", "三つ目"]);
+  await d.drop();
+  await expect(openTab(page)).toHaveText("二つ目");
+
+  d = await startDrag(page, false, tab(page, "三つ目"));
+  await d.to(await leftOf("一つ目"));
+  await expect(labels).toHaveText(["三つ目", "一つ目", "二つ目"]);
+  await d.drop();
+  await frames(page);
+  await expect(labels).toHaveText(["三つ目", "一つ目", "二つ目"]);
+  // The drop opens nothing; a press still opens a tab, and a right-click its menu.
+  await expect(openTab(page)).toHaveText("二つ目");
+  await tab(page, "三つ目").click();
+  await expect(openTab(page)).toHaveText("三つ目");
+  await tab(page, "一つ目").click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await page.reload();
+  await expect(labels).toHaveText(["三つ目", "一つ目", "二つ目"]);
+
+  // A session started since: at the right end, before "＋".
+  const FOUR = id(4);
+  daemon.handle("session.launch", (m) => {
+    addsSession(daemon, tabSession(FOUR, "四つ目", 0));
+    return commandResult(m, { ok: true, sessionId: FOUR });
+  });
+  await page.getByRole("button", { name: "この worktree で新しいセッションを起動" }).click();
+  await expect(openTab(page)).toHaveText("四つ目");
+  await expect(labels).toHaveText(["三つ目", "一つ目", "二つ目", "四つ目"]);
+
+  // The other worktree's tabs are in the order they started.
+  await page.goto(`/#/s/${daemon.machineId}/${id(9)}`);
+  await expect(labels).toHaveText(["別の一つ目", "別の二つ目"]);
 });
 
 test("タブの「＋」で信頼するかを聞かれると、確認を出し、信頼を選んだときだけ起動する", async ({ page, hub }) => {
