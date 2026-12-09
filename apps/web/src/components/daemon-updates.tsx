@@ -33,6 +33,7 @@ import { checkLatest, getAppState, sendCommand, subscribeAppState, updateServer,
 import { useNow } from "@/lib/use-now";
 import { CommandLine } from "@/components/command-line";
 import { useWebUpdate, WebRow } from "@/components/web-update-row";
+import { AHEAD_TEXT, daemonAhead, hubAhead, latestOnStable } from "@/lib/channel";
 import { cn } from "@/lib/utils";
 import { readWebUpdate, startWebUpdate, webChangesUrl, webNewerPublished, webUpdateAllTo, webUpdateTo } from "@/lib/web-update";
 
@@ -219,7 +220,7 @@ export function DaemonUpdates() {
               : latest.checking && !latest.daemon && !latest.hub
                 ? "公開されている最新のバージョンを調べています…"
                 : latest.daemon || latest.hub
-                  ? `公開されている最新のバージョン：${[latest.hub && `Gasho サーバー ${latest.hub}`, latest.daemon && `gasho-daemon ${latest.daemon}`].filter(Boolean).join("・")}（${relativeTime(latest.checkedAt, now)}に調べました）`
+                  ? `${latestOnStable(latest) ? "Stable の今のバージョン" : "公開されている最新のバージョン"}：${[latest.hub && `Gasho サーバー ${latest.hub}`, latest.daemon && `gasho-daemon ${latest.daemon}`].filter(Boolean).join("・")}（${relativeTime(latest.checkedAt, now)}に調べました）`
                   : "公開されている最新のバージョンは、まだわかりません。"}
           </p>
           {latest?.error && <p className="mt-1 text-xs text-red-400">{latest.error}</p>}
@@ -401,7 +402,7 @@ function MachineRow({
     );
   } else {
     // One to update to says nothing: its button says it.
-    const said = updated ? `${m.daemonVersion} に更新しました。` : !to && latest?.daemon ? "最新のバージョンです。" : undefined;
+    const said = updated ? `${m.daemonVersion} に更新しました。` : !to && latest?.daemon ? (daemonAhead(m, latest) ? AHEAD_TEXT : "最新のバージョンです。") : undefined;
     status = said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>;
   }
 
@@ -675,7 +676,7 @@ function ServerRow({
     );
   } else {
     // As a working server's row.
-    const said = updated ? `${server.version} に更新しました。` : !to && latest?.hub ? "最新のバージョンです。" : undefined;
+    const said = updated ? `${server.version} に更新しました。` : !to && latest?.hub ? (hubAhead(server, latest) ? AHEAD_TEXT : "最新のバージョンです。") : undefined;
     status = said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>;
   }
 

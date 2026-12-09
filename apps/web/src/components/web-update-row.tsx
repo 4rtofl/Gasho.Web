@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import type { WebUpdateInfo } from "@gasho/protocol";
 import { CommandLine } from "@/components/command-line";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { AHEAD_TEXT, webAhead } from "@/lib/channel";
 import { compareVersions } from "@/lib/daemon-update";
 import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
@@ -244,7 +245,13 @@ export function WebRowView({
     );
   } else {
     // One to update to says nothing: its button says it.
-    const said = updated ? `${info.version} に更新しました。` : !to && info.latest && !info.blocked ? "最新のバージョンです。" : undefined;
+    const said = updated
+      ? `${info.version} に更新しました。`
+      : !to && info.latest && !info.blocked
+        ? webAhead(info)
+          ? AHEAD_TEXT
+          : "最新のバージョンです。"
+        : undefined;
     status = (
       <>
         {said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>}

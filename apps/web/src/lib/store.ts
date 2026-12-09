@@ -23,6 +23,7 @@ import type {
   PluginCommand,
   PluginInfo,
   PushInfo,
+  ReleaseChannel,
   ServerInfo,
   SessionCommand,
   SessionInfo,
@@ -510,6 +511,14 @@ export function setBetaFeature(id: string, on: boolean | null, timeoutMs = 20_00
  */
 export function useBetaFeature(id: string): boolean {
   return useAppSelector((s) => betaEnabled(s.beta, id));
+}
+
+/**
+ * Changes the release channel (4rtofl/Gasho.Epic#261), for every browser: the Gasho server sends the new server, the
+ * Beta features again (none enabled on Stable) and the latest versions of the channel.
+ */
+export function setReleaseChannel(channel: ReleaseChannel, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "server.channel.set", requestId: id, channel }), timeoutMs);
 }
 
 /** Changes the agent a new session starts with, for every browser. */

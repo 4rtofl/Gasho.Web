@@ -67,6 +67,8 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 
 ```sh
 curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
+# Stable の版（4rtofl/Gasho.Epic の stable.json の web）を入れるとき
+curl -fsSL https://gasho.4rtofl.org/web/stable/install.sh | sh
 ```
 
 - install.sh は、このマシンの tarball（`gasho-web-darwin-arm64.tar.gz`・`gasho-web-linux-x64.tar.gz`。`gasho-web` と `web/` が並んで入る）を `<取り先>/<版>/` から取り、書き込まれた SHA-256 と合うかを確かめ、展開して `gasho-web install` を流す。取り先は `GASHO_WEB_RELEASES`（既定 `https://gasho.4rtofl.org/web`）
@@ -81,7 +83,7 @@ curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
 
 常駐している gasho-web は、画面から更新できる（gasho-hub の更新と同じ形）。画面は `/web/update` を読む。gasho-web はブラウザーが送ってきた Cookie をそのまま gasho-hub の `/api/me` に渡し、登録済みのブラウザーだけに答える（gasho-hub が 401 なら 401、gasho-hub に届かなければ 502）。
 
-- `GET /web/update`：`{version, canUpdate, reason?, command?, installed?, previous?, progress?, failed?, rolledBack?, trialMs?, latest?:{version,hubProtocol}, latestError?, hubProtocol?, blocked?}`。`latest` は `<GASHO_WEB_RELEASES>/latest.json`（5 分ごとに調べ直す）。`hubProtocol` は gasho-hub の `/api/health` の protocol（言わない gasho-hub は 1）。最新の版が今の gasho-hub より新しい protocol を要るときは `blocked` に「Gasho サーバーを先に上げてください。」
+- `GET /web/update`：`{version, canUpdate, reason?, command?, installed?, previous?, progress?, failed?, rolledBack?, trialMs?, latest?:{version,hubProtocol}, latestError?, hubProtocol?, blocked?, channel?, ahead?}`。`latest` は、gasho-hub のチャネル（`/api/health` の `channel`。言わない gasho-hub は Beta）の最新の版。Beta は `<GASHO_WEB_RELEASES>/latest.json`、Stable は `<GASHO_WEB_RELEASES>/stable/latest.json`（4rtofl/Gasho.Epic の `stable.json` の版。5 分ごとに調べ直し、チャネルが変わればすぐ調べ直す）。`channel` はそのチャネル（`beta`・`stable`）。Stable の版が今の版より古いときは更新として出さず（画面は今の版より新しいときだけ「更新」を出す）、`ahead: true` を付ける（画面は「Stable が追いつくまで、今の版のままです。」と出す）。`/api/health` が読めないときは、ほかのチャネルの版を出さないよう、`latest` を出さずに `latestError` に理由を書く。`hubProtocol` は gasho-hub の `/api/health` の protocol（言わない gasho-hub は 1）。最新の版が今の gasho-hub より新しい protocol を要るときは `blocked` に「Gasho サーバーを先に上げてください。」
 - `POST /web/update`（`application/json`、同じオリジンから）`{"version":"x.y.z"}`：その版へ更新する（入っている版なら取らずに戻す）。`{"ok":true}` か `{"ok":false,"error":"…"}`。gasho-hub の protocol が足りない版は、取る前に断る
 - 更新は、`<版>/manifest.json` を読み、tarball を取って SHA-256 と大きさを確かめ、`versions/<版>/` に置き、`version` を流して確かめてから `current` を切り替え、終了コード 75 で終わる（常駐の仕組みが新しい版を起動し直す）
 - 新しい版は試用（`trial.json`）で始まり、`GASHO_WEB_PROBATION_MS`（既定 60 秒）動いて答えたら確定する（`update.json`）。確定する前にもう一度起動されたら（落ちたら）、前の版に戻し、なぜかを `rollback.json` に残す（画面には `rolledBack`）。要らなくなった版は消す
