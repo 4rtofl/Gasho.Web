@@ -2,7 +2,7 @@
 // selection) while the input method is writing, and the looks are made again once the word is written. The test DOM
 // has no input method: a composition is played as CodeMirror sees one, by its events and by the count of changes it
 // keeps (what view.composing reads), as CodeMirror's own handling of a change written into the page would make it.
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { EditorSelection, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -200,4 +200,35 @@ test("the chat box neither writes its text back nor changes the editor's attribu
   expect(view.state.doc.toString()).toBe("/日本");
   act(() => view.dispatch({ changes: { from: 0, to: 3 } }));
   expect(placeholder()).toBe("二");
+});
+
+test("a ':' and a name being composed offer no emoji, and the Enter that ends the conversion puts none in", async () => {
+  const sent: string[] = [];
+  const { container } = render(<PromptInput onSend={(p) => void sent.push(p.text)} enterToSend />);
+  const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+  view.focus();
+  await act(() => new Promise((done) => setTimeout(done, 20)));
+  const emoji = () => screen.queryByRole("listbox", { name: "絵文字" });
+
+  fire(view, "compositionstart");
+  act(() => compose(view, 0, 0, ":ta"));
+  act(() => compose(view, 0, 3, ":tad"));
+  await settled();
+  // Time for the list of emoji to be read.
+  await act(() => new Promise((done) => setTimeout(done, 100)));
+  expect(emoji()).toBeNull();
+  // The Enter that ends the conversion: Chrome's while composing, and Safari's after it (keyCode 229).
+  const enter = (init: KeyboardEventInit) =>
+    act(() => void view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })));
+  enter({ isComposing: true });
+  fire(view, "compositionend");
+  input(view).composing = -1;
+  enter({ keyCode: 229 });
+  expect(view.state.doc.toString()).toBe(":tad");
+  expect(sent).toEqual([]);
+
+  // Once the word is written, the name is read as if typed.
+  await settled();
+  expect(await screen.findByRole("listbox", { name: "絵文字" })).toBeTruthy();
+  expect(view.state.doc.toString()).toBe(":tad");
 });
