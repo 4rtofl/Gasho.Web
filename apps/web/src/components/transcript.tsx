@@ -660,6 +660,8 @@ export function Transcript({
     const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - SENT_GAP_PX;
     scrolling.current.jumping = true;
     scrolling.current.at = Date.now();
+    // Left now, not once the smooth scroll is 120px up: an entry that came before would scroll back to the bottom.
+    atBottom.current = false;
     el.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
   };
 

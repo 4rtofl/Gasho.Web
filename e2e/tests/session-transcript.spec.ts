@@ -400,7 +400,7 @@ test("一番下にいないと「最新の発言へ」が出て、押すと下�
 
 test("返答を読んでいて送った文が画面の外に出ると、上端のピルに出し、押すと開く送った文の一覧からその文へ移る。ピルは会話の 1 行の高さ（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
   const answer = (n: number) => Array.from({ length: 40 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
-  await openSession(page, hub, {
+  const daemon = await openSession(page, hub, {
     transcript: [textEntry("user", "最初の依頼"), textEntry("assistant", answer(1)), textEntry("user", "二つめの依頼"), textEntry("assistant", answer(2))],
   });
   const rows = page.locator(".chat-text");
@@ -417,6 +417,12 @@ test("返答を読んでいて送った文が画面の外に出ると、上端�
   const box = await pill.boundingBox();
   expect(box!.height).toBeLessThanOrEqual(line + 0.5);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // Picked from the bottom as Claude goes on: the conversation does not go back there.
+  await pill.click();
+  await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^最初の依頼/ }).click();
+  daemon.append(SESSION_ID, [textEntry("assistant", "返答 2 の続き。")]);
+  await expect(rows.getByText("最初の依頼")).toBeInViewport();
 
   // The second message's bubble at the top, in view: no pill. Back into the first answer: the first message.
   await rows.getByText("二つめの依頼").evaluate((el) => el.scrollIntoView({ block: "start" }));
