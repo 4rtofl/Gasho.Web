@@ -398,6 +398,60 @@ test("一番下にいないと「最新の発言へ」が出て、押すと下�
   await expect(page.locator(".chat-text").getByText("上から送る")).toBeInViewport();
 });
 
+test("返答を読んでいて送った文が画面の外に出ると、上端のピルに出し、押すと開く送った文の一覧からその文へ移る。ピルは会話の 1 行の高さ（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
+  const answer = (n: number) => Array.from({ length: 40 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
+  await openSession(page, hub, {
+    transcript: [textEntry("user", "最初の依頼"), textEntry("assistant", answer(1)), textEntry("user", "二つめの依頼"), textEntry("assistant", answer(2))],
+  });
+  const rows = page.locator(".chat-text");
+  const pill = page.getByRole("button", { name: /^送った文：/ });
+
+  // At the bottom, reading the end of the second answer, whose message is far above.
+  await expect(rows.getByText("返答 2 の 40 段落目。")).toBeInViewport();
+  await expect(pill).toHaveAccessibleName("送った文：二つめの依頼");
+  // As tall as a line of the conversation's text, and within the screen's width.
+  const line = await rows.getByText("返答 2 の 40 段落目。").evaluate((p) => {
+    const w = globalThis as unknown as { getComputedStyle(e: unknown): { lineHeight: string } };
+    return Number.parseFloat(w.getComputedStyle(p).lineHeight);
+  });
+  const box = await pill.boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(line + 0.5);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // The second message's bubble at the top, in view: no pill. Back into the first answer: the first message.
+  await rows.getByText("二つめの依頼").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(pill).toHaveCount(0);
+  await rows.getByText("返答 1 の 20 段落目。").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(pill).toHaveAccessibleName("送った文：最初の依頼");
+
+  // The list, newest first: picking one scrolls to it, and the pill goes, its message in view.
+  await pill.click();
+  const menu = page.getByRole("menu", { name: "送った文" });
+  await expect(menu.getByRole("menuitem")).toHaveText([/^二つめの依頼/, /^最初の依頼/]);
+  await menu.getByRole("menuitem", { name: /^二つめの依頼/ }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(rows.getByText("二つめの依頼")).toBeInViewport();
+  await expect(rows.getByText("返答 1 の 20 段落目。")).not.toBeInViewport();
+  await expect(pill).toHaveCount(0);
+});
+
+test("送った文の一覧から、読み込んだ中で一番古い文を選ぶと、前の会話が届いてもその文の位置で止まる（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
+  const answer = (n: number) => Array.from({ length: 20 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
+  const transcript = Array.from({ length: 60 }, (_, i) => [textEntry("user", `依頼 ${i + 1}`), textEntry("assistant", answer(i + 1))]).flat();
+  const daemon = await openSession(page, hub, { transcript });
+  const rows = page.locator(".chat-text");
+  // The newest page: the last 80 entries, from 依頼 21.
+  await expect(rows.getByText("返答 60 の 20 段落目。")).toBeInViewport();
+  await expect(rows.getByText("依頼 20", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "送った文：依頼 60" }).click();
+  await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^依頼 21/ }).click();
+  // Near the top of what is loaded, the page before is asked for, and put above once the scroll has got there.
+  await daemon.waitFor("transcript.get", (m) => m.before !== undefined);
+  await expect(rows.getByText("依頼 20", { exact: true })).toBeAttached();
+  await expect(rows.getByText("依頼 21", { exact: true })).toBeInViewport();
+});
+
 test("設定で選んだ文字の大きさが、会話の文字に出る", async ({ page, hub }) => {
   const daemon = await openSession(page, hub, { transcript: [textEntry("user", "大きさの見本"), textEntry("assistant", "返事の見本")] });
   const reply = page.locator(".chat-text").getByText("返事の見本");

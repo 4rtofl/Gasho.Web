@@ -9,6 +9,7 @@ import { AttachmentChip, FileChip } from "@/components/attachments";
 import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
+import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { clockTime } from "@/lib/format";
@@ -185,6 +186,9 @@ function ToolsFold({ calls }: { calls: ToolUse[] }) {
 /** A file sent from Gasho: the daemon saved it and mentioned it on a line of its own as @path. */
 const ATTACHMENT_LINE = /^@(\S*\/gasho\/attachments\/[^/\s]+\/(\S+))$/;
 
+/** The name of a file sent from Gasho, without what the daemon put before it to keep the names apart. */
+const attachmentName = (saved: string): string => saved.replace(/^\d{8}T\d{6}-\d+-/, "");
+
 /**
  * What the user typed, with the files sent from Gasho shown as chips. The rest is Markdown like Claude's text, or, with
  * `markdown` false, as typed.
@@ -194,7 +198,7 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
   for (const line of text.split("\n")) {
     const m = ATTACHMENT_LINE.exec(line.trim());
     const last = parts.at(-1);
-    if (m?.[1] && m[2]) parts.push({ kind: "file", path: m[1], name: m[2].replace(/^\d{8}T\d{6}-\d+-/, "") });
+    if (m?.[1] && m[2]) parts.push({ kind: "file", path: m[1], name: attachmentName(m[2]) });
     else if (last?.kind === "text") last.text += `\n${line}`;
     else parts.push({ kind: "text", text: line });
   }
@@ -268,6 +272,35 @@ function OrphanResult({ block }: { block: ToolResult }) {
   );
 }
 
+/**
+ * Whether an entry is what the person sent, shown in a bubble of their own: not the results of Claude's tool calls,
+ * nor what Claude told a subagent (a user's entry of its sidechain).
+ */
+function sentByPerson(entry: LoadedEntry): boolean {
+  return entry.role === "user" && !entry.isSidechain && !entry.blocks.every((b) => b.type === "tool_result");
+}
+
+/** The entry of a row that is a message the person sent (a shell command is not one: Claude does not answer it). */
+function sentEntry(item: TranscriptItem): LoadedEntry | undefined {
+  if (item.kind !== "entry") return undefined;
+  const e = item.entry;
+  return !e.unreadable && !e.interrupted && sentByPerson(e) ? e : undefined;
+}
+
+/** What the person sent, on one line: the text, with the files sent from Gasho by their names. */
+function sentLine(entry: LoadedEntry): string {
+  const parts: string[] = [];
+  for (const b of entry.blocks) {
+    if (b.type === "image") parts.push("画像");
+    if (b.type !== "text") continue;
+    for (const line of b.text.split("\n")) {
+      const m = ATTACHMENT_LINE.exec(line.trim());
+      parts.push(m?.[2] ? attachmentName(m[2]) : line);
+    }
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
 /** An entry of the conversation. Entries that would show nothing are left out beforehand (see transcriptItems). */
 function EntryView({ entry }: { entry: LoadedEntry }) {
   if (entry.unreadable) return <RowError />;
@@ -285,7 +318,7 @@ function EntryView({ entry }: { entry: LoadedEntry }) {
   }
   const onlyResults = entry.blocks.every((b) => b.type === "tool_result");
   // What Claude told a subagent comes as a user's entry of its sidechain: it goes with the subagent's, labelled so.
-  if (entry.role === "user" && !onlyResults && !entry.isSidechain) {
+  if (sentByPerson(entry)) {
     return (
       <div className="flex justify-end">
         <div className="max-w-[85%] space-y-2 rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-2.5 text-sm">
@@ -420,7 +453,8 @@ function CompactionView({ item }: { item: Extract<TranscriptItem, { kind: "compa
 }
 
 /**
- * A row of the conversation, marked as one for keepAnchor (`data-row`). A row that throws while drawing says so in its
+ * A row of the conversation, marked as one for keepAnchor (`data-row`), and, when it is a message the person sent, by
+ * its key for the pill above the conversation (`data-sent`). A row that throws while drawing says so in its
  * place, and the others are drawn. It is drawn again only when it shows something else (sameItem): a long conversation
  * would otherwise be drawn whole, its Markdown parsed again, on every message from the Gasho server. The results of its
  * calls come through ToolResults, which draws again the parts that read it.
@@ -428,7 +462,7 @@ function CompactionView({ item }: { item: Extract<TranscriptItem, { kind: "compa
 const Row = memo(
   function Row({ item }: { item: TranscriptItem }) {
     return (
-      <div data-row="" className={item.kind === "tools" ? "space-y-2 text-sm" : undefined}>
+      <div data-row="" data-sent={sentEntry(item) ? item.key : undefined} className={item.kind === "tools" ? "space-y-2 text-sm" : undefined}>
         <ErrorBoundary fallback={() => <RowError />}>
           <RowView item={item} />
         </ErrorBoundary>
@@ -476,9 +510,25 @@ export function TranscriptSample({ entries, textSize }: { entries: readonly Tran
 
 /** Older entries are asked for while the reader is within this many screen heights of the top of what is loaded. */
 const PREFETCH_SCREENS = 2;
-/** A touch scroll is over once the conversation has not moved for this long: the finger is up and the fling has ended. */
+/**
+ * A touch scroll, or a scroll to a message picked from the list of those sent, is over once the conversation has not
+ * moved for this long: the finger is up and the fling has ended, or the scroll has got there.
+ */
 const SCROLL_IDLE_MS = 150;
+/** A message picked from the list of those sent is scrolled to this far below the top of the conversation's box. */
+const SENT_GAP_PX = 16;
+/**
+ * The answer being read is the one to the last message sent that starts above this line, this far below the top of the
+ * conversation's box (where EasyUI's Scroll Progress Navigation reads the section in a scrolling box): a message picked
+ * from the list, and put SENT_GAP_PX below the top, is the one read.
+ */
+const READING_LINE_PX = 120;
 const NO_ENTRIES: TranscriptEntry[] = [];
+
+/** The time a message was sent, drawn only while the list of those sent is open. */
+function SentTime({ ts }: { ts: string | undefined }) {
+  return clockTime(ts) || null;
+}
 
 /** A row of the conversation and where it was, from the top of the conversation (not of the screen). */
 interface Anchor {
@@ -491,7 +541,9 @@ interface Anchor {
  * loaded comes into view, and the rows on screen stay where they are when the older ones are put above them. While a
  * touch scroll goes on, a page that arrives waits for it to stop. `pending`: messages sent from here that the
  * conversation does not show yet; they come after its entries. `end`: what comes after them (the plugins' parts at the
- * end of the conversation, P13); it takes no room while it shows nothing. `onLoadOlder` asks for the page before what
+ * end of the conversation, P13); it takes no room while it shows nothing. Over the top of the conversation, a pill
+ * shows the message sent that the answer being read is to, while that message is out of view, and opens the list of
+ * the messages sent that are loaded, to scroll to one. `onLoadOlder` asks for the page before what
  * is loaded. `source`: the session, to read the files Claude sent from; while its working server is offline, a
  * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
  * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read.
@@ -527,13 +579,18 @@ export function Transcript({
   const anchors = useRef<Anchor[]>([]);
   const anchorFrame = useRef(0);
   // How the reader scrolls: with a finger (`touch`; then the scroll goes on as a fling after the finger is up) or not,
-  // whether a finger is down, and when the conversation last moved.
-  const scrolling = useRef({ touch: false, touching: false, at: 0 });
-  // A page asked for during a touch scroll is put on screen once the scroll has stopped: moving the scroll position
-  // under a finger or during a fling stops it, or is undone by it (iOS). Until then, the entries before the one that
-  // was first (`holdFrom`) stay off screen.
+  // whether a finger is down, whether this page scrolls to a message picked from the list of those sent (`jumping`),
+  // and when the conversation last moved.
+  const scrolling = useRef({ touch: false, touching: false, jumping: false, at: 0 });
+  // A page asked for during a touch scroll or a scroll to a message sent is put on screen once the scroll has stopped:
+  // moving the scroll position under a finger, during a fling or during a smooth scroll stops it, or is undone by it
+  // (iOS). Until then, the entries before the one that was first (`holdFrom`) stay off screen.
   const [holdFrom, setHoldFrom] = useState<string>();
   const [selection, closeSelection] = useAnswerSelection(rowsBox, shownBySelection !== undefined);
+  // The message sent that the answer being read is to (see READING_LINE_PX), and whether it is out of view, when the
+  // pill shows it.
+  const [reading, setReading] = useState<{ key: string; out: boolean }>();
+  const [sentOpen, setSentOpen] = useState(false);
 
   const all = state?.entries ?? NO_ENTRIES;
   const holdAt = holdFrom ? all.findIndex((e) => e.uuid === holdFrom) : -1;
@@ -551,10 +608,59 @@ export function Transcript({
   const toolResults = useMemo(() => toolResultsOf(entries), [entries]);
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
   const [textSize] = useChatTextSize();
+  // The messages sent, newest first.
+  const sent = useMemo<NavSectionItem[]>(
+    () =>
+      items
+        .flatMap((item) => {
+          const e = sentEntry(item);
+          return e ? [{ id: item.key, label: sentLine(e), aside: <SentTime ts={e.ts} /> }] : [];
+        })
+        .reverse(),
+    [items],
+  );
+  // Shown while the list is open, too, which a scroll behind it would otherwise take away.
+  const pill = reading && (reading.out || sentOpen) ? reading.key : undefined;
+  useEffect(() => {
+    if (!reading) setSentOpen(false);
+  }, [reading]);
 
-  const touchScrolling = (): boolean => {
+  /** Whether the conversation is moving under a finger, in a fling, or to a message sent. */
+  const scrollGoesOn = (): boolean => {
     const s = scrolling.current;
-    return s.touch && (s.touching || Date.now() - s.at < SCROLL_IDLE_MS);
+    const moving = Date.now() - s.at < SCROLL_IDLE_MS;
+    if (!moving) s.jumping = false;
+    return (s.touch && s.touching) || ((s.touch || s.jumping) && moving);
+  };
+
+  /** Finds the message sent that the answer being read is to, and whether it is out of view. */
+  const findReading = (): void => {
+    const el = scroller.current;
+    const box = rowsBox.current;
+    if (!el || !box) return;
+    const rows = box.querySelectorAll<HTMLElement>(":scope > [data-sent]");
+    const viewTop = el.getBoundingClientRect().top;
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows.item(mid).getBoundingClientRect().top <= viewTop + READING_LINE_PX) lo = mid + 1;
+      else hi = mid;
+    }
+    const row = lo > 0 ? rows.item(lo - 1) : undefined;
+    const found = row?.dataset.sent ? { key: row.dataset.sent, out: row.getBoundingClientRect().bottom < viewTop } : undefined;
+    setReading((r) => (r?.key === found?.key && r?.out === found?.out ? r : found));
+  };
+
+  /** Scrolls to a message sent, by the key of its row. */
+  const scrollToSent = (key: string): void => {
+    const el = scroller.current;
+    const row = Array.from(rowsBox.current?.querySelectorAll<HTMLElement>(":scope > [data-sent]") ?? []).find((r) => r.dataset.sent === key);
+    if (!el || !row) return;
+    const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - SENT_GAP_PX;
+    scrolling.current.jumping = true;
+    scrolling.current.at = Date.now();
+    el.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
   };
 
   /**
@@ -597,7 +703,7 @@ export function Transcript({
     if (!el || !state || state.start === 0 || state.loading || state.error || holdFrom !== undefined) return;
     if (el.scrollTop > el.clientHeight * PREFETCH_SCREENS) return;
     const first = all[0]?.uuid;
-    if (first && touchScrolling()) setHoldFrom(first);
+    if (first && scrollGoesOn()) setHoldFrom(first);
     onLoadOlder();
   };
 
@@ -616,6 +722,7 @@ export function Transcript({
     }
     prev.current = { first, count: entries.length, topRow };
     if (!atBottom.current) recordAnchor();
+    findReading();
   }, [entries, topRow]);
 
   // Keep reading older pages while the loaded part does not reach far enough above the screen (a short page, a fast
@@ -628,7 +735,7 @@ export function Transcript({
   useEffect(() => {
     if (holdFrom === undefined) return;
     const timer = setInterval(() => {
-      if (!loadingNow.current && !touchScrolling()) setHoldFrom(undefined);
+      if (!loadingNow.current && !scrollGoesOn()) setHoldFrom(undefined);
     }, 100);
     return () => clearInterval(timer);
   }, [holdFrom]);
@@ -656,6 +763,7 @@ export function Transcript({
       boxSize.current = { width: el.clientWidth, height: el.clientHeight };
       el.style.setProperty("--transcript-height", `${el.clientHeight}px`);
       if (atBottom.current) el.scrollTop = el.scrollHeight;
+      findReading();
     });
     for (const box of [el, footerBox.current, endBox.current]) if (box) observer.observe(box);
     return () => observer.disconnect();
@@ -683,10 +791,11 @@ export function Transcript({
         const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
         if (near || !resized) atBottom.current = near;
         setFollowing(atBottom.current);
-        if (!atBottom.current && !anchorFrame.current) {
+        if (!anchorFrame.current) {
           anchorFrame.current = requestAnimationFrame(() => {
             anchorFrame.current = 0;
-            recordAnchor();
+            if (!atBottom.current) recordAnchor();
+            findReading();
           });
         }
         loadOlderIfNear();
@@ -694,6 +803,7 @@ export function Transcript({
       onTouchStart={() => {
         scrolling.current.touch = true;
         scrolling.current.touching = true;
+        scrolling.current.jumping = false;
       }}
       onTouchEnd={() => {
         scrolling.current.touching = false;
@@ -705,12 +815,39 @@ export function Transcript({
       }}
       onWheel={() => {
         scrolling.current.touch = false;
+        scrolling.current.jumping = false;
       }}
       onPointerDown={(e) => {
         if (e.pointerType !== "touch") scrolling.current.touch = false;
       }}
     >
       <div className="flex min-h-full flex-col">
+        {/* Takes no room: the pill is over the top of the conversation, which does not move for it. */}
+        <div className="pointer-events-none sticky top-0 z-20 h-0">
+          <AnimatePresence>
+            {pill && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16 }}
+                className="mx-auto flex max-w-3xl justify-center px-4 pt-1.5 md:px-6"
+                style={chatTextStyle(textSize)}
+              >
+                <ScrollProgressNav
+                  sections={sent}
+                  activeId={pill}
+                  onSectionClick={scrollToSent}
+                  open={sentOpen}
+                  onOpenChange={setSentOpen}
+                  title="送った文"
+                  // A line of the conversation's text (text-sm), at the size picked for it: the pill hides no more.
+                  className="text-[length:calc(14px*var(--chat-scale,1))] leading-[calc(20/14)]"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
         <div
           ref={rowsBox}
           className="chat-text mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-4 pb-12 md:px-6"
