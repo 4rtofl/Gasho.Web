@@ -10,6 +10,7 @@ test("routes survive a round trip through the URL, including a session's panel a
     { name: "settings" },
     { name: "settings", plugin: "github-review" },
     { name: "accounts" },
+    { name: "beta" },
     { name: "session", machine: "m1", sessionId: "s/1" },
     { name: "session", machine: "m1", sessionId: "s1", panel: { kind: "graph" } },
     { name: "session", machine: "m1", sessionId: "s1", panel: { kind: "graph", repo: "org/web app" } },

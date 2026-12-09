@@ -2,6 +2,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   AgentKind,
+  BetaInfo,
   ClientToHub,
   CommandResult,
   DeviceInfo,
@@ -28,6 +29,7 @@ import type {
   SessionModel,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
+import { BETA_FEATURES, betaEnabled } from "./beta";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageWebVersion } from "./hub-url.ts";
@@ -133,6 +135,8 @@ export interface State {
   protocolMismatch?: ProtocolMismatch;
   /** Web Push for this browser, as the Gasho server keeps it (absent from one older than Web Push). */
   push?: PushInfo;
+  /** The Beta features, as the Gasho server tells this page of them (absent from one older than them). */
+  beta?: BetaInfo;
 }
 
 const PAGE_SIZE = 80;
@@ -360,7 +364,9 @@ function connect(): void {
     update({ connected: true });
     // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
     void checkProtocol();
-    send({ type: "features", features: ["machine.sessions"] });
+    // And the Beta features this page knows, with the version of gasho-web that served it (beta follows).
+    const web = pageWebVersion();
+    send({ type: "features", features: ["machine.sessions"], ...(web ? { web } : {}), beta: [...BETA_FEATURES] });
     sendPresence();
     // Before transcript.get: the Gasho server takes them in order, so what is added after the page read reaches it.
     sendWatch();
@@ -491,6 +497,19 @@ function askServer(make: (requestId: string) => ClientToHub, timeoutMs: number):
 /** Updates the Gasho server to `version`, or takes it back to it (hub.update); the result says whether it has begun. */
 export function updateServer(version: string, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((id) => ({ type: "hub.update", requestId: id, version }), timeoutMs);
+}
+
+/** Turns a Beta feature On or Off for every device, or back to its default (null). */
+export function setBetaFeature(id: string, on: boolean | null, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((requestId) => ({ type: "beta.set", requestId, id, on }), timeoutMs);
+}
+
+/**
+ * Whether the Beta feature `id` (one of BETA_FEATURES) is enabled for this page, as the Gasho server decides it: on the
+ * Beta channel, On, with the parts it needs. False while it is not known (and from a Gasho server older than them).
+ */
+export function useBetaFeature(id: string): boolean {
+  return useAppSelector((s) => betaEnabled(s.beta, id));
 }
 
 /** Changes the agent a new session starts with, for every browser. */
@@ -736,6 +755,9 @@ function handle(m: HubToClient): void {
     case "push":
       update({ push: m.push });
       break;
+    case "beta":
+      update({ beta: m.beta });
+      break;
     case "snapshot": {
       heartbeat = m.heartbeat === true;
       askedAgain.clear();
@@ -754,6 +776,7 @@ function handle(m: HubToClient): void {
         plugins: m.plugins ?? [],
         catalog: m.catalog,
         latest: m.latest,
+        beta: m.beta,
         synced: true,
       });
       // After the lists: a page that reloads itself does so once it knows what it is in.

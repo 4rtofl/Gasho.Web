@@ -1,0 +1,53 @@
+// The Beta features (4rtofl/Gasho.Epic#262) as the screen sees them: the ones this screen knows, which it says to the
+// Gasho server when it connects (features: beta), and the words the 「Beta 機能」 screen shows for what the Gasho server
+// tells of them (docs/beta-features.md of 4rtofl/Gasho.Hub). Whether a feature is enabled is the Gasho server's to
+// decide: useBetaFeature (store.ts) only reads it.
+import type { BetaConcluded, BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protocol";
+
+/**
+ * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
+ * screen is listed here, and its code asks useBetaFeature whether it is enabled.
+ */
+export const BETA_FEATURES: readonly string[] = [
+  // The one to try the Beta features with: a word at the top of the 「Beta 機能」 screen while it is On.
+  "hello",
+];
+
+/** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
+export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
+
+/** Whether the feature `id` is enabled for this page (not when the Gasho server did not say). */
+export const betaEnabled = (beta: BetaInfo | undefined, id: string): boolean => beta?.features.some((f) => f.id === id && f.enabled) ?? false;
+
+const PART_NAMES: Record<BetaPart, string> = { web: "gasho-web", daemon: "gasho-daemon" };
+
+export const STATUS_NAMES: Record<BetaFeature["status"], string> = { trial: "試用中", iterate: "改善中" };
+
+export const RESULT_NAMES: Record<BetaConcluded["result"], string> = { ga: "正規版になった", plugin: "プラグインになった", drop: "廃止した" };
+
+/** The parts a feature needs, as a card says them: 「gasho-web 1.43.0 以上」. */
+export function requiresText(f: BetaFeature): string[] {
+  return (Object.keys(PART_NAMES) as BetaPart[]).flatMap((p) => (f.requires[p] ? [`${PART_NAMES[p]} ${f.requires[p]} 以上`] : []));
+}
+
+/** What a card says of a part that is not there. */
+export function missingText(m: BetaMissing): string {
+  const part = PART_NAMES[m.part];
+  // A gasho-daemon's: on which working server.
+  const where = m.part === "daemon" && (m.name || m.machine) ? `${m.name || m.machine} の ` : "";
+  const have = m.have ? `今は ${m.have}` : "版が分かりません";
+  switch (m.reason) {
+    case "version":
+      return `${where}${part} の更新が要ります（${m.need} 以上。${have}）。`;
+    case "undeclared":
+      return `${where}${part}（${m.have ?? "版が分からないもの"}）は、この機能に対応していません。`;
+    case "offline":
+      return `${part}（${m.need} 以上）がつながっていません。`;
+  }
+}
+
+/** The URL of an Issue named as "owner/repo#123"; undefined when it is not one. */
+export function issueUrl(issue: string): string | undefined {
+  const m = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#([1-9][0-9]*)$/.exec(issue);
+  return m ? `https://github.com/${m[1]}/${m[2]}/issues/${m[3]}` : undefined;
+}
