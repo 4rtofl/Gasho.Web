@@ -418,9 +418,14 @@ test("返答を読んでいて送った文が画面の外に出ると、上端�
   expect(box!.height).toBeLessThanOrEqual(line + 0.5);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 
-  // Picked from the bottom as Claude goes on: the conversation does not go back there.
+  // Picked from the bottom as Claude goes on: an entry that comes once the scroll has set off, still near the bottom,
+  // does not take the conversation back there. (A click on the pill as it comes in can scroll the conversation:
+  // Playwright scrolls what it clicks into view while it moves.)
   await pill.click();
+  await scrollConversation(page, "bottom");
+  const setOff = rows.evaluate((r) => new Promise<void>((done) => r.closest(".overflow-y-auto")?.addEventListener("scroll", () => done(), { once: true })));
   await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^最初の依頼/ }).click();
+  await setOff;
   daemon.append(SESSION_ID, [textEntry("assistant", "返答 2 の続き。")]);
   await expect(rows.getByText("最初の依頼")).toBeInViewport();
 
@@ -439,6 +444,20 @@ test("返答を読んでいて送った文が画面の外に出ると、上端�
   await expect(rows.getByText("二つめの依頼")).toBeInViewport();
   await expect(rows.getByText("返答 1 の 20 段落目。")).not.toBeInViewport();
   await expect(pill).toHaveCount(0);
+});
+
+test("一番下で画面に見えている送った文を一覧から選んでも、続く返答に付いていく（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
+  const answer = (n: number) => Array.from({ length: 40 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
+  const daemon = await openSession(page, hub, {
+    transcript: [textEntry("user", "最初の依頼"), textEntry("assistant", answer(1)), textEntry("user", "二つめの依頼"), textEntry("assistant", "短い返答。")],
+  });
+  const rows = page.locator(".chat-text");
+  await expect(rows.getByText("二つめの依頼")).toBeInViewport();
+  await page.getByRole("button", { name: "送った文：最初の依頼" }).click();
+  await scrollConversation(page, "bottom");
+  await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^二つめの依頼/ }).click();
+  daemon.append(SESSION_ID, [textEntry("assistant", answer(2))]);
+  await expect(rows.getByText("返答 2 の 40 段落目。")).toBeInViewport();
 });
 
 test("送った文の一覧から、読み込んだ中で一番古い文を選ぶと、前の会話が届いてもその文の位置で止まる（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {

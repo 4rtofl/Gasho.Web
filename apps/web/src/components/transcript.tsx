@@ -633,6 +633,12 @@ export function Transcript({
     return (s.touch && s.touching) || ((s.touch || s.jumping) && moving);
   };
 
+  /**
+   * Whether the conversation is on its way to a message picked from the list of those sent. Its first frames are still
+   * near the bottom, where an entry that comes, or a box that grows, would scroll back there and stop it.
+   */
+  const jumpGoesOn = (): boolean => scrolling.current.jumping && Date.now() - scrolling.current.at < SCROLL_IDLE_MS;
+
   /** Finds the message sent that the answer being read is to, and whether it is out of view. */
   const findReading = (): void => {
     const el = scroller.current;
@@ -658,11 +664,12 @@ export function Transcript({
     const row = Array.from(rowsBox.current?.querySelectorAll<HTMLElement>(":scope > [data-sent]") ?? []).find((r) => r.dataset.sent === key);
     if (!el || !row) return;
     const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - SENT_GAP_PX;
+    const to = Math.min(Math.max(0, top), el.scrollHeight - el.clientHeight);
+    // On screen at the bottom already: nothing scrolls, and what comes next is followed as before.
+    if (Math.abs(to - el.scrollTop) < 1) return;
     scrolling.current.jumping = true;
     scrolling.current.at = Date.now();
-    // Left now, not once the smooth scroll is 120px up: an entry that came before would scroll back to the bottom.
-    atBottom.current = false;
-    el.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
+    el.scrollTo({ top: to, behavior: reduceMotion ? "auto" : "smooth" });
   };
 
   /**
@@ -718,7 +725,7 @@ export function Transcript({
     if (p.count === 0 && entries.length > 0) {
       el.scrollTop = el.scrollHeight; // first load
     } else if (atBottom.current) {
-      if (changedAbove || entries.length !== p.count) el.scrollTop = el.scrollHeight; // stay at the newest entry
+      if (!jumpGoesOn() && (changedAbove || entries.length !== p.count)) el.scrollTop = el.scrollHeight; // stay at the newest entry
     } else if (changedAbove) {
       keepAnchor(el); // older entries were put above what is on screen
     }
@@ -764,7 +771,7 @@ export function Transcript({
     const observer = new ResizeObserver(() => {
       boxSize.current = { width: el.clientWidth, height: el.clientHeight };
       el.style.setProperty("--transcript-height", `${el.clientHeight}px`);
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      if (atBottom.current && !jumpGoesOn()) el.scrollTop = el.scrollHeight;
       findReading();
     });
     for (const box of [el, footerBox.current, endBox.current]) if (box) observer.observe(box);

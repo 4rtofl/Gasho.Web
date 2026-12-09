@@ -205,6 +205,8 @@ test("a pill over the conversation shows the message sent that the answer read i
   const box = container.firstElementChild as HTMLElement;
   let scrolled = 0;
   Object.defineProperty(box, "scrollTop", { configurable: true, get: () => scrolled, set: (y: number) => (scrolled = y) });
+  Object.defineProperty(box, "clientHeight", { configurable: true, value: 600 });
+  Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1200 });
   const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const row = Array.from(box.querySelectorAll("[data-row]")).indexOf(this);
     return row < 0 ? DOMRect.fromRect({ width: 400, height: 600 }) : DOMRect.fromRect({ y: row * 300 - scrolled, width: 400, height: 300 });
