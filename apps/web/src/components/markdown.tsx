@@ -3,13 +3,15 @@
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
 // opening a conversation never loads anything from other servers.
 // GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
-// plugin's copies of them.
+// plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
 import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
-import Markdown, { type Components } from "react-markdown";
+import Markdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { CodeBlock, safeHref } from "@/components/ui/ai-response";
+import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
 import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
+import { rehypeTaskItems, withTask } from "@/lib/task-list";
 
 function Pre({ children }: { children?: ReactNode }) {
   const child = Children.toArray(children)[0];
@@ -55,6 +57,27 @@ function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
       referrerPolicy="no-referrer"
       onError={() => setFailed(url)}
       className="inline-block h-auto max-w-full rounded-md align-middle"
+    />
+  );
+}
+
+/** The text of a GitHubMarkdown and what a press of a checkbox of its task lists does, when they may be pressed. */
+const TaskToggles = createContext<{ text: string; onToggle: (toggle: TaskToggle) => void } | undefined>(undefined);
+
+/** A checkbox of a task list; pressable inside a GitHubMarkdown given onTaskToggle, once rehypeTaskItems found its item. */
+function TaskCheckbox({ node, checked }: ComponentProps<"input"> & ExtraProps) {
+  const tasks = useContext(TaskToggles);
+  const index = node?.properties.dataTaskIndex;
+  const at = node?.properties.dataTaskAt;
+  if (!tasks || typeof index !== "number" || typeof at !== "number") {
+    return <input type="checkbox" checked={!!checked} disabled readOnly className="mr-1.5 align-middle" />;
+  }
+  return (
+    <input
+      type="checkbox"
+      checked={!!checked}
+      onChange={() => tasks.onToggle({ index, checked: !checked, text: withTask(tasks.text, at, !checked) })}
+      className="mr-1.5 cursor-pointer align-middle"
     />
   );
 }
@@ -122,6 +145,7 @@ const components: Components = {
 const githubComponents: Components = {
   ...components,
   img: WebImage,
+  input: TaskCheckbox,
   details: ({ children, open }) => <details open={open} className="my-2 rounded-lg border border-border px-3 py-1.5">{children}</details>,
   summary: ({ children }) => <summary className="cursor-pointer font-medium marker:text-muted-foreground">{children}</summary>,
   kbd: ({ children }) => (
@@ -156,15 +180,19 @@ export const UserMarkdown = memo(function UserMarkdown({ text }: { text: string 
   );
 });
 
+const GITHUB_TASKS: NonNullable<Options["rehypePlugins"]> = [...GITHUB_HTML, rehypeTaskItems];
+
 /** The body of an issue, a pull request or a comment on GitHub (plugins' Markdown). */
-export function GitHubMarkdown({ text, images }: { text: string; images?: Readonly<Record<string, string>> }) {
+export function GitHubMarkdown({ text, images, onTaskToggle }: MarkdownProps) {
   return (
     // An <img> on a line of its own is not in a paragraph; the margin keeps screenshots one under another apart.
     <div className={`${BODY} [&>img]:my-2`}>
       <ImageCopies.Provider value={images}>
-        <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={GITHUB_HTML} components={githubComponents}>
-          {text}
-        </Markdown>
+        <TaskToggles.Provider value={onTaskToggle && { text, onToggle: onTaskToggle }}>
+          <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={onTaskToggle ? GITHUB_TASKS : GITHUB_HTML} components={githubComponents}>
+            {text}
+          </Markdown>
+        </TaskToggles.Provider>
       </ImageCopies.Provider>
     </div>
   );

@@ -782,6 +782,24 @@ export interface MarkdownProps {
    * (pasted in a private repository) needs a copy.
    */
   images?: Readonly<Record<string, string>>;
+  /**
+   * Makes the checkboxes of the text's task lists ("- [ ] …", "1. [x] …") pressable, and is called when one is pressed
+   * (plugin API 1.28). Without it they cannot be pressed. A checkbox shows what `text` says: it changes once the plugin
+   * draws the new text. Only the items GitHub makes checkboxes of are counted, in the order they are written in `text`
+   * (an item before the items nested in it): a "[ ]" in a code block, or in a line that is HTML, is not one. An item
+   * whose "[ ]" is not on the line of its bullet ("-", "1.") cannot be pressed and is not counted.
+   */
+  onTaskToggle?: (toggle: TaskToggle) => void;
+}
+
+/** A press of a checkbox of a task list in Markdown (MarkdownProps.onTaskToggle, plugin API 1.28). */
+export interface TaskToggle {
+  /** Which item: 0 for the first one in the text, as MarkdownProps.onTaskToggle counts them. */
+  index: number;
+  /** Whether it is checked now. */
+  checked: boolean;
+  /** The text with that item's "[ ]" made "[x]", or its "[x]" ("[X]") made "[ ]": nothing else in it changes. */
+  text: string;
 }
 
 /**
@@ -983,7 +1001,8 @@ export interface GashoSdk {
   /**
    * GitHub's Markdown of issues, pull requests and comments: also the HTML GitHub shows in them (<img>, <details>,
    * <br> and the like; no scripts, event attributes or style), and images from http or https, or from the plugin's
-   * copies of them (MarkdownProps.images, plugin API 1.27).
+   * copies of them (MarkdownProps.images, plugin API 1.27). Its task lists' checkboxes can be pressed when the plugin
+   * says what a press does (MarkdownProps.onTaskToggle, plugin API 1.28).
    */
   Markdown: ComponentType<MarkdownProps>;
   /** "3分前", with the exact time on hover. */
