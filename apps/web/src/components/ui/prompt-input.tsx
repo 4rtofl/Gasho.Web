@@ -3,7 +3,8 @@
 // can be laid out like EasyUI's preview (`showCount`: keyboard hint on the left, character count on the right), and
 // what is typed can be kept outside the component (`draft`), so it is still there when the box is shown again. With
 // `shell`, a text that starts with "!" is shown as a shell command (Claude Code's shell mode). With `commands`, a text
-// that starts with "/" offers Claude Code's skills above the box (SlashMenu, from EasyUI's Combobox). The keyboard
+// that starts with "/" offers Claude Code's skills above the box (Suggestions, from EasyUI's Combobox), and a ":" and
+// the start of a name typed after a space offer the emoji of that name in the same way. The keyboard
 // hint shows where it fits on the line, not by the window's width (Hint). The Stop button grows a little and darkens
 // under the pointer, like the buttons of EasyUI's Small Floating Dock and the primary variant of its Button. The text is
 // typed into a CodeMirror editor instead of the textarea, which shows Markdown formatted (lib/markdown-editor): EasyUI
@@ -29,6 +30,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
+import type { Gemoji } from "gemoji";
+import { emojiQuery, loadEmoji, matchEmoji, type EmojiMatch, type EmojiQuery } from "@/lib/emoji";
 import { composedWaits, editorTheme, markdownLooks, whenComposed } from "@/lib/markdown-editor";
 import { motionTransitions } from "@/lib/motion-tokens";
 import { emptyShellInput, isShellInput } from "@/lib/shell";
@@ -463,34 +466,47 @@ function ModelPicker({
 }
 
 /* ========================================================================== */
-/*  Slash menu                                                                */
+/*  Suggestions ("/" commands, ":" emoji)                                     */
 /* ========================================================================== */
 
 const glide = { type: "spring", stiffness: 520, damping: 40, mass: 0.6 } as const;
 
+/** A name with the typed part underlined. */
+function Typed({ name, at, typed }: { name: string; at: number; typed: number }) {
+  return (
+    <>
+      {name.slice(0, at)}
+      <span className="underline decoration-neutral-400 underline-offset-[3px]">{name.slice(at, at + typed)}</span>
+      {name.slice(at + typed)}
+    </>
+  );
+}
+
 /**
- * The commands listed above the box while a "/" name is typed. EasyUI's Combobox (easyui.site/components/combobox):
- * its panel, with one highlight that glides to the active row and the typed text underlined. Changed for Gasho: the
- * box's text is the search (its keys move the highlight, see PromptInput), a row is a name and the start of its
- * description on one line, and pressing a row keeps the box's focus (a phone keeps its keyboard).
+ * What is listed above the box while a "/" command's or a ":" emoji's name is typed. EasyUI's Combobox
+ * (easyui.site/components/combobox): its panel, with one highlight that glides to the active row and the typed text
+ * underlined. Changed for Gasho: the box's text is the search (its keys move the highlight, see PromptInput), a row is
+ * one line (`row` draws it), and pressing a row keeps the box's focus (a phone keeps its keyboard).
  */
-function SlashMenu({
+function Suggestions<T>({
   id,
-  matches,
+  label,
+  items,
+  row,
   active,
-  typed,
   note,
   onHover,
   onPick,
 }: {
   id: string;
-  matches: SlashMatch<SlashCommand>[];
+  label: string;
+  /** The same array while the rows stay (the highlight is measured again when it changes). */
+  items: readonly T[];
+  row: (item: T) => { key: string; content: ReactNode };
   active: number;
-  /** How many characters were typed after the "/" (underlined in each name). */
-  typed: number;
   note?: string;
   onHover: (i: number) => void;
-  onPick: (name: string) => void;
+  onPick: (item: T) => void;
 }) {
   const reduce = useReducedMotion();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -514,7 +530,7 @@ function SlashMenu({
     if (el.offsetTop < scroller.scrollTop) scroller.scrollTop = el.offsetTop - 6;
     else if (el.offsetTop + el.offsetHeight > scroller.scrollTop + scroller.clientHeight)
       scroller.scrollTop = el.offsetTop + el.offsetHeight - scroller.clientHeight + 6;
-  }, [active, matches]);
+  }, [active, items]);
 
   return (
     <motion.div
@@ -525,8 +541,8 @@ function SlashMenu({
       className="absolute inset-x-0 bottom-full z-20 mb-2 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-black/[0.08] dark:bg-popover dark:ring-white/[0.1]"
     >
       <div ref={scrollRef} className="max-h-64 overflow-y-auto overscroll-contain">
-        {matches.length > 0 ? (
-          <div id={id} role="listbox" aria-label="スキル" className="relative p-1.5">
+        {items.length > 0 ? (
+          <div id={id} role="listbox" aria-label={label} className="relative p-1.5">
             {box && (
               <motion.div
                 aria-hidden
@@ -536,37 +552,32 @@ function SlashMenu({
                 className="pointer-events-none absolute inset-x-1.5 top-0 rounded-xl bg-black/[0.05] dark:bg-white/[0.07]"
               />
             )}
-            {matches.map(({ command, at }, i) => (
-              <div
-                key={command.name}
-                id={`${id}-${i}`}
-                ref={(el) => {
-                  itemRefs.current[i] = el;
-                }}
-                role="option"
-                aria-selected={i === active}
-                onMouseMove={() => {
-                  if (i === active) return;
-                  byPointer.current = true;
-                  onHover(i);
-                }}
-                // Keeps the focus in the box, so a phone keeps its keyboard up.
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => onPick(command.name)}
-                className="relative flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 sm:min-h-[38px]"
-              >
-                <span className="max-w-[60%] shrink-0 truncate font-mono text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-                  /{command.name.slice(0, at)}
-                  <span className="underline decoration-neutral-400 underline-offset-[3px]">{command.name.slice(at, at + typed)}</span>
-                  {command.name.slice(at + typed)}
-                </span>
-                {command.description && (
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-neutral-500" title={command.description}>
-                    {command.description}
-                  </span>
-                )}
-              </div>
-            ))}
+            {items.map((item, i) => {
+              const { key, content } = row(item);
+              return (
+                <div
+                  key={key}
+                  id={`${id}-${i}`}
+                  ref={(el) => {
+                    itemRefs.current[i] = el;
+                  }}
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseMove={() => {
+                    if (i === active) return;
+                    byPointer.current = true;
+                    onHover(i);
+                  }}
+                  // Keeps the focus in the box, so a phone keeps its keyboard up. On the mousedown: WebKit sends no click
+                  // after a touch whose pointerdown is prevented.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onPick(item)}
+                  className="relative flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 sm:min-h-[38px]"
+                >
+                  {content}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <p className="px-4 py-3 text-[12.5px] text-neutral-500">{note}</p>
@@ -703,6 +714,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
   const onTyped = useRef<(value: string) => void>(() => {});
   const onFocus = useRef<(focused: boolean) => void>(() => {});
   const onHeight = useRef<(view: EditorView) => void>(() => {});
+  const onCaret = useRef<(view: EditorView, typed: boolean) => void>(() => {});
   // Made once: what it shows besides the text is set by the effects below, and its text comes from the store.
   useLayoutEffect(() => {
     const view = new EditorView({
@@ -723,6 +735,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
           EditorView.lineWrapping,
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBox))) onTyped.current(u.state.doc.toString());
+            if (u.docChanged || u.selectionSet) onCaret.current(u.view, u.docChanged);
             if (u.focusChanged) onFocus.current(u.view.hasFocus);
             if (u.heightChanged || u.geometryChanged) onHeight.current(u.view);
           }),
@@ -895,6 +908,73 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     viewRef.current?.focus();
   };
 
+  /* ------------------------------- ":" emoji ------------------------------- */
+  // The ":" and name before the cursor, read from the editor as its text or cursor changes. Only a change of the text
+  // finds one: a cursor moved into a name, or back to one closed by Esc, would make the next Enter put an emoji in place
+  // of the part before it instead of sending. None while a word is being composed (the name is the input method's until
+  // it is written), and read again once it is.
+  const [emojiTyped, setEmojiTyped] = useState<EmojiQuery>();
+  const composedRead = useRef(false);
+  onCaret.current = (view, changed) => {
+    if (view.compositionStarted) {
+      setEmojiTyped(undefined);
+      if (!composedRead.current) {
+        composedRead.current = true;
+        whenComposed(view, () => {
+          composedRead.current = false;
+          onCaret.current(view, true);
+        });
+      }
+      return;
+    }
+    const at = view.state.selection.main;
+    const typed = at.empty ? emojiQuery(view.state.doc.sliceString(0, at.head)) : undefined;
+    setEmojiTyped((was) => (was && typed && was.from === typed.from && was.name === typed.name ? was : changed ? typed : undefined));
+  };
+  const emojiKey = emojiTyped && `${emojiTyped.from}:${emojiTyped.name}`;
+  // Closed by Esc until something else is typed, as the "/" list.
+  const [emojiClosed, setEmojiClosed] = useState<string>();
+  useEffect(() => {
+    if (emojiKey === undefined) setEmojiClosed(undefined);
+  }, [emojiKey]);
+  // A shell command is not prose.
+  const emojiOpen = !disabled && !shellMode && emojiKey !== undefined && emojiKey !== emojiClosed;
+  const [emojiList, setEmojiList] = useState<readonly Gemoji[]>();
+  useEffect(() => {
+    // A list that cannot be read is not shown, and is read again at the next ":".
+    if (emojiOpen && !emojiList) loadEmoji().then(setEmojiList, () => {});
+  }, [emojiOpen, emojiList]);
+  const emojiMatches = useMemo(
+    () => (emojiOpen && emojiList && emojiTyped ? matchEmoji(emojiList, emojiTyped.name) : []),
+    [emojiOpen, emojiList, emojiTyped],
+  );
+  // The first row is chosen, unlike the "/" list's: Enter puts it (the ":" with a name is not to be sent as it is), and
+  // sends the text only while no emoji has that name.
+  const [emojiPicked, setEmojiPicked] = useState(0);
+  const [emojiPickedFor, setEmojiPickedFor] = useState(emojiKey);
+  if (emojiPickedFor !== emojiKey) {
+    setEmojiPickedFor(emojiKey);
+    setEmojiPicked(0);
+  }
+  const emojiActive = Math.min(emojiPicked, emojiMatches.length - 1);
+  const emojiShown = focused && emojiMatches.length > 0;
+  /** Puts `emoji` in place of the ":" and name before the cursor, as typed (⌘Z takes it back). */
+  const putEmoji = (emoji: string) => {
+    const view = viewRef.current;
+    if (!view) return;
+    // From the editor as it is now: keys may have come before the box was drawn again.
+    const head = view.state.selection.main.head;
+    const typed = emojiQuery(view.state.doc.sliceString(0, head));
+    if (!typed) return;
+    view.dispatch({
+      changes: { from: typed.from, to: head, insert: emoji },
+      selection: { anchor: typed.from + emoji.length },
+      userEvent: "input.complete",
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
+
   /* -------------------------------- sending -------------------------------- */
   // A shell command needs something after its "!".
   const sendable = (t: string, files: number, asShell: boolean) =>
@@ -950,9 +1030,24 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
   /** A key in the editor; true when the box did something with it (CodeMirror then does nothing more). */
   onKey.current = (e, view) => {
     if (composing({ nativeEvent: e, keyCode: e.keyCode })) return false;
+    const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+    if (emojiShown) {
+      const n = emojiMatches.length;
+      if (e.key === "Escape") {
+        setEmojiClosed(emojiKey);
+        return true;
+      }
+      if (plain && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        setEmojiPicked((emojiActive + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+        return true;
+      }
+      if (plain && (e.key === "Enter" || e.key === "Tab")) {
+        putEmoji(emojiMatches[emojiActive].emoji);
+        return true;
+      }
+    }
     if (slashShown && slash !== undefined) {
       const n = matches.length;
-      const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
       if (e.key === "Escape") {
         setClosedAt(slash);
         // Closes the rows only, and a second Esc stops the reply. A note has nothing to close: the Esc also stops it.
@@ -1041,9 +1136,10 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     "aria-label": shellMode ? "シェルのコマンド" : "メッセージ",
     "aria-describedby": `${uid}-hint`,
     ...(disabled ? { "aria-disabled": "true" } : {}),
-    ...(commands ? { "aria-autocomplete": "list" } : {}),
+    "aria-autocomplete": "list",
     ...(slashShown && matches.length > 0 ? { "aria-controls": `${uid}-commands` } : {}),
     ...(slashShown && slashActive >= 0 ? { "aria-activedescendant": `${uid}-commands-${slashActive}` } : {}),
+    ...(emojiShown ? { "aria-controls": `${uid}-emoji`, "aria-activedescendant": `${uid}-emoji-${emojiActive}` } : {}),
     enterkeyhint: enter ? "send" : "enter",
     // As a textarea has them.
     spellcheck: "true",
@@ -1117,14 +1213,52 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
 
       <AnimatePresence>
         {slashShown && (
-          <SlashMenu
+          <Suggestions
+            key="commands"
             id={`${uid}-commands`}
-            matches={matches}
+            label="スキル"
+            items={matches}
+            row={({ command, at }: SlashMatch<SlashCommand>) => ({
+              key: command.name,
+              content: (
+                <>
+                  <span className="max-w-[60%] shrink-0 truncate font-mono text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                    /<Typed name={command.name} at={at} typed={slash?.length ?? 0} />
+                  </span>
+                  {command.description && (
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-neutral-500" title={command.description}>
+                      {command.description}
+                    </span>
+                  )}
+                </>
+              ),
+            })}
             active={slashActive}
-            typed={slash?.length ?? 0}
             note={commandsNote}
             onHover={setPicked}
-            onPick={putCommand}
+            onPick={(m) => putCommand(m.command.name)}
+          />
+        )}
+        {emojiShown && (
+          <Suggestions
+            key="emoji"
+            id={`${uid}-emoji`}
+            label="絵文字"
+            items={emojiMatches}
+            row={({ emoji, name, at }: EmojiMatch) => ({
+              key: emoji,
+              content: (
+                <>
+                  <span className="w-6 shrink-0 text-center text-[18px] leading-none">{emoji}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
+                    :<Typed name={name} at={at} typed={emojiTyped?.name.length ?? 0} />:
+                  </span>
+                </>
+              ),
+            })}
+            active={emojiActive}
+            onHover={setEmojiPicked}
+            onPick={(m) => putEmoji(m.emoji)}
           />
         )}
       </AnimatePresence>

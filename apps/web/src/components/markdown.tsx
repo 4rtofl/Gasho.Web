@@ -2,15 +2,15 @@
 // A single newline is a line break, as in chat apps and GitHub comments; Claude often writes one item per line.
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
 // opening a conversation never loads anything from other servers.
-// GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, and lets
-// its task lists' checkboxes be pressed when the plugin says what a press does.
+// GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
+// plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
 import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { CodeBlock, safeHref } from "@/components/ui/ai-response";
 import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
-import { GITHUB_HTML, webImageSrc } from "@/lib/github-html";
+import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
 import { rehypeTaskItems, withTask } from "@/lib/task-list";
 
 function Pre({ children }: { children?: ReactNode }) {
@@ -35,10 +35,17 @@ function ImageLink({ src, alt }: ComponentProps<"img">) {
   );
 }
 
-/** An image of a GitHub body; a link to it, as in the conversation, when it is not on the web or does not load. */
+/** The plugin's copies of a body's images, by their addresses in the body (GitHubMarkdown's `images`). */
+const ImageCopies = createContext<Readonly<Record<string, string>> | undefined>(undefined);
+
+/**
+ * An image of a GitHub body, from the plugin's copy of it when there is one; a link to its address, as in the
+ * conversation, when it is not on the web or does not load.
+ */
 function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
+  const copies = useContext(ImageCopies);
   const [failed, setFailed] = useState<string>();
-  const url = webImageSrc(src);
+  const url = localImageSrc(typeof src === "string" ? copies?.[src] : undefined) ?? webImageSrc(src);
   if (!url || failed === url) return <ImageLink src={src} alt={alt} />;
   return (
     <img
@@ -176,15 +183,17 @@ export const UserMarkdown = memo(function UserMarkdown({ text }: { text: string 
 const GITHUB_TASKS: NonNullable<Options["rehypePlugins"]> = [...GITHUB_HTML, rehypeTaskItems];
 
 /** The body of an issue, a pull request or a comment on GitHub (plugins' Markdown). */
-export function GitHubMarkdown({ text, onTaskToggle }: MarkdownProps) {
+export function GitHubMarkdown({ text, images, onTaskToggle }: MarkdownProps) {
   return (
     // An <img> on a line of its own is not in a paragraph; the margin keeps screenshots one under another apart.
     <div className={`${BODY} [&>img]:my-2`}>
-      <TaskToggles.Provider value={onTaskToggle && { text, onToggle: onTaskToggle }}>
-        <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={onTaskToggle ? GITHUB_TASKS : GITHUB_HTML} components={githubComponents}>
-          {text}
-        </Markdown>
-      </TaskToggles.Provider>
+      <ImageCopies.Provider value={images}>
+        <TaskToggles.Provider value={onTaskToggle && { text, onToggle: onTaskToggle }}>
+          <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={onTaskToggle ? GITHUB_TASKS : GITHUB_HTML} components={githubComponents}>
+            {text}
+          </Markdown>
+        </TaskToggles.Provider>
+      </ImageCopies.Provider>
     </div>
   );
 }
