@@ -16,6 +16,7 @@ import type {
   MachineInfo,
   MachineMemory,
   MachineUsage,
+  NotificationKind,
   TokenDay,
   PluginCatalog,
   PluginCommand,
@@ -502,6 +503,11 @@ export function setDefaultModel(model: SessionModel, timeoutMs = 20_000): Promis
   return askServer((id) => ({ type: "defaultModel.set", requestId: id, ...(model !== "default" ? { model } : {}) }), timeoutMs);
 }
 
+/** Changes the kinds of notification the home shows, for every browser. */
+export function setHomeNotificationKinds(kinds: NotificationKind[], timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "homeNotificationKinds.set", requestId: id, kinds }), timeoutMs);
+}
+
 /** Changes the effort level a new session of Claude Code starts with, for every browser (undefined: Claude Code's own default). */
 export function setDefaultEffort(effort: EffortLevel | undefined, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((id) => ({ type: "defaultEffort.set", requestId: id, ...(effort ? { effort } : {}) }), timeoutMs);
@@ -519,6 +525,31 @@ export function setAgentDefault(agent: AgentKind, field: "model" | "effort", val
 export function setWorktreeName(machine: string, path: string, name: string, timeoutMs = 20_000): Promise<CommandResult> {
   const given = name.trim();
   return askServer((id) => ({ type: "worktree.name", requestId: id, machine, path, ...(given ? { name: given } : {}) }), timeoutMs);
+}
+
+/** Adds a heading of 「手で決めた状態」 at the end, for every browser; the result's headingId is the new heading's. */
+export function addHeading(title: string, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.add", requestId: id, title }), timeoutMs);
+}
+
+/** Renames a heading of 「手で決めた状態」; its id stays. */
+export function renameHeading(heading: string, title: string, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.rename", requestId: id, id: heading, title }), timeoutMs);
+}
+
+/** Moves a heading of 「手で決めた状態」 one up (-1) or down (1). */
+export function moveHeading(heading: string, delta: -1 | 1, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.move", requestId: id, id: heading, delta }), timeoutMs);
+}
+
+/** Removes a heading of 「手で決めた状態」: the worktrees put under it show in 「その他」. */
+export function removeHeading(heading: string, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.remove", requestId: id, id: heading }), timeoutMs);
+}
+
+/** Puts a worktree under a heading of 「手で決めた状態」, or under none (no `heading`), for every browser. */
+export function placeWorktree(machine: string, path: string, heading: string | undefined, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "worktree.place", requestId: id, machine, path, ...(heading !== undefined ? { heading } : {}) }), timeoutMs);
 }
 
 /** This page's build (vite.config.ts). */

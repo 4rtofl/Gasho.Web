@@ -13,7 +13,7 @@ import { PermissionRequests } from "@/components/permission-card";
 import { Pondering } from "@/components/pondering";
 import { Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
-import { canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
+import { adjustsEffort, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
 import {
   branchLabel,
   formatCost,
@@ -302,7 +302,7 @@ function modelOptions(
   return options;
 }
 /**
- * The picker's options for a session of an agent with its own models (Codex's), with their names. The session's model
+ * The picker's options for a session of an agent with its own models (Codex's, Antigravity's), with their names. The session's model
  * comes first when the list does not have it.
  */
 function ownModelOptions(models: readonly AgentModel[], current: string | undefined): PromptModel[] {
@@ -403,11 +403,13 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
   const ultracode = Boolean(s.ultracode);
   const features = (machine.features ?? legacyFeatures(machine.daemonVersion)).filter((f) => canDo(machine, s, f));
-  // A session of Codex switches among Codex's own models and their effort levels, in place of Claude Code's.
+  // A session of Codex or Antigravity switches among its agent's own models and their effort levels, in place of Claude
+  // Code's.
   const own = ownModels(machine, s);
-  const next = own && nextModel(own, s, picks);
-  // Claude Code's models and effort levels are for its sessions only: a Codex session whose list did not come through
-  // (a Gasho server older than its gasho-daemon) shows none rather than Claude Code's.
+  const next = own && nextModel(own, s, picks, adjustsEffort(sessionAgent(s)));
+  // Claude Code's models and effort levels are for its sessions only: a Codex or Antigravity session whose list did not
+  // come through (a Gasho server older than its gasho-daemon, or one that has not learned it yet) shows none rather than
+  // Claude Code's.
   const claudeModels = !own && sessionAgent(s) === "claude";
   const offersSkills = canDo(machine, s, "skills");
   const skills = useSkills(machine.id, s.sessionId);

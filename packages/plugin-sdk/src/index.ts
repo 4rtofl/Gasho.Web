@@ -675,7 +675,10 @@ export interface LaunchSessionInput {
   trust?: boolean;
   /**
    * Plugin API 1.16: Claude Code unless it says "codex"; the default agent of the settings is not used, because what
-   * plugins send may rely on Claude Code's skills and slash commands.
+   * plugins send may rely on Claude Code's skills and slash commands. Plugin API 1.26: "antigravity" (Antigravity CLI)
+   * too, on a working server whose MachineInfo.agents lists it with canLaunch; a screen older than 1.26 would start
+   * Claude Code for it, so a plugin that asks for it says api 1.26 or later. `model` and `effort` are Claude Code's:
+   * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it.
    */
   agent?: AgentKind;
   /** Plugin API 1.23: the model to start with; the Gasho server's default model when absent ("default": Claude Code's own). */

@@ -160,7 +160,7 @@ function openSession(machine: string, sessionId: string): void {
 }
 
 export function HomeView() {
-  const { machines, memory, notifications, operations, sent: sentAt } = useAppState();
+  const { machines, memory, notifications, operations, sent: sentAt, server } = useAppState();
   const now = useNow();
   const [launching, setLaunching] = useState(false);
 
@@ -183,7 +183,7 @@ export function HomeView() {
     if (list.length === 0) return "なし";
     return list.length <= 2 ? list.join("、") : `${list.slice(0, 2).join("、")} ほか ${list.length - 2} 件`;
   };
-  const unread = notifications.filter((n) => !n.read && notificationShown(n, machines));
+  const unread = notifications.filter((n) => !n.read && notificationShown(n, machines, server?.homeNotificationKinds));
   const sent = useMemo(() => sentTrend(operations, sentAt, now), [operations, sentAt, now]);
   const tokens = useMemo(() => tokenTrend(rows, now), [rows, now]);
 

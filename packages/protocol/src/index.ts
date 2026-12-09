@@ -95,7 +95,7 @@ export interface FolderRepo {
 }
 
 export interface SessionInfo {
-  /** Local session id (UUID); for Codex, the id of its thread. */
+  /** Local session id (UUID); for Codex, the id of its thread; for Antigravity, the sessionId agy gives its conversation. */
   sessionId: string;
   /** The agent that runs the session. Absent means Claude Code. */
   agent?: AgentKind;
@@ -124,6 +124,11 @@ export interface SessionInfo {
   lastActivityAt?: number;
   /** Started by Gasho (in a terminal of gasho-daemon's), so Gasho can send input to it. */
   managed?: boolean;
+  /**
+   * The name of the session's terminal, as `gasho-daemon attach` takes it: sessions started from Gasho only. Absent
+   * for the rest, and from a gasho-daemon that does not send it.
+   */
+  terminal?: string;
   /** Inputs waiting until the session is idle. */
   pendingInputs?: number;
   /**
@@ -247,7 +252,16 @@ export interface PermissionRequestInfo {
    * dialog (Claude is told the person declined it) and sends the answers as the next message.
    */
   answerAsMessage?: boolean;
+  /**
+   * The question can no longer be answered from Gasho, and why: "expired", its hook timed out and Claude Code
+   * switched to its own dialog in the terminal; "undelivered", the hook could not pass it to gasho-daemon. Answer it
+   * in the terminal. Absent while Gasho can answer it.
+   */
+  unanswerable?: QuestionUnanswerable;
 }
+
+/** Why a question can no longer be answered from Gasho: Claude Code asks it in the terminal. */
+export type QuestionUnanswerable = "expired" | "undelivered";
 
 /** One question of an AskUserQuestion. */
 export interface AskedQuestion {
@@ -572,8 +586,8 @@ export interface MachineMemory {
   used: number;
 }
 
-/** The coding agents Gasho knows. */
-export type AgentKind = "claude" | "codex";
+/** The coding agents Gasho knows. antigravity: Antigravity CLI (`agy acp`, the Agent Client Protocol). */
+export type AgentKind = "claude" | "codex" | "antigravity";
 
 /**
  * Whether an agent can be used on a working server. available: it is logged in. loginRequired: it is installed but not
@@ -751,6 +765,20 @@ export interface MachineInfo {
    * them, also while the working server is offline. Absent when none is named, and from an older Gasho server.
    */
   worktreeNames?: Record<string, string>;
+  /**
+   * The heading each worktree was put under (worktree.place), by the worktree's top folder (as worktreeNames): the id of
+   * one of ServerInfo.headings. Absent when no worktree is put under one (they show under "Other"), and from an older
+   * Gasho server.
+   */
+  worktreeHeadings?: Record<string, string>;
+}
+
+/** A heading of the sidebar's worktrees, grouped by hand (ServerInfo.headings). */
+export interface WorktreeHeading {
+  /** Stays the same when it is renamed: the screen remembers its order and whether it is folded by it. */
+  id: string;
+  /** 1 to 80 characters, without spaces before and after. */
+  title: string;
 }
 
 /**
@@ -889,11 +917,22 @@ export interface ServerInfo {
    */
   agentDefaults?: AgentDefaults;
   /**
+   * The kinds of notification the home lists and counts, and the bells of the sidebar and the tabs ring for, the same
+   * for every browser. Notifications of the other kinds are still made, kept and read as before. Absent from an older
+   * Gasho server: all.
+   */
+  homeNotificationKinds?: NotificationKind[];
+  /**
    * Its writes to its database (hub.db) fail (a full disk, an I/O error, no permission): what it relays still goes on,
    * but the events, notifications, records of operations and working servers as last seen are not kept meanwhile.
    * Absent while the writes work, and from an older Gasho server.
    */
   dbWriteFailed?: DbWriteFailure;
+  /**
+   * The headings the sidebar's worktrees are put under (MachineInfo.worktreeHeadings), in their order, the same for
+   * every browser. At first "in-progress" and "in-review"; empty when all were removed. Absent from an older Gasho server.
+   */
+  headings?: WorktreeHeading[];
 }
 
 /** How the writes of the Gasho server to its database fail. */
@@ -1645,6 +1684,8 @@ export type ClientToHub =
   | { type: "defaultEffort.set"; requestId: string; effort?: EffortLevel }
   /** Changes the model a new session of Claude Code starts with; without `model` (or "default"), Claude Code's own default. */
   | { type: "defaultModel.set"; requestId: string; model?: SessionModel }
+  /** Changes the kinds of notification the home shows, for every browser (ServerInfo.homeNotificationKinds; as defaultAgent.set). */
+  | { type: "homeNotificationKinds.set"; requestId: string; kinds: NotificationKind[] }
   /**
    * Changes the model or the effort level a new session of an agent that lists its models starts with
    * (ServerInfo.agentDefaults); without `value`, the agent's own default. Claude Code's are defaultModel.set and
@@ -1656,6 +1697,23 @@ export type ClientToHub =
    * `name`, or only spaces): it shows its branch again. Answered with server.result. Also while the working server is offline.
    */
   | { type: "worktree.name"; requestId: string; machine: string; path: string; name?: string }
+  /**
+   * Adds a heading of the sidebar's worktrees at the end (ServerInfo.headings); answered with server.result, whose
+   * `headingId` is the new heading's. Every browser gets the new server. An older Gasho server does not answer this,
+   * nor the heading and worktree.place messages below.
+   */
+  | { type: "heading.add"; requestId: string; title: string }
+  /** Renames a heading; its id stays. Answered with server.result. */
+  | { type: "heading.rename"; requestId: string; id: string; title: string }
+  /** Moves a heading one up (-1) or down (1); not past either end. Answered with server.result. */
+  | { type: "heading.move"; requestId: string; id: string; delta: -1 | 1 }
+  /** Removes a heading; the worktrees put under it are under none ("Other"). Answered with server.result. */
+  | { type: "heading.remove"; requestId: string; id: string }
+  /**
+   * Puts a worktree of a working server under a heading (MachineInfo.worktreeHeadings), or under none (no `heading`, or
+   * null). Answered with server.result; every browser gets the machine again.
+   */
+  | { type: "worktree.place"; requestId: string; machine: string; path: string; heading?: string | null }
   | ({ requestId: string; machine: string } & SessionCommand)
   /**
    * Calls a method of a plugin's daemon part on a working server (answered with plugin.response). `summary`: what the
@@ -1937,6 +1995,8 @@ export interface CommandResult {
   warning?: string;
   /** session.input: what was asked to switch but was not switched (the session keeps what it had). */
   unapplied?: SwitchField[];
+  /** heading.add: the id of the heading added. */
+  headingId?: string;
   /** folder.create, repo.clone: the folder that was made (an absolute path). repo.register: the repository's folder. */
   path?: string;
   /**

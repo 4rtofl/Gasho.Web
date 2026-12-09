@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { latestTag, NAME, namedAs, newest, nextVersion, parseVersion, type Plan, pluginApi } from "./release-sdk.ts";
 
 test("a feature raises y and puts z back to 0; a fix raises z", () => {
@@ -87,6 +88,7 @@ function releaseRepo(opts: { tag?: string; published?: string[] } = {}) {
   const repo = path.join(dir, "repo");
   const files: Record<string, string> = {
     "scripts/release-sdk.ts": fs.readFileSync(path.join(import.meta.dirname, "release-sdk.ts"), "utf8"),
+    "scripts/gitlink.ts": fs.readFileSync(path.join(import.meta.dirname, "gitlink.ts"), "utf8"),
     "packages/plugin-sdk/scripts/tools.ts": fs.readFileSync(path.join(import.meta.dirname, "../packages/plugin-sdk/scripts/tools.ts"), "utf8"),
     "packages/plugin-sdk/scripts/pack.ts": `const name = "${NAME}";\n`,
     "packages/plugin-sdk/package.json": `${JSON.stringify({ name: "@gasho/plugin-sdk", version: "1.4.0" }, null, 2)}\n`,
@@ -119,12 +121,19 @@ function releaseRepo(opts: { tag?: string; published?: string[] } = {}) {
     fs.writeFileSync(path.join(bin, "published", NAME.replace(/\//g, "_")), JSON.stringify(versions));
   };
   publish(opts.published ?? ["1.3.0", "1.4.0"]);
+  // The gitlink of Gasho.Epic, as a file: HEAD unless pointed elsewhere.
+  const gitlinkFile = path.join(dir, "gitlink");
+  let gitlink: string | undefined;
+  const point = (sha: string | undefined) => {
+    gitlink = sha;
+  };
   const step = (name: string, extra: Record<string, string> = {}) => {
     const output = path.join(dir, `output-${name}`);
     fs.rmSync(output, { force: true });
+    fs.writeFileSync(gitlinkFile, `${JSON.stringify({ type: "submodule", sha: gitlink ?? git("rev-parse", "HEAD").trim() })}\n`);
     const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(repo, "scripts/release-sdk.ts"), name], {
       cwd: repo,
-      env: { ...env, GITHUB_OUTPUT: output, ...extra },
+      env: { ...env, GITHUB_OUTPUT: output, GASHO_GITLINK_URL: pathToFileURL(gitlinkFile).href, ...extra },
       encoding: "utf8",
     });
     const values = Object.fromEntries(
@@ -140,7 +149,7 @@ function releaseRepo(opts: { tag?: string; published?: string[] } = {}) {
     assert.equal(r.status, 0, r.stderr);
     return r;
   };
-  return { repo, change, publish, step, ok, read: (file: string) => fs.readFileSync(path.join(repo, file), "utf8") };
+  return { repo, git, change, publish, point, step, ok, read: (file: string) => fs.readFileSync(path.join(repo, file), "utf8") };
 }
 
 const planOf = (output: Record<string, string>) => JSON.parse(output.plan ?? "{}") as Plan;
@@ -239,4 +248,89 @@ test("plan releases nothing without a change, counts a commit not on GitHub as a
   const failed = r.ok("plan");
   assert.deepEqual(planOf(failed.output).pending, ["plugin-sdk-v1.4.0"]);
   assert.equal(failed.output.todo, "true");
+});
+
+test("plan releases from the gitlink of Gasho.Epic, not from the head of main", () => {
+  const r = releaseRepo();
+  const head = (r.git("rev-parse", "HEAD") as string).trim();
+  r.change("packages/plugin-sdk/src/index.ts", "export {};\n", 'pr:[{"number":20,"labels":["enhancement"]}]');
+  // main moved on, the gitlink did not: nothing is released.
+  r.point(head);
+  const none = r.ok("plan");
+  assert.equal(planOf(none.output).base, head);
+  assert.equal(planOf(none.output).release, undefined);
+  assert.deepEqual([none.output.base, none.output.todo], [head, "false"]);
+
+  // The gitlink moved: released from it, and what came after it on main is not in it.
+  const moved = (r.git("rev-parse", "HEAD") as string).trim();
+  r.change("packages/protocol/src/index.ts", "export {};\n", 'pr:[{"number":21,"labels":[]}]');
+  r.point(moved);
+  const plan = planOf(r.ok("plan").output);
+  assert.deepEqual([plan.base, plan.release?.version, plan.release?.pulls], [moved, "1.5.0", [20]]);
+});
+
+test("plan stops when the gitlink cannot be read, and ends well when the last tag is not its ancestor or it is from before", () => {
+  const r = releaseRepo();
+  r.change("packages/plugin-sdk/src/index.ts", "export {};\n", "pr:[]");
+  const unreadable = r.step("plan", { GASHO_GITLINK_URL: "http://127.0.0.1:1/gitlink" });
+  assert.notEqual(unreadable.status, 0);
+  assert.match(unreadable.stderr, /the gitlink cannot be read/);
+  const missing = r.step("plan", { GASHO_GITLINK_URL: pathToFileURL(path.join(r.repo, "no-such-file")).href });
+  assert.notEqual(missing.status, 0);
+  const notInRepo = r.step("plan", { GASHO_GITLINK_URL: pathToFileURL(path.join(r.repo, "scripts/release-sdk.ts")).href });
+  assert.match(notInRepo.stderr, /not a sha of 40 digits/);
+  r.point("0".repeat(40));
+  const unknown = r.step("plan");
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /is not in this repository/);
+
+  // A tag newer than the gitlink (made from main before the releases moved to the gitlink): nothing, and fine.
+  const old = (r.git("rev-parse", "HEAD~1") as string).trim();
+  r.git("tag", "plugin-sdk-v1.4.1");
+  r.publish(["1.4.0", "1.4.1"]);
+  r.point(old);
+  const behind = r.ok("plan");
+  assert.equal(planOf(behind.output).release, undefined);
+  assert.equal(behind.output.todo, "false");
+  assert.match(behind.stdout, /plugin-sdk-v1\.4\.1 is not an ancestor of the gitlink/);
+  // The unpublished tag is still published, even then.
+  r.publish(["1.4.0"]);
+  assert.deepEqual(planOf(r.ok("plan").output).pending, ["plugin-sdk-v1.4.1"]);
+
+  // A gitlink from before releases came from it (no scripts/gitlink.ts) releases nothing.
+  r.publish(["1.4.0", "1.4.1"]);
+  r.point(undefined);
+  r.git("rm", "-q", "scripts/gitlink.ts");
+  r.git("commit", "-q", "-m", "pr:[]");
+  r.change("packages/plugin-sdk/src/more.ts", "export {};\n", "pr:[]");
+  r.git("checkout", "-q", "HEAD~2", "--", "scripts/gitlink.ts");
+  const before = (r.git("rev-parse", "HEAD") as string).trim();
+  r.git("commit", "-q", "-m", "pr:[]");
+  r.point(before);
+  const early = r.ok("plan");
+  assert.equal(planOf(early.output).release, undefined);
+  assert.match(early.stdout, /from before releases came from it/);
+});
+
+test("commit tags the gitlink's commit and pushes only the tag, and commits nothing", () => {
+  const r = releaseRepo();
+  r.change("packages/plugin-sdk/src/index.ts", "export {};\n", "pr:[]");
+  const origin = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-release-sdk-origin-"));
+  temps.push(origin);
+  r.git("init", "-q", "--bare", origin);
+  r.git("remote", "add", "origin", origin);
+  r.git("push", "-q", "origin", "main");
+  const main = (r.git("rev-parse", "HEAD") as string).trim();
+
+  const plan = planOf(r.ok("plan").output);
+  assert.equal(plan.release?.version, "1.4.1");
+  r.ok("apply", { PLAN: JSON.stringify(plan) });
+  const { output } = r.ok("commit", { PLAN: JSON.stringify(plan) });
+  assert.deepEqual(JSON.parse(output.tags ?? "[]"), ["plugin-sdk-v1.4.1"]);
+  const remote = (ref: string) => (r.git("--git-dir", origin, "rev-parse", ref) as string).trim();
+  assert.equal(remote("refs/heads/main"), main);
+  assert.equal(remote("plugin-sdk-v1.4.1^{commit}"), main);
+  // Nothing was committed: the source on main still says the old version.
+  assert.equal((r.git("rev-parse", "HEAD") as string).trim(), main);
+  assert.equal((JSON.parse(r.git("show", "HEAD:packages/plugin-sdk/package.json") as string) as { version: string }).version, "1.4.0");
 });

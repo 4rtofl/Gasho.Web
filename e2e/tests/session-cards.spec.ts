@@ -150,6 +150,24 @@ test("答えを次の発言として送る質問にはその説明が出て、�
   expect(got.answers).toBeUndefined();
 });
 
+test("待ち時間の切れた質問は、端末で答える案内と端末を開くコマンドになり、端末で答えて進むと案内が消える", async ({ page, hub }) => {
+  const asked = request({ toolName: "AskUserQuestion", summary: undefined, questions: QUESTIONS.slice(0, 1), unanswerable: "expired" });
+  const daemon = await openCards(page, hub, { status: "waiting", terminal: "gasho-gasho-1a2b", permissionRequests: [asked] });
+
+  await expect(page.getByText("質問の待ち時間が切れたため、Gasho からは答えられなくなりました。端末で答えてください。")).toBeVisible();
+  await expect(page.getByText("どのデータベースを使いますか？")).toBeVisible();
+  // Nothing to answer with here.
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "回答する" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "答えずに止める" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /gasho-daemon attach gasho-gasho-1a2b/ })).toBeVisible();
+
+  // Answered in the terminal: the question leaves the list, and the session goes on.
+  daemon.updateSession(SESSION_ID, { status: "busy", permissionRequests: [] });
+  await expect(page.getByText(/端末で答えてください/)).toHaveCount(0);
+  expect(daemon.received.filter((m) => m.type === "permission.answer")).toHaveLength(0);
+});
+
 test("計画のカードで、auto モード・その都度承認・直してほしいところ・止めるの答えが daemon に届く", async ({ page, hub }) => {
   const plan = (n: number) => request({ toolName: "ExitPlanMode", summary: undefined, plan: `## 計画 ${n}\n\n- テストを足す\n- 実装する` });
   const auto = plan(1);
