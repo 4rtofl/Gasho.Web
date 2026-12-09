@@ -1,4 +1,5 @@
-// The order the user put things in by dragging them: the tiles of the home screen and the sessions of the sidebar.
+// The order the user put things in by dragging them: the tiles of the home screen, the sessions of the sidebar and the
+// tabs above a session.
 // Kept in this browser's localStorage, so a phone and a computer each keep their own; a private window or blocked
 // storage keeps it for this page view only. Without a saved order, the default order applies.
 import { useCallback, useSyncExternalStore } from "react";
@@ -74,6 +75,17 @@ export function arrangeSessions(ids: readonly string[], saved: readonly string[]
   const shown = new Set(ids);
   const placed = new Set(saved);
   return [...ids.filter((id) => !placed.has(id)), ...new Set(saved.filter((id) => shown.has(id)))];
+}
+
+/**
+ * A worktree's tabs in the saved order. Tabs missing from it (sessions started or forked since) come last, before
+ * "＋", in the order given (the order they started).
+ */
+export function arrangeTabs(ids: readonly string[], saved: readonly string[] | undefined): string[] {
+  if (!saved) return [...ids];
+  const shown = new Set(ids);
+  const placed = new Set(saved);
+  return [...new Set(saved.filter((id) => shown.has(id))), ...ids.filter((id) => !placed.has(id))];
 }
 
 /**

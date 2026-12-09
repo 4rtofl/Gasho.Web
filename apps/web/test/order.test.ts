@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeSessions, arrangeTiles, rememberSessions, reorderShown, sameOrder } from "../src/lib/order.ts";
+import { arrangeSessions, arrangeTabs, arrangeTiles, rememberSessions, reorderShown, sameOrder } from "../src/lib/order.ts";
 
 const TILES = ["busy", "waiting", "idle", "sent", "sessions", "notifications"];
 
@@ -34,6 +34,12 @@ test("the dragged order of the sessions stays; sessions started since come first
   const byLastUse = ["new2", "s3", "new1", "s1", "s2"];
   assert.deepEqual(arrangeSessions(byLastUse, undefined), byLastUse);
   assert.deepEqual(arrangeSessions(byLastUse, ["s1", "gone", "s2", "s3"]), ["new2", "new1", "s1", "s2", "s3"]);
+});
+
+test("the dragged order of a worktree's tabs stays; tabs of sessions started since come last, in the order they started", () => {
+  const byStart = ["s1", "s2", "s3", "new1", "new2"];
+  assert.deepEqual(arrangeTabs(byStart, undefined), byStart);
+  assert.deepEqual(arrangeTabs(byStart, ["s3", "gone", "s1", "s2", "s3"]), ["s3", "s1", "s2", "new1", "new2"]);
 });
 
 test("saving the sessions' order keeps the saved sessions not shown now, after the shown ones", () => {

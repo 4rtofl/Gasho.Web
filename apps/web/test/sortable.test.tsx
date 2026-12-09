@@ -5,25 +5,41 @@ import { expect, test, vi } from "vitest";
 import { useSortable } from "@/lib/sortable";
 
 const ROW = 40;
+/** A tab's width, in a row. */
+const TAB = 100;
 
 /**
- * Lays the rows out as a browser would, one under another by their place in the list (happy-dom lays nothing out);
- * without the transform, as the drag reads them.
+ * Lays the rows out as a browser would, one under another by their place in the list, or side by side in a row
+ * (happy-dom lays nothing out); without the transform, as the drag reads them.
  */
-function placeRow(el: HTMLElement | null): void {
+function place(el: HTMLElement | null, mode: "list" | "row"): void {
   if (!el || Object.hasOwn(el, "offsetTop")) return;
-  const top = () => [...(el.parentElement?.children ?? [])].indexOf(el) * ROW;
+  const at = () => [...(el.parentElement?.children ?? [])].indexOf(el);
+  const box = () =>
+    mode === "list" ? { x: 0, y: at() * ROW, width: 200, height: ROW } : { x: at() * TAB, y: 0, width: TAB, height: ROW };
   Object.defineProperties(el, {
-    offsetTop: { get: top },
-    offsetLeft: { value: 0 },
-    offsetWidth: { value: 200 },
+    offsetTop: { get: () => box().y },
+    offsetLeft: { get: () => box().x },
+    offsetWidth: { get: () => box().width },
     offsetHeight: { value: ROW },
   });
-  el.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: top(), width: 200, height: ROW });
+  el.getBoundingClientRect = () => DOMRect.fromRect(box());
 }
 
-function List({ ids, onCommit, onClick = () => {}, fixed }: { ids: string[]; onCommit: (ids: string[]) => void; onClick?: (id: string) => void; fixed?: (id: string) => boolean }) {
-  const s = useSortable({ ids, mode: "list", onCommit, label: (id) => id.toUpperCase(), fixed });
+function List({
+  ids,
+  onCommit,
+  onClick = () => {},
+  fixed,
+  mode = "list",
+}: {
+  ids: string[];
+  onCommit: (ids: string[]) => void;
+  onClick?: (id: string) => void;
+  fixed?: (id: string) => boolean;
+  mode?: "list" | "row";
+}) {
+  const s = useSortable({ ids, mode, onCommit, label: (id) => id.toUpperCase(), fixed });
   return (
     <>
       <ul>
@@ -32,7 +48,7 @@ function List({ ids, onCommit, onClick = () => {}, fixed }: { ids: string[]; onC
             key={id}
             ref={(el) => {
               s.item(id).ref(el);
-              placeRow(el);
+              place(el, mode);
             }}
             onPointerDown={(e) => s.start(id, e)}
             onClick={() => onClick(id)}
@@ -71,6 +87,23 @@ test("an item dragged past the middle of the others goes there, and the order is
   // The click that the drop makes over the item is not a click on it.
   fireEvent.click(screen.getByText("a").closest("li")!);
   expect(onClick).not.toHaveBeenCalled();
+});
+
+test("in a row, an item goes past the others by where it is from side to side, not up or down", async () => {
+  const onCommit = vi.fn();
+  render(<List ids={["a", "b", "c"]} onCommit={onCommit} mode="row" />);
+
+  // Moved far down but not sideways: it stays.
+  press("a", 20, { clientX: 50 });
+  fireEvent.pointerMove(window, { pointerId: 1, clientX: 50, clientY: 300 });
+  await act(() => new Promise((r) => setTimeout(r, 100)));
+  expect(shown()).toEqual(["a", "b", "c"]);
+  // Its right edge past the middle of "c": the pointer 170 to the right puts it at 170–270, and c's middle is at 250.
+  fireEvent.pointerMove(window, { pointerId: 1, clientX: 220, clientY: 300 });
+  await waitFor(() => expect(shown()).toEqual(["b", "c", "a"]));
+
+  fireEvent.pointerUp(window, { pointerId: 1 });
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]);
 });
 
 test("a drop where the drag began tells nothing, though items went or came meanwhile", async () => {
