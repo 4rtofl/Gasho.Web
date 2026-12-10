@@ -311,7 +311,7 @@ export function WebRowView({
   );
 }
 
-function ConfirmWebUpdate({ info, version, onClose, onStarted }: { info: WebUpdateInfo; version: string; onClose: () => void; onStarted: () => void }) {
+export function ConfirmWebUpdate({ info, version, onClose, onStarted }: { info: WebUpdateInfo; version: string; onClose: () => void; onStarted: () => void }) {
   // As ConfirmServerUpdate (daemon-updates.tsx).
   const focusBack = useFocusBack();
   const [busy, setBusy] = useState(false);

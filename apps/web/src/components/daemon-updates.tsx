@@ -5,7 +5,7 @@
 import { CircleArrowUp, ExternalLink, LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
-import type { AgentInfo, AgentKind, MachineInfo, ServerInfo } from "@gasho/protocol";
+import type { AgentInfo, AgentKind, MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/update-all";
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL, ANTIGRAVITY_HUB_VERSION, CODEX_CHECKED_VERSION, antigravityAbsence, codexOutdated } from "@/lib/agents";
@@ -27,12 +27,12 @@ import {
 } from "@/lib/daemon-update";
 import { useFocusBack } from "@/lib/focus-back";
 import { elapsedTime, relativeTime } from "@/lib/format";
-import { HUB_INSTALL_COMMAND, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, hubUpdateOutcome, hubUpdateTo, hubUpdateToTell } from "@/lib/server-update";
+import { HUB_INSTALL_COMMAND, HUB_RESTART_SLOW_MS, HUB_STEP_LABEL, hubChangesUrl, hubNewerPublished, hubUpdateOutcome, hubUpdateTo, hubUpdateToTell } from "@/lib/server-update";
 import { useRoute } from "@/lib/route";
 import { checkLatest, getAppState, sendCommand, subscribeAppState, updateServer, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { CommandLine } from "@/components/command-line";
-import { useWebUpdate, WebRow } from "@/components/web-update-row";
+import { useWebUpdate, WebRow, type WebUpdateState } from "@/components/web-update-row";
 import { AHEAD_TEXT, daemonAhead, hubAhead, latestOnStable } from "@/lib/channel";
 import { cn } from "@/lib/utils";
 import { readWebUpdate, startWebUpdate, webChangesUrl, webNewerPublished, webUpdateAllTo, webUpdateTo } from "@/lib/web-update";
@@ -65,8 +65,8 @@ function keepInTab(started: Record<string, string>): void {
 }
 
 /** The ids of the Gasho server and of gasho-web among 「すべて更新」's items; a working server's is its own (a UUID). */
-const HUB_ITEM = "gasho-hub";
-const WEB_ITEM = "gasho-web";
+export const HUB_ITEM = "gasho-hub";
+export const WEB_ITEM = "gasho-web";
 
 /**
  * Waits for an update started by 「すべて更新」 to be done or to fail, as `outcome` says it from the page's state each
@@ -124,13 +124,33 @@ function AntigravityAbsent({ why }: { why: "agy" | "hub" }) {
   );
 }
 
-export function DaemonUpdates() {
-  const { machines, latest, connected, server, synced } = useAppState();
-  const now = useNow(5000);
+/**
+ * The 端末 screen's updates: gasho-web's state (useWebUpdate), the versions this tab updated each one to (the Gasho
+ * server's under ""), what 「すべて更新」 can update now, and its run. Kept by DevicesView above the screen's two forms
+ * (the Beta feature devices-cards picks one): the Beta features are told again each time the page connects, so the form
+ * may change while the Gasho server restarts in a run, and the run goes on.
+ */
+export interface DeviceUpdates {
+  web: WebUpdateState;
+  started: Record<string, string>;
+  /** Says that this tab updated `id` (HUB_ITEM, or a working server's) to `version`. */
+  markStarted: (id: string, version: string) => void;
+  all: ReturnType<typeof useUpdateAll>;
+  /** The working servers 「すべて更新」 updates. */
+  updatable: MachineInfo[];
+  hubTo?: string;
+  /** gasho-web's state while it answers. */
+  webInfo?: WebUpdateInfo;
+  webTo?: string;
+  count: number;
+  /** The ids the run of 「すべて更新」 updates, in its order; none while there is no run. */
+  queue: string[];
+  runAll: () => void;
+}
+
+export function useDeviceUpdates(): DeviceUpdates {
+  const { machines, latest, connected, server } = useAppState();
   const web = useWebUpdate();
-  // The update the dialog asks about.
-  const [asking, setAsking] = useState<{ machine: MachineInfo; version: string }>();
-  const [askingServer, setAskingServer] = useState<string>();
   // The versions this browser updated working servers (and the Gasho server, "") to: "updated" is shown once they run them.
   const [started, setStarted] = useState<Record<string, string>>(startedInTab);
   // Forgotten once the 端末 screen is left; a reload does not run the cleanup, and the page loaded again reads them.
@@ -138,13 +158,6 @@ export function DaemonUpdates() {
     keepInTab(started);
     return () => keepInTab({});
   }, [started]);
-  // Opened for it (the settings screen's versions): scrolled to once drawn, however long the 端末 screen took to show.
-  const route = useRoute();
-  const opened = route.name === "devices" && route.section === "updates";
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (opened) ref.current?.scrollIntoView({ block: "start" });
-  }, [opened]);
   // 「すべて更新」: what can be updated now (as the sidebar's badge counts them), one after another, each once its update
   // is done: the working servers' gasho-daemons, the Gasho server, and gasho-web last, as its update reloads the page.
   // The Gasho server's restart drops this page's connection, and the run goes on once the page connects again and the
@@ -155,7 +168,8 @@ export function DaemonUpdates() {
   const webInfo = web.read?.kind === "info" && web.unreachableSince === undefined ? web.read.info : undefined;
   const webTo = webUpdateAllTo(webInfo, hubTo !== undefined);
   const count = updatable.length + (hubTo ? 1 : 0) + (webTo ? 1 : 0);
-  const [askingAll, setAskingAll] = useState(false);
+  const [queue, setQueue] = useState<string[]>([]);
+  const markStarted = (id: string, version: string) => setStarted((s) => ({ ...s, [id === HUB_ITEM ? "" : id]: version }));
   const updateDaemon = async (id: string, signal: AbortSignal) => {
     const { machines: now, latest: newest } = getAppState();
     const m = now.find((x) => x.id === id);
@@ -165,7 +179,7 @@ export function DaemonUpdates() {
     const failedBefore = m.update?.failed?.at;
     const r = await sendCommand(id, { type: "daemon.update", version: to }, 20_000);
     if (!r.ok) return `${to} への更新を始められませんでした。${r.error ?? ""}`;
-    setStarted((s) => ({ ...s, [id]: to }));
+    markStarted(id, to);
     // The answer to daemon.update may come before the working server's state says it started.
     let seen = false;
     const outcome = await waitForUpdate(() => {
@@ -183,7 +197,7 @@ export function DaemonUpdates() {
     const before = { failed: s.update.failed?.at, rolledBack: s.update.rolledBack?.at };
     const r = await updateServer(to);
     if (!r.ok) return `${to} への更新を始められませんでした。${r.error ?? ""}`;
-    setStarted((st) => ({ ...st, "": to }));
+    markStarted(HUB_ITEM, to);
     const outcome = await waitForUpdate(() => {
       const { server: now, connected: online } = getAppState();
       return hubUpdateOutcome(now, online, to, before);
@@ -205,6 +219,38 @@ export function DaemonUpdates() {
     return undefined;
   };
   const all = useUpdateAll(({ id }, signal) => (id === HUB_ITEM ? updateHub(signal) : id === WEB_ITEM ? updateWeb() : updateDaemon(id, signal)));
+  const runAll = () => {
+    const items = [
+      ...updatable.map((m) => ({ id: m.id, name: m.name })),
+      ...(hubTo ? [{ id: HUB_ITEM, name: "Gasho サーバー" }] : []),
+      ...(webTo ? [{ id: WEB_ITEM, name: "Web" }] : []),
+    ];
+    setQueue(items.map((i) => i.id));
+    void all.run(items).then(() => setQueue([]));
+  };
+  return { web, started, markStarted, all, updatable, hubTo, webInfo, webTo, count, queue, runAll };
+}
+
+/** The section for updates of the 端末 screen as it was before the Beta feature devices-cards. */
+export function DaemonUpdates() {
+  return <DaemonUpdatesSection updates={useDeviceUpdates()} />;
+}
+
+export function DaemonUpdatesSection({ updates }: { updates: DeviceUpdates }) {
+  const { machines, latest, connected, server, synced } = useAppState();
+  const now = useNow(5000);
+  const { web, started, markStarted, all, updatable, hubTo, webInfo, webTo, count, runAll } = updates;
+  // The update the dialog asks about.
+  const [asking, setAsking] = useState<{ machine: MachineInfo; version: string }>();
+  const [askingServer, setAskingServer] = useState<string>();
+  // Opened for it (the settings screen's versions): scrolled to once drawn, however long the 端末 screen took to show.
+  const route = useRoute();
+  const opened = route.name === "devices" && route.section === "updates";
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (opened) ref.current?.scrollIntoView({ block: "start" });
+  }, [opened]);
+  const [askingAll, setAskingAll] = useState(false);
 
   return (
     <section ref={ref} className="scroll-mt-4 space-y-3 rounded-2xl border border-border bg-surface/40 p-4">
@@ -285,7 +331,7 @@ export function DaemonUpdates() {
           version={askingServer}
           onClose={() => setAskingServer(undefined)}
           onStarted={() => {
-            setStarted((s) => ({ ...s, "": askingServer }));
+            markStarted(HUB_ITEM, askingServer);
             all.forget(HUB_ITEM);
           }}
         />
@@ -296,7 +342,7 @@ export function DaemonUpdates() {
           version={asking.version}
           onClose={() => setAsking(undefined)}
           onStarted={() => {
-            setStarted((s) => ({ ...s, [asking.machine.id]: asking.version }));
+            markStarted(asking.machine.id, asking.version);
             all.forget(asking.machine.id);
           }}
         />
@@ -307,13 +353,7 @@ export function DaemonUpdates() {
           hub={hubTo && server ? { from: server.version, to: hubTo } : undefined}
           web={webTo && webInfo ? { from: webInfo.version, to: webTo } : undefined}
           onClose={() => setAskingAll(false)}
-          onConfirm={() =>
-            void all.run([
-              ...updatable.map((m) => ({ id: m.id, name: m.name })),
-              ...(hubTo ? [{ id: HUB_ITEM, name: "Gasho サーバー" }] : []),
-              ...(webTo ? [{ id: WEB_ITEM, name: "Web" }] : []),
-            ])
-          }
+          onConfirm={runAll}
         />
       )}
     </section>
@@ -525,7 +565,7 @@ function ConfirmUpdateEverything({
   );
 }
 
-function ConfirmUpdate({ machine, version, onClose, onStarted }: { machine: MachineInfo; version: string; onClose: () => void; onStarted: () => void }) {
+export function ConfirmUpdate({ machine, version, onClose, onStarted }: { machine: MachineInfo; version: string; onClose: () => void; onStarted: () => void }) {
   // Opened by its row's button, with no Dialog.Trigger: the focus goes back to it once closed.
   const focusBack = useFocusBack();
   const [busy, setBusy] = useState(false);
@@ -601,9 +641,6 @@ function ConfirmUpdate({ machine, version, onClose, onStarted }: { machine: Mach
   );
 }
 
-/** How long the Gasho server's restart may take before the row suggests looking at its log. */
-const SERVER_RESTART_SLOW_MS = 2 * 60_000;
-
 /** The Gasho server's own row: its version, its update and trial, what went back by itself, and why it cannot update. */
 function ServerRow({
   server,
@@ -640,7 +677,7 @@ function ServerRow({
       </p>
     );
   } else if (u?.progress && (connected || u.progress.step === "restart")) {
-    const slow = !connected && now - u.progress.at > SERVER_RESTART_SLOW_MS;
+    const slow = !connected && now - u.progress.at > HUB_RESTART_SLOW_MS;
     status = (
       <>
         <p className="flex items-center gap-1.5 text-xs text-foreground/80">
@@ -731,7 +768,7 @@ function ServerRow({
   );
 }
 
-function ConfirmServerUpdate({ server, version, onClose, onStarted }: { server: ServerInfo; version: string; onClose: () => void; onStarted: () => void }) {
+export function ConfirmServerUpdate({ server, version, onClose, onStarted }: { server: ServerInfo; version: string; onClose: () => void; onStarted: () => void }) {
   // As ConfirmUpdate.
   const focusBack = useFocusBack();
   const [busy, setBusy] = useState(false);
