@@ -698,11 +698,13 @@ export function ReplyCard({
 /**
  * A page's card (the pages of the Beta feature session-paging): the turn's `entries`, whose steps its activity shows
  * (all of them while Claude works, `status` generating; the answer's texts are the body once it is done) and whose
- * texts it copies; its body is `children` (the page's answer).
+ * texts it copies; its body is `children` (the page's answer). `answers`: other entries of Claude's the body shows whole
+ * (its answers before a Stop hook kept it going), which are not steps.
  */
 export function PageReplyCard({
   cards,
   entries,
+  answers,
   status,
   statusLabel,
   timestamp,
@@ -713,6 +715,7 @@ export function PageReplyCard({
 }: {
   cards: ReplyCards;
   entries: readonly LoadedEntry[];
+  answers?: readonly LoadedEntry[];
   status: ReplyStatus;
   statusLabel?: string;
   timestamp?: string;
@@ -723,7 +726,10 @@ export function PageReplyCard({
 }) {
   const generating = status === "generating";
   const toolResults = useMemo(() => toolResultsOf(entries, generating), [entries, generating]);
-  const steps = useMemo(() => pageSteps(entries, generating), [entries, generating]);
+  const steps = useMemo(
+    () => pageSteps(answers?.length ? entries.filter((e) => !answers.includes(e)) : entries, generating),
+    [entries, answers, generating],
+  );
   const copyText = useCallback(() => replyMarkdown(entries), [entries]);
   return (
     <ToolResults.Provider value={toolResults}>

@@ -395,6 +395,7 @@ function PageView({
     return first ? typedSkill(first, skills) : undefined;
   }, [skills, entries, turn.uuid]);
   const parts = useMemo(() => (entries ? pageParts(entries, turn.uuid, typed !== undefined) : undefined), [entries, turn.uuid, typed]);
+  const stopAnswers = useMemo(() => parts?.stops.flatMap((stop) => (stop.answer ? [stop.answer] : [])), [parts]);
   const uses = useMemo(() => (skills && entries ? skillUses(entries, skills) : []), [skills, entries]);
   const answered = useMemo(
     () => answeredLines(operations, machine.id, s.sessionId, timeOf(turn.ts), timeOf(next?.ts)),
@@ -447,6 +448,8 @@ function PageView({
           <PageReplyCard
             cards={cards}
             entries={entries!}
+            // Shown whole in the body once the turn is done; while Claude works, they are steps.
+            answers={live ? undefined : stopAnswers}
             status={live ? "generating" : replyStatus(entries!, false)}
             statusLabel={TURN_LABELS[state] || undefined}
             timestamp={turn.endTs ? `${clockTime(turn.endTs)}${minutesOf(turn) !== undefined ? ` · ${minutesOf(turn)} 分` : ""}` : undefined}
