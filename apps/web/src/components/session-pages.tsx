@@ -1,10 +1,11 @@
 // The session screen of the Beta feature session-paging (4rtofl/Gasho.Epic#312): the conversation a turn at a time.
-// A page is one instruction of the person's and Claude's last answer to it; what came between is folded, counted. A
-// row of ticks at the top of the chat box flips through the turns (the newest on the right), and a list looks one up.
+// A page is one instruction of the person's and Claude's last answer to it (with its answer before each place a Stop
+// hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through
+// the turns (the newest on the right), and a list looks one up.
 // The pages follow the turns gasho-daemon lists (lib/turns.ts); a page whose entries are not loaded loads older pages.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, List, LoaderCircle } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from "@gasho/protocol";
 import type { CardKeys } from "@/components/permission-card";
@@ -28,6 +29,7 @@ import {
   listed,
   MAX_TICKS,
   minutesOf,
+  type PageParts,
   pageParts,
   type SkillIndex,
   skillIndex,
@@ -476,18 +478,10 @@ function PageView({
               // A message the person wrote (not a skill or a command typed), sent again from the latest page.
               prompt={latest && parts.prompt?.role === "user" ? promptText(parts.prompt) : undefined}
             >
-              {parts.answer && (
-                <div className="space-y-2 text-sm">
-                  <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-                </div>
-              )}
+              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
             </PageReplyCard>
           ) : (
-            parts.answer && (
-              <div className="space-y-2 text-sm">
-                <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-              </div>
-            )
+            <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
           )}
           {uses.length > 0 && <UsedSkills uses={uses} />}
           {state === "ask" && next && (
@@ -523,6 +517,32 @@ function PageView({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * A page's answers, whole: Claude's answer before each place a Stop hook kept it going, then its last. `first`: what
+ * the last answer's first text shows in place of itself (the title was taken from that answer).
+ */
+function PageAnswers({ parts, first }: { parts: PageParts; first?: (text: string) => string }) {
+  return (
+    <>
+      {parts.stops.map((stop, k) => (
+        <Fragment key={k}>
+          {stop.answer && (
+            <div className="space-y-2 text-sm">
+              <AnswerText entry={stop.answer} />
+            </div>
+          )}
+          <p className="my-4 text-xs text-muted-foreground">Stop の hook で続けました</p>
+        </Fragment>
+      ))}
+      {parts.answer && (
+        <div className="space-y-2 text-sm">
+          <AnswerText entry={parts.answer} first={first} />
+        </div>
+      )}
+    </>
   );
 }
 
