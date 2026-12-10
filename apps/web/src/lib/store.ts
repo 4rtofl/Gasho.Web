@@ -29,6 +29,7 @@ import type {
   SessionInfo,
   SessionModel,
   TranscriptTurn,
+  UsageAgent,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
 import { BETA_FEATURES, betaEnabled, SESSION_PAGING } from "./beta";
@@ -99,6 +100,11 @@ export interface State {
   memory: Record<string, MachineMemory>;
   /** What the Gasho server knows of the working servers' plan usage limits (get_usage), by machine id. */
   usage: Record<string, MachineUsage>;
+  /**
+   * …and of the accounts it named (machine.usage's agent and account), by usageKey: told once this page has asked for one
+   * (the Beta feature account-usage).
+   */
+  accountUsage: Record<string, MachineUsage>;
   /** The last year's tokens per day, by machine id: absent until the home screen has asked for them. */
   tokenDays?: Record<string, TokenDay[]>;
   /** Whether a working server has told its tokens per day (an older gasho-daemon does not). */
@@ -162,6 +168,9 @@ const isOperation = (e: MachineHookEvent): boolean => e.event.startsWith("Gasho:
 export const transcriptKey = (machine: string, sessionId: string): string => `${machine}\u0000${sessionId}`;
 /** A branch graph per session and, in a folder of several repositories, per repository. */
 export const graphKey = (machine: string, sessionId: string, repo?: string): string => `${machine}\u0000${sessionId}\u0000${repo ?? ""}`;
+/** Where accountUsage keeps the usage of an account of an agent of a working server ("": as told naming none). */
+export const usageKey = (machine: string, agent: UsageAgent, account = ""): string => `${machine}\u0000${agent}\u0000${account}`;
+
 /** A folder or a file inside a session's folder, by its path from there ("" for the folder itself). */
 export const fileKey = (machine: string, sessionId: string, path: string): string => `${machine}\u0000${sessionId}\u0000${path}`;
 
@@ -170,6 +179,7 @@ const EMPTY: Omit<State, "auth"> = {
   machines: [],
   memory: {},
   usage: {},
+  accountUsage: {},
   tokenDays: undefined,
   tokenDaysReported: false,
   notifications: [],
@@ -789,6 +799,7 @@ function handle(m: HubToClient): void {
         machines,
         memory: m.memory ?? {},
         usage: m.usage ?? {},
+        accountUsage: {},
         notifications: m.notifications,
         events: m.events.slice(-MAX_EVENTS),
         operations: (m.operations ?? m.events.filter(isOperation)).slice(-MAX_OPERATIONS),
@@ -840,6 +851,12 @@ function handle(m: HubToClient): void {
       break;
     }
     case "machine.usage": {
+      if (m.agent !== undefined || m.account !== undefined) {
+        const key = usageKey(m.machine, m.agent ?? "claude", m.account);
+        const { [key]: _old, ...accountUsage } = state.accountUsage;
+        update({ accountUsage: m.usage ? { ...accountUsage, [key]: m.usage } : accountUsage });
+        break;
+      }
       const { [m.machine]: _old, ...usage } = state.usage;
       update({ usage: m.usage ? { ...usage, [m.machine]: m.usage } : usage });
       break;
@@ -856,6 +873,7 @@ function handle(m: HubToClient): void {
     case "machine.removed": {
       const { [m.id]: _gone, ...memory } = state.memory;
       const { [m.id]: _usage, ...usage } = state.usage;
+      const accountUsage = Object.fromEntries(Object.entries(state.accountUsage).filter(([k]) => !k.startsWith(`${m.id}\u0000`)));
       const { [m.id]: _days, ...tokenDays } = state.tokenDays ?? {};
       const prefix = transcriptKey(m.id, "");
       const transcripts = Object.fromEntries(Object.entries(state.transcripts).filter(([k]) => !k.startsWith(prefix)));
@@ -866,6 +884,7 @@ function handle(m: HubToClient): void {
         machines: state.machines.filter((x) => x.id !== m.id),
         memory,
         usage,
+        accountUsage,
         ...(state.tokenDays ? { tokenDays } : {}),
         transcripts,
         graphs,

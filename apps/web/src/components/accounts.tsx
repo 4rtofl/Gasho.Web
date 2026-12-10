@@ -3,11 +3,12 @@
 // saved account new sessions use. An account that sessions run with is logged out only once the person has seen which
 // (gasho-daemon names them, CommandResult.inUse). One part, AccountsPanel, for the sidebar's アカウント popover (a
 // computer) and the #/accounts screen (a phone). A gasho-daemon that does not keep accounts says only whether its agents
-// are logged in, and what to run there to log in.
+// are logged in, and what to run there to log in. With the Beta feature account-usage, where gasho-daemon reads them, each
+// logged-in account shows its plan's usage, read when the accounts open (4rtofl/Gasho.Epic#500).
 import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, X } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useEffect, useRef, useState } from "react";
-import type { AccountLogin, AgentAccount, MachineInfo } from "@gasho/protocol";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { AccountLogin, AgentAccount, MachineInfo, UsageAgent } from "@gasho/protocol";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CommandLine } from "@/components/command-line";
 import {
@@ -20,15 +21,19 @@ import {
   DEFAULT_SET_WAIT_MS,
   LOGIN_CODE_WAIT_MS,
   LOGIN_START_WAIT_MS,
+  ACCOUNT_AGENTS,
   managesAccounts,
   needsLogin,
   planLabel,
   safeUrl,
   sortedAccounts,
 } from "@/lib/accounts";
+import { accountUsageLine, accountUsageOf, readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL } from "@/lib/agents";
+import { ACCOUNT_USAGE } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
-import { sendCommand, useAppSelector } from "@/lib/store";
+import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
+import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
 
 const SMALL_BUTTON =
@@ -39,6 +44,8 @@ const PRIMARY_BUTTON =
 /** Every working server's accounts, those connected first. */
 export function AccountsPanel() {
   const machines = useAppSelector((s) => s.machines, Object.is);
+  const accountUsage = useBetaFeature(ACCOUNT_USAGE);
+  useAccountUsageReads(machines.flatMap((m) => ACCOUNT_AGENTS.flatMap((agent) => usageTargets(m, agent, accountUsage))));
   if (machines.length === 0) return <p className="px-1 py-2 text-sm text-muted-foreground">working server がまだありません。</p>;
   const shown = [...machines].sort((a, b) => Number(b.connected) - Number(a.connected));
   return (
@@ -125,6 +132,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
     if (a) setDone(undefined);
   };
   const offline = !m.connected;
+  const usage = readsAccountUsage(m, useBetaFeature(ACCOUNT_USAGE));
   // A login shown here that is gone with one more account listed is done (Codex's, which no command answers).
   const shownLogin = useRef<{ id: string; count: number }>(undefined);
   useEffect(() => {
@@ -224,6 +232,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
           <AccountRow
             key={a.id}
             account={a}
+            usage={usage && a.status === "available" ? <AccountUsage machine={m} agent={agent} account={a.id} /> : undefined}
             disabled={offline || busy !== undefined}
             switching={busy === "default"}
             onDefault={() => askDefault(a)}
@@ -286,12 +295,15 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
 
 function AccountRow({
   account: a,
+  usage,
   disabled,
   switching,
   onDefault,
   onLogout,
 }: {
   account: AgentAccount;
+  /** Its plan's usage, where it is read. */
+  usage?: ReactNode;
   disabled: boolean;
   switching: boolean;
   onDefault: () => void;
@@ -315,6 +327,7 @@ function AccountRow({
           {/* A logged-in account shows its plan alone: "使えます" tells nothing here. */}
           {[plan, a.status !== "available" && AGENT_STATUS_LABEL[a.status]].filter(Boolean).join(" · ")}
         </span>
+        {usage}
       </span>
       {!a.default && a.status === "available" && (
         <button type="button" className={SMALL_BUTTON} disabled={disabled} onClick={onDefault}>
@@ -329,6 +342,24 @@ function AccountRow({
         </button>
       )}
     </li>
+  );
+}
+
+/** The usage of an account's plan, as last read: its share of each limit, or that it is being read, or why it was not. */
+function AccountUsage({ machine: m, agent, account }: { machine: MachineInfo; agent: UsageAgent; account: string }) {
+  const known = useAppSelector((s) => accountUsageOf(s.usage, s.accountUsage, m, agent, account), Object.is);
+  const now = useNow(60_000);
+  const line = accountUsageLine(known, agent, now);
+  const none = agent === "claude" && known?.usage?.available === false;
+  const text = line ?? (none ? "Claude.ai のプランではないので、使用量の上限はありません" : known?.reading ? "使用量を読んでいます…" : known?.error);
+  if (!text) return null;
+  return (
+    <span
+      title={text}
+      className={cn("block truncate text-[11px] tabular-nums", !line && !none && !known?.reading ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}
+    >
+      {text}
+    </span>
   );
 }
 

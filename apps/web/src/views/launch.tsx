@@ -9,14 +9,17 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import type { AgentKind } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { accountField, accountName, pickableAccounts } from "@/lib/accounts";
+import { accountUsageLine, accountUsageOf, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
+import { ACCOUNT_USAGE } from "@/lib/beta";
 import { AGENT_NAME, agentProblem, agentUsable, launchAgentFor, offersChoice, otherAgentsOffered } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { childPath, CLONE_WAIT_MS, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "@/lib/folders";
 import { go } from "@/lib/route";
 import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
 import { daemonAtLeast } from "@/lib/sessions";
-import { sendCommand, useAppState } from "@/lib/store";
+import { sendCommand, useAppSelector, useAppState, useBetaFeature } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 const OTHER = "\u0000other";
@@ -104,6 +107,17 @@ function LaunchForm({
     pickedAccount && pickedAccount.machine === machine?.id && pickedAccount.agent === agent && accountChoices.some((a) => a.id === pickedAccount.id)
       ? pickedAccount.id
       : (defaultAccount ?? accountChoices[0]?.id);
+  // Each account's usage beside it (the Beta feature account-usage), read when the choices show.
+  const usageAgent = agent === "claude" || agent === "codex" ? agent : undefined;
+  const accountUsage = useBetaFeature(ACCOUNT_USAGE);
+  const usageOf = machine && usageAgent && accountChoices.length > 0 ? usageTargets(machine, usageAgent, accountUsage) : [];
+  useAccountUsageReads(usageOf);
+  const known = useAppSelector((s) => ({ usage: s.usage, accountUsage: s.accountUsage }));
+  const now = useNow(60_000);
+  const usageLine = (id: string) =>
+    machine && usageAgent && usageOf.length > 0
+      ? accountUsageLine(accountUsageOf(known.usage, known.accountUsage, machine, usageAgent, id), usageAgent, now)
+      : undefined;
   // gasho-daemon 0.10.0 makes folders, clones, and answers Claude Code's question whether to trust a folder.
   const canMake = machine !== undefined && daemonAtLeast(machine, 0, 10);
   // Folders made here, per working server: offered until the working server lists them itself (once they are trusted).
@@ -364,11 +378,15 @@ function LaunchForm({
                 }}
                 className={field}
               >
-                {accountChoices.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.default ? `${accountName(a)}（既定）` : accountName(a)}
-                  </option>
-                ))}
+                {accountChoices.map((a) => {
+                  const usage = usageLine(a.id);
+                  return (
+                    <option key={a.id} value={a.id}>
+                      {a.default ? `${accountName(a)}（既定）` : accountName(a)}
+                      {usage && ` · ${usage}`}
+                    </option>
+                  );
+                })}
               </select>
             </label>
           )}
