@@ -83,6 +83,8 @@ export type Route =
   | { name: "plugins" }
   /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
   | { name: "beta" }
+  /** The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. */
+  | { name: "automations" }
   /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
   | { name: "accounts" }
   /**
@@ -107,6 +109,7 @@ export function parseHash(hash: string): Route {
   if (category?.[1]) return { name: "settings", category: category[1] };
   if (hash === "#/plugins") return { name: "plugins" };
   if (hash === "#/beta") return { name: "beta" };
+  if (hash === "#/automations") return { name: "automations" };
   if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
   // params as the query.
@@ -191,6 +194,7 @@ export function hrefOf(r: Route): string {
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
   if (r.name === "beta") return "#/beta";
+  if (r.name === "automations") return "#/automations";
   if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {
     const page = `#/p/${encodeURIComponent(r.plugin)}/${encodeURIComponent(r.page)}`;
