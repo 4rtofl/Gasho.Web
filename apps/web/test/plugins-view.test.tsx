@@ -1,9 +1,14 @@
-// The plugins screen (views/plugins.tsx): what is installed and what GashoPlugins offers.
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
-import type { PluginInfo } from "@gasho/protocol";
+// The plugins screen (views/plugins.tsx): what is installed and what GashoPlugins offers, as a list or a grid of cards.
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
+import type { BetaInfo, CatalogPlugin, PluginCatalog, PluginInfo, PluginManifest } from "@gasho/protocol";
+import { PLUGINS_CARD_GRID } from "@/lib/beta";
+import { DESKTOP } from "@/lib/media";
+import { monogram } from "@/lib/plugins-grid";
 import { PluginsView } from "@/views/plugins";
-import { connectHub } from "./hub";
+import { UNDO_MS } from "@/views/plugins-grid";
+import { connectHub, type Hub, machine } from "./hub";
 
 test("the catalog cannot be read again while the page is not connected to the Gasho server, as nothing would ask for it", async () => {
   const hub = await connectHub();
@@ -41,4 +46,206 @@ test("the card of a plugin Gasho took in asks for it to be removed", async () =>
   expect(noted("Better WorktreeList")).toBe(true);
   expect(noted("Pondering")).toBe(true);
   expect(noted("メモ")).toBe(false);
+});
+
+// The grid of cards (the Beta feature plugins-card-grid, 4rtofl/Gasho.Epic#331, views/plugins-grid.tsx).
+describe("the grid of cards", () => {
+  const grid: BetaInfo = {
+    channel: "beta",
+    features: [
+      {
+        id: PLUGINS_CARD_GRID,
+        name: "カードの格子",
+        description: "",
+        epic: "4rtofl/Gasho.Epic#331",
+        status: "trial",
+        default: true,
+        requires: { web: "1.52.0" },
+        on: true,
+        chosen: false,
+        enabled: true,
+        missing: [],
+      },
+    ],
+    concluded: [],
+  };
+  const installed = (id: string, name: string, manifest: Partial<PluginManifest> = {}, info: Partial<PluginInfo> = {}): PluginInfo => ({
+    id,
+    manifest: { id, name, version: "1.0.0", api: "1.8", ...manifest },
+    dev: false,
+    enabled: true,
+    values: {},
+    shared: {},
+    ...info,
+  });
+  const listed = (id: string, name: string, extra: Partial<CatalogPlugin> = {}): CatalogPlugin => ({
+    id,
+    name,
+    version: "1.0.0",
+    api: "1.8",
+    daemon: false,
+    release: `${id}-v1.0.0`,
+    file: `${id}-1.0.0.tgz`,
+    sha256: "",
+    size: 1,
+    ...extra,
+  });
+  const plugins = [
+    installed("git", "Git", { genre: "integration" }),
+    installed("kanban", "カンバン", { genre: "workflow", permissions: ["session.input", "session.launch"], daemon: { js: "daemon.js" } }, { daemon: { m1: { state: "running" } } }),
+    installed("ok", "OK"),
+  ];
+  const catalog: PluginCatalog = {
+    repo: "4rtofl/GashoPlugins",
+    checkedAt: 1,
+    genres: [
+      { id: "integration", name: "連携" },
+      { id: "workflow", name: "作業の管理" },
+    ],
+    plugins: [
+      listed("git", "Git", { genre: "integration" }),
+      listed("kanban", "カンバン", { genre: "workflow", permissions: ["session.input", "session.launch"], daemon: true }),
+      listed("ok", "OK", { version: "1.1.0" }),
+      listed("github", "GitHub", { genre: "integration" }),
+      listed("review", "GitHub Review", { genre: "workflow", permissions: ["session.input"] }),
+    ],
+  };
+  const open = async () => {
+    const hub = await connectHub({ plugins, beta: grid, machines: [machine("m1", [], { name: "mac" })] });
+    render(<PluginsView />);
+    await hub.say({ type: "plugin.catalog", catalog });
+    return hub;
+  };
+  const cards = () =>
+    within(screen.getByRole("tabpanel"))
+      .queryAllByRole("button", { name: /の詳細を開く$/ })
+      .map((b) => b.getAttribute("aria-label")?.replace(/ の詳細を開く$/, ""))
+      .sort();
+  const card = (name: string) => screen.getByRole("button", { name: `${name} の詳細を開く` }).closest("li") as HTMLElement;
+  const sent = (hub: Hub, type: string) => hub.sent.filter((m) => m.type === type);
+
+  test("the tabs, a genre and the search box leave only the cards of the plugins they match", async () => {
+    const user = userEvent.setup();
+    await open();
+    expect(cards()).toEqual(["Git", "GitHub", "GitHub Review", "OK", "カンバン"].sort());
+    await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+    expect(cards()).toEqual(["Git", "OK", "カンバン"].sort());
+    await user.click(screen.getByRole("tab", { name: /更新/ }));
+    expect(cards()).toEqual(["OK"]);
+
+    await user.click(screen.getByRole("tab", { name: /探す/ }));
+    await user.click(screen.getByRole("radio", { name: "連携" }));
+    expect(cards()).toEqual(["Git", "GitHub"]);
+    await user.type(screen.getByRole("searchbox", { name: "名前・できることで探す" }), "review");
+    expect(cards()).toEqual([]);
+    expect(screen.getByRole("tabpanel").textContent).toContain("当てはまるプラグインはありません。");
+    await user.click(screen.getByRole("radio", { name: "すべて" }));
+    expect(cards()).toEqual(["GitHub Review"]);
+  });
+
+  test("a card's 「入れる」 adds the plugin where it is and then says so; one that asks Gasho to do something lists that first", async () => {
+    const user = userEvent.setup();
+    const hub = await open();
+    await user.click(within(card("GitHub")).getByRole("button", { name: "入れる" }));
+    expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "github" }]);
+    expect(within(card("GitHub")).getByRole("button", { name: "入れています" })).toBeTruthy();
+    await hub.say({ type: "plugins", plugins: [...plugins, installed("github", "GitHub", { genre: "integration" })] });
+    await hub.answer({ ok: true });
+    expect(within(card("GitHub")).getByRole("button", { name: "入れました" })).toBeTruthy();
+
+    await user.click(within(card("GitHub Review")).getByRole("button", { name: "入れる" }));
+    const asked = screen.getByRole("dialog", { name: "GitHub Review を入れますか？" });
+    expect(within(asked).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("セッションに発言を送る");
+    expect(sent(hub, "plugin.install")).toHaveLength(1);
+    await user.click(within(asked).getByRole("button", { name: "入れる" }));
+    expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "github" }, { plugin: "review" }]);
+  });
+
+  test("a card's 「更新」 updates the plugin where it is", async () => {
+    const user = userEvent.setup();
+    const hub = await open();
+    await user.click(within(card("OK")).getByRole("button", { name: "更新" }));
+    expect(sent(hub, "plugin.update")).toMatchObject([{ plugin: "ok" }]);
+    expect(within(card("OK")).getByRole("button", { name: "更新しています" })).toBeTruthy();
+    await hub.say({ type: "plugins", plugins: [plugins[0]!, plugins[1]!, installed("ok", "OK", { version: "1.1.0" })] });
+    await hub.answer({ ok: true });
+    expect(within(card("OK")).getByRole("button", { name: "更新しました" })).toBeTruthy();
+  });
+
+  test("a card opens the detail: what the plugin asks Gasho to do, where it runs, how it stands on each working server; its button disables it", async () => {
+    const user = userEvent.setup();
+    const hub = await open();
+    await user.click(screen.getByRole("button", { name: "カンバン の詳細を開く" }));
+    const detail = screen.getByRole("dialog", { name: "カンバン" });
+    expect(within(detail).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("セッションに発言を送るセッションを起動する");
+    expect(detail.textContent).toContain("画面と、すべての working server");
+    expect(within(detail).getByRole("list", { name: "working server ごとの状態" }).textContent).toBe("mac動いている");
+    await user.click(within(detail).getByRole("button", { name: "無効にする" }));
+    expect(sent(hub, "plugin.enable")).toMatchObject([{ plugin: "kanban", enabled: false }]);
+  });
+
+  test("「外す」 waits while 「元に戻す」 is offered: pressed, the plugin is never removed; not pressed, it is removed once the time is up", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const hub = await open();
+      const removeGit = async () => {
+        await user.click(screen.getByRole("button", { name: "Git の詳細を開く" }));
+        await user.click(screen.getByRole("button", { name: "Git のほかの操作" }));
+        await user.click(await screen.findByRole("menuitem", { name: "外す" }));
+      };
+      await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+      await removeGit();
+      expect(screen.getByRole("status").textContent).toContain("Git を外しました");
+      expect(cards()).toEqual(["OK", "カンバン"].sort());
+      await user.click(screen.getByRole("button", { name: "元に戻す" }));
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
+      expect(sent(hub, "plugin.remove")).toEqual([]);
+      expect(cards()).toEqual(["Git", "OK", "カンバン"].sort());
+
+      await removeGit();
+      await act(() => vi.advanceTimersByTimeAsync(UNDO_MS - 100));
+      expect(sent(hub, "plugin.remove")).toEqual([]);
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(sent(hub, "plugin.remove")).toMatchObject([{ plugin: "git" }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a plugin that cannot be loaded, is no longer in the catalog, or whose gasho-daemon is old says so on its card", async () => {
+    const hub = await connectHub({
+      plugins: [
+        installed("broken", "Broken", {}, { error: "web.js を読めませんでした。" }),
+        installed("gone", "Gone"),
+        installed("agent", "Agent", { daemon: { js: "daemon.js" } }, { daemon: { m1: { state: "old" } } }),
+      ],
+      beta: grid,
+      machines: [machine("m1")],
+    });
+    render(<PluginsView />);
+    await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("broken", "Broken"), listed("agent", "Agent", { daemon: true })] } });
+    await userEvent.setup().click(screen.getByRole("tab", { name: /入れているもの/ }));
+    expect(card("Broken").textContent).toContain("web.js を読めませんでした。");
+    expect(card("Gone").textContent).toContain("GashoPlugins の一覧にありません。");
+    expect(card("Agent").textContent).toContain("gasho-daemon が古い working server があります。");
+  });
+
+  test("on a phone, the detail opens as a sheet from the bottom", async () => {
+    const media = window.matchMedia.bind(window);
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === DESKTOP ? { matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} } : media(query),
+    );
+    try {
+      await open();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Git の詳細を開く" }));
+      expect(screen.getByRole("dialog", { name: "Git" }).className).toContain("bottom-0");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("the letters on a card's tile stand in for an icon", () => {
+    expect(["GitHub Review", "GitHub", "Git", "OK", "Pondering", "カンバン"].map(monogram)).toEqual(["GR", "GH", "Git", "OK", "P", "カ"]);
+  });
 });

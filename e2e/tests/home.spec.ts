@@ -2,7 +2,7 @@
 // tiles' charts, the tiles' order and the columns of the grid, with fake gasho-daemons.
 import type { BrowserContext, Page } from "@playwright/test";
 import type { BetaFeature, SessionInfo } from "@gasho/protocol";
-import { type FakeDaemon, gashoVersion, runsGo } from "../harness/index.ts";
+import { type FakeDaemon, goHubFrom } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
 import { CLIENT_SOCKET, sidebarWidth } from "./screen.ts";
@@ -20,6 +20,19 @@ const tile = (page: Page, title: string) => page.getByRole("main").locator("sect
 
 /** The notifications' tile, by its heading line ("通知（2）"). */
 const notificationTile = (page: Page) => page.getByRole("main").locator("section").filter({ hasText: /^通知（\d+）/ });
+
+/** How many parts of the notifications' tile reach out of it, and the room in it under the stack of cards. */
+const notificationFit = (page: Page) =>
+  notificationTile(page).evaluate((tile) => {
+    const box = tile.getBoundingClientRect();
+    const parts = [...tile.querySelectorAll("*")].map((e) => e.getBoundingClientRect());
+    // The tile's body fills the tile; the stack in it is as high as the stack's heading and cards.
+    const stack = tile.firstElementChild?.firstElementChild?.getBoundingClientRect();
+    return {
+      outside: parts.filter((r) => r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom).length,
+      below: stack ? Math.round(box.bottom - stack.bottom) : Infinity,
+    };
+  });
 
 /** A number tile, read out as "作業中：2" or "トークン：3,000" (and how it compares with the 24 hours before, if it does). */
 const numberTile = (page: Page, label: string, value?: number | string) =>
@@ -208,6 +221,35 @@ test.describe("通知", () => {
     } finally {
       await other.close();
     }
+  });
+
+  test("4 列では、通知のタイルは中身の高さで、0・1・4 件のときも「すべて表示」のときも、カードがタイルからはみ出さない", async ({ page, hub, isMobile }) => {
+    // The phone's two columns put the notifications under the sessions, not beside them.
+    test.skip(isMobile);
+    // Enough sessions for their tile, beside the notifications', to be higher than the notifications.
+    const sessions = ["alpha", "bravo", "charlie", "delta", "echo"].map((n) => worktreeSession(n));
+    const daemon = await hub.fakeDaemon({ name: "mac", sessions });
+    const notify = (from: number, to: number) => {
+      for (const s of sessions.slice(from, to)) sendHook(daemon, s.sessionId, "Stop", { summary: `${s.name} の答え。カードの中で 2 行に折り返すくらいの長さの説明` });
+    };
+    await page.goto("/");
+    await expect.poll(() => columns(page)).toBe(4);
+    const stack = notificationTile(page);
+    const fits = async () => {
+      await expect.poll(async () => (await notificationFit(page)).outside).toBe(0);
+      expect((await notificationFit(page)).below).toBeLessThanOrEqual(16);
+    };
+    await expect(stack.getByText("新しい通知はありません")).toBeVisible();
+    await fits();
+    notify(0, 1);
+    await expect(stack).toContainText("通知（1）");
+    await fits();
+    notify(1, 4);
+    await expect(stack).toContainText("通知（4）");
+    await fits();
+    await stack.getByRole("button", { name: "すべて表示" }).click();
+    await expect(stack.getByRole("heading", { name: /の応答が終わりました/ })).toHaveCount(4);
+    await fits();
   });
 
   test("通知の文は hook で変わり、Gasho の外のセッションには通知を作らず、開いて見ているセッションの通知は既読になる", async ({ page, hub }) => {
@@ -478,10 +520,7 @@ test.describe("時刻で変わる表示", () => {
 });
 
 /** A Gasho server that keeps the kinds of notification the home shows (4rtofl/Gasho.Epic#165, in the series 1.24). */
-const keepsHomeKinds = () => {
-  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 24));
-};
+const keepsHomeKinds = () => goHubFrom("1.24.0");
 
 test.describe("ホームに出す通知の種類", () => {
   test.skip(!keepsHomeKinds(), "ホームに出す通知の種類を持つ gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
