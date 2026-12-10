@@ -2,6 +2,7 @@
 // sends to, and the app icon's badge.
 import { useEffect, useState } from "react";
 import type { MachineInfo, NotificationKind, PushInfo } from "@gasho/protocol";
+import { go, parseHash } from "./route";
 import { shownSessions } from "./sessions";
 import { getAppState, sendToHub, subscribeAppState } from "./store";
 
@@ -41,7 +42,8 @@ export function startPush(): void {
     if (d?.type !== "gasho.open" || typeof d.url !== "string") return;
     try {
       const url = new URL(d.url, location.href);
-      if (url.origin === location.origin) location.hash = url.hash || "#/";
+      // go: a page's own window (lib/popout.ts) shows it in Gasho's window.
+      if (url.origin === location.origin) go(parseHash(url.hash || "#/"));
     } catch {
       // not a page of Gasho
     }
