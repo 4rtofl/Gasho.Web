@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "ai-response-cards", "notification-read-all", "devices-cards"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -30,6 +30,9 @@ export const SETTINGS_SIDEBAR = "settings-sidebar";
 
 /** The plugins screen as a grid of cards to narrow down, each opening its plugin's detail (4rtofl/Gasho.Epic#331). */
 export const PLUGINS_CARD_GRID = "plugins-card-grid";
+
+/** The clone dialog that picks the repository, its place and its name in one box (4rtofl/Gasho.Epic#335). */
+export const CLONE_PALETTE = "clone-palette";
 
 /** Claude's replies on the session screen in cards, a turn to a card, with copy and regenerate (4rtofl/Gasho.Epic#361). */
 export const AI_RESPONSE_CARDS = "ai-response-cards";

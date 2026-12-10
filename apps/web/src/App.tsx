@@ -6,6 +6,7 @@ import { GasshoOverlay } from "@/components/gassho";
 import { ResizeHandle } from "@/components/resize-handle";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { PANEL_BUTTON, PanelBarContext } from "@/components/side-panel";
+import { ClonePalette } from "@/components/clone-palette";
 import { CloneRepoDialog } from "@/components/clone-repo-dialog";
 import { PartBoundary } from "@/components/error-boundary";
 import { CloneRepoButton, RegisterRepos, RepoFilter } from "@/components/repo-filter";
@@ -21,7 +22,7 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin } from "@/lib/accounts";
-import { betaEnabled, GITHUB_AUTOMATIONS, PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
+import { betaEnabled, CLONE_PALETTE, GITHUB_AUTOMATIONS, PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -291,6 +292,7 @@ export function App() {
   // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
   const own = popout();
   const popoutOn = useBetaFeature(PLUGIN_PAGE_POPOUT);
+  const clonePalette = useBetaFeature(CLONE_PALETTE);
   useLinksToGasho(own !== undefined);
   const ownName = own && (plugins.find((p) => p.id === own.plugin)?.manifest.name ?? own.plugin);
   useEffect(() => {
@@ -454,6 +456,10 @@ export function App() {
       return { id, label: item.label, icon: <Icon />, badge: badges.get(id), plugin: info.id, page: item.page };
     }),
   );
+  // A list narrowed to other repositories would not show the one just cloned.
+  const showCloned = (machine: string, path: string) => {
+    if (narrowed.length > 0) setRepoKeys([...repoKeys, worktreeKey(machine, path)]);
+  };
   const openLaunch = (initial?: LaunchInitial) => {
     setLaunchInitial(initial);
     setLaunchOpen(true);
@@ -1134,14 +1140,16 @@ export function App() {
         onLaunched={() => setMobileOpen(false)}
       />
       <ReposDialog open={reposOpen} onClose={() => setReposOpen(false)} />
-      <CloneRepoDialog
-        open={cloneOpen}
-        onClose={() => setCloneOpen(false)}
-        // A list narrowed to other repositories would not show the new one.
-        onCloned={(machine, path) => {
-          if (narrowed.length > 0) setRepoKeys([...repoKeys, worktreeKey(machine, path)]);
-        }}
-      />
+      {clonePalette ? (
+        <ClonePalette
+          open={cloneOpen}
+          onClose={() => setCloneOpen(false)}
+          onCloned={showCloned}
+          onStartSession={(machine, folder) => openLaunch({ machine, folder })}
+        />
+      ) : (
+        <CloneRepoDialog open={cloneOpen} onClose={() => setCloneOpen(false)} onCloned={showCloned} />
+      )}
       {/* Out of the sidebar: its events do not reach the drawer, and closing the drawer does not take it away. */}
       {gassho && <GasshoOverlay from={gassho} logo={LOGO} href={SITE_URL} onClose={() => setGassho(null)} />}
     </div>

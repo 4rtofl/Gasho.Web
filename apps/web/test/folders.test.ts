@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { childPath, clonePath, cloneProblem, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "../src/lib/folders.ts";
+import { childPath, clonePath, cloneProblem, folderChoices, folderNameProblem, placeChoices, repoFolderName, repoProblem, typedRepo } from "../src/lib/folders.ts";
 
 // What gasho-daemon answers (folderNameProblem, repoProblem and repoFolderName of folders.ts in 4rtofl/Gasho, as of
 // gasho-daemon 0.41.0): the launcher must take what it takes, and name a clone's folder as it does.
@@ -84,4 +84,32 @@ test("where a clone goes: the name given, else the repository's", () => {
   assert.equal(clonePath("/srv/code", "", ""), "/srv/code/…");
   assert.equal(clonePath("srv/code", "cli/go-gh", ""), undefined);
   assert.equal(clonePath("", "cli/go-gh", ""), undefined);
+});
+
+test("the folders offered to clone into: those holding registered repositories first, the most first, then as to start a session in", () => {
+  const trusted = ["/home/rg/notes", "/home/rg/repos/Gasho", "/home/rg/.cache/tmp/x"];
+  const repos = [{ path: "/home/rg/work/a" }, { path: "/home/rg/repos/Gasho" }, { path: "/home/rg/work/b" }];
+  assert.deepEqual(placeChoices(trusted, repos), [
+    { path: "/home/rg/work", why: "repos", count: 2 },
+    { path: "/home/rg/repos", why: "repos", count: 1 },
+    { path: "/home/rg/notes", why: "trusted", count: 0 },
+    { path: "/home/rg/repos/Gasho", why: "trusted", count: 0 },
+    // A folder inside a hidden one, after all the others.
+    { path: "/home/rg/.cache/tmp", why: "holder", count: 1 },
+    { path: "/home/rg/.cache/tmp/x", why: "trusted", count: 0 },
+  ]);
+});
+
+test("a repository typed in is cloned as typed and named owner/name when it is GitHub's; a bare name only narrows the list", () => {
+  const typed: [string, ReturnType<typeof typedRepo>][] = [
+    ["cli/cli", { spec: "cli/cli", label: "cli/cli", folder: "cli" }],
+    [" https://github.com/cli/go-gh.git ", { spec: "https://github.com/cli/go-gh.git", label: "cli/go-gh", folder: "go-gh" }],
+    ["github.com/cli/cli", { spec: "github.com/cli/cli", label: "cli/cli", folder: "cli" }],
+    ["git@github.com:cli/go-gh.git", { spec: "git@github.com:cli/go-gh.git", label: "cli/go-gh", folder: "go-gh" }],
+    ["https://gitlab.com/o/r", { spec: "https://gitlab.com/o/r", label: "https://gitlab.com/o/r", folder: "r" }],
+    ["cli", undefined],
+    ["owner/repo extra", undefined],
+    ["http://github.com/cli/cli", undefined],
+  ];
+  for (const [text, repo] of typed) assert.deepEqual(typedRepo(text), repo, text);
 });

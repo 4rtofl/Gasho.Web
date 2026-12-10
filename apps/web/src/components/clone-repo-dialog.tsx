@@ -3,56 +3,19 @@
 import { LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import type { CommandResult, MachineInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { canClone, cloneAndRegister, REGISTER_HINT, type Unfinished } from "@/lib/clone";
 import { useFocusBack } from "@/lib/focus-back";
-import { CLONE_WAIT_MS, cloneProblem, clonePath, folderChoices, repoFolderName } from "@/lib/folders";
-import { daemonAtLeast } from "@/lib/sessions";
-import { getAppState, sendCommand, subscribeAppState, useAppState } from "@/lib/store";
+import { cloneProblem, clonePath, folderChoices, repoFolderName } from "@/lib/folders";
+import { useAppState } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
 const TITLE = "リポジトリを clone";
 const OTHER = "\u0000other";
-/** A little longer than the Gasho server waits. */
-const REGISTER_WAIT_MS = 20_000;
 const FIELD =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
 const PLAIN_TEXT = { spellCheck: false, autoCapitalize: "none", autoCorrect: "off" } as const;
-
-/** gasho-daemon 0.10.0 clones. */
-const canClone = (m: MachineInfo) => m.connected && daemonAtLeast(m, 0, 10);
-
-/** The Gasho server tells that a working server has gone before it fails what was waiting for that working server. */
-const isGone = (machine: string) => getAppState().machines.find((m) => m.id === machine)?.connected !== true;
-
-/** Cloned or perhaps cloned, but not known to be registered: the form has nothing left to do. */
-interface Unfinished {
-  title: string;
-  path: string;
-  reason: string;
-  hint: string;
-}
-
-const REGISTER_HINT = "絞り込みのメニューの「リポジトリを登録・解除…」から、このフォルダーを登録できます。";
-
-/**
- * The answer to a command, or "lost" once the connection to the Gasho server closes: the Gasho server answers on the
- * connection a command came on, so no answer comes after that, though the working server may still carry it out.
- */
-function answerUnlessLost(sent: Promise<CommandResult>): Promise<CommandResult | "lost"> {
-  return new Promise((resolve) => {
-    const stop = subscribeAppState(() => {
-      if (getAppState().connected) return;
-      stop();
-      resolve("lost");
-    });
-    void sent.then((r) => {
-      stop();
-      resolve(r);
-    });
-  });
-}
 
 /**
  * The dialog. While a clone goes on it stays open, whatever is pressed. `onCloned` is called with the working server and
@@ -160,43 +123,14 @@ function CloneForm({
     const id = machine.id;
     setError(undefined);
     setRunning("clone");
-    const cloned = await answerUnlessLost(sendCommand(id, { type: "repo.clone", parent, repo: what, ...(as ? { name: as } : {}) }, CLONE_WAIT_MS));
-    // gasho-daemon goes on cloning without the Gasho server, so a working server that has gone says nothing of the clone.
-    const daemonGone = cloned !== "lost" && !cloned.ok && isGone(id);
-    if (cloned === "lost" || daemonGone) {
-      setRunning(undefined);
-      return setUnfinished({
-        title: "clone できたか分かりません",
-        path: target ?? parent,
-        reason: `clone の途中で${daemonGone ? " working server と Gasho サーバーの" : " Gasho サーバーとの"}接続が切れました。working server では clone が続いていることがあります。`,
-        hint: `clone が終わると、このフォルダーができます。${daemonGone ? "working server がつながったら、" : ""}${REGISTER_HINT}`,
-      });
-    }
-    if (!cloned.ok || !cloned.path) {
-      setRunning(undefined);
-      return setError(cloned.error ?? "clone できませんでした。");
-    }
-    setRunning("register");
-    const registered = await answerUnlessLost(sendCommand(id, { type: "repo.register", path: cloned.path }, REGISTER_WAIT_MS));
+    const end = await cloneAndRegister(id, { parent, repo: what, ...(as ? { name: as } : {}) }, target ?? parent, () => setRunning("register"));
     setRunning(undefined);
-    const registerGone = registered !== "lost" && !registered.ok && isGone(id);
-    if (registered === "lost" || registerGone) {
-      return setUnfinished({
-        title: "clone できましたが、登録できたか分かりません",
-        path: cloned.path,
-        reason: `登録の途中で${registerGone ? " working server と Gasho サーバーの" : " Gasho サーバーとの"}接続が切れました。`,
-        hint: `サイドバーの一覧に出ないときは、${registerGone ? "working server がつながってから、" : ""}${REGISTER_HINT}`,
-      });
+    if (end.kind === "failed") return setError(end.error);
+    if (end.kind === "unfinished") return setUnfinished(end.unfinished);
+    if (end.kind === "unregistered") {
+      return setUnfinished({ title: "clone できましたが、登録できませんでした", path: end.path, reason: end.reason, hint: REGISTER_HINT });
     }
-    if (!registered.ok) {
-      return setUnfinished({
-        title: "clone できましたが、登録できませんでした",
-        path: cloned.path,
-        reason: registered.error ?? "原因が分かりません。",
-        hint: REGISTER_HINT,
-      });
-    }
-    onCloned(id, registered.path ?? cloned.path);
+    onCloned(id, end.path);
   };
 
   if (unfinished) {
