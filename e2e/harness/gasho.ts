@@ -102,6 +102,34 @@ export function runsGo(app: "hub"): boolean {
   return binGiven(app) !== undefined;
 }
 
+/** Whether version `a` (major.minor.patch, a pre-release's ignored) is `b` or later. */
+export function versionAtLeast(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
+  const d = [0, 1, 2].map((i) => (x![i] ?? 0) - (y![i] ?? 0)).find((n) => n !== 0);
+  return (d ?? 0) >= 0;
+}
+
+/**
+ * The version gasho-hub built from 4rtofl/Gasho.Hub's source says it is, at any commit since 4rtofl/Gasho.Epic#232:
+ * its releases write their version into the build only (go/internal/version/version.go), and main keeps this one.
+ */
+const SOURCE_HUB_VERSION = "1.27.4";
+
+/**
+ * Whether the Gasho server is the Go gasho-hub of `version` or later, for a test of what that version brought. Up to
+ * SOURCE_HUB_VERSION only: a build of a later commit says that one too, so a later version would skip the test with
+ * the very gasho-hub it needs. What came later is told by what gasho-hub sends the page (as beta.spec.ts does).
+ */
+export function goHubFrom(version: string): boolean {
+  if (!versionAtLeast(SOURCE_HUB_VERSION, version)) {
+    throw new Error(
+      `gasho-hub ${version} からの機能は、版では判定できません。ソースからビルドした gasho-hub は、どのコミットでも ${SOURCE_HUB_VERSION} を名乗ります（4rtofl/Gasho.Epic#232）。` +
+        "gasho-hub が画面に送ったもので判定してください（e2e/tests/beta.spec.ts）。",
+    );
+  }
+  return runsGo("hub") && versionAtLeast(gashoVersion("hub"), version);
+}
+
 /** Whether gasho-daemon is the Rust one of 4rtofl/Gasho.Daemon (GASHO_E2E_DAEMON_BIN), not the TypeScript package. */
 export function runsRust(app: "daemon"): boolean {
   return binGiven(app) !== undefined;
