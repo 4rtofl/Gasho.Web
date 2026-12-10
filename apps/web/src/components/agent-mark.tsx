@@ -2,7 +2,7 @@
 // Paths: the Claude mark from simple-icons (CC0), the Codex mark from @lobehub/icons (MIT). Antigravity's is a stand-in
 // of Gasho's own (its initial on a rounded square): its official logo is not used until its trademark and license are
 // checked. The apps use the same color and shape. Beside it, the account the session runs with when it is not its agent's
-// default (the Beta feature session-accounts).
+// default (the Beta features session-accounts and codex-account-servers).
 import { CircleUserRound } from "lucide-react";
 import type { AgentAccount, AgentKind } from "@gasho/protocol";
 import { accountName } from "@/lib/accounts";

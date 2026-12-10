@@ -1,7 +1,7 @@
 // The button before the session tabs: the worktree's past conversations, those Claude Code and Codex keep for its folder
 // that no session has open now, the latest first, each with its agent's mark as the tabs have it. Picking one opens it
-// again as a session started from Gasho: with the account it ran with, or one picked above the list (the Beta feature
-// session-accounts).
+// again as a session started from Gasho: with the account it ran with, or one picked above the list (the Beta features
+// session-accounts and codex-account-servers).
 import { History, LoaderCircle } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";

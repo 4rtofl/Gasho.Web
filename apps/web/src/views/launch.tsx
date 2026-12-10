@@ -94,8 +94,8 @@ function LaunchForm({
     : pickedAgent !== undefined && !agentUsable(machine, pickedAgent)
       ? "claude"
       : (pickedAgent ?? launchAgentFor(machine, server?.defaultAgent));
-  // The account picked here, for the working server and the agent it was picked for (the Beta feature
-  // session-accounts); else the agent's default one. Where it cannot be picked, nothing is said and the default is used.
+  // The account picked here, for the working server and the agent it was picked for (the Beta features
+  // session-accounts and codex-account-servers); else the agent's default one. Where it cannot be picked, nothing is said and the default is used.
   const picking = useAccountPicking();
   const accountChoices = machine ? pickableAccounts(machine, agent, picking) : [];
   const [pickedAccount, setPickedAccount] = useState(initial?.account ? { machine: initial.machine, agent: initial.agent ?? "claude", id: initial.account } : undefined);
