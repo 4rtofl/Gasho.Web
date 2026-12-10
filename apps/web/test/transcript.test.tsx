@@ -1,11 +1,12 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import Markdown from "react-markdown";
-import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import type { BetaFeature, TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { App } from "@/App";
 import { Transcript } from "@/components/transcript";
+import { ATTACHMENT_THUMBNAILS } from "@/lib/beta";
 import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { getAppState, KEEP_HIDDEN_MS, loadTranscript, showTranscript, transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
@@ -240,6 +241,54 @@ test("files sent from Gasho are shown as chips by their names, and the text arou
   expect(screen.getByText("これを見て")).toBeTruthy();
   expect(screen.getByText("よろしく").tagName).toBe("STRONG");
   expect(screen.getByText("<Foo> を使う")).toBeTruthy();
+});
+
+test("with the Beta feature attachment-thumbnails, an attached image is a small picture that opens as its chip did, and a chip when it cannot be read, offline, or with the feature off", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
+  const feature: BetaFeature = {
+    id: ATTACHMENT_THUMBNAILS,
+    name: "",
+    description: "",
+    epic: "4rtofl/Gasho.Epic#328",
+    status: "trial",
+    default: true,
+    requires: { web: "1.52.0" },
+    on: true,
+    chosen: false,
+    enabled: true,
+    missing: [],
+  };
+  const thumbnails = (enabled: boolean) => hub.say({ type: "beta", beta: { channel: "beta", features: [{ ...feature, enabled }], concluded: [] } });
+  await thumbnails(true);
+  const dir = "/home/u/.local/share/gasho/attachments/s1";
+  const entries = [said("user", `見て\n@${dir}/20261208T090000-1-a.png\n@${dir}/20261208T090000-2-b.jpg\n@${dir}/20261208T090000-3-notes.pdf`)];
+  const view = (online: boolean) => <Transcript state={loaded(entries)} onLoadOlder={() => {}} source={{ machine: "m1", sessionId: "s1", online }} />;
+  const { rerender } = render(view(true));
+  const a = screen.getByRole("img", { name: "a.png" });
+  expect(a.getAttribute("src")).toMatch(new RegExp(`/media/m1/s1\\?path=${encodeURIComponent(`${dir}/20261208T090000-1-a.png`)}$`));
+  expect(screen.getByRole("img", { name: "b.jpg" })).toBeTruthy();
+  expect(screen.getByText("notes.pdf").closest("button")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "a.png" }));
+  const dialog = screen.getByRole("dialog", { name: "a.png" });
+  expect(within(dialog).getByRole("img", { name: "a.png" }).getAttribute("src")).toBe(a.getAttribute("src"));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // An image that is gone: its chip, which still opens it.
+  fireEvent.error(screen.getByRole("img", { name: "b.jpg" }));
+  expect(screen.queryByRole("img", { name: "b.jpg" })).toBeNull();
+  expect(screen.getByRole("button", { name: "b.jpg" }).textContent).toBe("b.jpg");
+
+  rerender(view(false));
+  expect(screen.queryByRole("img", { name: "a.png" })).toBeNull();
+  expect(screen.getByText("a.png").closest("button")).toBeNull();
+
+  rerender(view(true));
+  await thumbnails(false);
+  expect(screen.queryByRole("img", { name: "a.png" })).toBeNull();
+  expect(screen.getByRole("button", { name: "a.png" }).textContent).toBe("a.png");
 });
 
 test("what Claude told a subagent is shown as the subagent's, not as what the person said", () => {
