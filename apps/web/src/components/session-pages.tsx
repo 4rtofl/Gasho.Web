@@ -10,8 +10,9 @@ import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from 
 import type { CardKeys } from "@/components/permission-card";
 import type { MediaSource } from "@/components/sent-files";
 import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/skill-tags";
-import { AnswerText, SentText, toolSummary, TranscriptEntries } from "@/components/transcript";
+import { AnswerText, PageReplyCard, type ReplyCards, SentText, toolSummary, TranscriptEntries } from "@/components/transcript";
 import { canDo } from "@/lib/agents";
+import { promptText, replyStatus } from "@/lib/reply-turns";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
@@ -89,11 +90,14 @@ export function SessionPages({
   fallback,
   end,
   selection: shownBySelection,
+  cards,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
   state: TranscriptState | undefined;
   source: MediaSource;
+  /** The page's answer is shown in a card of Claude's reply (the Beta feature ai-response-cards). */
+  cards?: ReplyCards;
   /** The chat box, with what it shows for the pages. */
   composer: (paging: Paging) => ReactNode;
   /** The conversation as a whole, for one whose turns gasho-daemon does not list (a Codex session's). */
@@ -291,6 +295,8 @@ export function SessionPages({
                 onGo={go}
                 tags={tags}
                 skills={skills}
+                cards={cards}
+                latest={latest}
               />
               {latest && end}
             </motion.article>
@@ -344,6 +350,8 @@ function PageView({
   onGo,
   tags,
   skills,
+  cards,
+  latest,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
@@ -361,6 +369,10 @@ function PageView({
   tags: boolean;
   /** The session's skills, read: the skills used show as tags. */
   skills?: SkillIndex;
+  /** The answer is in a card of Claude's reply, which also says the page's state. */
+  cards?: ReplyCards;
+  /** The page is the latest turn's: its card offers to regenerate. */
+  latest: boolean;
 }) {
   const turn = turns[i]!;
   const next = turns[i + 1];
@@ -434,7 +446,8 @@ function PageView({
       ) : (
         <>
           <div className="mb-2 flex items-center gap-2.5">
-            {TURN_LABELS[state] && (
+            {/* With the cards, the card's header says the state. */}
+            {!cards && TURN_LABELS[state] && (
               <span className="rounded-full px-2.5 py-0.5 text-[13px] font-medium" style={{ color: TURN_COLORS[state], background: `${TURN_COLORS[state]}1f` }}>
                 {TURN_LABELS[state]}
               </span>
@@ -454,10 +467,27 @@ function PageView({
             )}
             {headingOf(turn)}
           </h1>
-          {parts.answer && (
-            <div className="space-y-2 text-sm">
-              <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-            </div>
+          {cards ? (
+            <PageReplyCard
+              cards={cards}
+              entries={entries!}
+              status={replyStatus(entries!, false)}
+              statusLabel={TURN_LABELS[state] || undefined}
+              // A message the person wrote (not a skill or a command typed), sent again from the latest page.
+              prompt={latest && parts.prompt?.role === "user" ? promptText(parts.prompt) : undefined}
+            >
+              {parts.answer && (
+                <div className="space-y-2 text-sm">
+                  <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
+                </div>
+              )}
+            </PageReplyCard>
+          ) : (
+            parts.answer && (
+              <div className="space-y-2 text-sm">
+                <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
+              </div>
+            )
           )}
           {uses.length > 0 && <UsedSkills uses={uses} />}
           {state === "ask" && next && (
@@ -474,11 +504,12 @@ function PageView({
           )}
         </>
       )}
-      {parts && !asIs && (parts.said > 0 || parts.tools > 0) && (
+      {/* With the cards, the card sums up the tools: only what Claude said on the way is counted here. */}
+      {parts && !asIs && (parts.said > 0 || (parts.tools > 0 && !(cards && !live))) && (
         <>
           <div className="mt-5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
             <span>
-              途中の発言 {parts.said} 件とツール {parts.tools} 回は出していません
+              {cards && !live ? `途中の発言 ${parts.said} 件は出していません` : `途中の発言 ${parts.said} 件とツール ${parts.tools} 回は出していません`}
             </span>
             <button type="button" onClick={() => onSteps(!stepsOpen)} aria-expanded={stepsOpen} className="min-h-9 px-1 text-sky-300 hover:underline">
               {stepsOpen ? "閉じる" : "途中の発言を見る"}
