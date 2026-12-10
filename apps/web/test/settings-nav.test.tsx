@@ -1,14 +1,14 @@
 // The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): on a computer the sidebar becomes
 // the categories, each with what it is set to now, to be searched, and 「戻る」 goes back; on a phone the categories are
 // the first screen. Off, the screen of one page stays.
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BetaInfo, ServerInfo } from "@gasho/protocol";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { SETTINGS_SIDEBAR } from "@/lib/beta";
 import { setSettingsQuery } from "@/lib/settings-categories";
-import { connectHub, machine } from "./hub";
+import { connectHub, machine, session } from "./hub";
 
 const beta = (enabled: boolean): BetaInfo => ({
   channel: "beta",
@@ -74,6 +74,30 @@ test("「設定」 turns the sidebar into the categories, a category shows its c
   await user.click(screen.getByRole("button", { name: "戻る" }));
   expect(location.hash).toBe("#/plugins");
   expect(within(sidebar()).getByRole("button", { name: "ホーム" })).toBeTruthy();
+});
+
+test("the order the sidebar held while 「設定」 was pressed in it is let go: left without 「戻る」, the one used last comes first", async () => {
+  const user = userEvent.setup();
+  const used = (alpha: number, beta: number) =>
+    machine("m1", [session("a", { cwd: "/r/alpha", lastActivityAt: alpha }), session("b", { cwd: "/r/beta", lastActivityAt: beta })]);
+  const order = () =>
+    within(sidebar())
+      .getAllByRole("button", { name: /alpha|beta/ })
+      .map((b) => (b.textContent?.includes("alpha") ? "alpha" : "beta"));
+  location.hash = "#/";
+  render(<App />);
+  const hub = await connectHub({ server: server(), beta: beta(true), machines: [used(2, 1)] });
+  expect(order()).toEqual(["alpha", "beta"]);
+
+  fireEvent.mouseOver(sidebar());
+  await user.click(within(sidebar()).getByRole("button", { name: "設定" }));
+  // The browser's back, the pointer away from the sidebar.
+  await act(async () => {
+    location.hash = "#/";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await hub.say({ type: "machine", machine: used(2, 3) });
+  expect(order()).toEqual(["beta", "alpha"]);
 });
 
 test("a category's row says what it is set to now, and follows a change at once", async () => {

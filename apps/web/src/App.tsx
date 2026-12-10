@@ -357,6 +357,15 @@ export function App() {
   // the settings' categories while it is open, and its 「戻る」 goes back to the screen it was opened from. What was
   // searched for there is let go once it is left.
   const settingsSidebar = useBetaFeature(SETTINGS_SIDEBAR);
+  const inSettings = settingsSidebar && desktop && route.name === "settings";
+  // The sidebar taken away with the pointer in it (「設定」 was pressed there) never tells that the pointer left it: the
+  // order it held is let go, or it would stay held after the settings until the pointer went in and out again.
+  useEffect(() => {
+    if (!inSettings) return;
+    setHeldWorktreeOrder(undefined);
+    setHeldOrder(null);
+    setHeldWorktrees(null);
+  }, [inSettings]);
   const openedFrom = useRef<Route>({ name: "home" });
   useEffect(() => {
     if (route.name === "settings") return;
@@ -885,7 +894,6 @@ export function App() {
   // state, and its header leaves them out (see SessionView), so the two bars become one.
   const onScreen = route.name === "session" && !panel && openSession?.managed ? openSession : undefined;
   const onScreenMachine = onScreen && machines.find((m) => m.id === (route.name === "session" ? route.machine : ""));
-  const inSettings = settingsSidebar && desktop && route.name === "settings";
 
   return (
     // On an iPhone, the screen's edges are kept clear of its notch and status bar (--safe-*, index.css): the sidebar
