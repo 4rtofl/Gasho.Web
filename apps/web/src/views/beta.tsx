@@ -1,15 +1,13 @@
-// The 「Beta 機能」 screen (4rtofl/Gasho.Epic#262), opened from the sidebar on the Beta channel: a card for each Beta
-// feature on trial (what it is, its state, a switch to turn it On or Off for every device, the parts it needs and those
-// that are not there, its Issues), and below them the features whose trial is over, with what became of them and why.
-// The Gasho server keeps the list and the On/Off, and decides whether each is enabled (docs/beta-features.md of
-// 4rtofl/Gasho.Hub).
+// The 「Beta 機能」 screen (4rtofl/Gasho.Epic#262, #307), opened from the sidebar on the Beta channel: a card for each Beta
+// feature (what it is, its state, a switch to turn it On or Off for every device, the parts it needs and those that are
+// not there, its Issues). The Gasho server keeps the list and the On/Off, and decides whether each is enabled
+// (docs/beta-features.md of 4rtofl/Gasho.Hub). The features whose trial is over (concluded) are not shown.
 import { FlaskConical, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import type { BetaConcluded, BetaFeature } from "@gasho/protocol";
+import type { BetaFeature } from "@gasho/protocol";
 import { Switch } from "@/components/ui/switch";
-import { issueUrl, missingText, RESULT_NAMES, requiresText, STATUS_NAMES } from "@/lib/beta";
-import { hrefOf } from "@/lib/route";
-import { setBetaFeature, useAppSelector, useBetaFeature } from "@/lib/store";
+import { issueUrl, missingText, requiresText, STATUS_NAMES } from "@/lib/beta";
+import { setBetaFeature, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const CARD = "space-y-2 rounded-2xl border border-border bg-surface/40 p-4 break-words";
@@ -22,13 +20,7 @@ export function BetaView() {
   const { beta, synced, connected } = useAppSelector((s) => ({ beta: s.beta, synced: s.synced, connected: s.connected }));
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 md:p-6">
-      <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight">Beta 機能</h1>
-        <p className="text-sm text-muted-foreground">
-          試している機能です。On/Off は、すべての端末で同じになります。使ってみてから、正規版にするか、プラグインにするか、廃止するかを決めます。
-        </p>
-      </div>
-      <HelloBeta />
+      <h1 className="text-xl font-semibold tracking-tight">Beta 機能</h1>
       {!synced ? (
         <p className={NOTE}>読み込み中…</p>
       ) : !beta ? (
@@ -36,49 +28,22 @@ export function BetaView() {
       ) : beta.channel !== "beta" ? (
         <p className={NOTE}>Stable チャネルでは、Beta 機能はすべて Off です。</p>
       ) : (
-        <>
-          <section aria-labelledby="beta-features" className="space-y-3">
-            <h2 id="beta-features" className="text-sm font-medium">
-              試している機能
-            </h2>
-            {beta.features.length === 0 ? (
-              <p className={NOTE}>今は、試している機能はありません。</p>
-            ) : (
-              <ul className="space-y-3">
-                {beta.features.map((f) => (
-                  <FeatureCard key={f.id} feature={f} connected={connected} />
-                ))}
-              </ul>
-            )}
-          </section>
-          <section aria-labelledby="beta-concluded" className="space-y-3">
-            <h2 id="beta-concluded" className="text-sm font-medium">
-              判定を終えた機能
-            </h2>
-            {beta.concluded.length === 0 ? (
-              <p className={NOTE}>まだありません。</p>
-            ) : (
-              <ul className="space-y-3">
-                {beta.concluded.map((c) => (
-                  <ConcludedCard key={c.id} feature={c} />
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
+        <section aria-labelledby="beta-features" className="space-y-3">
+          <h2 id="beta-features" className="text-sm font-medium">
+            機能
+          </h2>
+          {beta.features.length === 0 ? (
+            <p className={NOTE}>今は、機能はありません。</p>
+          ) : (
+            <ul className="space-y-3">
+              {beta.features.map((f) => (
+                <FeatureCard key={f.id} feature={f} connected={connected} />
+              ))}
+            </ul>
+          )}
+        </section>
       )}
     </div>
-  );
-}
-
-/** The Beta feature to try them with (hello): a word at the top of this screen while it is enabled. */
-function HelloBeta() {
-  if (!useBetaFeature("hello")) return null;
-  return (
-    <p role="status" className="flex items-center gap-2 rounded-2xl border border-sky-500/40 bg-sky-500/10 p-3 text-sm text-sky-200">
-      <FlaskConical className="size-4 shrink-0" />
-      Beta 機能の試しが On です。この一言は、Beta 機能が届いているしるしです。
-    </p>
   );
 }
 
@@ -161,28 +126,6 @@ function FeatureCard({ feature: f, connected }: { feature: BetaFeature; connecte
       )}
       <Issues epic={f.epic} judge={f.judge} />
       {error && <p className="text-xs text-red-400">{error}</p>}
-    </li>
-  );
-}
-
-function ConcludedCard({ feature: c }: { feature: BetaConcluded }) {
-  return (
-    <li className={CARD} aria-label={c.name}>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-        {c.name}
-        <span className={CHIP}>{RESULT_NAMES[c.result]}</span>
-      </p>
-      <p className="text-xs text-muted-foreground">{c.description}</p>
-      <p className="text-xs">理由：{c.reason}</p>
-      {c.result === "plugin" && c.plugin && (
-        <p className="text-xs text-muted-foreground">
-          プラグイン <span className="font-mono">{c.plugin}</span> として使えます。
-          <a href={hrefOf({ name: "plugins" })} className={LINK}>
-            プラグインの画面を開く
-          </a>
-        </p>
-      )}
-      <Issues epic={c.epic} judge={c.judge} />
     </li>
   );
 }
