@@ -594,14 +594,14 @@ export function AnswerText({ entry, first }: { entry: LoadedEntry; first?: (text
   );
 }
 
-/** What the person sent: their text, with the files sent from Gasho as chips. */
-export function SentText({ entry }: { entry: LoadedEntry }) {
+/** What the person sent: their text, with the files sent from Gasho as chips, read from `source`'s session. */
+export function SentText({ entry, source }: { entry: LoadedEntry; source?: MediaSource }) {
   return (
-    <>
+    <SentFilesSource.Provider value={source}>
       {entry.blocks.map((b, i) => (
         <BlockView key={i} block={b} markdown="user" />
       ))}
-    </>
+    </SentFilesSource.Provider>
   );
 }
 
