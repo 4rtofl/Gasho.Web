@@ -137,44 +137,50 @@ test("表の検索・見出しでの並べ替え・640px 未満のカード・0 
   await expect(rows).toHaveCount(3);
 });
 
-test("「名前を変更」は window.prompt で名前を聞き、「取り消す」は window.confirm で確かめる", async ({ page, hub }) => {
+test("「名前を変更」は今の名前を選んだダイアログで名前を変え、「取り消す」はダイアログで確かめてから取り消す", async ({ page, hub }) => {
   await hub.fakeDaemon({ name: "mac" });
   await hub.fakeDaemon({ name: "linux" });
   await page.goto("/#/devices");
 
-  page.once("dialog", (dialog) => {
-    expect(dialog.type()).toBe("prompt");
-    expect(dialog.defaultValue()).toBe("mac");
-    void dialog.accept("  mac-mini  ");
-  });
+  const rename = page.getByRole("dialog", { name: "名前を変更" });
   await rowOf(page, "mac").getByRole("button", { name: "名前を変更" }).click();
+  const field = rename.getByRole("textbox", { name: "名前" });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("mac");
+  // The whole name is selected: what is typed takes its place.
+  await page.keyboard.type("  mac-mini  ");
+  await page.keyboard.press("Enter");
+  await expect(rename).toHaveCount(0);
   // A regular expression: a string would be compared with the spaces around the name taken away.
   await expect(rowOf(page, "mac-mini").getByText("mac-mini", { exact: true })).toHaveText(/^mac-mini$/);
 
-  // Dismissed: nothing changes.
-  page.once("dialog", (dialog) => void dialog.dismiss());
+  // Closed with Esc: nothing changes.
   await rowOf(page, "linux").getByRole("button", { name: "名前を変更" }).click();
-  page.once("dialog", (dialog) => {
-    expect(dialog.type()).toBe("confirm");
-    expect(dialog.message()).toContain("「linux」の登録を取り消しますか？");
-    void dialog.dismiss();
-  });
+  await expect(rename.getByRole("button", { name: "変更する" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(rename).toHaveCount(0);
+
+  const revoke = page.getByRole("alertdialog");
   await rowOf(page, "linux").getByRole("button", { name: "取り消す" }).click();
+  await expect(revoke.getByRole("heading")).toHaveText("working server「linux」の登録を取り消しますか？");
+  await revoke.getByRole("button", { name: "キャンセル" }).click();
+  await expect(revoke).toHaveCount(0);
   await expect(rowOf(page, "linux")).toHaveCount(1);
 
-  page.once("dialog", (dialog) => void dialog.accept());
   await rowOf(page, "linux").getByRole("button", { name: "取り消す" }).click();
+  await revoke.getByRole("button", { name: "登録を取り消す" }).click();
+  await expect(revoke).toHaveCount(0);
   await expect(rowOf(page, "linux")).toHaveCount(0);
   await expect(rowOf(page, "mac-mini")).toHaveCount(1);
 });
 
 test("この端末を取り消すと、登録の画面に戻る", async ({ page }) => {
   await page.goto("/#/devices");
-  page.once("dialog", (dialog) => {
-    expect(dialog.message()).toContain("このブラウザの登録を取り消しますか？");
-    void dialog.accept();
-  });
   await rowOf(page, "e2e-browser").getByRole("button", { name: "取り消す" }).click();
+  const revoke = page.getByRole("alertdialog");
+  await expect(revoke.getByRole("heading")).toHaveText("このブラウザの登録を取り消しますか？");
+  await expect(revoke).toContainText("いま開いているこのブラウザ（「e2e-browser」）です。");
+  await revoke.getByRole("button", { name: "登録を取り消す" }).click();
   await expect(page.getByText("このブラウザを登録する")).toBeVisible();
   // The cookie is gone with it: the next visit is not registered either.
   await page.reload();
@@ -214,8 +220,8 @@ test("取り消した working server が、サイドバーと実行中の指示�
   const other = await otherBrowser(browser, hub);
   try {
     for (const name of ["mac", "linux"]) {
-      other.page.once("dialog", (dialog) => void dialog.accept());
       await rowOf(other.page, name).getByRole("button", { name: "取り消す" }).click();
+      await other.page.getByRole("alertdialog").getByRole("button", { name: "登録を取り消す" }).click();
       await expect(rowOf(other.page, name)).toHaveCount(0);
     }
   } finally {
