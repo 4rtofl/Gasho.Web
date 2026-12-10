@@ -7,6 +7,9 @@ import { compareVersions, releaseChangesUrl } from "./daemon-update.ts";
 /** What makes the Gasho server updatable from Gasho, when it was started otherwise. */
 export const HUB_INSTALL_COMMAND = "npx @4rtofl/gasho-hub@latest service install";
 
+/** How long the Gasho server's restart may take before the 端末 screen suggests looking at its log. */
+export const HUB_RESTART_SLOW_MS = 2 * 60_000;
+
 export const HUB_STEP_LABEL: Record<HubUpdateStep, string> = {
   install: "新しいバージョンを取り込んでいます",
   check: "起動できるか、データベースを開けるかを確かめています",
