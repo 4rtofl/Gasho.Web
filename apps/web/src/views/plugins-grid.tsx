@@ -416,8 +416,9 @@ function PluginCard({
             </span>
           )}
         </button>
-        <div className="flex items-center gap-2 px-4 pt-1 pb-3.5">
-          {e.version && <span className="text-xs text-muted-foreground tabular-nums">v{e.version}</span>}
+        {/* A card at the grid's narrowest has no room for all three on one line: the button moves to a line of its own. */}
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-1 pb-3.5">
+          {e.version && <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">v{e.version}</span>}
           {e.permissions.length > 0 && (
             <PeekCard
               label={`Gasho に頼む操作 ${e.permissions.length} 件`}
@@ -427,7 +428,7 @@ function PluginCard({
                   操作 {e.permissions.length}
                 </>
               }
-              className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2 text-[11px] text-muted-foreground outline-none hover:border-border-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2 text-[11px] whitespace-nowrap text-muted-foreground outline-none hover:border-border-hover focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <p className="mb-1 text-xs text-muted-foreground">Gasho に頼む操作</p>
               <ul className="space-y-0.5 text-[13px]">
@@ -437,7 +438,6 @@ function PluginCard({
               </ul>
             </PeekCard>
           )}
-          <span className="flex-1" />
           <CardButton entry={e} busy={busy} done={done} updatingAll={updatingAll} onOpen={onOpen} onInstall={onInstall} onUpdate={onUpdate} />
         </div>
       </SpotlightCard>
@@ -481,7 +481,7 @@ function CardButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex h-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full border px-3 text-xs font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+        "ml-auto inline-flex h-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full border px-3 text-xs font-semibold whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
         look[kind],
       )}
     >
