@@ -760,12 +760,18 @@ export function PluginBadgeProbes() {
 
 // ---- settings (P5) ----
 
-/** The settings of the enabled plugins, one section each, for the settings screen. */
-export function PluginSettingsSections() {
+/** The enabled plugins that have settings (in their manifest, or a part of their own for them), by name. */
+export function usePluginsWithSettings(): PluginInfo[] {
   const { infos, parts } = usePluginRegistry();
-  const shown = infos
+  return infos
     .filter((info) => info.enabled && (Object.keys(info.manifest.settings ?? {}).length > 0 || parts.find((p) => p.info.id === info.id)?.def.settings))
     .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"));
+}
+
+/** The settings of the enabled plugins, one section each, for the settings screen. */
+export function PluginSettingsSections() {
+  const { parts } = usePluginRegistry();
+  const shown = usePluginsWithSettings();
   // Opened for one of them (its "設定" on the plugins screen): its section is opened and scrolled to once it is drawn,
   // also after the Gasho server's first snapshot when the page was reloaded there. It is drawn open at its full height
   // at once, so that the page is long enough to scroll to it; then it folds as any other.
