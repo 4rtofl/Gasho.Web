@@ -3,17 +3,14 @@
 // the default, and a gasho-daemon that does not keep accounts. With fake gasho-daemons.
 import type { Page } from "@playwright/test";
 import type { AccountLogin, AgentAccount, MachineAccounts } from "@gasho/protocol";
-import { commandResult, type FakeDaemon, fakeSession, gashoVersion, runsGo } from "../harness/index.ts";
+import { commandResult, type FakeDaemon, fakeSession, goHubFrom } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { onPhone } from "./screen.ts";
 
 test.describe.configure({ mode: "parallel" });
 
 /** The Go gasho-hub relays the accounts (MachineInfo.accounts) and account.* from 1.24.0 on (4rtofl/Gasho.Hub#90). */
-const relaysAccounts = () => {
-  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 24));
-};
+const relaysAccounts = () => goHubFrom("1.24.0");
 
 const agents = { claude: { status: "available" as const, canLaunch: true }, codex: { status: "available" as const, canLaunch: true } };
 const claudeHome: AgentAccount = { id: "home", status: "available", email: "me@example.com", plan: "max", default: true };

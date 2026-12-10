@@ -5,7 +5,7 @@
 // stopping it, renaming and removing it. The tests never run a real agy.
 import type { Page } from "@playwright/test";
 import type { AgentInfo } from "@gasho/protocol";
-import { type GashoHub, gashoVersion, runsRust } from "../harness/index.ts";
+import { type GashoHub, gashoVersion, runsRust, versionAtLeast } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { CATEGORIES_PLUGIN, launches, openHome, started } from "./launch-helpers.ts";
 
@@ -37,13 +37,6 @@ async function needsRelay(page: Page, name: string): Promise<void> {
 
 /** The first Gasho server that relays Antigravity (4rtofl/Gasho.Hub#101): the screen tells it by this version. */
 const ANTIGRAVITY_HUB_VERSION = "1.27.2";
-
-/** Whether version `a` (major.minor.patch) is `b` or later. */
-const atLeast = (a: string, b: string): boolean => {
-  const [x, y] = [a, b].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
-  const d = [0, 1, 2].map((i) => (x![i] ?? 0) - (y![i] ?? 0)).find((n) => n !== 0);
-  return (d ?? 0) >= 0;
-};
 
 /** The launch form of the home screen, opened once it tells `machines` working servers. */
 async function openForm(page: Page, machines?: number) {
@@ -116,7 +109,7 @@ test.describe("偽の gasho-daemon", () => {
     await hub.fakeDaemon({ name: "none", version: "1.24.1", capabilities: { agents: {} } });
     await page.goto("/#/devices/updates");
     const version = (await page.getByText(/^gasho-hub \d/).textContent())!.replace("gasho-hub ", "");
-    const relays = atLeast(version, ANTIGRAVITY_HUB_VERSION);
+    const relays = versionAtLeast(version, ANTIGRAVITY_HUB_VERSION);
     const row = page.getByRole("listitem").filter({ has: page.getByText("none", { exact: true }) });
     await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
     if (relays) {
@@ -138,7 +131,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
    * tells so in the answer to the launch (4rtofl/Gasho.Daemon#153).
    */
   const HOOK_DAEMON_VERSION = "1.27.2";
-  const putsHook = (): boolean => atLeast(gashoVersion("daemon"), HOOK_DAEMON_VERSION);
+  const putsHook = (): boolean => versionAtLeast(gashoVersion("daemon"), HOOK_DAEMON_VERSION);
 
   /**
    * Starts a session of Antigravity from the launch form, named `name`, and waits until its chat box shows. Where

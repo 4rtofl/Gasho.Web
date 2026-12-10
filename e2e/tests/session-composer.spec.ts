@@ -2,7 +2,7 @@
 // it keeps.
 import { devices, type Locator, type Page } from "@playwright/test";
 import type { AgentInfo } from "@gasho/protocol";
-import { commandResult, fakeSession, gashoVersion, runsGo, textEntry } from "../harness/index.ts";
+import { commandResult, fakeSession, goHubFrom, textEntry } from "../harness/index.ts";
 import { caretAt, chatBox, editorCaret, expect, test } from "./fixtures.ts";
 import {
   dataTransfer,
@@ -21,10 +21,7 @@ const conversation = (page: Page) => page.locator(".chat-text");
 const sendButton = (page: Page) => page.getByRole("button", { name: "送信", exact: true });
 
 /** gasho-hub relays the models of an agent's list (AgentInfo.models) from 1.12.0 (4rtofl/Gasho.Hub#60). */
-const relaysAgentModels = () => {
-  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 12));
-};
+const relaysAgentModels = () => goHubFrom("1.12.0");
 const attachments = (page: Page) => page.getByRole("list", { name: "添付ファイル" }).getByRole("listitem");
 const MB = 1024 * 1024;
 

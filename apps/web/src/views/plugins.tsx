@@ -7,49 +7,35 @@
 import { ArrowUpCircle, LoaderCircle, Palette, Plus, Puzzle, RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
-import type { CatalogPlugin, MachineInfo, PluginCatalog, PluginDaemonState, PluginInfo } from "@gasho/protocol";
+import type { CatalogPlugin, MachineInfo, PluginInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/update-all";
+import { UpdateAllButton } from "@/components/update-all";
+import { PLUGINS_CARD_GRID } from "@/lib/beta";
 import { useFocusBack } from "@/lib/focus-back";
-import { relativeTime } from "@/lib/format";
-import { ABSORBED_NOTE, isAbsorbed } from "@/lib/absorbed-plugins";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { byGenre, genreName, genreOf } from "@/lib/plugin-genres";
 import { go } from "@/lib/route";
-import { requestCatalog, sendPluginCommand, useAppState } from "@/lib/store";
-import { useNow } from "@/lib/use-now";
+import { requestCatalog, sendPluginCommand, useAppState, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { apiSupported, usePluginRegistry } from "@/plugins/registry";
-import { useSessionListMode } from "@/plugins/session-list";
-import { enabledThemes } from "@/plugins/theme";
+import { CatalogStatus, ConfirmPluginUpdates, INSTALL_WAIT_MS, STATE, needsApi, permissionsText, usePluginNote, usePluginUpdateAll } from "@/views/plugins-common";
+import { PluginsGrid } from "@/views/plugins-grid";
 
-const STATE: Record<PluginDaemonState, { label: string; className: string; dot: string }> = {
-  running: { label: "動いている", className: "text-emerald-400", dot: "bg-emerald-400" },
-  stopped: { label: "起動中", className: "text-muted-foreground", dot: "bg-muted-foreground" },
-  off: { label: "動かさない", className: "text-muted-foreground", dot: "bg-muted-foreground" },
-  old: { label: "gasho-daemon が古い", className: "text-amber-400", dot: "bg-amber-400" },
-  failed: { label: "失敗", className: "text-red-400", dot: "bg-red-400" },
-  offline: { label: "オフライン", className: "text-muted-foreground", dot: "bg-muted-foreground/50" },
-};
-
-const PERMISSION_NAMES: Record<string, string> = { "session.input": "セッションに発言を送る", "session.launch": "セッションを起動する", "session.remove": "セッションを削除する", terminal: "ターミナルを開く" };
 const BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs hover:border-border-hover disabled:opacity-50";
 /** Removing a plugin: a red trash can alone (the dialog asks first). */
 const REMOVE_BUTTON =
   "inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-destructive outline-none transition-colors hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:size-9";
 const CHIP = "rounded-full border border-border px-1.5 py-px text-[11px] font-normal text-muted-foreground";
-/** Adding or updating fetches the plugin's file first (the Gasho server gives up after 2 minutes). */
-const INSTALL_WAIT_MS = 150_000;
 
-const permissionsText = (permissions: readonly string[] | undefined) =>
-  permissions && permissions.length > 0 ? `権限：${permissions.map((p) => PERMISSION_NAMES[p] ?? p).join("、")}` : undefined;
-
-const needsApi = (api: string) => `この Gasho では使えません（プラグインの API ${api} が要ります）。`;
-
+/** The grid of cards while the Beta feature plugins-card-grid is enabled; the list otherwise. */
 export function PluginsView() {
-  const { infos, parts, errors, loading, synced } = usePluginRegistry();
+  return useBetaFeature(PLUGINS_CARD_GRID) ? <PluginsGrid /> : <PluginsList />;
+}
+
+function PluginsList() {
+  const { infos, errors, loading, synced } = usePluginRegistry();
   const { machines, catalog, connected } = useAppState();
   const [adding, setAdding] = useState<CatalogPlugin>();
   const [removing, setRemoving] = useState<PluginInfo>();
@@ -65,31 +51,12 @@ export function PluginsView() {
     return u && apiSupported(u.api);
   });
   const [askingAll, setAskingAll] = useState(false);
-  const all = useUpdateAll(async ({ id }) => {
-    const version = updates.get(id)?.version;
-    const r = await sendPluginCommand({ type: "plugin.update", plugin: id }, INSTALL_WAIT_MS);
-    return r.ok ? undefined : `${version ? `${version} に` : ""}更新できませんでした。${r.error ?? ""}`;
-  });
+  const all = usePluginUpdateAll(updates);
   const missing = notInCatalog(infos, catalog);
   const installed = new Set(infos.map((i) => i.id));
   const available = (catalog?.plugins ?? []).filter((p) => !installed.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, "ja"));
   const groups = byGenre(available, catalog?.genres);
-  const [themeInUse, ...othersEnabled] = enabledThemes(infos);
-  // The sidebar's session list is the first such plugin's (P17); another's is not used. While it shows, the worktrees'
-  // groupings (P18) are not used either.
-  const [listInUse, ...otherLists] = parts.filter((p) => p.def.sessionList);
-  const listMode = useSessionListMode();
-  const noteOf = (info: PluginInfo) =>
-    // One that Gasho took in (lib/absorbed-plugins): its web part is not loaded, enabled or not.
-    isAbsorbed(info.id)
-      ? ABSORBED_NOTE
-      : themeInUse && othersEnabled.some((t) => t.id === info.id)
-        ? `テーマが2つ以上有効です。当てているのは ${themeInUse.manifest.name} です。使わないテーマを無効にしてください。`
-        : listInUse && otherLists.some((p) => p.info.id === info.id)
-          ? `サイドバーのセッションの一覧を決めるプラグインが2つ以上有効です。使っているのは ${listInUse.info.manifest.name} の一覧です。`
-          : listInUse && listMode.kind !== "gasho" && parts.some((p) => p.info.id === info.id && p.def.worktreeGroupings?.length && !p.def.sessionList)
-            ? `${listInUse.info.manifest.name} がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。`
-            : undefined;
+  const noteOf = usePluginNote();
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 md:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -184,48 +151,13 @@ export function PluginsView() {
       {adding && <AddDialog plugin={adding} onClose={() => setAdding(undefined)} />}
       {removing && <RemoveDialog info={removing} onClose={() => setRemoving(undefined)} />}
       {askingAll && (
-        <ConfirmUpdateAll
-          title={`${updatable.length} 個のプラグインを更新しますか？`}
-          items={updatable.map((info) => ({
-            id: info.id,
-            label: (
-              <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-medium">{info.manifest.name}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {info.manifest.version ? `${info.manifest.version} → ` : ""}
-                  {updates.get(info.id)?.version}
-                </span>
-              </span>
-            ),
-            detail: permissionsText(updates.get(info.id)?.permissions),
-          }))}
-          notes={[
-            "1つずつ順に、GashoPlugins の新しいバージョンを取ってきて入れ替えます。入れ替えると、開いている画面と gasho-daemon で、すぐに新しいバージョンが動きます。",
-            "うまくいかなかったプラグインはそのままにして、残りを続けます。",
-            "この画面を離れると、そのとき更新しているプラグインのあとは更新しません。",
-          ]}
+        <ConfirmPluginUpdates
+          updatable={updatable}
+          updates={updates}
           onClose={() => setAskingAll(false)}
           onConfirm={() => void all.run(updatable.map((info) => ({ id: info.id, name: info.manifest.name })))}
         />
       )}
-    </div>
-  );
-}
-
-/** Which repository the catalog is read from, when it was last read, and why it could not be read. */
-function CatalogStatus({ catalog }: { catalog: PluginCatalog | undefined }) {
-  const now = useNow();
-  if (!catalog) return <p className="text-sm text-muted-foreground">Gasho サーバーに入っているプラグインです。</p>;
-  const rel = catalog.checkedAt ? relativeTime(catalog.checkedAt, now) : undefined;
-  const when = rel === "たった今" ? rel : `${rel}に`;
-  // After a failure, the list shown is the one read before (if any).
-  const note = catalog.loading ? "（読んでいます…）" : !rel ? "" : catalog.error ? `（${when}読んだもの）` : `（${when}確認）`;
-  return (
-    <div className="space-y-0.5">
-      <p className="text-sm text-muted-foreground">
-        {catalog.repo} の一覧{note}
-      </p>
-      {catalog.error && <p className="text-xs text-red-400">一覧を読めませんでした：{catalog.error}</p>}
     </div>
   );
 }
