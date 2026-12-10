@@ -44,9 +44,9 @@ const beta = (channel: "beta" | "stable"): BetaInfo => ({
   channel,
   features: [
     {
-      id: "hello",
-      name: "Beta 機能の試し",
-      description: "試し",
+      id: "sample",
+      name: "試験の機能",
+      description: "試験のための機能。",
       epic: "4rtofl/Gasho.Epic#262",
       status: "trial",
       default: true,

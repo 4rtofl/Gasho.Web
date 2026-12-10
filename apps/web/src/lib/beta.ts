@@ -2,16 +2,13 @@
 // Gasho server when it connects (features: beta), and the words the 「Beta 機能」 screen shows for what the Gasho server
 // tells of them (docs/beta-features.md of 4rtofl/Gasho.Hub). Whether a feature is enabled is the Gasho server's to
 // decide: useBetaFeature (store.ts) only reads it.
-import type { BetaConcluded, BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protocol";
+import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protocol";
 
 /**
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = [
-  // The one to try the Beta features with: a word at the top of the 「Beta 機能」 screen while it is On.
-  "hello",
-];
+export const BETA_FEATURES: readonly string[] = [];
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
@@ -22,8 +19,6 @@ export const betaEnabled = (beta: BetaInfo | undefined, id: string): boolean => 
 const PART_NAMES: Record<BetaPart, string> = { web: "gasho-web", daemon: "gasho-daemon" };
 
 export const STATUS_NAMES: Record<BetaFeature["status"], string> = { trial: "試用中", iterate: "改善中" };
-
-export const RESULT_NAMES: Record<BetaConcluded["result"], string> = { ga: "正規版になった", plugin: "プラグインになった", drop: "廃止した" };
 
 /** The parts a feature needs, as a card says them: 「gasho-web 1.43.0 以上」. */
 export function requiresText(f: BetaFeature): string[] {
