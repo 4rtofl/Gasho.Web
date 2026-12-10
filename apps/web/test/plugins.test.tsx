@@ -300,13 +300,17 @@ test("a plugin opens a file of its extensions attached in the conversation in a 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(document.activeElement).toBe(chip);
 
-  // While the working server is offline the file cannot be read, and without the plugin nothing shows it.
+  // While the working server is offline the file cannot be read. Without the plugin, Gasho shows the image itself.
   rerender(transcript(false));
   expect(screen.getByText("shot.png").closest("button")).toBeNull();
   rerender(transcript(true));
   await screen.findByRole("button", { name: "shot.png" });
   await hub.say({ type: "plugins", plugins: [info({ enabled: false })] });
-  expect(screen.getByText("shot.png").closest("button")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "shot.png" }));
+  const own = screen.getByRole("dialog", { name: "shot.png" });
+  expect(within(own).getByRole("img", { name: "shot.png" }).getAttribute("src")).toMatch(new RegExp(`/media/m1/s1\\?path=${path}$`));
+  expect(within(own).queryByText(/^添付 shot\.png/)).toBeNull();
+  expect(screen.getByText("notes.pdf").closest("button")).toBeNull();
 });
 
 /** The first text node in `root` that has `text`. */

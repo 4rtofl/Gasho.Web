@@ -1,6 +1,7 @@
 // The files of a session's folder (views/files.tsx): its folders, new files, what a file shows, and editing and
 // saving one, from a folder that the fake daemon keeps in memory (FakeFolder). Times are of Playwright's clock, paused
 // at 09:30 in Tokyo.
+import { deflateSync } from "node:zlib";
 import type { FakeDaemon } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { FakeFolder, pauseClockAt, sessionDaemon, sessionUrl, sha256, showSessionHeader } from "./panel-data.ts";
@@ -11,6 +12,34 @@ const MIN = 60_000;
 const T0 = Date.parse("2026-11-18T09:30:00+09:00");
 /** A PNG of 1×1 pixel. */
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+/** A grey PNG of `width` × `height` pixels, in base64. */
+function greyPng(width: number, height: number): string {
+  const crc = (bytes: Buffer): number => {
+    let c = ~0;
+    for (const b of bytes) {
+      c ^= b;
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  };
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 0, 0, 0, 0], 8);
+  const row = Buffer.alloc(width + 1, 0x80);
+  row[0] = 0;
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+}
 
 const folderOf = (d: FakeDaemon) => new FakeFolder(d, { now: () => T0 });
 
@@ -236,7 +265,7 @@ test("表示: テキスト・5000 行までと 5000 行を超えるテキスト�
 
   await test.step("大きすぎるファイルは、大きさと上限とともに、表示しないと出る", async () => {
     await expect((await open("big.log")).getByText("大きすぎるので表示しません（2.0 MB）。表示できるのは、テキストは 1MB、画像は 5MB までです。")).toBeVisible();
-    await expect((await open("huge.png")).getByText("大きすぎるので表示しません（6.0 MB）。表示できるのは、テキストは 1MB、画像は 5MB までです。")).toBeVisible();
+    await expect((await open("huge.png")).getByText("大きすぎるので表示しません（6.0 MB）。表示できる画像は 5MB までです。")).toBeVisible();
   });
 
   await test.step("空のファイルは、空と出る", async () => {
@@ -254,6 +283,69 @@ test("表示: テキスト・5000 行までと 5000 行を超えるテキスト�
     const panel = await open("locked.txt");
     await expect(panel.getByText("読み取り専用")).toBeVisible();
     await expect(page.getByRole("button", { name: "編集" })).toBeDisabled();
+  });
+});
+
+test("画像: ホイールで拡大・縮小し、ドラッグで動かし、「全体を表示」で戻す。← → と左右のボタンで同じフォルダーの画像に移る", async ({ page, hub, isMobile }) => {
+  test.skip(isMobile, "ホイールとマウスのドラッグは、コンピューターの幅で見る");
+  const d = await sessionDaemon(hub);
+  const f = folderOf(d);
+  f.other("shots/a.png", { size: 68, image: { mime: "image/png", data: PNG } });
+  f.other("shots/b.png", { size: 250_000, image: { mime: "image/png", data: greyPng(4000, 3000) } });
+  f.other("shots/c.png", { size: 6 * 1024 * 1024, tooLarge: true });
+  f.text("shots/notes.md", "# メモ\n");
+  await page.goto(sessionUrl(d, "/file/shots/b.png"));
+  const preview = page.getByRole("group", { name: "b.png のプレビュー" });
+  const img = preview.getByRole("img", { name: "b.png" });
+  const zoom = preview.getByTitle("倍率");
+
+  await test.step("全体が枠に収まる大きさで出て、下の行に幅×高さ・容量・何枚目か・倍率が出る", async () => {
+    await expect(img).toBeVisible();
+    await expect(preview.getByText("4000 × 3000 px")).toBeVisible();
+    await expect(preview.getByText("244 KB")).toBeVisible();
+    await expect(preview.getByText("2 / 3")).toBeVisible();
+    const fitted = Number((await zoom.textContent())!.replace("%", ""));
+    expect(fitted).toBeLessThan(100);
+    const box = (await img.locator("..").boundingBox())!;
+    const shown = (await img.boundingBox())!;
+    expect(shown.width).toBeLessThanOrEqual(box.width + 1);
+    expect(shown.height).toBeLessThanOrEqual(box.height + 1);
+  });
+
+  await test.step("ホイールで拡大し、ドラッグで動かし、「全体を表示」で戻す。パネルはスクロールしない", async () => {
+    const fitted = await zoom.textContent();
+    const box = (await img.locator("..").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -500);
+    await expect(zoom).not.toHaveText(fitted!);
+    const before = (await img.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 30, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await img.boundingBox())!.x).toBeCloseTo(before.x + 40, 0);
+    await preview.getByRole("button", { name: "全体を表示" }).click();
+    await expect(zoom).toHaveText(fitted!);
+  });
+
+  await test.step("300% 以上では画素を四角のまま出す", async () => {
+    const box = (await img.locator("..").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -1000);
+    await expect(zoom).toHaveText("3200%");
+    await expect(img).toHaveCSS("image-rendering", "pixelated");
+  });
+
+  await test.step("← → と左右のボタンで、同じフォルダーの前と後の画像に移る。最初と最後で止まる", async () => {
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/\/file\/shots\/c\.png$/);
+    await expect(page.getByText("大きすぎるので表示しません（6.0 MB）。表示できる画像は 5MB までです。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "次の画像" })).toBeDisabled();
+    await page.getByRole("button", { name: "前の画像" }).click();
+    await expect(page).toHaveURL(/\/file\/shots\/b\.png$/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(page).toHaveURL(/\/file\/shots\/a\.png$/);
+    await expect(page.getByText("1 / 3")).toBeVisible();
+    await expect(page.getByRole("button", { name: "前の画像" })).toBeDisabled();
   });
 });
 

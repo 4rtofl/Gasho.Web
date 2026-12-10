@@ -68,3 +68,29 @@ test("Ctrl+S saves only what 保存 would: nothing while nothing has changed, or
   await user.keyboard("{Control>}s{/Control}");
   expect(hub.commands().filter((c) => c.type === "file.write")).toHaveLength(0);
 });
+
+test("without a plugin, an image opens zoomed with the arrows to the other images of its folder, and an SVG as before", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [machine("mac", [session("s1", { cwd: "/work/app" })])] });
+  const png = (path: string) => ({ path, size: 250_000, mtime: 1, image: { mime: "image/png", data: "iVBORw0KGgo=" }, writable: true });
+  const { unmount } = render(<FilePanel machine="mac" sessionId="s1" path="shots/b.png" docked onClose={() => {}} />);
+  await hub.say({ type: "file", machine: "mac", sessionId: "s1", path: "shots/b.png", file: png("shots/b.png") });
+  expect(screen.getByRole("group", { name: "b.png のプレビュー" })).toBeTruthy();
+  // Its folder is read for the arrows.
+  expect(hub.sent).toContainEqual({ type: "dir.get", machine: "mac", sessionId: "s1", path: "shots" });
+  const entries = ["a.png", "b.png", "notes.md", "c.ico"].map((name) => ({ name, kind: "file" as const, size: 1 }));
+  await hub.say({ type: "dir", machine: "mac", sessionId: "s1", path: "shots", dir: { path: "shots", entries, truncated: false } });
+  expect(screen.getByText("2 / 3")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "次の画像" }));
+  expect(location.hash).toBe("#/s/mac/s1/file/shots/c.ico");
+  unmount();
+
+  render(<FilePanel machine="mac" sessionId="s1" path="huge.png" docked onClose={() => {}} />);
+  await hub.say({ type: "file", machine: "mac", sessionId: "s1", path: "huge.png", file: { path: "huge.png", size: 6 * 1024 * 1024, mtime: 1, tooLarge: true, writable: true } });
+  expect(screen.getByText("大きすぎるので表示しません（6.0 MB）。表示できる画像は 5MB までです。")).toBeTruthy();
+
+  render(<FilePanel machine="mac" sessionId="s1" path="logo.svg" docked onClose={() => {}} />);
+  await hub.say({ type: "file", machine: "mac", sessionId: "s1", path: "logo.svg", file: { path: "logo.svg", size: 20, mtime: 1, text: "<svg></svg>", writable: true } });
+  expect(screen.getByRole("img", { name: "logo.svg" })).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "logo.svg のプレビュー" })).toBeNull();
+});

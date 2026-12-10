@@ -63,6 +63,36 @@ test("あなたの発言と添付の札、Claude の Markdown（生の HTML を�
   await expect(conversation.locator("pre")).toContainText("const answer = 42;");
 });
 
+test("プラグインが無くても、添付の画像の札を押すとダイアログで開き、ホイールで拡大・縮小できる。画像でない添付は押せない", async ({ page, hub }) => {
+  const dir = "/Users/e2e/.local/share/gasho/attachments/5d0c9a3e";
+  const shot = `${dir}/20261118T101010-1-shot.png`;
+  await openSession(page, hub, {
+    transcript: [entry("user", [{ type: "text", text: `見て\n\n@${shot}\n@${dir}/20261118T101010-2-spec.pdf` }])],
+    setup: (d) => d.handle("media.get", (msg) => (msg.path === shot ? mediaAnswer(msg, PNG, "image/png") : { type: "media", requestId: msg.requestId, notFound: true })),
+  });
+  const conversation = page.locator(".chat-text");
+  await expect(conversation.getByText("spec.pdf", { exact: true })).toBeVisible();
+  await expect(conversation.getByRole("button", { name: "spec.pdf" })).toHaveCount(0);
+
+  await conversation.getByRole("button", { name: "shot.png" }).click();
+  const dialog = page.getByRole("dialog", { name: "shot.png" });
+  const image = dialog.getByRole("img", { name: "shot.png" });
+  await expect.poll(() => image.evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth)).toBe(1);
+  await expect(dialog.getByText("1 × 1 px")).toBeVisible();
+  const zoom = dialog.getByTitle("倍率");
+  await expect(zoom).toHaveText("100%");
+  // No arrows and no size in bytes: an attachment has no folder, and its size is not known.
+  await expect(dialog.getByRole("button", { name: "次の画像" })).toHaveCount(0);
+  const box = (await image.locator("..").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -500);
+  await expect(zoom).toHaveText("200%");
+  await dialog.getByRole("button", { name: "全体を表示" }).click();
+  await expect(zoom).toHaveText("100%");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("ツールの呼び出しを折り畳み、続いた呼び出しを「ツール n 回」「エラー n 回」にまとめる", async ({ page, hub }) => {
   await openSession(page, hub, {
     transcript: [
