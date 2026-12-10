@@ -74,8 +74,11 @@ export type Route =
   | { name: "home" }
   /** `section`: the section to scroll to once it is shown (#/devices/updates). */
   | { name: "devices"; section?: "updates" }
-  /** `plugin`: the plugin whose section to open and scroll to once it is shown (#/settings/p/<plugin>). */
-  | { name: "settings"; plugin?: string }
+  /**
+   * `plugin`: the plugin whose section to open and scroll to once it is shown (#/settings/p/<plugin>). `category`: the
+   * category shown, on the screen of the Beta feature settings-sidebar (#/settings/<category>).
+   */
+  | { name: "settings"; plugin?: string; category?: string }
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
   /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
@@ -100,6 +103,8 @@ export function parseHash(hash: string): Route {
   if (hash === "#/settings") return { name: "settings" };
   const settings = hash.match(/^#\/settings\/p\/([^/?]+)$/);
   if (settings?.[1]) return PLUGIN_ID.test(settings[1]) ? { name: "settings", plugin: settings[1] } : { name: "home" };
+  const category = hash.match(/^#\/settings\/([a-z][a-z-]*)$/);
+  if (category?.[1]) return { name: "settings", category: category[1] };
   if (hash === "#/plugins") return { name: "plugins" };
   if (hash === "#/beta") return { name: "beta" };
   if (hash === "#/accounts") return { name: "accounts" };
@@ -183,7 +188,7 @@ export const isOldGitHubLink = (hash: string): boolean => /^#\/s\/[^/]+\/[^/]+\/
 export function hrefOf(r: Route): string {
   if (r.name === "home") return "#/";
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
-  if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : "#/settings";
+  if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
   if (r.name === "beta") return "#/beta";
   if (r.name === "accounts") return "#/accounts";

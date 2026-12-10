@@ -6,7 +6,9 @@
 // headings of their own that fold (`groups`, a plugin's categories of sessions), which can be dragged too
 // (`groupSort`), whose items can be dragged from one group into another (`itemMove`), and the width on a computer can
 // be changed by dragging the right edge (`ResizeHandle`, lib/widths), and an item's tooltip can show while the sidebar
-// is open too (`tip`, for the branch of a worktree that has a name), and items can be selected together (`selected`,
+// is open too (`tip`, for the branch of a worktree that has a name), an item's icon can be on a colored tile (`tile`,
+// for a category of the settings), what stays under the header can be given (`subheader`, the settings' search), and
+// items can be selected together (`selected`,
 // `onShiftClick`, for the worktrees pressed with Shift), and items can be nested under an item, which folds them (`nest`,
 // for the worktrees started from a worktree), and the active item scrolls into view when it changes. ⌘B is one of the
 // screen's shortcuts (lib/shortcuts): ⌥⌘B and ⇧⌘B are left to the browser. Only the items of the
@@ -65,6 +67,8 @@ export type SidebarItem = {
   description?: string;
   /** Gasho: a small mark at the right of the label (a spinner, for a session's work in the background). */
   mark?: React.ReactNode;
+  /** Gasho: the classes of a colored tile the icon is drawn on (its background), for a category of the settings. */
+  tile?: string;
   /** Gasho: wraps the item's button, for a session's context menu (the wrapper passes the button's props on). */
   wrap?: (button: React.ReactElement) => React.ReactNode;
   /**
@@ -160,6 +164,8 @@ export interface SidebarProps {
   activeId: string;
   onActiveChange: (id: string) => void;
   header?: React.ReactNode;
+  /** Gasho: what stays under the header, in the full sidebar only (the settings' title and search). */
+  subheader?: React.ReactNode;
   footer?: React.ReactNode;
   collapsed?: boolean;
   defaultCollapsed?: boolean;
@@ -491,7 +497,7 @@ type Part = "fixed" | "list";
 /** Gasho: the height the list keeps at least (px), for about 4 rows, or else the panel scrolls as one. */
 const LIST_MIN = 144;
 
-type PanelProps = Pick<SidebarProps, "sections" | "activeId" | "onActiveChange" | "header" | "footer" | "onPointerInside"> & {
+type PanelProps = Pick<SidebarProps, "sections" | "activeId" | "onActiveChange" | "header" | "subheader" | "footer" | "onPointerInside"> & {
   collapsed: boolean;
   onToggle?: () => void;
   onNavigate?: () => void;
@@ -502,6 +508,7 @@ function Panel({
   activeId,
   onActiveChange,
   header,
+  subheader,
   footer,
   onPointerInside,
   collapsed,
@@ -669,7 +676,15 @@ function Panel({
             className="pointer-events-none absolute inset-0 rounded-lg bg-neutral-900/[0.04] ring-1 ring-inset ring-neutral-900/25 dark:bg-white/[0.045] dark:ring-white/25"
           />
         )}
-        <span className="relative grid size-5 shrink-0 place-items-center [&>svg]:size-[18px]">{item.icon}</span>
+        {/* A tile is wider than an icon, into the padding: the label stays where the other items' labels are. */}
+        <span
+          className={cn(
+            "relative grid shrink-0 place-items-center",
+            item.tile ? cn("-mx-1 size-7 rounded-lg text-white [&>svg]:size-4", item.tile) : "size-5 [&>svg]:size-[18px]"
+          )}
+        >
+          {item.icon}
+        </span>
         <motion.span
           initial={false}
           animate={{ opacity: collapsed ? 0 : 1 }}
@@ -1067,6 +1082,7 @@ function Panel({
             {header}
           </div>
         )}
+        {subheader && !collapsed && <div className="shrink-0 px-2 pb-1">{subheader}</div>}
 
         {/* Gasho: the part that stays, and the list under it, which alone scrolls (or, `together`, the nav scrolls them
             as one). layoutScroll on both, for the items that slide to new places inside them, also while they scroll. */}

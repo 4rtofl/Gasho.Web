@@ -10,6 +10,7 @@ test("routes survive a round trip through the URL, including a session's panel a
     { name: "devices", section: "updates" },
     { name: "settings" },
     { name: "settings", plugin: "github-review" },
+    { name: "settings", category: "claude" },
     { name: "accounts" },
     { name: "beta" },
     { name: "session", machine: "m1", sessionId: "s/1" },
@@ -22,6 +23,7 @@ test("routes survive a round trip through the URL, including a session's panel a
   assert.deepEqual(parseHash("#/s/m/s/graph/a/b"), { name: "home" });
   assert.deepEqual(parseHash("#/s/m/s/wiki"), { name: "home" });
   assert.deepEqual(parseHash("#/settings/p/Bad_ID"), { name: "home" });
+  assert.deepEqual(parseHash("#/settings/Bad"), { name: "home" });
 });
 
 test("plugins' pages, panels and worktree screens keep their params in the query, sorted, and a bad plugin id goes home", () => {
@@ -103,6 +105,7 @@ test("a panel opened or closed, or a section scrolled to, stays on the page; ano
   assert.notEqual(pageOf({ ...page, params: { repo: "b" } }), pageOf(page));
   assert.equal(pageOf({ name: "devices", section: "updates" }), pageOf({ name: "devices" }));
   assert.notEqual(pageOf({ name: "settings" }), pageOf({ name: "plugins" }));
+  assert.notEqual(pageOf({ name: "settings", category: "notify" }), pageOf({ name: "settings", category: "display" }));
 });
 
 test("a page's own window is named after the page, and shows that page only, with its panels and other params", () => {

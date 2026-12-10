@@ -21,7 +21,7 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin } from "@/lib/accounts";
-import { PLUGIN_PAGE_POPOUT, showsBeta } from "@/lib/beta";
+import { PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -34,7 +34,8 @@ import { DESKTOP, useMediaQuery, useWindowWidth } from "@/lib/media";
 import { arrangeSessions, rememberSessions, reorderShown, useSavedOrder } from "@/lib/order";
 import { notInCatalog, updateCount } from "@/lib/plugin-catalog";
 import { openPopout, popout, showInGasho, showsHere } from "@/lib/popout";
-import { go, hrefOf, isOldGitHubLink, pageOf, parseHash, useRoute, type SessionPanel } from "@/lib/route";
+import { go, hrefOf, isOldGitHubLink, pageOf, parseHash, useRoute, type Route, type SessionPanel } from "@/lib/route";
+import { setSettingsQuery } from "@/lib/settings-categories";
 import { rememberParents, rememberWorktrees, useRememberedParents, useRememberedWorktrees } from "@/lib/remembered-worktrees";
 import {
   arrangeCategories,
@@ -106,6 +107,7 @@ import { PairView } from "@/views/pair";
 import { PluginsView } from "@/views/plugins";
 import { SessionState, SessionView } from "@/views/session";
 import { SettingsView } from "@/views/settings";
+import { SettingsNavView, SettingsSidebar } from "@/views/settings-nav";
 import { WorktreeView } from "@/views/worktree";
 
 /** Where this browser keeps the order the sidebar's worktrees were dragged into, and the repositories they are narrowed to. */
@@ -398,6 +400,25 @@ export function App() {
   const launchSession = useSessionLauncher();
   const [launchInitial, setLaunchInitial] = useState<LaunchInitial>();
   useReadWhileOpen(route.name === "session" ? route.machine : undefined, route.name === "session" ? route.sessionId : undefined);
+  // The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): on a computer, the sidebar lists
+  // the settings' categories while it is open, and its 「戻る」 goes back to the screen it was opened from. What was
+  // searched for there is let go once it is left.
+  const settingsSidebar = useBetaFeature(SETTINGS_SIDEBAR);
+  const inSettings = settingsSidebar && desktop && route.name === "settings";
+  // The sidebar taken away with the pointer in it (「設定」 was pressed there) never tells that the pointer left it: the
+  // order it held is let go, or it would stay held after the settings until the pointer went in and out again.
+  useEffect(() => {
+    if (!inSettings) return;
+    setHeldWorktreeOrder(undefined);
+    setHeldOrder(null);
+    setHeldWorktrees(null);
+  }, [inSettings]);
+  const openedFrom = useRef<Route>({ name: "home" });
+  useEffect(() => {
+    if (route.name === "settings") return;
+    openedFrom.current = route;
+    setSettingsQuery("");
+  }, [route]);
 
   if (auth === "checking") return <Centered>読み込み中…</Centered>;
   if (auth === "unreachable") return <Centered>Gasho サーバーにつながりません。再試行しています…</Centered>;
@@ -921,7 +942,9 @@ export function App() {
     // On an iPhone, the screen's edges are kept clear of its notch and status bar (--safe-*, index.css): the sidebar
     // keeps its own side, this the right and, below the sidebar's width, the left.
     <div className="flex h-dvh overflow-hidden bg-background pr-(--safe-right) pl-(--safe-left) text-foreground md:pl-0">
-      {!own && (
+      {own ? null : inSettings ? (
+        <SettingsSidebar onBack={() => go(openedFrom.current)} collapsed={collapsed} onCollapsedChange={setCollapsed} footer={<AccountsButton />} />
+      ) : (
         <Sidebar
           sections={sections}
           activeId={activeId}
@@ -1012,7 +1035,7 @@ export function App() {
             <PartBoundary what="この画面" resetKey={shown}>
               {route.name === "home" && <HomeView />}
               {route.name === "devices" && <DevicesView />}
-              {route.name === "settings" && <SettingsView />}
+              {route.name === "settings" && (settingsSidebar ? <SettingsNavView /> : <SettingsView />)}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
               {route.name === "accounts" && <AccountsView />}
