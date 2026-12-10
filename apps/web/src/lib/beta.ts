@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "attachment-thumbnails", "devices-cards"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "attachment-thumbnails", "settings-sidebar", "devices-cards"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -18,6 +18,9 @@ export const PLUGIN_PAGE_POPOUT = "plugin-page-popout";
 
 /** The images attached to a message, shown small in it in place of their chips (4rtofl/Gasho.Epic#328). */
 export const ATTACHMENT_THUMBNAILS = "attachment-thumbnails";
+
+/** The settings screen as the categories in the sidebar and the content of the one picked (4rtofl/Gasho.Epic#320). */
+export const SETTINGS_SIDEBAR = "settings-sidebar";
 
 /** The 端末 screen with the state of everything in a sentence at its top, and a card for each device (4rtofl/Gasho.Epic#337). */
 export const DEVICES_CARDS = "devices-cards";
