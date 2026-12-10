@@ -56,13 +56,14 @@ import { NotificationStack, type NotificationItem } from "@/components/ui/notifi
 import { MemoryMeters } from "@/components/memory-meters";
 import { CHART_BLUE, StatCard, TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { codexOffered, sessionAgent } from "@/lib/agents";
+import { NOTIFICATION_READ_ALL } from "@/lib/beta";
 import { updateTo } from "@/lib/daemon-update";
 import { branchLabel, formatCost, relativeTime, repoLabel, sessionLabel, waitingText } from "@/lib/format";
 import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
-import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState } from "@/lib/store";
+import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState, useBetaFeature } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -189,6 +190,7 @@ export function HomeView() {
     return list.length <= 2 ? list.join("、") : `${list.slice(0, 2).join("、")} ほか ${list.length - 2} 件`;
   };
   const unread = notifications.filter((n) => !n.read && notificationShown(n, machines, server?.homeNotificationKinds));
+  const readAll = useBetaFeature(NOTIFICATION_READ_ALL);
   const sent = useMemo(() => sentTrend(operations, sentAt, now), [operations, sentAt, now]);
   const tokens = useMemo(() => tokenTrend(rows, now), [rows, now]);
 
@@ -293,6 +295,8 @@ export function HomeView() {
               time: relativeTime(n.at, now),
             }))}
             onDismiss={(id) => markRead([id])}
+            // Only the ones listed: a kind the home does not show stays unread.
+            onDismissAll={readAll ? () => markRead(unread.map((n) => n.id)) : undefined}
             onSelect={(id) => {
               const n = unread.find((x) => x.id === id);
               if (!n) return;
