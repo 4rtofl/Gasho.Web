@@ -419,6 +419,7 @@ function PaletteBody({
             back={inInput ? { label: "置き場所を選び直す", run: () => toPlace(repoChip) } : undefined}
           />
         )}
+        {/* 16px on phones stops iOS zooming into the box, which would push the list out of the screen. */}
         {inInput ? (
           <input
             ref={inputRef}
@@ -444,7 +445,7 @@ function PaletteBody({
             autoCapitalize="none"
             autoCorrect="off"
             autoComplete="off"
-            className="h-9 min-w-[11.25rem] flex-1 bg-transparent font-mono text-[15px] text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground disabled:opacity-60"
+            className="h-9 min-w-[11.25rem] flex-1 bg-transparent font-mono text-[16px] text-foreground sm:text-[15px] outline-none placeholder:font-sans placeholder:text-muted-foreground disabled:opacity-60"
           />
         ) : (
           <span role="status" className="flex-1 text-muted-foreground">
@@ -515,9 +516,10 @@ function PaletteBody({
                       {ICONS[r.icon]}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-[13px] text-foreground", r.mono && "font-mono")}>
-                        {r.pre && <span className="text-muted-foreground">{r.pre}</span>}
-                        {r.main}
+                      {/* A long path loses the folders it is in first: the folder's own name stays. */}
+                      <span className={cn("flex min-w-0 text-[13px] text-foreground", r.mono && "font-mono")}>
+                        {r.pre && <span className="min-w-0 truncate text-muted-foreground">{r.pre}</span>}
+                        <span className={cn("truncate", r.pre && "max-w-full shrink-0")}>{r.main}</span>
                       </span>
                       {r.sub && (
                         <span className="block truncate text-xs text-muted-foreground" title={r.sub}>
