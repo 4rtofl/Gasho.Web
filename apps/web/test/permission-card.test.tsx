@@ -101,6 +101,42 @@ test("Claude's questions are answered once each has an option or words of one's 
   });
 });
 
+test("Claude's questions are a panel as the background work's: the heading with how many, rows chosen with the keys, and how many are answered", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub();
+  show(
+    request({
+      toolName: "AskUserQuestion",
+      questions: [
+        { question: "どの方式にしますか？", header: "方式", options: [{ label: "A 案", description: "今のまま" }, { label: "B 案" }] },
+        { question: "どれを足しますか？", header: "追加", multiSelect: true, options: [{ label: "テスト" }, { label: "文書" }] },
+      ],
+    }),
+  );
+  const panel = screen.getByRole("region", { name: "Claude からの質問" });
+  expect(panel.className).toContain("rounded-2xl");
+  expect(screen.getByLabelText("2 問").textContent).toBe("2");
+  expect(screen.getByText("いくつでも選べます")).toBeTruthy();
+  expect(screen.getByText("0 / 2 問に答えました")).toBeTruthy();
+
+  // The radio buttons and the checkboxes stay, hidden behind the numbered tiles: chosen with the keys too.
+  const a = screen.getByRole<HTMLInputElement>("radio", { name: /A 案/ });
+  a.focus();
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "B 案" }).checked).toBe(true);
+  expect(screen.getByText("1 / 2 問に答えました")).toBeTruthy();
+  await user.tab();
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "テスト" }));
+  await user.keyboard(" ");
+  expect(screen.getByText("2 / 2 問に答えました")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "答えずに止める" }));
+  expect(hub.commands().at(-1)).toMatchObject({ type: "permission.answer", permissionId: "perm-1", decision: "deny" });
+  await hub.answer({ ok: false, error: "止められませんでした。" });
+  expect(screen.getByText("止められませんでした。")).toBeTruthy();
+});
+
 test("words of one's own are sent with ⌘/Ctrl+Enter once every question has an answer, and Enter adds a line", async () => {
   const user = userEvent.setup();
   const hub = await connectHub();

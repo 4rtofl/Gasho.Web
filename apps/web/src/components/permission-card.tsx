@@ -4,11 +4,12 @@
 // them only with the answers, or the plan, so that "allow" alone would leave its dialog open.
 // A question that can no longer be answered from here (its hook timed out, or never reached gasho-daemon) is shown
 // with the way to answer it in the session's terminal instead; answered there, it leaves the list as the others do.
-import { ChevronRight, ClipboardList, ExternalLink, MessageCircleQuestion, ShieldAlert, SquareTerminal } from "lucide-react";
+import { Check, ChevronRight, ClipboardList, ExternalLink, MessageCircleQuestion, PenLine, ShieldAlert, SquareTerminal } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { AgentKind, AskedQuestion, MachineInfo, PermissionRequestInfo, QuestionAnswer, SessionCommand, SessionInfo } from "@gasho/protocol";
 import { CommandLine } from "@/components/command-line";
 import { MarkdownText } from "@/components/markdown";
+import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE, Panel, STOP } from "@/components/panel";
 import { AGENT_SPEAKER, sessionAgent } from "@/lib/agents";
 import { sendCommand } from "@/lib/store";
 import { composing } from "@/lib/text-input";
@@ -330,7 +331,7 @@ function answerOf(c: Choice): QuestionAnswer | undefined {
   return { picked: c.picked, ...(text ? { text } : {}) };
 }
 
-/** Claude's questions, each with its options and room to answer in one's own words, as in the terminal. */
+/** Claude's questions, each with its options and room to answer in one's own words, as in the terminal. Its look is that of the panel of the work running in the background (BackgroundTasks). */
 function QuestionCard({ machine, sessionId, request: r, questions, agent = "claude", keys, prefix = "" }: CardProps & { questions: AskedQuestion[] }) {
   const { sending, sent, error, send, disabled } = useAnswer(machine, sessionId, r.id);
   useCardKeys(keys, (key) => {
@@ -346,26 +347,30 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
   const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => ({ picked: [], other: false, text: "" })));
   const answers = questions.map((_, i) => answerOf(choices[i] ?? { picked: [], other: false, text: "" }));
   const complete = answers.every((a) => a !== undefined);
+  const answered = answers.filter((a) => a !== undefined).length;
   const update = (i: number, change: (c: Choice) => Choice) => setChoices((cs) => cs.map((c, j) => (j === i ? change(c) : c)));
   const answer = () => {
     if (!disabled && complete) void send("answer", { decision: "allow", answers: answers.filter((a) => a !== undefined) });
   };
+  const title = `${prefix}${AGENT_SPEAKER[agent]} からの質問`;
 
   return (
-    <div className={cn(CARD, "border-sky-500/40")}>
-      <div className="flex items-center gap-2 px-3 pt-2.5 text-xs text-sky-300">
-        <MessageCircleQuestion className="size-4 shrink-0 text-sky-400" />
-        {prefix}
-        {AGENT_SPEAKER[agent]} からの質問
+    <Panel aria-label={title}>
+      <div className={PANEL_HEAD}>
+        <MessageCircleQuestion aria-hidden className="size-3.5 shrink-0 text-sky-400" />
+        <h2 className={PANEL_TITLE}>{title}</h2>
+        <span aria-label={`${questions.length} 問`} className={PANEL_COUNT}>
+          {questions.length}
+        </span>
       </div>
       {r.answerAsMessage && (
-        <p className="px-3 pt-1 text-xs text-muted-foreground">
+        <p className="px-3.5 pb-1 text-[12px] text-neutral-500">
           この質問には、Gasho から直接は答えられません。答えると、端末の質問を閉じてから、答えを次の発言として Claude に送ります。
         </p>
       )}
       <div
         ref={options}
-        className="max-h-[45vh] space-y-4 overflow-y-auto px-3 pt-2"
+        className="max-h-[45vh] min-h-0 space-y-2 overflow-y-auto overscroll-contain px-1.5 pb-1.5"
         onKeyDown={(e) => {
           // Enter on an option sends the answers, as the button does.
           if (keys && e.key === "Enter" && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) {
@@ -385,32 +390,50 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
           />
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2 px-3 pt-3 pb-2.5">
-        <button
-          type="button"
-          disabled={disabled || !complete}
-          title={complete ? undefined : "すべての質問に答えてください"}
-          onClick={answer}
-          className={PRIMARY}
-        >
-          {sending === "answer" ? "送信中…" : "回答する"}
-        </button>
+      <div className="flex shrink-0 items-center gap-2 border-t border-white/[0.06] py-1.5 pr-1.5 pl-3.5">
+        <span className={cn("min-w-0 flex-1 truncate text-[12px]", error ? "text-red-400" : sent ? "text-sky-300" : "text-neutral-500")} title={error}>
+          {error ?? (sent ? "送りました" : `${answered} / ${questions.length} 問に答えました`)}
+        </span>
         <button
           type="button"
           disabled={disabled}
           onClick={() => void send("stop", { decision: "deny" })}
           title={agent === "claude" ? "質問に答えずに、Claude の作業を止めます。Claude は次の指示を待ちます" : `質問に答えずに、${AGENT_SPEAKER[agent]} に返します`}
-          className={QUIET}
+          className={cn(STOP, "text-neutral-500")}
         >
           {sending === "stop" ? "送信中…" : "答えずに止める"}
         </button>
-        {sent && <span className="text-xs text-muted-foreground">送りました</span>}
-        {error && <span className="text-xs text-red-400">{error}</span>}
+        <button
+          type="button"
+          disabled={disabled || !complete}
+          title={complete ? undefined : "すべての質問に答えてください"}
+          onClick={answer}
+          className="h-8 shrink-0 rounded-lg bg-neutral-100 px-3 text-[12.5px] font-medium text-neutral-900 outline-none transition-colors duration-150 hover:bg-white focus-visible:ring-2 focus-visible:ring-white/40 disabled:opacity-40 disabled:hover:bg-neutral-100"
+        >
+          {sending === "answer" ? "送信中…" : "回答する"}
+        </button>
       </div>
-    </div>
+    </Panel>
   );
 }
 
+/** A question's tile: quiet, or sky with a ✓ when what it stands for is chosen. */
+const tile = (on: boolean) => (on ? "bg-sky-500/15 text-sky-300 ring-sky-400/30" : "bg-white/[0.05] text-neutral-400 ring-white/[0.06]");
+/**
+ * An option's row, which holds its radio button or checkbox: laid over the whole row, unseen (the tile shows what it
+ * says, and a ring the focus on it), so that a click anywhere on the row is on it.
+ */
+const OPTION_ROW = cn(
+  PANEL_ROW,
+  "relative outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/30",
+);
+/** A radio button or a checkbox laid, unseen, over the row or the tile that shows it. */
+const UNSEEN = "absolute inset-0 m-0 size-full cursor-pointer appearance-none rounded-[inherit] opacity-0 disabled:cursor-default";
+
+/**
+ * One question, in rows as the background work's: each option with its number in a tile (round for a question that
+ * takes one, square for one that takes several), a ✓ when chosen; and a row to answer in one's own words.
+ */
 function QuestionField({
   question: q,
   choice,
@@ -441,39 +464,42 @@ function QuestionField({
 
   return (
     <fieldset disabled={disabled} className="min-w-0">
-      <legend className="w-full">
-        {q.header && <span className="mb-1 inline-block rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">{q.header}</span>}
-        <span className="block whitespace-pre-wrap break-words font-medium text-foreground">{q.question}</span>
-        {multi && <span className="mt-0.5 block text-[11px] text-muted-foreground">いくつでも選べます</span>}
+      <legend className="w-full px-2 pt-2 pb-1">
+        {q.header && <span className="inline-block rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">{q.header}</span>}
+        <span className="mt-1 block whitespace-pre-wrap break-words text-[13.5px] font-medium text-neutral-100">{q.question}</span>
+        {multi && <span className="block text-[11.5px] text-neutral-500">いくつでも選べます</span>}
       </legend>
-      <div className="mt-2 space-y-1.5">
+      <ul>
         {q.options.map((o, k) => {
           const on = choice.picked.includes(k);
           return (
-            <label
-              key={k}
-              className={cn(
-                "flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2",
-                on ? "border-sky-400/60 bg-sky-500/10" : "border-border hover:border-border-hover",
-              )}
-            >
-              <input type={type} name={name} checked={on} onChange={() => pick(k)} className="mt-0.5 size-4 shrink-0 accent-sky-400" />
-              <span className="min-w-0">
-                <span className="block break-words text-foreground">{o.label}</span>
-                {o.description && <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs text-muted-foreground">{o.description}</span>}
-              </span>
-            </label>
+            <li key={k}>
+              {/* The title and the description wrap, unlike the background work's: a long one is still read on a phone. */}
+              <label className={cn(OPTION_ROW, on ? "bg-white/[0.06]" : "[@media(hover:hover)]:hover:bg-white/[0.04]")}>
+                <input type={type} name={name} checked={on} onChange={() => pick(k)} className={UNSEEN} />
+                <span aria-hidden className={cn(PANEL_TILE, multi ? "rounded-lg" : "rounded-full", "text-[12px] font-medium tabular-nums", tile(on))}>
+                  {on ? <Check className="size-4" /> : k + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn(PANEL_ROW_TITLE, "break-words")}>{o.label}</span>
+                  {o.description && <span className={cn(PANEL_ROW_NOTE, "whitespace-pre-wrap break-words")}>{o.description}</span>}
+                </span>
+              </label>
+            </li>
           );
         })}
-        <div className={cn("flex items-start gap-2.5 rounded-lg border px-2.5 py-1.5", choice.other ? "border-sky-400/60 bg-sky-500/10" : "border-border")}>
-          <input
-            type={type}
-            name={name}
-            checked={choice.other}
-            aria-label="その他（自分の言葉で答える）"
-            onChange={(e) => chooseOther(multi ? e.currentTarget.checked : true)}
-            className="mt-2 size-4 shrink-0 accent-sky-400"
-          />
+        <li className={cn(PANEL_ROW, "items-start", choice.other && "bg-white/[0.06]")}>
+          <label className={cn(PANEL_TILE, "relative has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/30", tile(choice.other))}>
+            <input
+              type={type}
+              name={name}
+              checked={choice.other}
+              aria-label="その他（自分の言葉で答える）"
+              onChange={(e) => chooseOther(multi ? e.currentTarget.checked : true)}
+              className={UNSEEN}
+            />
+            <PenLine aria-hidden className="size-4" />
+          </label>
           {/* One line, growing with what is written (where the browser can); writing in it chooses it. */}
           <textarea
             rows={1}
@@ -485,12 +511,12 @@ function QuestionField({
               onChange((c) => ({ ...c, text, ...(text.trim() ? { other: true, picked: multi ? c.picked : [] } : {}) }));
             }}
             onKeyDown={sendOnModEnter(onSubmit)}
-            className={cn(FIELD, "max-h-40 min-h-8 resize-none [field-sizing:content]")}
+            className="max-h-40 min-h-8 min-w-0 flex-1 resize-none rounded-lg bg-black/30 px-2.5 py-1.5 text-[13.5px] text-neutral-100 ring-1 ring-white/[0.08] outline-none [field-sizing:content] placeholder:text-neutral-500 focus:ring-white/20 disabled:opacity-50"
           />
-        </div>
-      </div>
+        </li>
+      </ul>
       {preview && (
-        <pre className="mt-2 max-h-60 overflow-auto rounded-md bg-black/30 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/80">{preview}</pre>
+        <pre className="mx-2 mt-1 max-h-60 overflow-auto rounded-md bg-black/30 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-neutral-300">{preview}</pre>
       )}
     </fieldset>
   );
