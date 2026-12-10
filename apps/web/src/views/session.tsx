@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
+import { ArrowLeft, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
@@ -14,6 +14,7 @@ import { type Paging, SessionPages } from "@/components/session-pages";
 import { Pondering } from "@/components/pondering";
 import { type ReplyCards, Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
+import { accountName, otherAccount } from "@/lib/accounts";
 import { adjustsEffort, AGENT_SPEAKER, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
 import {
   branchLabel,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/pending";
 import { go, type SessionPanel } from "@/lib/route";
 import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-header";
+import { useAccountPicking } from "@/lib/session-launch";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
 import { AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
@@ -108,6 +110,7 @@ export function SessionView({
   const selectable = useAnswerSelectionParts();
   const paging = useBetaFeature(SESSION_PAGING);
   const cardsOn = useBetaFeature(AI_RESPONSE_CARDS);
+  const picking = useAccountPicking();
   const key = transcriptKey(machine, sessionId);
   const total = t?.total ?? 0;
   const totalNow = useRef(total);
@@ -142,6 +145,7 @@ export function SessionView({
   const open = (p: SessionPanel) => go({ name: "session", machine, sessionId, panel: p }, { replace: panel !== undefined });
 
   const cost = formatCost(s.costUSD);
+  const account = otherAccount(m, s, picking);
   // A folder that is not a repository but holds several shows "複数のリポジトリ…" and "ブランチ…"; one that holds
   // exactly one shows that repository as if the session worked in it.
   const several = s.repos && s.repos.length >= 2 ? s.repos : undefined;
@@ -191,6 +195,12 @@ export function SessionView({
                 <span className="truncate">
                   {m.name} · {s.cwd}
                 </span>
+                {account && (
+                  <span className="flex min-w-0 shrink-0 items-center gap-1" title="このセッションのアカウント（既定でないもの）">
+                    <CircleUserRound className="size-3 shrink-0" />
+                    <span className="max-w-56 truncate">{accountName(account)}</span>
+                  </span>
+                )}
               </p>
             </div>
             <div className="hidden md:flex">

@@ -1,8 +1,11 @@
 // Which agent runs a session: the agent's icon beside the session's name.
 // Paths: the Claude mark from simple-icons (CC0), the Codex mark from @lobehub/icons (MIT). Antigravity's is a stand-in
 // of Gasho's own (its initial on a rounded square): its official logo is not used until its trademark and license are
-// checked. The apps use the same color and shape.
-import type { AgentKind } from "@gasho/protocol";
+// checked. The apps use the same color and shape. Beside it, the account the session runs with when it is not its agent's
+// default (the Beta feature session-accounts).
+import { CircleUserRound } from "lucide-react";
+import type { AgentAccount, AgentKind } from "@gasho/protocol";
+import { accountName } from "@/lib/accounts";
 import { AGENT_NAME } from "@/lib/agents";
 import { cn } from "@/lib/utils";
 
@@ -41,5 +44,15 @@ export function AgentMark({ agent, className }: { agent: AgentKind; className?: 
       <path d={path} />
       {inner && <path d={inner} fill="#fff" />}
     </svg>
+  );
+}
+
+/** The account a session runs with, when it is not its agent's default (otherAccount): named on hover. */
+export function AccountMark({ account }: { account: AgentAccount }) {
+  const label = `アカウント：${accountName(account)}`;
+  return (
+    <CircleUserRound role="img" aria-label={label} className="size-3.5 shrink-0 text-muted-foreground">
+      <title>{label}</title>
+    </CircleUserRound>
   );
 }

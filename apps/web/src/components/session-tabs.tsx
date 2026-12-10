@@ -11,19 +11,20 @@ import { motion } from "framer-motion";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentKind, MachineInfo, SessionInfo } from "@gasho/protocol";
-import { AgentMark } from "@/components/agent-mark";
+import { AccountMark, AgentMark } from "@/components/agent-mark";
 import { LaunchMenu } from "@/components/launch-menu";
 import { OutsideSessions } from "@/components/outside-sessions";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { SessionHistory } from "@/components/session-history";
 import { removeSession, SessionContextMenu, sessionActionsUnavailable, type SessionActionRequest } from "@/components/session-menu";
 import { StatusDot } from "@/components/status-badge";
+import { accountName, otherAccount } from "@/lib/accounts";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
 import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { arrangeTabs, rememberSessions, sameOrder, useSavedOrder } from "@/lib/order";
 import { go, type WorktreeView } from "@/lib/route";
-import { useSessionLauncher } from "@/lib/session-launch";
+import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable } from "@/lib/sortable";
@@ -57,16 +58,16 @@ export function useWorktreeLaunch(worktree: WorktreeSessions, onAskTrust: (initi
     };
   }, []);
   const canLaunch = machine.connected && machine.canLaunch === true;
-  /** `agent`: the one picked from the menu of the "＋"; else the default one. */
-  const launch = async (agent: AgentKind = launchAgentFor(machine, defaultAgent)) => {
+  /** `agent`, `account`: those picked from the menu of the "＋"; else the default agent, with its default account. */
+  const launch = async (agent: AgentKind = launchAgentFor(machine, defaultAgent), account?: string) => {
     if (!canLaunch || launching) return;
     setLaunching(true);
     setError(undefined);
-    const r = await launchSession(machine.id, { cwd: worktree.path, agent });
+    const r = await launchSession(machine.id, { cwd: worktree.path, agent, account });
     if (!shown.current) return;
     setLaunching(false);
     if (!r.ok || !r.sessionId) {
-      if (r.needsTrust) onAskTrust({ machine: machine.id, folder: worktree.path, trust: r.trustWarnings ?? [], agent });
+      if (r.needsTrust) onAskTrust({ machine: machine.id, folder: worktree.path, trust: r.trustWarnings ?? [], agent, account });
       else setError(r.error ?? "起動できませんでした。");
       return;
     }
@@ -108,6 +109,7 @@ export function SessionTabs({
     homeKinds: s.server?.homeNotificationKinds,
   }));
   const unread = unreadSessions(notifications, homeKinds);
+  const picking = useAccountPicking();
   // The tabs in the order dragged into, if any. Put back in the order the sessions started, nothing is kept.
   const started = sessions.map((s) => s.sessionId);
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
@@ -140,6 +142,7 @@ export function SessionTabs({
               if (!s) return null;
               const open = s.sessionId === current;
               const p = sort.item(id);
+              const account = otherAccount(machine, s, picking);
               return (
                 <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction}>
                   {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
@@ -167,11 +170,12 @@ export function SessionTabs({
                         if (!open) go({ name: "session", machine: machine.id, sessionId: s.sessionId });
                       }}
                       aria-current={open ? "page" : undefined}
-                      title={sessionLabel(s)}
+                      title={account ? `${sessionLabel(s)}（${accountName(account)}）` : sessionLabel(s)}
                       className="flex h-full min-w-0 items-center gap-2 pr-1 pl-2.5"
                     >
                       <StatusDot {...sessionDot(machine, s, unread)} />
                       {marks && <AgentMark agent={sessionAgent(s)} />}
+                      {account && <AccountMark account={account} />}
                       <span className="truncate">{sessionLabel(s)}</span>
                       {/* Work Claude started that runs on in the background (listed above the chat box, where it can be stopped). */}
                       {machine.connected && s.background?.length ? (
@@ -190,7 +194,7 @@ export function SessionTabs({
               );
             })}
           {!hidden && (
-            <LaunchMenu machine={machine} onPick={(agent) => void launch(agent)}>
+            <LaunchMenu machine={machine} onPick={(agent, account) => void launch(agent, account)}>
               <button
                 type="button"
                 onClick={() => void launch()}

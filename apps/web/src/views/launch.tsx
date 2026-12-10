@@ -8,11 +8,12 @@ import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { AgentKind } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { accountField, accountName, pickableAccounts } from "@/lib/accounts";
 import { AGENT_NAME, agentProblem, agentUsable, launchAgentFor, offersChoice, otherAgentsOffered } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { childPath, CLONE_WAIT_MS, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "@/lib/folders";
 import { go } from "@/lib/route";
-import { useSessionLauncher } from "@/lib/session-launch";
+import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
 import { daemonAtLeast } from "@/lib/sessions";
 import { sendCommand, useAppState } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
@@ -39,6 +40,8 @@ export interface LaunchInitial {
   trust?: string[];
   /** The agent it tried to start. */
   agent?: AgentKind;
+  /** …and the account, when one other than the agent's default was picked. */
+  account?: string;
 }
 
 function Description() {
@@ -91,6 +94,16 @@ function LaunchForm({
     : pickedAgent !== undefined && !agentUsable(machine, pickedAgent)
       ? "claude"
       : (pickedAgent ?? launchAgentFor(machine, server?.defaultAgent));
+  // The account picked here, for the working server and the agent it was picked for (the Beta feature
+  // session-accounts); else the agent's default one. Where it cannot be picked, nothing is said and the default is used.
+  const picking = useAccountPicking();
+  const accountChoices = machine ? pickableAccounts(machine, agent, picking) : [];
+  const [pickedAccount, setPickedAccount] = useState(initial?.account ? { machine: initial.machine, agent: initial.agent ?? "claude", id: initial.account } : undefined);
+  const defaultAccount = accountChoices.find((a) => a.default)?.id;
+  const account =
+    pickedAccount && pickedAccount.machine === machine?.id && pickedAccount.agent === agent && accountChoices.some((a) => a.id === pickedAccount.id)
+      ? pickedAccount.id
+      : (defaultAccount ?? accountChoices[0]?.id);
   // gasho-daemon 0.10.0 makes folders, clones, and answers Claude Code's question whether to trust a folder.
   const canMake = machine !== undefined && daemonAtLeast(machine, 0, 10);
   // Folders made here, per working server: offered until the working server lists them itself (once they are trusted).
@@ -156,7 +169,7 @@ function LaunchForm({
     setBusy(true);
     setError(undefined);
     setTrustAsk(undefined);
-    const r = await launchSession(machine.id, { cwd: dir, name: name.trim() || undefined, trust, agent });
+    const r = await launchSession(machine.id, { cwd: dir, name: name.trim() || undefined, trust, agent, ...accountField(account, defaultAccount) });
     setBusy(false);
     if (!r.ok || !r.sessionId) {
       if (r.needsTrust) setTrustAsk({ machine: machine.id, cwd: dir, warnings: r.trustWarnings ?? [] });
@@ -336,6 +349,27 @@ function LaunchForm({
                   )
                 );
               })}
+            </label>
+          )}
+
+          {machine && accountChoices.length > 0 && (
+            <label className="block space-y-1.5">
+              <span className="text-xs text-muted-foreground">アカウント</span>
+              <select
+                value={account}
+                disabled={pending}
+                onChange={(e) => {
+                  setPickedAccount({ machine: machine.id, agent, id: e.target.value });
+                  setError(undefined);
+                }}
+                className={field}
+              >
+                {accountChoices.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.default ? `${accountName(a)}（既定）` : accountName(a)}
+                  </option>
+                ))}
+              </select>
             </label>
           )}
 
