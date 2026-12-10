@@ -126,6 +126,34 @@ test("calls in a row, opened, are a timeline: each call's icon says whether it r
   expect(step("/repo/a.ts").querySelector("details")!.open).toBe(true);
 });
 
+test("a call whose result has not come stays running past Claude Code's notes, and stops at Claude's reply or the person's words", async () => {
+  const user = userEvent.setup();
+  const notice = said("system", "バックグラウンドのタスク「npm run dev」が終わりました");
+  const calls = entry("assistant", [call("c1", "Read", { file_path: "/repo/a.ts" }), call("c2", "Bash", { command: "npm test" })]);
+  const draw = (entries: TranscriptEntry[]) => <Transcript state={loaded([said("user", "テストを流して"), ...entries])} working onLoadOlder={() => {}} />;
+  const { rerender } = render(draw([calls, result("c1", "中身"), notice]));
+  await user.click(fold("ツール 2 回").querySelector("summary")!);
+  const step = (text: string) => screen.getAllByText(text).map((e) => e.closest("li")).find(Boolean)!;
+  const stateOf = (text: string) => within(step(text).querySelector("summary")!).getByRole("img").getAttribute("aria-label");
+
+  // A notice written while the call waits does not end it, nor does a command's note.
+  expect(screen.getByText("バックグラウンドのタスク「npm run dev」が終わりました")).toBeTruthy();
+  expect(stateOf("npm test")).toBe("実行中");
+  rerender(draw([calls, result("c1", "中身"), notice, said("system", "/model を Opus に変えました")]));
+  expect(stateOf("npm test")).toBe("実行中");
+
+  // Its result comes after them.
+  rerender(draw([calls, result("c1", "中身"), notice, result("c2", "通りました")]));
+  expect(stateOf("npm test")).toBe("成功");
+
+  // Without its result, Claude's next reply or the person's words end it, as before.
+  rerender(draw([calls, result("c1", "中身"), notice, said("assistant", "続けます。")]));
+  expect(stateOf("npm test")).toBe("結果なし");
+  rerender(draw([calls, result("c1", "中身"), notice, said("user", "止めて")]));
+  expect(stateOf("npm test")).toBe("結果なし");
+  expect(stateOf("/repo/a.ts")).toBe("成功");
+});
+
 test("a result whose call is on an older page is shown on its own, and a call without its result says so", () => {
   render(
     <Transcript

@@ -64,15 +64,17 @@ const ToolResults = createContext<ToolResultsOf>({
 
 /**
  * …and the state of each call. One without its result is running while the session is at its work (`working`) and
- * nothing was written after it: Claude writes nothing while it waits for a result, so a call that something was written
- * after has stopped without one (it was interrupted, or the session ended), as all of them have once the work is over.
+ * neither Claude nor the person wrote after it: Claude writes nothing while it waits for a result, so a call that a
+ * reply or the person's words (or the mark of an interruption) came after has stopped without one (it was interrupted,
+ * or the session ended), as all of them have once the work is over. Claude Code's notes (system entries: a notice that
+ * background work ended, a command's note) are written while a call waits too, and do not end it.
  */
 function toolResultsOf(entries: readonly TranscriptEntry[], working = false): ToolResultsOf {
   const calls = new Set<string>();
   const results = new Map<string, ToolResult>();
   let open = new Set<string>();
   for (const e of entries) {
-    if (!e.isSidechain && e.blocks.some((b) => b.type === "text" || b.type === "image")) open = new Set();
+    if (!e.isSidechain && e.role !== "system" && e.blocks.some((b) => b.type === "text" || b.type === "image")) open = new Set();
     for (const b of e.blocks) {
       if (b.type === "tool_use" && b.id) {
         calls.add(b.id);
