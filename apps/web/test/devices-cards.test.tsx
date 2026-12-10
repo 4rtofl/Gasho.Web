@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { BetaFeature, DeviceInfo, LatestVersions, MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { DEVICES_CARDS } from "@/lib/beta";
+import { machinePart, markOf, summarize, type Part } from "@/lib/devices-cards";
 import { DevicesView } from "@/views/devices";
 import { connectHub, machine, type Hub } from "./hub";
 
@@ -143,6 +144,19 @@ test("a card says something only when something is to be done about it, and the 
   await hub.say({ type: "machine", machine: linux({ daemonVersion: "0.22.0", update: { canUpdate: true } }) });
   expect(within(top()).getByText("Claude Code にログインしていません")).toBeTruthy();
   expect(within(top()).getByText("Out で Claude Code を使えません")).toBeTruthy();
+});
+
+test("one 「すべて更新」 gave up waiting on is told of as not updated until it runs the version it was updated to", () => {
+  const failure = "0.22.0 への更新が10分たっても終わらないので、待たずに次に進みました。";
+  const now = Date.now();
+  const title = (part: Part) => summarize({ parts: [part], connected: true, latest, logins: [], dbFailing: false, ahead: false, now }).title;
+  const before = machinePart(linux(), { latest, now, to: "0.22.0", started: "0.22.0", failure });
+  expect(markOf(before, false)).toEqual({ kind: "failed" });
+  expect(title(before)).toBe("0.22.0 にできなかったものがあります");
+  // Its update was done later, while the screen was open.
+  const after = machinePart(linux({ daemonVersion: "0.22.0" }), { latest, now, started: "0.22.0", failure });
+  expect(markOf(after, false)).toEqual({ kind: "done" });
+  expect(title(after)).toBe("0.22.0 に更新しました");
 });
 
 test("a card's 「…」 takes it back to its previous version, renames it and revokes its registration; a browser's renames and revokes", async () => {

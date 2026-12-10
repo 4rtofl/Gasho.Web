@@ -59,6 +59,12 @@ const doneAt = (labels: Record<string, string>, step: string): number => {
 /** Whether `version` is newer than the one running: the update to it is still to be done. */
 const stillNewer = (version: string, running: string | undefined) => running === undefined || compareVersions(version, running) > 0;
 
+/**
+ * Whether a part 「すべて更新」 gave up on is still left behind: not once it runs the version this tab updated it to,
+ * with none newer to update it to (the run stops waiting after a while, and the update may be done later).
+ */
+const behind = (o: { to?: string; started?: string }, running: string | undefined): boolean => o.to !== undefined || o.started !== running;
+
 /** A working server's gasho-daemon. `to`: what 「すべて更新」 updates it to; `started`: what this tab updated it to; `failure`: why 「すべて更新」 gave up on it. */
 export function machinePart(m: MachineInfo, o: { latest: LatestVersions | undefined; now: number; to?: string; started?: string; failure?: string }): Part {
   const u = m.update;
@@ -72,7 +78,7 @@ export function machinePart(m: MachineInfo, o: { latest: LatestVersions | undefi
   }
   if (m.connected && !part.updating) {
     const failed = u?.failed;
-    if (o.failure) part.notUpdated = { version: o.to, how: "run" };
+    if (o.failure && behind(o, m.daemonVersion)) part.notUpdated = { version: o.to, how: "run" };
     else if (failed && stillNewer(failed.version, m.daemonVersion)) part.notUpdated = { version: failed.version, how: "failed" };
     else if (u?.rolledBack && stillNewer(u.rolledBack.from, m.daemonVersion)) part.notUpdated = { version: u.rolledBack.from, how: "rolledBack" };
     if ((!u || needsReinstall(m, o.latest) || !u.canUpdate) && newerPublished(m, o.latest)) part.manual = o.latest?.daemon;
@@ -96,7 +102,7 @@ export function hubPart(
     if (!o.connected && o.now - progress.at > HUB_RESTART_SLOW_MS) part.lost = "restart";
   }
   if (o.connected && server && u && !part.updating) {
-    if (o.failure) part.notUpdated = { version: o.to, how: "run" };
+    if (o.failure && behind(o, server.version)) part.notUpdated = { version: o.to, how: "run" };
     else if (u.failed && stillNewer(u.failed.version, server.version)) part.notUpdated = { version: u.failed.version, how: "failed" };
     else if (u.rolledBack && stillNewer(u.rolledBack.from, server.version)) part.notUpdated = { version: u.rolledBack.from, how: "rolledBack" };
     if (!u.canUpdate && hubNewerPublished(server, o.latest)) part.manual = o.latest?.hub;
@@ -122,7 +128,7 @@ export function webPart(
     part.lost = "down";
   }
   if (reachable && !part.updating) {
-    if (o.failure) part.notUpdated = { version: o.to, how: "run" };
+    if (o.failure && behind(o, info.version)) part.notUpdated = { version: o.to, how: "run" };
     else if (info.failed && stillNewer(info.failed.version, info.version)) part.notUpdated = { version: info.failed.version, how: "failed" };
     else if (info.rolledBack && stillNewer(info.rolledBack.from, info.version)) part.notUpdated = { version: info.rolledBack.from, how: "rolledBack" };
     if (!info.canUpdate && webNewerPublished(info)) part.manual = info.latest?.version;
