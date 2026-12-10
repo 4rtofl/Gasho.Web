@@ -1,6 +1,6 @@
 // The menu of a "＋" that starts a session at once: a right-click (a long press on a touch screen) picks the agent for this
-// session, and leaves the default agent as it is; where the person picks accounts (the Beta feature session-accounts),
-// also another account of the agent. Where only Claude Code with its default account is offered, the "＋" has no menu.
+// session, and leaves the default agent as it is; where the person picks accounts (the Beta features session-accounts
+// and codex-account-servers), also another account of the agent. Where only Claude Code with its default account is offered, the "＋" has no menu.
 import type { AgentKind, MachineInfo } from "@gasho/protocol";
 import { ContextMenu } from "radix-ui";
 import type { ReactElement } from "react";

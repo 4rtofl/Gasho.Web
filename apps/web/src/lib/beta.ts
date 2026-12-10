@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -45,6 +45,12 @@ export const DEVICES_CARDS = "devices-cards";
 
 /** A session of Claude Code started, forked or opened again with an account picked for it (4rtofl/Gasho.Epic#498). */
 export const SESSION_ACCOUNTS = "session-accounts";
+
+/**
+ * …and of Codex, whose app-server runs for each account, so that switching its default stops no turn
+ * (4rtofl/Gasho.Epic#499).
+ */
+export const CODEX_ACCOUNT_SERVERS = "codex-account-servers";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

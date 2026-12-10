@@ -9,7 +9,7 @@ import { LaunchMenu } from "@/components/launch-menu";
 import { SessionActionDialog } from "@/components/session-menu";
 import { SessionHistory } from "@/components/session-history";
 import { SessionTabs } from "@/components/session-tabs";
-import { SESSION_ACCOUNTS } from "@/lib/beta";
+import { CODEX_ACCOUNT_SERVERS, SESSION_ACCOUNTS } from "@/lib/beta";
 import { worktreesByLastUse } from "@/lib/sessions";
 import { LaunchPanel } from "@/views/launch";
 import { SessionView } from "@/views/session";
@@ -175,4 +175,51 @@ test("an account that sessions run with is logged out only once the person has s
   expect(hub.commands().at(-1)).toMatchObject({ type: "account.logout", account: "a1", force: true });
   await hub.answer({ ok: true });
   expect(within(claude).getByText("work@example.com をログアウトしました。")).toBeTruthy();
+});
+
+// Codex's accounts (the Beta feature codex-account-servers, 4rtofl/Gasho.Epic#499): one app-server per account.
+const codexOn = (hub: Hub) =>
+  hub.say({
+    type: "beta",
+    beta: { channel: "beta", features: [feature, { ...feature, id: CODEX_ACCOUNT_SERVERS, epic: "4rtofl/Gasho.Epic#499" }], concluded: [] },
+  });
+const codexHome: AgentAccount = { id: "home", status: "available", email: "me@example.com", default: true };
+const codexWork: AgentAccount = { id: "c1", status: "available", email: "team@example.com", default: false };
+const withCodex = (extra: Partial<MachineInfo> = {}) =>
+  linux({
+    agents: { codex: { status: "available", version: "0.170.0", canLaunch: true, operations: ["fork"] } },
+    canPickCodexAccount: true,
+    accounts: { claude: { accounts: [home, work] }, codex: { accounts: [codexHome, codexWork] } },
+    ...extra,
+  });
+
+test("a session of Codex picks its account only with codex-account-servers and gasho-daemon's canPickCodexAccount", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [withCodex()] });
+  await featureOn(hub);
+  render(<LaunchPanel onClose={() => {}} />);
+  await user.selectOptions(screen.getByRole("combobox", { name: "エージェント" }), "codex");
+  expect(screen.queryByRole("combobox", { name: "アカウント" })).toBeNull();
+  await codexOn(hub);
+  const picker = screen.getByRole<HTMLSelectElement>("combobox", { name: "アカウント" });
+  expect([...picker.options].map((o) => o.text)).toEqual(["me@example.com（既定）", "team@example.com"]);
+  await hub.say({ type: "machine", machine: withCodex({ canPickCodexAccount: undefined }) });
+  expect(screen.queryByRole("combobox", { name: "アカウント" })).toBeNull();
+  await hub.say({ type: "machine", machine: withCodex() });
+  await user.selectOptions(screen.getByRole("combobox", { name: "アカウント" }), "c1");
+  await user.click(screen.getByRole("button", { name: "起動する" }));
+  expect(hub.commands().at(-1)).toMatchObject({ type: "session.launch", agent: "codex", account: "c1" });
+});
+
+test("where Codex runs an app-server per account, switching its default asks nothing about turns", async () => {
+  const user = userEvent.setup();
+  const busy = session("busy", { agent: "codex", status: "busy" });
+  const hub = await connectHub({ machines: [withCodex({ sessions: [busy] })] });
+  render(<AccountsPanel />);
+  const codex = screen.getByRole("group", { name: "Codex" });
+  await user.click(within(within(codex).getByRole("listitem", { name: "team@example.com" })).getByRole("button", { name: "既定にする" }));
+  expect(within(codex).queryByRole("alert")).toBeNull();
+  expect(hub.commands().at(-1)).toMatchObject({ type: "account.default.set", agent: "codex", account: "c1" });
+  await hub.answer({ ok: true, stoppedTurns: 0 });
+  expect(within(codex).getByText("team@example.com に切り替えました。新しく始めるセッションから使います。")).toBeTruthy();
 });

@@ -181,7 +181,8 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
   const input = useRef<HTMLInputElement>(null);
   const problem = nameProblem(name);
   const unchanged = !fork && name.trim() === current;
-  // A fork runs with the session's account unless another is picked (the Beta feature session-accounts).
+  // A fork runs with the session's account unless another is picked (the Beta features session-accounts and
+  // codex-account-servers).
   const picking = useAccountPicking();
   const accounts = fork ? pickableAccounts(machine, sessionAgent(session), picking) : [];
   const own = session.account ?? accounts.find((a) => a.default)?.id;

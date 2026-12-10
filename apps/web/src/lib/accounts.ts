@@ -48,7 +48,8 @@ export const agentAccounts = (m: MachineInfo, agent: AccountAgent): AgentAccount
 
 /**
  * The agents whose accounts the screen lets the person pick for a session (session.launch, session.fork and
- * session.resume's `account`), as the Beta features say: session-accounts for Claude Code's.
+ * session.resume's `account`), as the Beta features say: session-accounts for Claude Code's, codex-account-servers for
+ * Codex's.
  */
 export type AccountPicking = Partial<Record<AccountAgent, boolean>>;
 
@@ -87,9 +88,11 @@ export function otherAccount(m: MachineInfo, s: SessionInfo, picking: AccountPic
 
 /**
  * The turns of Codex that switching its default account stops (its app-server starts again): its sessions that are
- * working, or waiting for an answer to a permission or a question.
+ * working, or waiting for an answer to a permission or a question. None where each account has an app-server of its
+ * own (canPickCodexAccount): the sessions under way go on with theirs.
  */
 export function codexTurnsToStop(m: MachineInfo): number {
+  if (m.canPickCodexAccount === true) return 0;
   return m.sessions.filter((s) => s.agent === "codex" && (s.status === "busy" || s.status === "waiting")).length;
 }
 

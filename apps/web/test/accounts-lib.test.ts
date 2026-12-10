@@ -26,6 +26,8 @@ test("the default account comes first", () => {
 test("switching Codex stops its sessions' turns that work or wait for an answer, not Claude Code's", () => {
   const sessions = [s("1", { agent: "codex", status: "busy" }), s("2", { agent: "codex", status: "waiting" }), s("3", { agent: "codex" }), s("4", { status: "busy" })];
   assert.equal(codexTurnsToStop(m({ sessions })), 2);
+  // An app-server per account: switching stops none.
+  assert.equal(codexTurnsToStop(m({ sessions, canPickCodexAccount: true })), 0);
 });
 
 test("a login is needed when the default account, or an older gasho-daemon's agent, of a connected server is not logged in", () => {
