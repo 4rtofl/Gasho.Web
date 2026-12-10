@@ -1,5 +1,6 @@
 // Hash routes, so the hub can serve the app from any path without server-side routing.
 import { useSyncExternalStore } from "react";
+import { showInGasho, showsHere } from "./popout.ts";
 
 /**
  * A panel of a session: the branch graph, the files of its folder ("files": a folder in it, "file": a file), or a
@@ -243,8 +244,12 @@ export function backTo(r: Route): void {
   } else go(r, { replace: true });
 }
 
-/** `replace` swaps the current history entry, for switching tabs without filling the back button's history. */
+/**
+ * `replace` swaps the current history entry, for switching tabs without filling the back button's history. In a page's
+ * own window (lib/popout.ts), anything but that page opens in Gasho's window.
+ */
 export function go(r: Route, { replace = false } = {}): void {
+  if (!showsHere(r)) return showInGasho(hrefOf(r));
   if (replace) location.replace(hrefOf(r));
   else location.hash = hrefOf(r);
 }

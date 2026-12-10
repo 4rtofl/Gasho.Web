@@ -607,7 +607,11 @@ export interface RequestState<T> {
  */
 export type CallResult<T> = { ok: true; data: T } | { ok: false; error: string; unknown?: true };
 
-/** Moving between the plugin's pages and panels. */
+/**
+ * Moving between the plugin's pages and panels. In a page's own window (opened from the bar over the page, a Beta
+ * feature of Gasho's screen), the page, its panels and its other params show in that window; anything else (a session,
+ * a worktree's screen, another page) opens in Gasho's window.
+ */
 export interface Navigation {
   pageHref(id: string, params?: Params): string;
   openPage(id: string, params?: Params): void;

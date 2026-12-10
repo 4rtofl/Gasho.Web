@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { popoutName, popoutOf, showsHere } from "../src/lib/popout.ts";
 import { hrefOf, isOldGitHubLink, pageOf, parseHash, type Route } from "../src/lib/route.ts";
 
 test("routes survive a round trip through the URL, including a session's panel and a repository path with slashes", () => {
@@ -107,4 +108,23 @@ test("a panel opened or closed, or a section scrolled to, stays on the page; ano
   assert.notEqual(pageOf({ name: "settings" }), pageOf({ name: "plugins" }));
   assert.equal(pageOf({ name: "plugins", plugin: "notes" }), pageOf({ name: "plugins" }));
   assert.notEqual(pageOf({ name: "settings", category: "notify" }), pageOf({ name: "settings", category: "display" }));
+});
+
+test("a page's own window is named after the page, and shows that page only, with its panels and other params", () => {
+  for (const p of [{ plugin: "kanban", page: "board" }, { plugin: "e2e-parts", page: "a/b c?#" }]) assert.deepEqual(popoutOf(popoutName(p)), p);
+  for (const name of ["", "gasho-popout:", "gasho-popout:kanban", "gasho-popout:kanban/", "gasho-popout:a/b/c", "other:kanban/board"]) {
+    assert.equal(popoutOf(name), undefined, name);
+  }
+  const own = { plugin: "kanban", page: "board" };
+  assert.equal(showsHere({ name: "plugin", plugin: "kanban", page: "board", params: { q: "x" }, panel: { id: "card", params: { n: "1" } } }, own), true);
+  const elsewhere: Route[] = [
+    { name: "home" },
+    { name: "session", machine: "m", sessionId: "s" },
+    { name: "worktree", machine: "m", path: "/a", view: { plugin: "kanban", id: "board", params: {} } },
+    { name: "plugin", plugin: "kanban", page: "list", params: {} },
+    { name: "plugin", plugin: "git", page: "board", params: {} },
+  ];
+  for (const r of elsewhere) assert.equal(showsHere(r, own), false, hrefOf(r));
+  // Gasho's own window shows anything.
+  for (const r of elsewhere) assert.equal(showsHere(r), true, hrefOf(r));
 });
