@@ -5,7 +5,7 @@
 import { ArrowDown, ArrowUp, Plus, Tags, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CommandResult, WorktreeHeading } from "@gasho/protocol";
-import { AccordionSection } from "@/components/ui/unfold-accordion";
+import { SettingsSection } from "@/components/settings-section";
 import { MAX_HEADING_TITLE } from "@/lib/grouping-manual";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { addHeading, moveHeading, removeHeading, renameHeading, useAppSelector } from "@/lib/store";
@@ -85,9 +85,10 @@ export function HeadingSettingsSection() {
     setTitle("");
   };
   return (
-    <AccordionSection
+    <SettingsSection
       icon={<Tags className="size-4" />}
       title="worktree の見出し"
+      scope="server"
       description="サイドバーの worktree の分け方「手で決めた状態」の見出しです。どのブラウザーでも同じです。"
       open={open}
       onOpenChange={setOpen}
@@ -128,6 +129,6 @@ export function HeadingSettingsSection() {
         </button>
       </form>
       {error && <p className="text-xs text-red-500">保存できませんでした：{error}</p>}
-    </AccordionSection>
+    </SettingsSection>
   );
 }

@@ -7,8 +7,8 @@ import { AlertDialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import type { ReleaseChannel, WebUpdateInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
-import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { AHEAD_TEXT, STABLE_CONFIRM_LINES, channelOf, daemonAhead, hubAhead, latestOnStable, webAhead } from "@/lib/channel";
 import { useFocusBack } from "@/lib/focus-back";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
@@ -37,9 +37,10 @@ export function ReleaseChannelSection() {
 
   return (
     <>
-      <AccordionSection
+      <SettingsSection
         icon={<FlaskConical className="size-4" />}
         title={TITLE}
+        scope="server"
         description="On のあいだは、公開された新しいバージョンと Beta 機能を受け取ります（Beta）。Off にすると、Beta で試し終えたバージョンだけを受け取ります（Stable）。どのブラウザーでも同じです。"
         open={open}
         onOpenChange={setOpen}
@@ -60,7 +61,7 @@ export function ReleaseChannelSection() {
         ) : (
           <p className="text-sm text-muted-foreground">Beta です。公開された最新のバージョンを、更新として受け取ります。</p>
         )}
-      </AccordionSection>
+      </SettingsSection>
       {/* Beside the section, not in it: its body is not drawn while it is folded. */}
       {asking && (
         <ConfirmStable

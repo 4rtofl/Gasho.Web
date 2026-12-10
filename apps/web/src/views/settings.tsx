@@ -2,13 +2,16 @@
 // conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
 // level, are the Gasho server's, the same for every browser, and so are the headings of the sidebar's worktrees
 // (「手で決めた状態」) and the kinds of notification the home shows, and so is 「Beta を有効にする」, the release channel.
-// Then the versions of Gasho running now. Each is a section that folds (lib/settings-sections).
+// Then the versions of Gasho running now. Each is a section that folds (lib/settings-sections). The screen of the Beta
+// feature settings-sidebar (views/settings-nav) draws the same sections always open, and reads the defaults with the
+// same hooks.
 import { Check, CircleAlert, Copy, Cpu, Gauge, Home, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentKind, EffortLevel, NotificationKind, SessionModel, TranscriptEntry } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { PushSettingsSection } from "@/components/push-settings";
 import { ReleaseChannelSection } from "@/components/release-channel-settings";
+import { SettingsSection } from "@/components/settings-section";
 import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
@@ -80,8 +83,6 @@ const SAMPLE: TranscriptEntry[] = [
 ];
 
 export function SettingsView() {
-  const [size, setSize] = useChatTextSize();
-  const [open, setOpen] = useSettingsSectionOpen("chat-text");
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 md:p-6">
       <div>
@@ -89,60 +90,7 @@ export function SettingsView() {
         <p className="text-sm text-muted-foreground">このブラウザで使う設定です。スマホと PC で別々に決められます。</p>
       </div>
 
-      <AccordionSection
-        icon={<Type className="size-4" />}
-        title="会話の文字の大きさ"
-        description="セッション画面の会話の文字です。入力欄の文字は変わりません。"
-        open={open}
-        onOpenChange={setOpen}
-        bodyClassName="space-y-4"
-        actions={
-          <div className="flex items-center gap-3 text-sm">
-            <span className="tabular-nums">
-              {size}px{size === CHAT_TEXT_DEFAULT && <span className="text-muted-foreground">（標準）</span>}
-            </span>
-            {size !== CHAT_TEXT_DEFAULT && (
-              <button
-                type="button"
-                onClick={() => setSize(CHAT_TEXT_DEFAULT)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs hover:border-border-hover"
-              >
-                <RotateCcw className="size-3.5" />
-                標準に戻す
-              </button>
-            )}
-          </div>
-        }
-      >
-        <div className="flex items-center gap-3">
-          <button type="button" aria-label="小さくする" title="小さくする" disabled={size <= CHAT_TEXT_MIN} onClick={() => setSize(size - 1)} className={STEP}>
-            <span aria-hidden className="text-xs font-medium">
-              A
-            </span>
-          </button>
-          <input
-            type="range"
-            min={CHAT_TEXT_MIN}
-            max={CHAT_TEXT_MAX}
-            step={1}
-            value={size}
-            onChange={(e) => setSize(Number(e.currentTarget.value))}
-            aria-label="会話の文字の大きさ"
-            aria-valuetext={`${size}px`}
-            className="h-6 min-w-0 flex-1 cursor-pointer accent-foreground"
-          />
-          <button type="button" aria-label="大きくする" title="大きくする" disabled={size >= CHAT_TEXT_MAX} onClick={() => setSize(size + 1)} className={STEP}>
-            <span aria-hidden className="text-lg font-medium">
-              A
-            </span>
-          </button>
-        </div>
-
-        <div className="space-y-3 rounded-xl border border-border bg-background p-4">
-          <p className="text-xs text-muted-foreground">見本</p>
-          <TranscriptSample entries={SAMPLE} textSize={size} />
-        </div>
-      </AccordionSection>
+      <ChatTextSection />
 
       <DefaultAgentSection />
 
@@ -170,23 +118,96 @@ export function SettingsView() {
   );
 }
 
+/** The size of the conversation's text on the session screen, with a sample of a conversation to see it by. */
+export function ChatTextSection() {
+  const [size, setSize] = useChatTextSize();
+  const [open, setOpen] = useSettingsSectionOpen("chat-text");
+  return (
+    <SettingsSection
+      icon={<Type className="size-4" />}
+      title="会話の文字の大きさ"
+      description="セッション画面の会話の文字です。入力欄の文字は変わりません。"
+      scope="browser"
+      open={open}
+      onOpenChange={setOpen}
+      bodyClassName="space-y-4"
+      actions={
+        <div className="flex items-center gap-3 text-sm">
+          <span className="tabular-nums">
+            {size}px{size === CHAT_TEXT_DEFAULT && <span className="text-muted-foreground">（標準）</span>}
+          </span>
+          {size !== CHAT_TEXT_DEFAULT && (
+            <button
+              type="button"
+              onClick={() => setSize(CHAT_TEXT_DEFAULT)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs hover:border-border-hover"
+            >
+              <RotateCcw className="size-3.5" />
+              標準に戻す
+            </button>
+          )}
+        </div>
+      }
+    >
+      <div className="flex items-center gap-3">
+        <button type="button" aria-label="小さくする" title="小さくする" disabled={size <= CHAT_TEXT_MIN} onClick={() => setSize(size - 1)} className={STEP}>
+          <span aria-hidden className="text-xs font-medium">
+            A
+          </span>
+        </button>
+        <input
+          type="range"
+          min={CHAT_TEXT_MIN}
+          max={CHAT_TEXT_MAX}
+          step={1}
+          value={size}
+          onChange={(e) => setSize(Number(e.currentTarget.value))}
+          aria-label="会話の文字の大きさ"
+          aria-valuetext={`${size}px`}
+          className="h-6 min-w-0 flex-1 cursor-pointer accent-foreground"
+        />
+        <button type="button" aria-label="大きくする" title="大きくする" disabled={size >= CHAT_TEXT_MAX} onClick={() => setSize(size + 1)} className={STEP}>
+          <span aria-hidden className="text-lg font-medium">
+            A
+          </span>
+        </button>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-border bg-background p-4">
+        <p className="text-xs text-muted-foreground">見本</p>
+        <TranscriptSample entries={SAMPLE} textSize={size} />
+      </div>
+    </SettingsSection>
+  );
+}
+
 /** How long the copy button says how the copy went. */
 const COPIED_MS = 2000;
 
-/** The agent a new session starts with. Shown once an agent besides Claude Code is installed on some working server. */
-export function DefaultAgentSection() {
+/**
+ * The agent a new session starts with, and the agents to pick it from: Claude Code, the agents some working server
+ * offers, and the default even where none offers it now. `current` is undefined while there is nothing to pick (no
+ * agent besides Claude Code is installed on any working server), or with a Gasho server that does not keep it.
+ */
+export function useDefaultAgent() {
   const { server, machines } = useAppState();
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useSettingsSectionOpen("default-agent");
-  const current = server?.defaultAgent;
-  if (!current || !machines.some(offersChoice)) return null;
-  // Claude Code, the agents some working server offers, and the default even where none offers it now.
-  const agents: AgentKind[] = ["claude", ...OTHER_AGENTS.filter((a) => a === current || machines.some((m) => agentOffered(m, a)))];
+  const told = server?.defaultAgent;
+  const current = told && machines.some(offersChoice) ? told : undefined;
+  const agents: AgentKind[] = ["claude", ...OTHER_AGENTS.filter((a) => a === told || machines.some((m) => agentOffered(m, a)))];
   const pick = async (agent: AgentKind) => {
     setError(undefined);
     const r = await setDefaultAgent(agent);
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
   };
+  return { current, agents, pick, error };
+}
+
+/** The agent a new session starts with. Shown once an agent besides Claude Code is installed on some working server. */
+export function DefaultAgentSection() {
+  const { current, agents, pick, error } = useDefaultAgent();
+  const [open, setOpen] = useSettingsSectionOpen("default-agent");
+  if (!current) return null;
   return (
     <AccordionSection
       title="既定のエージェント"
@@ -223,13 +244,15 @@ const CLAUDE_DEFAULT = "Claude Code の既定";
 const FIELD =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
 
-/** The model a new session of Claude Code starts with, picked from a combobox. */
-export function DefaultModelSection() {
+/**
+ * The model a new session of Claude Code starts with, and the models to pick it from: Fable only while some working
+ * server may have it (`selected` is undefined while the saved one is Fable and none does). `shown`: the Gasho server
+ * keeps it.
+ */
+export function useDefaultModel() {
   const { machines, server } = useAppState();
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useSettingsSectionOpen("default-model");
-  if (!server) return null;
-  const current: SessionModel = server.defaultModel ?? "default";
+  const current: SessionModel = server?.defaultModel ?? "default";
   // The setting is shared by all working servers, including ones whose plan is unknown.
   const offersFable = machines.length === 0 || machines.some((m) => m.claudeSubscriptionType !== "pro");
   const hasPro = machines.some((m) => m.claudeSubscriptionType === "pro");
@@ -240,6 +263,14 @@ export function DefaultModelSection() {
     const r = await setDefaultModel(model);
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
   };
+  return { shown: Boolean(server), current, models, selected, hasPro, pick, error };
+}
+
+/** The model a new session of Claude Code starts with, picked from a combobox. */
+export function DefaultModelSection() {
+  const { shown, current, models, selected, hasPro, pick, error } = useDefaultModel();
+  const [open, setOpen] = useSettingsSectionOpen("default-model");
+  if (!shown) return null;
   return (
     <AccordionSection
       icon={<Cpu className="size-4" />}
@@ -270,18 +301,23 @@ export function DefaultModelSection() {
   );
 }
 
-/** The effort level a new session of Claude Code starts with. */
-export function DefaultEffortSection() {
+/** The effort level a new session of Claude Code starts with (undefined: Claude Code's own). `shown`: the Gasho server keeps it. */
+export function useDefaultEffort() {
   const { server } = useAppState();
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useSettingsSectionOpen("default-effort");
-  if (!server) return null;
-  const current = server.defaultEffort;
   const pick = async (effort: EffortLevel | undefined) => {
     setError(undefined);
     const r = await setDefaultEffort(effort);
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
   };
+  return { shown: Boolean(server), current: server?.defaultEffort, pick, error };
+}
+
+/** The effort level a new session of Claude Code starts with. */
+export function DefaultEffortSection() {
+  const { shown, current, pick, error } = useDefaultEffort();
+  const [open, setOpen] = useSettingsSectionOpen("default-effort");
+  if (!shown) return null;
   return (
     <AccordionSection
       icon={<Gauge className="size-4" />}
@@ -319,26 +355,24 @@ export function DefaultEffortSection() {
 
 /**
  * The model and effort level a new session of an agent with its own models (Codex, Antigravity) starts with: one of the
- * models the working servers' agent lists, and one of its effort levels. Shown once the agent is offered, by a Gasho
+ * models the working servers' agent lists, and one of its effort levels. `shown` once the agent is offered, by a Gasho
  * server that keeps them. A saved one that a list does not have stays shown, with why it will not be used as it is.
  */
-export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "claude"> }) {
+export function useAgentDefaults(agent: Exclude<AgentKind, "claude">) {
   const { machines, server } = useAppState();
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useSettingsSectionOpen(`${agent}-defaults`);
   const saved = server?.agentDefaults;
-  if (!saved || !machines.some((m) => agentOffered(m, agent))) return null;
   const name = AGENT_NAME[agent];
   const own = `${name} の既定`;
-  const current = saved[agent] ?? {};
+  const current = saved?.[agent] ?? {};
   const models = agentModelsOf(machines, agent);
   const listed = models.find((m) => m.id === current.model);
   const levels = defaultEfforts(models, listed?.id);
   // A model without effort levels (Antigravity's Orchestrator ones) offers none, and the saved one is not used on it.
   const noEfforts = listed !== undefined && listed.efforts.length === 0;
-  const shown = noEfforts || current.effort === undefined || levels.includes(current.effort) ? levels : [...levels, current.effort];
-  const steps = effortChoices(shown).map((e) => ({ ...e, description: e.description ?? "" }));
-  const problems = agentDefaultProblems(agent, models, saved[agent]);
+  const shownLevels = noEfforts || current.effort === undefined || levels.includes(current.effort) ? levels : [...levels, current.effort];
+  const steps = effortChoices(shownLevels).map((e) => ({ ...e, description: e.description ?? "" }));
+  const problems = agentDefaultProblems(agent, models, saved?.[agent]);
   const set = async (field: "model" | "effort", value: string | undefined) => {
     setError(undefined);
     const r = await setAgentDefault(agent, field, value);
@@ -354,6 +388,27 @@ export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "cla
     if (!defaultEfforts(models, model).includes(effort)) await set("effort", undefined);
   };
   const effortName = noEfforts ? "Effort なし" : (steps.find((e) => e.id === current.effort)?.name ?? own);
+  return {
+    shown: saved !== undefined && machines.some((m) => agentOffered(m, agent)),
+    name,
+    own,
+    current,
+    models,
+    listed,
+    noEfforts,
+    steps,
+    problems,
+    set,
+    pickModel,
+    effortName,
+    error,
+  };
+}
+
+export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "claude"> }) {
+  const { shown, name, own, current, models, listed, noEfforts, steps, problems, set, pickModel, effortName, error } = useAgentDefaults(agent);
+  const [open, setOpen] = useSettingsSectionOpen(`${agent}-defaults`);
+  if (!shown) return null;
   return (
     <AccordionSection
       icon={<Cpu className="size-4" />}
@@ -399,7 +454,7 @@ export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "cla
           </button>
         </SemiGauge>
       )}
-      {noEfforts && current.effort === undefined && <p className="text-xs text-muted-foreground">{`${listed.name} には Effort がありません。`}</p>}
+      {noEfforts && current.effort === undefined && <p className="text-xs text-muted-foreground">{`${listed?.name} には Effort がありません。`}</p>}
       {problems.map((p) => (
         <p key={p} className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
           <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -438,9 +493,10 @@ export function HomeNotificationsSection() {
   const shown = NOTIFICATION_KINDS.filter((k) => kinds.includes(k.kind));
   const summary = shown.length === NOTIFICATION_KINDS.length ? "すべて" : shown.length === 0 ? "なし" : shown.map((k) => k.label).join("・");
   return (
-    <AccordionSection
+    <SettingsSection
       icon={<Home className="size-4" />}
       title="ホームに出す通知"
+      scope="server"
       description="ホームの通知の一覧と「ホーム」の横の数、サイドバーとタブのベルに出す種類です。どのブラウザーでも同じです。オフにした種類の通知も残り、この端末に届く通知は「この端末に通知する」で決めます。"
       open={open}
       onOpenChange={setOpen}
@@ -460,12 +516,12 @@ export function HomeNotificationsSection() {
           </li>
         ))}
       </ul>
-    </AccordionSection>
+    </SettingsSection>
   );
 }
 
 /** The versions running now, a newer one published taking to the updates on the 端末 screen, and a copy of them all. */
-function VersionsSection() {
+export function VersionsSection() {
   const { server, machines, latest } = useAppState();
   const rows = versionRows({ server, machines, latest, build: OWN_BUILD });
   // A new object for each copy, so that copying again while it says how the last one went starts the time over.
@@ -479,7 +535,7 @@ function VersionsSection() {
   const [open, setOpen] = useSettingsSectionOpen("versions");
 
   return (
-    <AccordionSection
+    <SettingsSection
       icon={<Info className="size-4" />}
       title="バージョン"
       description="いま動いている Gasho のバージョンです。不具合を伝えるときは、まとめてコピーして貼ってください。"
@@ -527,7 +583,7 @@ function VersionsSection() {
           </li>
         ))}
       </ul>
-    </AccordionSection>
+    </SettingsSection>
   );
 }
 
