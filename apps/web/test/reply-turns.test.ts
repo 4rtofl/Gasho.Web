@@ -3,7 +3,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
-import { activityBody, modelLabel, pageSteps, promptText, replyBody, replyCalls, replyMarkdown, replySegments, replyStatus, replySteps } from "../src/lib/reply-turns.ts";
+import {
+  activityBody,
+  isWaitCall,
+  lastSaid,
+  modelLabel,
+  pageSteps,
+  promptText,
+  replyBody,
+  replyCalls,
+  replyMarkdown,
+  replySegments,
+  replyStatus,
+  replySteps,
+  saidAfterCalls,
+  workingBody,
+  workingSteps,
+} from "../src/lib/reply-turns.ts";
 import { transcriptItems } from "../src/lib/transcript-items.ts";
 
 let n = 0;
@@ -126,4 +142,50 @@ test("a page's steps are its entries' own calls and texts; while Claude works, t
   const entries = [said("assistant", "調べます。"), entry("assistant", [call("a")]), result("a"), said("assistant", "答えです。")];
   assert.deepEqual(stepNames(pageSteps(entries)), ["調べます。", "a"]);
   assert.deepEqual(stepNames(pageSteps(entries, true)), ["調べます。", "a", "答えです。"]);
+});
+
+const shell = (id: string, command: unknown, name = "Bash"): TranscriptBlock => ({ type: "tool_use", id, name, input: JSON.stringify({ command }) });
+
+test("a call of gasho-daemon session wait is told by its command, after cd or a path too, and by no other call", () => {
+  const wait = "gasho-daemon session wait --for 'Web のリリース' --then '/cur で報告'";
+  const is = (b: TranscriptBlock) => b.type === "tool_use" && isWaitCall(b);
+  assert.equal(is(shell("a", wait)), true);
+  assert.equal(is(shell("b", `cd /work && ${wait}`)), true);
+  assert.equal(is(shell("c", `~/.local/bin/${wait}`)), true);
+  // Codex's commands may come as a list of words, and an input that is not JSON as the command itself.
+  assert.equal(is(shell("d", ["bash", "-lc", wait], "commandExecution")), true);
+  assert.equal(is({ type: "tool_use", id: "e", name: "shell", input: wait }), true);
+  assert.equal(is(shell("f", "gasho-daemon session list")), false);
+  assert.equal(is(shell("g", "echo my-gasho-daemon session wait")), false);
+  assert.equal(is({ type: "tool_use", id: "h", name: "Grep", input: JSON.stringify({ pattern: wait }) }), false);
+});
+
+test("while Claude works, its activity leaves out its waits, says what it said last, and the body keeps no step", () => {
+  const entries = [
+    said("user", "リリースまで進めて"),
+    entry("assistant", [{ type: "text", text: "マージします。" }, call("a")]),
+    result("a"),
+    said("assistant", "リリースを待ちます。\n\n決めたこと：**版は 1.68.0**"),
+    entry("assistant", [shell("w", "gasho-daemon session wait --for x --then y")]),
+    entry("user", [{ type: "tool_result", toolUseId: "w", content: "denied", isError: true }]),
+    said("assistant", "違う扱いにしたければ教えてください。"),
+  ];
+  const turn = replySegments(itemsOf(entries)).at(-1);
+  assert.ok(turn?.kind === "turn");
+  const steps = workingSteps(replySteps(turn.items, true));
+  // The wait is neither shown nor counted, failed or not.
+  assert.deepEqual(
+    steps.map((s) => (s.kind === "call" ? `call:${s.call.id}` : s.text)),
+    ["マージします。", "call:a", "リリースを待ちます。\n\n決めたこと：**版は 1.68.0**", "違う扱いにしたければ教えてください。"],
+  );
+  assert.equal(lastSaid(steps), "違う扱いにしたければ教えてください。");
+  // What it wrote after its last call (the wait left out), whole, for 「いまの様子」 while it waits.
+  assert.deepEqual(saidAfterCalls(steps), ["リリースを待ちます。\n\n決めたこと：**版は 1.68.0**", "違う扱いにしたければ教えてください。"]);
+  assert.deepEqual(saidAfterCalls([]), []);
+  // Its texts and calls are all steps: no row of them is left in the body.
+  assert.deepEqual(workingBody(turn.items), []);
+  // An image Claude made keeps its entry in the body.
+  const withImage = replySegments(itemsOf([said("user", "描いて"), entry("assistant", [{ type: "text", text: "どうぞ" }, { type: "image" }])])).at(-1);
+  assert.ok(withImage?.kind === "turn");
+  assert.equal(workingBody(withImage.items).length, 1);
 });

@@ -11,6 +11,16 @@ export type SessionStatus = "busy" | "waiting" | "idle" | "unknown";
 /** What a background task is: a shell command, a monitor (a command whose output wakes Claude), a subagent, a workflow. */
 export type BackgroundTaskKind = "shell" | "monitor" | "agent" | "workflow";
 
+/** What an agent waits for before it goes on by itself (SessionInfo.awaiting), as `gasho-daemon session wait` was told. */
+export interface SessionAwaiting {
+  /** What the agent waits for (--for). */
+  for: string;
+  /** What it does once that ends (--then). */
+  then: string;
+  /** When it said so (ms). */
+  at: number;
+}
+
 /**
  * Work that Claude Code runs in the background for a session (a tool called with `run_in_background`, a monitor, a
  * subagent, a workflow). It runs on after Claude's turn has ended, until it finishes or is stopped.
@@ -204,6 +214,12 @@ export interface SessionInfo {
    * (`session.stopTask`).
    */
   background?: BackgroundTask[];
+  /**
+   * The agent said it ends its turn to go on later by itself (`gasho-daemon session wait --for … --then …`): what it waits
+   * for and what it does then. Cleared when the next turn starts. Only while the Beta feature activity-while-working is
+   * enabled (4rtofl/Gasho.Epic#548); absent otherwise, and from a gasho-daemon that does not send it.
+   */
+  awaiting?: SessionAwaiting;
   /**
    * Sessions started from Gasho that nobody used for a while: "hibernated" while their Claude Code does not run (their
    * conversation can still be read, and `status` stays "idle"), "resuming" while it starts again. An input sent to the

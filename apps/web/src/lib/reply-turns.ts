@@ -66,6 +66,18 @@ export function replyBody(items: readonly TranscriptItem[]): TranscriptItem[] {
   });
 }
 
+/**
+ * The rows that show under the activity while the agent works (the Beta feature activity-while-working): those of
+ * replyBody, but for its own entries of texts and calls only, which are all steps then (replySteps with `trailing`).
+ */
+export function workingBody(items: readonly TranscriptItem[]): TranscriptItem[] {
+  return replyBody(items).filter((item) => {
+    if (item.kind !== "entry" || item.entry.unreadable || !ownEntry(item.entry)) return true;
+    const e = item.entry;
+    return !e.blocks.every((b) => b.type === "text" || ownCall(b, e));
+  });
+}
+
 /** Claude's own tool calls in the turn, oldest first. */
 export function replyCalls(items: readonly TranscriptItem[]): ToolUse[] {
   const calls: ToolUse[] = [];
@@ -133,8 +145,58 @@ function stepsOf(units: readonly Unit[], trailing: boolean): ReplyStep[] {
  * The steps of a turn's rows, oldest first: Claude's own tool calls, and its texts before the last of them (what it
  * said on the way). Its texts after the last call are its answer, which the card's body shows (activityBody).
  */
-export function replySteps(items: readonly TranscriptItem[]): ReplyStep[] {
-  return stepsOf(items.map(unitOfItem), false);
+export function replySteps(items: readonly TranscriptItem[], trailing = false): ReplyStep[] {
+  return stepsOf(items.map(unitOfItem), trailing);
+}
+
+/** `gasho-daemon session wait …` in a command, wherever it starts (after `cd … &&`, a path, a pipe). */
+const WAIT_COMMAND = /(^|[\s;&|/])gasho-daemon\s+session\s+wait\b/;
+
+/**
+ * Whether a call tells Gasho that the agent waits to go on by itself (`gasho-daemon session wait`, which sets
+ * SessionInfo.awaiting; 4rtofl/Gasho.Epic#548): a command run in a shell (Claude Code's Bash, Codex's and Antigravity's
+ * commands), whatever came of it. It only says the turn is not done: the activity neither shows nor counts it.
+ */
+export function isWaitCall(call: ToolUse): boolean {
+  let input: unknown;
+  try {
+    input = JSON.parse(call.input);
+  } catch {
+    // An input that is not JSON: the command as it is.
+    return WAIT_COMMAND.test(call.input);
+  }
+  if (typeof input !== "object" || input === null) return false;
+  const command = (input as { command?: unknown }).command;
+  const text = typeof command === "string" ? command : Array.isArray(command) ? command.filter((c) => typeof c === "string").join(" ") : undefined;
+  return text !== undefined && WAIT_COMMAND.test(text);
+}
+
+/** The steps an activity while the agent works shows: all but its calls of `gasho-daemon session wait`. */
+export function workingSteps(steps: readonly ReplyStep[]): ReplyStep[] {
+  return steps.filter((s) => s.kind !== "call" || !isWaitCall(s.call));
+}
+
+/**
+ * What the agent wrote after its last call among the steps (those of workingSteps): while it waits to go on, what it
+ * wants the person to read (what it decided, what to tell it), which 「いまの様子」 shows whole. Empty when it wrote nothing.
+ */
+export function saidAfterCalls(steps: readonly ReplyStep[]): string[] {
+  const texts: string[] = [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.kind === "call") break;
+    texts.unshift(s.text);
+  }
+  return texts;
+}
+
+/** What the agent said last in the steps (the activity's 「いまの様子」 while it works): undefined when it said nothing. */
+export function lastSaid(steps: readonly ReplyStep[]): string | undefined {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.kind === "text") return s.text.trim();
+  }
+  return undefined;
 }
 
 /**

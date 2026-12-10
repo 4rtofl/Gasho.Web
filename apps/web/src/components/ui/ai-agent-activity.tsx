@@ -7,7 +7,8 @@
 // and says how many steps failed; a step's title can be any node, and it shows labelled parts (`details`: what went in,
 // what came out) that scroll in boxes of their own and are drawn only while the step is open; a long timeline shows its
 // latest steps (`limit`) with a button for the ones before; the boxes are smaller, to sit in a card; and the running icon
-// stops turning under prefers-reduced-motion. No accent color.
+// stops turning under prefers-reduced-motion. No accent color. With `bare` (the Beta feature activity-while-working,
+// 4rtofl/Gasho.Epic#548) it has no frame, to sit in the conversation itself, and `peek` steps show while it is closed.
 
 import React, { createContext, useContext, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -74,6 +75,8 @@ export interface AgentActivityContextValue {
   collapseAll: () => void;
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** Gasho: what the header says in place of 「実行中」 or the count while nothing runs (「待機中」). */
+  statusLabel?: string;
 }
 
 const AgentActivityContext = createContext<AgentActivityContextValue | null>(null);
@@ -129,7 +132,7 @@ export interface AgentActivityHeaderProps {
 
 /** Gasho: its title opens and closes the timeline; while it is closed, it says what is running or how it went. */
 export const AgentActivityHeader: React.FC<AgentActivityHeaderProps> = ({ title = "作業の流れ", agentName, showControls = true, className }) => {
-  const { activities, isRunning, expandAll, collapseAll, open, setOpen } = useAgentActivity();
+  const { activities, isRunning, expandAll, collapseAll, open, setOpen, statusLabel } = useAgentActivity();
   const reduce = useReducedMotion();
   const completedCount = activities.filter((a) => a.status === "success").length;
   const errorCount = activities.filter((a) => a.status === "error").length;
@@ -158,6 +161,11 @@ export const AgentActivityHeader: React.FC<AgentActivityHeaderProps> = ({ title 
             <span className="flex items-center gap-1.5 text-foreground">
               <span className="size-1.5 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" />
               実行中
+            </span>
+          ) : statusLabel ? (
+            <span className="flex items-center gap-1.5 text-foreground">
+              <span className="size-1.5 rounded-full bg-sky-400" />
+              {statusLabel}
             </span>
           ) : (
             <span>
@@ -312,14 +320,39 @@ export interface AgentActivityTimelineProps {
   className?: string;
   /** Gasho: how many of the latest steps show at first; the ones before show on a press. All of them without it. */
   limit?: number;
+  /**
+   * Gasho: the timeline of a closed activity (AIAgentActivity's `peek`): only its latest `peek` steps, the ones before
+   * them in a line 「ほか N 件の作業」 that opens it.
+   */
+  peek?: number;
 }
 
-export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ className, limit }) => {
-  const { activities } = useAgentActivity();
+export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ className, limit, peek }) => {
+  const { activities, setOpen } = useAgentActivity();
   const [all, setAll] = useState(false);
 
   if (activities.length === 0) {
     return <div className="py-6 text-center text-xs font-normal text-muted-foreground">まだ何もしていません</div>;
+  }
+
+  if (peek !== undefined) {
+    const before = Math.max(0, activities.length - peek);
+    const latest = activities.slice(before);
+    return (
+      <div className={cn("space-y-1 px-3 pt-3 pb-1", className)}>
+        {before > 0 && (
+          <button type="button" onClick={() => setOpen(true)} className="mb-1 flex min-h-8 items-center gap-2.5 text-left text-xs text-muted-foreground hover:text-foreground">
+            <span aria-hidden className="flex w-5 shrink-0 justify-center tracking-[2px]">
+              ⋮
+            </span>
+            ほか {before} 件の作業
+          </button>
+        )}
+        {latest.map((activity, index) => (
+          <AgentActivityItem key={activity.id} activity={activity} isLast={index === latest.length - 1} />
+        ))}
+      </div>
+    );
   }
 
   const hidden = !all && limit !== undefined ? Math.max(0, activities.length - limit) : 0;
@@ -354,6 +387,12 @@ export interface AIAgentActivityProps {
   onOpenChange?: (open: boolean) => void;
   /** Gasho: see AgentActivityTimeline. */
   limit?: number;
+  /** Gasho: how many of the latest steps show while it is closed (none without it); see AgentActivityTimeline. */
+  peek?: number;
+  /** Gasho: no frame and no padding at its sides, to sit in the conversation itself. */
+  bare?: boolean;
+  /** Gasho: see AgentActivityContextValue. */
+  statusLabel?: string;
   className?: string;
   children?: React.ReactNode;
 }
@@ -368,6 +407,9 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
   defaultOpen = true,
   onOpenChange,
   limit,
+  peek,
+  bare = false,
+  statusLabel,
   className,
   children,
 }) => {
@@ -401,6 +443,7 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
     expandAll,
     collapseAll,
     open,
+    statusLabel,
     setOpen: (o) => {
       setOpenOwn(o);
       onOpenChange?.(o);
@@ -411,11 +454,17 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
     <AgentActivityContext.Provider value={contextValue}>
       <section
         aria-label={title ?? "作業の流れ"}
-        className={cn("w-full overflow-hidden rounded-xl border border-border/70 bg-foreground/[0.02] text-foreground transition-colors", className)}
+        data-bare={bare || undefined}
+        className={cn(
+          "w-full overflow-hidden text-foreground transition-colors",
+          !bare && "rounded-xl border border-border/70 bg-foreground/[0.02]",
+          className,
+        )}
       >
         {children || (
           <>
-            <AgentActivityHeader title={title} agentName={agentName} />
+            <AgentActivityHeader title={title} agentName={agentName} className={cn(bare && "border-b-0 px-0")} />
+            {!open && peek !== undefined && <AgentActivityTimeline peek={peek} className={cn("pt-1", bare && "px-0")} />}
             <AnimatePresence initial={false}>
               {open && (
                 <motion.div
@@ -425,7 +474,7 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
                   transition={reduce ? { duration: 0 } : SPRING_PHYSICS}
                   className="overflow-hidden"
                 >
-                  <AgentActivityTimeline limit={limit} />
+                  <AgentActivityTimeline limit={limit} className={cn(bare && "px-0 pt-1")} />
                 </motion.div>
               )}
             </AnimatePresence>

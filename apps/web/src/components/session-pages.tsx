@@ -11,7 +11,7 @@ import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from 
 import type { CardKeys } from "@/components/permission-card";
 import type { MediaSource } from "@/components/sent-files";
 import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/skill-tags";
-import { AnswerText, PageReplyCard, type ReplyCards, SentText, toolSummary, TranscriptEntries } from "@/components/transcript";
+import { AnswerText, PageReplyCard, type ReplyCards, SentText, toolSummary, TranscriptEntries, useAwaiting } from "@/components/transcript";
 import { canDo } from "@/lib/agents";
 import { promptText, replyStatus } from "@/lib/reply-turns";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
@@ -402,6 +402,8 @@ function PageView({
     [operations, machine.id, s.sessionId, turn.ts, next?.ts],
   );
   const live = state === "work" || state === "wait";
+  // What Claude waits for to go on (the Beta feature activity-while-working): the page shows its activity, not its answer.
+  const awaiting = useAwaiting(cards, latest);
   // A slash or shell command shows its entries as they are.
   const asIs = parts && !parts.prompt;
 
@@ -457,6 +459,7 @@ function PageView({
             // A message the person wrote (not a skill or a command typed), sent again from the latest page.
             prompt={latest && !live && parts.prompt?.role === "user" ? promptText(parts.prompt) : undefined}
             end={cardEnd}
+            latest={latest}
           >
             {state === "wait" ? (
               <WaitingView session={s} />
@@ -464,7 +467,7 @@ function PageView({
               !live && <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
             )}
           </PageReplyCard>
-          {uses.length > 0 && !live && <UsedSkills uses={uses} />}
+          {uses.length > 0 && !live && !awaiting && <UsedSkills uses={uses} />}
           {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
         </>
       ) : (

@@ -2,7 +2,7 @@ import { ArrowLeft, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPul
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
-import { BackgroundTasks, useBackgroundListOpen } from "@/components/background-tasks";
+import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
 import { BackgroundToggle, EffortPicker, effortChoices, MODELS } from "@/components/session-controls";
@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { PermissionRequests } from "@/components/permission-card";
 import { type Paging, SessionPages } from "@/components/session-pages";
 import { Pondering } from "@/components/pondering";
-import { type ReplyCards, Transcript } from "@/components/transcript";
+import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
 import { accountName, otherAccount } from "@/lib/accounts";
 import { adjustsEffort, AGENT_SPEAKER, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
@@ -42,7 +42,7 @@ import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-he
 import { useAccountPicking } from "@/lib/session-launch";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
-import { AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
+import { ACTIVITY_WHILE_WORKING, AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
 import { modelLabel } from "@/lib/reply-turns";
 import {
   loadTranscript,
@@ -110,6 +110,7 @@ export function SessionView({
   const selectable = useAnswerSelectionParts();
   const paging = useBetaFeature(SESSION_PAGING);
   const cardsOn = useBetaFeature(AI_RESPONSE_CARDS);
+  const activityOn = useBetaFeature(ACTIVITY_WHILE_WORKING);
   const picking = useAccountPicking();
   const key = transcriptKey(machine, sessionId);
   const total = t?.total ?? 0;
@@ -127,9 +128,21 @@ export function SessionView({
             model,
             speaker: AGENT_SPEAKER[agent],
             onRegenerate: connected ? (text) => resend(machine, sessionId, key, text, totalNow.current) : undefined,
+            agent,
+            activity: activityOn,
           }
         : undefined,
-    [cardsOn, model, agent, connected, machine, sessionId, key],
+    [cardsOn, activityOn, model, agent, connected, machine, sessionId, key],
+  );
+  // What the latest turn shows of the session with the Beta feature activity-while-working: the same object while none
+  // of it changes, so that the cards are not drawn again on every message from the Gasho server.
+  const awaiting = s?.awaiting;
+  const background = s?.background;
+  const liveKey = cardsOn && activityOn ? JSON.stringify([awaiting, background]) : "";
+  const live = useMemo<LiveTurnInfo | undefined>(
+    () => (liveKey ? { machineId: machine, connected, sessionId, awaiting, background: background ?? [] } : undefined),
+    // awaiting and background by their contents (liveKey).
+    [liveKey, machine, connected, sessionId],
   );
   // The plugins' parts at the bottom of the latest card (P24), when a plugin has some: the same while the session does
   // not change, so that the latest card is not drawn again for it.
@@ -181,6 +194,8 @@ export function SessionView({
   );
 
   return (
+    <LiveTurn.Provider value={live}>
+    <BackgroundInConversation>
     <div className="flex h-full flex-col">
       <SessionTabs worktree={worktreesByLastUse([m]).find((w) => w.id === worktree)!} current={sessionId} onAction={onSessionAction} onAskTrust={onAskTrust} />
       {headerShown && (
@@ -317,6 +332,8 @@ export function SessionView({
       </div>
       <SessionFooter machine={m} session={s} />
     </div>
+    </BackgroundInConversation>
+    </LiveTurn.Provider>
   );
 }
 
@@ -543,7 +560,9 @@ function Composer({
   const offersSkills = canDo(machine, s, "skills");
   const skills = useSkills(machine.id, s.sessionId);
   const [backgroundOpen, toggleBackground] = useBackgroundListOpen();
-  const showsBackground = canDo(machine, s, "background");
+  // Not above the chat box while the latest turn shows it (the Beta feature activity-while-working).
+  const inConversation = useBackgroundInConversation();
+  const showsBackground = canDo(machine, s, "background") && !inConversation;
   // Once the session runs with what was picked, follow the session again.
   useEffect(() => {
     if (picked && picked === current) setPicks((p) => (p.model === current ? { ...p, model: undefined } : p));
