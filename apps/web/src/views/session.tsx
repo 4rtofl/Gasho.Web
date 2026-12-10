@@ -10,6 +10,7 @@ import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { PermissionRequests } from "@/components/permission-card";
+import { type Paging, SessionPages } from "@/components/session-pages";
 import { Pondering } from "@/components/pondering";
 import { Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
@@ -24,12 +25,32 @@ import {
   waitingLabel,
 } from "@/lib/format";
 import { promptDraft, useDraftBox, usePicks, useUnsent } from "@/lib/drafts";
-import { addPending, noneWaiting, notRecordedYet, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
+import {
+  addPending,
+  noneWaiting,
+  notRecordedYet,
+  type PendingMessage,
+  pendingShown,
+  removePending,
+  sessionWorking,
+  settlePending,
+  usePending,
+} from "@/lib/pending";
 import { go, type SessionPanel } from "@/lib/route";
 import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-header";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
-import { loadTranscript, sendCommand, type SentResult, showTranscript, transcriptKey, type TranscriptState, useAppSelector } from "@/lib/store";
+import { SESSION_PAGING } from "@/lib/beta";
+import {
+  loadTranscript,
+  sendCommand,
+  type SentResult,
+  showTranscript,
+  transcriptKey,
+  type TranscriptState,
+  useAppSelector,
+  useBetaFeature,
+} from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, useAnswerSelectionParts, useComposerFooterParts } from "@/plugins/parts";
@@ -84,6 +105,7 @@ export function SessionView({
   const online = m?.connected === true;
   const source = useMemo(() => ({ machine, sessionId, online }), [machine, sessionId, online]);
   const selectable = useAnswerSelectionParts();
+  const paging = useBetaFeature(SESSION_PAGING);
 
   if (!m || !s || !shown) return <SessionNotShown machine={m} machineId={machine} sessionId={sessionId} listed={s !== undefined} />;
 
@@ -99,6 +121,29 @@ export function SessionView({
   const branch = only ? only.branch : branchLabel(s);
   const repoText = github ? `${github.owner}/${github.name}` : only ? only.path : repoLabel(s);
   const pending = sent.filter((p) => pendingShown(p, t?.entries ?? [], t?.start ?? 0, s.pendingInputs ?? 0, now));
+  const selection = selectable
+    ? (sel: Parameters<typeof PluginAnswerSelection>[0]["selection"], close: () => void) => (
+        <PluginAnswerSelection machine={m} session={s} selection={sel} onClose={close} />
+      )
+    : undefined;
+  const transcript = (
+    <Transcript
+      key={`${machine}/${sessionId}`}
+      state={t}
+      working={m.connected && (s.status === "busy" || s.status === "waiting")}
+      pending={pending}
+      onLoadOlder={() => loadTranscript(machine, sessionId, true)}
+      footer={<Composer machine={m} session={s} transcript={t} />}
+      end={
+        <>
+          <Pondering machine={m} session={s} />
+          <PluginConversationEnd machine={m} session={s} />
+        </>
+      }
+      source={source}
+      selection={selection}
+    />
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -211,22 +256,21 @@ export function SessionView({
         </header>
       )}
       <div className="min-h-0 flex-1">
-        <Transcript
-          key={`${machine}/${sessionId}`}
-          state={t}
-          working={m.connected && (s.status === "busy" || s.status === "waiting")}
-          pending={pending}
-          onLoadOlder={() => loadTranscript(machine, sessionId, true)}
-          footer={<Composer machine={m} session={s} transcript={t} />}
-          end={
-            <>
-              <Pondering machine={m} session={s} />
-              <PluginConversationEnd machine={m} session={s} />
-            </>
-          }
-          source={source}
-          selection={selectable ? (sel, close) => <PluginAnswerSelection machine={m} session={s} selection={sel} onClose={close} /> : undefined}
-        />
+        {paging && sessionAgent(s) === "claude" ? (
+          <SessionPages
+            key={`${machine}/${sessionId}`}
+            machine={m}
+            session={s}
+            state={t}
+            source={source}
+            composer={(p) => <Composer machine={m} session={s} transcript={t} paging={p} pending={pending} />}
+            fallback={transcript}
+            end={<PluginConversationEnd machine={m} session={s} />}
+            selection={selection}
+          />
+        ) : (
+          transcript
+        )}
       </div>
       <SessionFooter machine={m} session={s} />
     </div>
@@ -354,9 +398,23 @@ function toBase64(file: File): Promise<string> {
 /**
  * The chat box. It floats over the bottom of the conversation (see the footer of Transcript). What is typed and picked
  * in it is kept per session (see lib/drafts), and a message sent shows in the conversation at once (see lib/pending).
- * `transcript`: what is loaded of the conversation.
+ * `transcript`: what is loaded of the conversation. `paging`: the pages' (the Beta feature session-paging) row of
+ * ticks and the like; the box then lists what was sent and waits (`pending`, the session's queuedInputs) and takes the
+ * place of what is typed with what Claude asks.
  */
-function Composer({ machine, session: s, transcript }: { machine: MachineInfo; session: SessionInfo; transcript?: TranscriptState }) {
+function Composer({
+  machine,
+  session: s,
+  transcript,
+  paging,
+  pending = [],
+}: {
+  machine: MachineInfo;
+  session: SessionInfo;
+  transcript?: TranscriptState;
+  paging?: Paging;
+  pending?: readonly PendingMessage[];
+}) {
   const key = transcriptKey(machine.id, s.sessionId);
   const entries = transcript?.total ?? 0;
   const box = useRef<HTMLDivElement>(null);
@@ -445,6 +503,9 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
   // A shell command typed from here runs, and a message typed while the session works waits in Claude Code, while the
   // session works; Claude Code records them later.
   useEffect(() => sessionWorking(key, s.status === "busy"), [key, s.status]);
+  // The pages show what Claude asks in place of the box, until 指示を書く; a new request shows again.
+  const [writingFor, setWritingFor] = useState<string>();
+  const asking = s.permissionRequests?.[0];
 
   if (!s.managed) {
     return (
@@ -472,7 +533,7 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
     ? "working server がオフラインです。"
     : s.hibernation
       ? undefined // coming back, or why it could not, is said above the chat box (HibernationNotice)
-      : s.pendingInputs
+      : s.pendingInputs && !(paging && s.queuedInputs)
         ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。`
         : s.status === "waiting" && !s.permissionRequests?.length
           ? s.waitingFor === "input needed"
@@ -488,11 +549,48 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
     else if (r.warning) setWarning(r.warning);
   };
 
+  const carded = paging && asking && writingFor !== asking.id;
+  const waitingRows = paging ? <WaitingInputs machine={machine} session={s} pending={pending} nextNumber={paging.nextNumber} onError={setError} /> : null;
+  const top = paging && (
+    <>
+      {paging.top}
+      {waitingRows}
+    </>
+  );
+
   return (
     <div ref={box} className="flex min-h-0 flex-col">
-      <PermissionRequests machine={machine} session={s} />
+      {/* The pages' card, put aside with 指示を書く, stays above the box to be answered. */}
+      {!carded && <PermissionRequests machine={machine} session={s} />}
       {showsBackground && <BackgroundTasks machine={machine} session={s} open={backgroundOpen} />}
       <HibernationNotice machine={machine} session={s} />
+      {carded ? (
+        <div
+          className={cn(
+            "rounded-[24px] border bg-surface p-2",
+            asking.questions || asking.toolName === "AskUserQuestion" ? "border-[#1d3a5c]" : "border-[#5a4314]",
+          )}
+        >
+          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px]">{top}</div>
+          <PermissionRequests machine={machine} session={s} keys={paging.keys} prefix={paging.prefix} />
+          <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
+            {(s.queuedInputs?.length ?? 0) > 0 && (
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                {asking.questions
+                  ? "答えずに止めると、送った指示の 1 件目が次の指示になります"
+                  : "拒否すると、送った指示の 1 件目が次の指示になります"}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setWritingFor(asking.id)}
+              className="ml-auto min-h-9 rounded-lg px-3 text-xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+            >
+              指示を書く
+            </button>
+          </div>
+        </div>
+      ) : (
       <PromptInput
         onSend={async ({ text, files }) => {
           setError(undefined);
@@ -545,6 +643,7 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
             fail(r.error ?? "送れませんでした。");
           }
           settlePending(key, pending, r.queued ? "queued" : "sent");
+          paging?.onSent();
           if (r.warning) setWarning(r.warning);
           // What could not be switched stays as the session has it: drop the pick, so the control shows that again.
           // A pick changed while this was being sent is for the next message, and stays.
@@ -622,15 +721,17 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
         maxFiles={5}
         maxFileSizeMB={10}
         maxLength={20_000}
-        placeholder="Agent への指示を入力…"
+        placeholder={paging?.placeholder ?? "Agent への指示を入力…"}
         // A phone leaves out the line of the count (the footer is right below): the count shows in the box near the
         // limit, and the line only for the plugins' parts (P14) and errors.
         showCount={!phone}
         hint={phone ? false : undefined}
         shell={canDo(machine, s, "shell")}
         footer={composerParts ? <PluginComposerFooter machine={machine} session={s} /> : undefined}
+        top={top || undefined}
         ref={input}
       />
+      )}
       {(status || error || warning) && (
         <p className={cn("mt-1.5 px-3 text-xs", error ? "text-red-400" : warning ? "text-amber-400" : "text-muted-foreground")}>
           {error ?? warning ?? status}
@@ -659,6 +760,80 @@ function Composer({ machine, session: s, transcript }: { machine: MachineInfo; s
           </button>
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * What was sent and has not reached Claude yet, at the top of the pages' chat box: what waits on the working server
+ * (the session's queuedInputs; those can be taken back), and what was typed into Claude Code while it worked.
+ */
+function WaitingInputs({
+  machine,
+  session: s,
+  pending,
+  nextNumber,
+  onError,
+}: {
+  machine: MachineInfo;
+  session: SessionInfo;
+  pending: readonly PendingMessage[];
+  nextNumber: number;
+  onError: (error: string | undefined) => void;
+}) {
+  const [cancelling, setCancelling] = useState<string>();
+  const queued = s.queuedInputs;
+  // A gasho-daemon that does not list them: the ones sent from here that wait on it, as they were sent.
+  const rows: { key: string; text: string; files?: readonly string[]; note: string; id?: string }[] = [
+    ...pending
+      .filter((p) => (p.state === "sent" && p.whileWorking) || p.state === "sending" || (p.state === "queued" && !queued))
+      .map((p) => ({
+        key: p.id,
+        text: p.text,
+        files: p.files,
+        note:
+          p.state === "sending" ? "送っています…" : p.state === "queued" ? "作業が終わったら送ります" : "今の手順が終わったら届きます · 取り消せません",
+      })),
+  ];
+  let n = nextNumber;
+  for (const w of queued ?? []) {
+    rows.push({
+      key: w.id,
+      id: w.id,
+      text: w.text,
+      files: w.files,
+      note: w.next ? `作業が終わったら送ります · ${n++} 件目になります` : "確認に答えたら届きます",
+    });
+  }
+  if (rows.length === 0) return null;
+  const cancel = async (id: string) => {
+    setCancelling(id);
+    onError(undefined);
+    const r = await sendCommand(machine.id, { type: "session.cancelInput", sessionId: s.sessionId, inputId: id });
+    setCancelling(undefined);
+    if (!r.ok) onError(r.error ?? "取り消せませんでした。");
+  };
+  return (
+    <div className="space-y-1.5 border-b border-white/[0.06] px-3 py-2">
+      <p className="text-xs text-muted-foreground">送った指示 {rows.length} 件</p>
+      {rows.map((r) => (
+        <div key={r.key} className="flex items-center gap-2.5 rounded-[10px] border border-dashed border-[#3a3a42] bg-[#17171b] px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm text-foreground/85">{r.text || r.files?.join("、")}</p>
+            <p className={cn("text-xs", r.note.endsWith("取り消せません") ? "text-amber-400" : "text-muted-foreground")}>{r.note}</p>
+          </div>
+          {r.id && machine.canCancelInput && (
+            <button
+              type="button"
+              disabled={cancelling !== undefined}
+              onClick={() => void cancel(r.id!)}
+              className="min-h-9 shrink-0 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50"
+            >
+              {cancelling === r.id ? <LoaderCircle className="size-3.5 animate-spin" /> : "取り消す"}
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
