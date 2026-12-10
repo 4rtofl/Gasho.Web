@@ -3,10 +3,8 @@
 import type { CatalogPlugin, PluginCatalog, PluginDaemonState, PluginInfo, PluginPermission } from "@gasho/protocol";
 import { ConfirmUpdateAll, useUpdateAll } from "@/components/update-all";
 import { ABSORBED_NOTE, isAbsorbed } from "@/lib/absorbed-plugins";
-import { relativeTime } from "@/lib/format";
 import { PERMISSION_NAMES } from "@/lib/plugins-grid";
 import { sendPluginCommand } from "@/lib/store";
-import { useNow } from "@/lib/use-now";
 import { usePluginRegistry } from "@/plugins/registry";
 import { useSessionListMode } from "@/plugins/session-list";
 import { enabledThemes } from "@/plugins/theme";
@@ -28,22 +26,13 @@ export const permissionsText = (permissions: readonly PluginPermission[] | undef
 
 export const needsApi = (api: string) => `この Gasho では使えません（プラグインの API ${api} が要ります）。`;
 
-/** Which repository the catalog is read from, when it was last read, and why it could not be read. */
+/**
+ * Why the catalog could not be read (the list shown is then the one read before, if any). Where it is read from and
+ * when are not shown: there is one repository, and 「再読み込み」's icon turns while it is read.
+ */
 export function CatalogStatus({ catalog }: { catalog: PluginCatalog | undefined }) {
-  const now = useNow();
   if (!catalog) return <p className="text-sm text-muted-foreground">Gasho サーバーに入っているプラグインです。</p>;
-  const rel = catalog.checkedAt ? relativeTime(catalog.checkedAt, now) : undefined;
-  const when = rel === "たった今" ? rel : `${rel}に`;
-  // After a failure, the list shown is the one read before (if any).
-  const note = catalog.loading ? "（読んでいます…）" : !rel ? "" : catalog.error ? `（${when}読んだもの）` : `（${when}確認）`;
-  return (
-    <div className="space-y-0.5">
-      <p className="text-sm text-muted-foreground">
-        {catalog.repo} の一覧{note}
-      </p>
-      {catalog.error && <p className="text-xs text-red-400">一覧を読めませんでした：{catalog.error}</p>}
-    </div>
-  );
+  return catalog.error ? <p className="text-xs text-red-400">一覧を読めませんでした：{catalog.error}</p> : null;
 }
 
 /**

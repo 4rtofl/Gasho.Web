@@ -6,7 +6,7 @@
 // and is never sent if it is pressed. The look is black with one accent (emerald) for the updates, the update buttons
 // and what runs. A plugin's settings are on the settings screen: the detail only links to them.
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Lock, LoaderCircle, RefreshCw, Settings2, X } from "lucide-react";
+import { Check, Lock, LoaderCircle, Plus, RefreshCw, Settings2, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { CatalogPlugin, MachineInfo, PluginCatalog, PluginCommand, PluginInfo, PluginPermission } from "@gasho/protocol";
@@ -416,7 +416,7 @@ function PluginCard({
             </span>
           )}
         </button>
-        {/* A card at the grid's narrowest has no room for all three on one line: the button moves to a line of its own. */}
+        {/* At the grid's narrowest, a button with words (「更新しています」) leaves no room for all three on one line: the button moves to a line of its own. */}
         <div className="flex flex-wrap items-center gap-2 px-4 pt-1 pb-3.5">
           {e.version && <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">v{e.version}</span>}
           {e.permissions.length > 0 && (
@@ -447,7 +447,8 @@ function PluginCard({
 
 /**
  * 「入れる」 or 「更新」, and what they are doing and did (as EasyUI's Morphing Button changes its label in place);
- * 「入れている」 opens the detail.
+ * 「入れている」 opens the detail. 「入れる」 and its states show only an icon, their name in the tooltip and for screen
+ * readers; 「入れました」 keeps the icon of 「入れている」, so nothing moves when its time is up.
  */
 function CardButton({
   entry: e,
@@ -465,23 +466,29 @@ function CardButton({
   };
   const [key, label, icon, kind, onClick, disabled]: [string, string, ReactNode, keyof typeof look, () => void, boolean] =
     busy === "install"
-      ? ["installing", "入れています", <LoaderCircle key="i" className="size-3.5 animate-spin" />, "plain", onInstall, true]
+      ? ["installing", "入れています", <LoaderCircle key="i" className="size-4 animate-spin" />, "plain", onInstall, true]
       : busy === "update"
         ? ["updating", "更新しています", <LoaderCircle key="i" className="size-3.5 animate-spin" />, "plain", onUpdate, true]
-        : done
-          ? ["done", done === "install" ? "入れました" : "更新しました", <Check key="i" className="size-3.5" />, "plain", onOpen, false]
-          : e.info && canUpdate(e)
-            ? ["update", "更新", null, "accent", onUpdate, busy === "change" || updatingAll]
-            : e.info
-              ? ["installed", "入れている", <Check key="i" className="size-3.5" />, "plain", onOpen, false]
-              : ["install", "入れる", null, "primary", onInstall, Boolean(e.catalog && !apiSupported(e.catalog.api))];
+        : done === "install"
+          ? ["installed", "入れました", <Check key="i" className="size-4" />, "plain", onOpen, false]
+          : done
+            ? ["updated", "更新しました", <Check key="i" className="size-3.5" />, "plain", onOpen, false]
+            : e.info && canUpdate(e)
+              ? ["update", "更新", null, "accent", onUpdate, busy === "change" || updatingAll]
+              : e.info
+                ? ["installed", "入れている", <Check key="i" className="size-4" />, "plain", onOpen, false]
+                : ["install", "入れる", <Plus key="i" className="size-4" />, "primary", onInstall, Boolean(e.catalog && !apiSupported(e.catalog.api))];
+  const iconOnly = key.startsWith("install");
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      title={iconOnly ? label : undefined}
+      aria-label={iconOnly ? label : undefined}
       className={cn(
-        "ml-auto inline-flex h-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full border px-3 text-xs font-semibold whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+        "ml-auto inline-flex h-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+        iconOnly ? "w-[30px]" : "px-3",
         look[kind],
       )}
     >
@@ -495,7 +502,7 @@ function CardButton({
           className="flex items-center gap-1.5"
         >
           {icon}
-          {label}
+          {!iconOnly && label}
         </motion.span>
       </AnimatePresence>
     </button>

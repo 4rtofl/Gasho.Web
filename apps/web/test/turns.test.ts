@@ -83,6 +83,43 @@ test("a page shows the instruction, what was added during the work and Claude's 
   assert.equal(pageParts([text("b", "user", "<bash-input>ls</bash-input>")], "b").prompt, undefined);
 });
 
+test("where a Stop hook kept Claude going, the page shows Claude's answer before it too; stops with nothing said between are one", () => {
+  const text = (uuid: string, role: TranscriptEntry["role"], t: string): TranscriptEntry => ({ uuid, role, blocks: [{ type: "text", text: t }] });
+  const stop = (uuid: string): TranscriptEntry => ({ uuid, role: "system", blocks: [], stopBlocked: true });
+  const call: TranscriptEntry = { uuid: "c1", role: "assistant", blocks: [{ type: "tool_use", id: "c1", name: "Bash", input: "{}" }] };
+  const parts = pageParts(
+    [
+      text("p", "user", "自動処理を作って"),
+      text("s1", "assistant", "作ります"),
+      text("a1", "assistant", "✅ 完了: 自動処理は今すぐ使えます"),
+      stop("h1"),
+      stop("h2"),
+      text("s2", "assistant", "KB に保存します"),
+      call,
+      text("a2", "assistant", "KB に保存しました"),
+    ],
+    "p",
+  );
+  assert.deepEqual(
+    parts.stops.map((s) => s.answer?.uuid),
+    ["a1"],
+  );
+  assert.equal(parts.answer?.uuid, "a2");
+  assert.deepEqual(
+    parts.steps.map((e) => e.uuid),
+    ["s1", "h1", "h2", "s2", "c1"],
+  );
+  assert.equal(parts.said, 2);
+
+  // Stopped again with nothing said after: no answer after the last stop.
+  const again = pageParts([text("p", "user", "直して"), text("a1", "assistant", "直しました"), stop("h1"), call, stop("h2")], "p");
+  assert.deepEqual(
+    again.stops.map((s) => s.answer?.uuid),
+    ["a1"],
+  );
+  assert.equal(again.answer, undefined);
+});
+
 test("what was answered from Gasho is said in words, the device it was answered on left out", () => {
   assert.equal(answerText("[allow] Bash gh pr create (by MacBook)"), "Bash gh pr create を許可");
   assert.equal(answerText("[always] Edit a.ts"), "Edit a.ts を今後も許可");
