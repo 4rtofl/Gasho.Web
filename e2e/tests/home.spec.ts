@@ -2,7 +2,7 @@
 // tiles' charts, the tiles' order and the columns of the grid, with fake gasho-daemons.
 import type { Page } from "@playwright/test";
 import type { SessionInfo } from "@gasho/protocol";
-import { type FakeDaemon, gashoVersion, runsGo } from "../harness/index.ts";
+import { type FakeDaemon, goHubFrom } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
 import { sidebarWidth } from "./screen.ts";
@@ -478,10 +478,7 @@ test.describe("時刻で変わる表示", () => {
 });
 
 /** A Gasho server that keeps the kinds of notification the home shows (4rtofl/Gasho.Epic#165, in the series 1.24). */
-const keepsHomeKinds = () => {
-  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 24));
-};
+const keepsHomeKinds = () => goHubFrom("1.24.0");
 
 test.describe("ホームに出す通知の種類", () => {
   test.skip(!keepsHomeKinds(), "ホームに出す通知の種類を持つ gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");

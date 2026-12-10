@@ -4,7 +4,7 @@
 // open on it. The plugin is e2e/plugins/e2e-terminal.
 import type { Browser, Page } from "@playwright/test";
 import type { DaemonToHub } from "@gasho/protocol";
-import { type FakeDaemon, fakeSession, type GashoHub, gashoVersion, runsGo } from "../harness/index.ts";
+import { type FakeDaemon, fakeSession, type GashoHub, goHubFrom } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { plugin } from "./plugin-helpers.ts";
 import { onPhone } from "./screen.ts";
@@ -14,10 +14,7 @@ const FOLDER = "/work/app";
 const OLD_DAEMON = "この working server の gasho-daemon は古いため、ターミナルを開けません。gasho-daemon を更新してください。";
 
 /** gasho-hub relays terminals from 1.6.0. */
-const relaysTerminals = () => {
-  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 6));
-};
+const relaysTerminals = () => goHubFrom("1.6.0");
 
 /**
  * A shell as gasho-daemon keeps one: what it wrote so far (an attach gets it all with reset), and the terminals attached

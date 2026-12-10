@@ -182,7 +182,7 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 - `GASHO_E2E_WEB=on|off` で、gasho-hub が何であっても、gasho-web を立てるかどうかを決められる。公開済みの TypeScript 版の gasho-hub（0.28.1）は CORS を持たないので、既定では立てない
 - Gasho サーバーの更新のテスト（`HubOptions.service`）は、gasho-hub 1.2.0 からの形（画面を同梱しない）で、gasho-web を常駐させて画面を配る（下の「Go 版の gasho-hub との違い」）。TypeScript 版の gasho-hub の更新のテストは、版ごとの画面を gasho-hub が配る形のまま
 - `e2e/tests/web-build.spec.ts`（gasho-hub が配る画面のビルドが変わると読み込み直す）は、Go 版の gasho-hub のときは飛ばす。1.2.0 から gasho-hub は画面もそのビルドも持たない
-- `e2e/tests/terminal.spec.ts`（プラグインが SDK の `Terminal` で開くセッションのフォルダーのターミナル。2 つのブラウザーで同じ画面を見て打つ、読み込み直す、大量の出力、「終了」）は、端末を中継する Go 版の gasho-hub（1.6.0 から。4rtofl/Gasho.Hub#72）のときだけ流れる。gasho-daemon は偽物（`FakeDaemon`）で、テストの中の小さなシェルが打った文字を返す。リリース前の gasho-hub で流すときは、`go build -ldflags "-X github.com/4rtofl/Gasho.Hub/go/internal/version.Version=1.6.0" ./cmd/gasho-hub` のように版を付けてビルドする
+- `e2e/tests/terminal.spec.ts`（プラグインが SDK の `Terminal` で開くセッションのフォルダーのターミナル。2 つのブラウザーで同じ画面を見て打つ、読み込み直す、大量の出力、「終了」）は、端末を中継する Go 版の gasho-hub（1.6.0 から。4rtofl/Gasho.Hub#72）のときだけ流れる。gasho-daemon は偽物（`FakeDaemon`）で、テストの中の小さなシェルが打った文字を返す
 - `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
 - gasho-web の更新のテスト（`HubOptions.webService`、`e2e/tests/web-update.spec.ts`）は、gasho-hub の更新のテストと同じ形で、gasho-web を入れて常駐させる（`e2e/harness/web-service.ts`）。`go/` を 0.90.0・0.90.1 の版でビルドし、この checkout の画面と合わせてリリース（tarball と `manifest.json`）を作り、偽の `gasho.4rtofl.org/web/`（`GASHO_WEB_RELEASES`）で配る。古い版の `gasho-web install` でテストの `HOME` に入れ、`web.env` に gasho-hub の URL・ポート・短い試用を書き、偽の systemctl と `service.ts` で起動する。版ずれの案内（`/api/health` の `protocol` を変えて返す）から「端末」の画面へ移り、更新・試用・前の版に戻すまでを見る。Linux でだけ流れる
 
@@ -190,6 +190,11 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src/go && go build -o ../gasho-hub ./cmd/gasho-hub)
 GASHO_E2E_HUB_BIN=/tmp/gasho-hub-src/gasho-hub npm run e2e
 ```
+
+gasho-hub の機能に頼るテストを、その機能が無い gasho-hub で飛ばすとき：
+
+- gasho-hub 1.27.4 までに入った機能は、版で飛ばしてよい。harness の `goHubFrom("<機能が入った版>")` を使う。ソースからビルドした gasho-hub は、4rtofl/Gasho.Epic#232 から、どのコミットでも 1.27.4 を名乗る（4rtofl/Gasho.Hub の `go/internal/version/version.go`）ので、1.27.4 までの機能は必ず持っていて、版で正しく判定できる
+- それより後に入った機能は、版で飛ばさない。ソースからビルドした gasho-hub は、その機能を持っていても 1.27.4 を名乗り、テストが一度も流れなくなる。gasho-hub が画面に送ったもの（最初の snapshot の項目など）があるかを見て、テストの中で `test.skip` する（`e2e/tests/beta.spec.ts` の `told()`）。`goHubFrom` に 1.27.4 より新しい版を渡すと、テストを読み込むときにエラーになる
 
 Go 版の gasho-hub との違い：
 
