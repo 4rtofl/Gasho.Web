@@ -14,7 +14,23 @@ import { sendCommand } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
-export function PermissionRequests({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
+/**
+ * The cards of the requests. `keys`: they are answered with keys too (the chat box of the Beta feature session-paging,
+ * where the first card takes the place of the box): the first one's 1, 2 and 3 allow, allow from now on and refuse a
+ * permission, and Esc refuses it (a question: stops without answering; a plan: stops) while `keys.escape` says so.
+ * `prefix`: put before each card's heading (which turn asks, when another one is shown).
+ */
+export function PermissionRequests({
+  machine,
+  session,
+  keys,
+  prefix = "",
+}: {
+  machine: MachineInfo;
+  session: SessionInfo;
+  keys?: CardKeys;
+  prefix?: string;
+}) {
   const requests = session.permissionRequests ?? [];
   if (requests.length === 0) return null;
   const agent = sessionAgent(session);
@@ -22,20 +38,50 @@ export function PermissionRequests({ machine, session }: { machine: MachineInfo;
   // side, several requests at once); the chat box keeps its height. The questions and the plan scroll in their cards
   // and, at their end, this list scrolls on: they can be taller than it.
   return (
-    <div className="mb-2 min-h-0 space-y-2 overflow-y-auto">
-      {requests.map((r) =>
-        unanswerable(r) ? (
-          <TerminalAnswerCard key={r.id} session={session} request={r} reason={r.unanswerable} agent={agent} />
+    <div className={cn("min-h-0 space-y-2 overflow-y-auto", !keys && "mb-2")}>
+      {requests.map((r, i) => {
+        const own = { keys: i === 0 ? keys : undefined, prefix };
+        return unanswerable(r) ? (
+          <TerminalAnswerCard key={r.id} session={session} request={r} reason={r.unanswerable} agent={agent} prefix={prefix} />
         ) : r.questions ? (
-          <QuestionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} questions={r.questions} agent={agent} />
+          <QuestionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} questions={r.questions} agent={agent} {...own} />
         ) : r.plan !== undefined ? (
-          <PlanCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} plan={r.plan} />
+          <PlanCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} plan={r.plan} {...own} />
         ) : (
-          <PermissionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} agent={agent} />
-        ),
-      )}
+          <PermissionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} agent={agent} {...own} />
+        );
+      })}
     </div>
   );
+}
+
+/** See PermissionRequests. */
+export interface CardKeys {
+  escape: () => boolean;
+}
+
+/**
+ * Whether a key goes to a field being written in, not to the card. A question's option (a radio button or a checkbox,
+ * which has the focus as the card shows) is none: Esc there still stops without answering.
+ */
+const typing = (e: globalThis.KeyboardEvent): boolean =>
+  e.target instanceof HTMLElement &&
+  (e.target.isContentEditable || e.target.closest('textarea, select, input:not([type="radio"]):not([type="checkbox"])') !== null);
+
+/** The card's keys while it is shown: `on` gets each key pressed, outside a field, without a modifier. */
+function useCardKeys(keys: CardKeys | undefined, on: (key: string, e: globalThis.KeyboardEvent) => boolean) {
+  const handler = useRef(on);
+  handler.current = on;
+  useEffect(() => {
+    if (!keys) return;
+    const listener = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      if (e.key === "Escape" && !keys.escape()) return;
+      if (handler.current(e.key, e)) e.preventDefault();
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [keys]);
 }
 
 /**
@@ -66,12 +112,25 @@ export const attachCommand = (terminal: string | undefined) => (terminal ? `gash
  * A question to answer in the session's terminal: what it asks, read only, and how to open the terminal (the command
  * that attaches to it on the working server) or the official app. Nothing is answered from here.
  */
-function TerminalAnswerCard({ session, request: r, reason, agent = "claude" }: { session: SessionInfo; request: PermissionRequestInfo; reason: string; agent?: AgentKind }) {
+function TerminalAnswerCard({
+  session,
+  request: r,
+  reason,
+  agent = "claude",
+  prefix = "",
+}: {
+  session: SessionInfo;
+  request: PermissionRequestInfo;
+  reason: string;
+  agent?: AgentKind;
+  prefix?: string;
+}) {
   const terminal = session.terminal;
   return (
     <div className={cn(CARD, "border-amber-500/40")}>
       <div className="flex items-center gap-2 px-3 pt-2.5 text-xs text-amber-300">
         <MessageCircleQuestion className="size-4 shrink-0 text-amber-400" />
+        {prefix}
         {r.toolName === "AskUserQuestion" || r.questions ? `${AGENT_SPEAKER[agent]} からの質問` : r.toolName}
         <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium">端末で答える</span>
       </div>
@@ -177,19 +236,31 @@ interface CardProps {
   sessionId: string;
   request: PermissionRequestInfo;
   agent?: AgentKind;
+  keys?: CardKeys;
+  prefix?: string;
 }
 
-function PermissionCard({ machine, sessionId, request: r, agent = "claude" }: CardProps) {
+function PermissionCard({ machine, sessionId, request: r, agent = "claude", keys, prefix = "" }: CardProps) {
   const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
   // A question or a plan from a gasho-daemon that cannot pass the answer on: "allow" would spend the request.
   const unanswerable = r.toolName === "AskUserQuestion" || r.toolName === "ExitPlanMode";
+  useCardKeys(keys, (key) => {
+    const decision =
+      key === "1" && !unanswerable ? "allow" : key === "2" && !unanswerable && r.always ? "always" : key === "3" || key === "Escape" ? "deny" : undefined;
+    if (!decision) return false;
+    if (!disabled) void send(decision, { decision });
+    return true;
+  });
 
   return (
     <div className={cn(CARD, "border-amber-500/40")}>
       <div className="flex items-start gap-2 px-3 pt-2.5">
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-400" />
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-amber-300">{r.toolName === "AskUserQuestion" ? `${AGENT_SPEAKER[agent]} からの質問` : r.toolName === "ExitPlanMode" ? "計画の承認" : "権限の確認"}</div>
+          <div className="text-xs text-amber-300">
+            {prefix}
+            {r.toolName === "AskUserQuestion" ? `${AGENT_SPEAKER[agent]} からの質問` : r.toolName === "ExitPlanMode" ? "計画の承認" : "権限の確認"}
+          </div>
           {/* A long name (an MCP tool's) is cut with "…" as in the conversation's folds (ToolLabel), not past a phone's width. */}
           <div className="mt-0.5 flex min-w-0 items-baseline gap-2">
             <span className="min-w-0 truncate font-mono font-medium text-foreground" title={r.toolName}>
@@ -260,8 +331,18 @@ function answerOf(c: Choice): QuestionAnswer | undefined {
 }
 
 /** Claude's questions, each with its options and room to answer in one's own words, as in the terminal. */
-function QuestionCard({ machine, sessionId, request: r, questions, agent = "claude" }: CardProps & { questions: AskedQuestion[] }) {
+function QuestionCard({ machine, sessionId, request: r, questions, agent = "claude", keys, prefix = "" }: CardProps & { questions: AskedQuestion[] }) {
   const { sending, sent, error, send, disabled } = useAnswer(machine, sessionId, r.id);
+  useCardKeys(keys, (key) => {
+    if (key !== "Escape") return false;
+    if (!disabled) void send("stop", { decision: "deny" });
+    return true;
+  });
+  // Answered with the keys: ↑↓ move among the first question's options, and Enter sends.
+  const options = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (keys) options.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+  }, [keys]);
   const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => ({ picked: [], other: false, text: "" })));
   const answers = questions.map((_, i) => answerOf(choices[i] ?? { picked: [], other: false, text: "" }));
   const complete = answers.every((a) => a !== undefined);
@@ -274,6 +355,7 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
     <div className={cn(CARD, "border-sky-500/40")}>
       <div className="flex items-center gap-2 px-3 pt-2.5 text-xs text-sky-300">
         <MessageCircleQuestion className="size-4 shrink-0 text-sky-400" />
+        {prefix}
         {AGENT_SPEAKER[agent]} からの質問
       </div>
       {r.answerAsMessage && (
@@ -281,7 +363,17 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
           この質問には、Gasho から直接は答えられません。答えると、端末の質問を閉じてから、答えを次の発言として Claude に送ります。
         </p>
       )}
-      <div className="max-h-[45vh] space-y-4 overflow-y-auto px-3 pt-2">
+      <div
+        ref={options}
+        className="max-h-[45vh] space-y-4 overflow-y-auto px-3 pt-2"
+        onKeyDown={(e) => {
+          // Enter on an option sends the answers, as the button does.
+          if (keys && e.key === "Enter" && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) {
+            e.preventDefault();
+            answer();
+          }
+        }}
+      >
         {questions.map((q, i) => (
           <QuestionField
             key={i}
@@ -405,9 +497,14 @@ function QuestionField({
 }
 
 /** A plan to approve, with the ways on that the terminal offers. */
-function PlanCard({ machine, sessionId, request: r, plan }: CardProps & { plan: string }) {
+function PlanCard({ machine, sessionId, request: r, plan, keys, prefix = "" }: CardProps & { plan: string }) {
   const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
   const [revising, setRevising] = useState(false);
+  useCardKeys(keys, (key) => {
+    if (key !== "Escape" || revising) return false;
+    if (!disabled) void send("stop", { decision: "deny" });
+    return true;
+  });
   const [feedback, setFeedback] = useState("");
   // Back from the field, the button that opened it has the focus: the field and 戻る that had it are gone.
   const reviseButton = useRef<HTMLButtonElement>(null);
@@ -425,6 +522,7 @@ function PlanCard({ machine, sessionId, request: r, plan }: CardProps & { plan: 
     <div className={cn(CARD, "border-violet-500/40")}>
       <div className="flex items-center gap-2 px-3 pt-2.5 text-xs text-violet-300">
         <ClipboardList className="size-4 shrink-0 text-violet-400" />
+        {prefix}
         計画の承認
       </div>
       <p className="px-3 pt-1 text-xs text-muted-foreground">Claude が計画を立てました。この計画で進めますか？</p>

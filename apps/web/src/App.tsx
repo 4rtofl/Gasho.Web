@@ -1,11 +1,11 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, BookOpen, Bot, CircleUserRound, FlaskConical, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowUp, BookOpen, Bot, CircleUserRound, FlaskConical, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import { GasshoOverlay } from "@/components/gassho";
 import { ResizeHandle } from "@/components/resize-handle";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
-import { PanelBarContext } from "@/components/side-panel";
+import { PANEL_BUTTON, PanelBarContext } from "@/components/side-panel";
 import { CloneRepoDialog } from "@/components/clone-repo-dialog";
 import { PartBoundary } from "@/components/error-boundary";
 import { CloneRepoButton, RegisterRepos, RepoFilter } from "@/components/repo-filter";
@@ -21,7 +21,7 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin } from "@/lib/accounts";
-import { betaEnabled, GITHUB_AUTOMATIONS, showsBeta } from "@/lib/beta";
+import { betaEnabled, GITHUB_AUTOMATIONS, PLUGIN_PAGE_POPOUT, showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -33,7 +33,8 @@ import { TAPS, countTap, type GasshoFrom, type Taps } from "@/lib/gassho";
 import { DESKTOP, useMediaQuery, useWindowWidth } from "@/lib/media";
 import { arrangeSessions, rememberSessions, reorderShown, useSavedOrder } from "@/lib/order";
 import { notInCatalog, updateCount } from "@/lib/plugin-catalog";
-import { go, hrefOf, isOldGitHubLink, pageOf, useRoute, type SessionPanel } from "@/lib/route";
+import { openPopout, popout, showInGasho, showsHere } from "@/lib/popout";
+import { go, hrefOf, isOldGitHubLink, pageOf, parseHash, useRoute, type SessionPanel } from "@/lib/route";
 import { rememberParents, rememberWorktrees, useRememberedParents, useRememberedWorktrees } from "@/lib/remembered-worktrees";
 import {
   arrangeCategories,
@@ -74,7 +75,7 @@ import {
   worktreeTitle,
   type WorktreeSessions,
 } from "@/lib/sessions";
-import { reloadToNewBuild, useAppSelector, useReadWhileOpen } from "@/lib/store";
+import { reloadToNewBuild, useAppSelector, useBetaFeature, useReadWhileOpen } from "@/lib/store";
 import { typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import {
@@ -216,6 +217,44 @@ function Shortcuts({ on }: { on: Parameters<typeof useShortcuts>[0] }) {
   return null;
 }
 
+/** The bar over a plugin's page on a computer, with the button that opens the page in a window of its own (lib/popout). */
+function PopoutBar({ plugin, page, params }: { plugin: string; page: string; params: Record<string, string> }) {
+  const open = () => {
+    if (!openPopout({ plugin, page }, hrefOf({ name: "plugin", plugin, page, params }))) {
+      showNotice("別ウィンドウを開けませんでした。ブラウザーで、Gasho のポップアップを許可してください。");
+    }
+  };
+  return (
+    <div className="flex h-9 shrink-0 items-center justify-end border-b border-border px-3">
+      <button type="button" onClick={open} className={PANEL_BUTTON}>
+        <AppWindow className="size-3.5" />
+        別ウィンドウで開く
+      </button>
+    </div>
+  );
+}
+
+/**
+ * In a page's own window, a link to elsewhere in Gasho (a session's, say) opens in Gasho's window, as go does. One
+ * pressed with a key held is left to the browser (a new tab).
+ */
+function useLinksToGasho(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    // On the window, after the parts' own handlers: a link whose click a part handled itself is left alone.
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      const href = a?.getAttribute("href");
+      if (!a || !href?.startsWith("#") || (a.target && a.target !== "_self") || showsHere(parseHash(href))) return;
+      e.preventDefault();
+      showInGasho(href);
+    };
+    window.addEventListener("click", onClick);
+    return () => window.removeEventListener("click", onClick);
+  }, [on]);
+}
+
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-sm text-muted-foreground">{children}</div>;
 }
@@ -247,6 +286,14 @@ export function App() {
     betaShown: showsBeta(s.beta),
     automationsShown: betaEnabled(s.beta, GITHUB_AUTOMATIONS),
   }));
+  // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
+  const own = popout();
+  const popoutOn = useBetaFeature(PLUGIN_PAGE_POPOUT);
+  useLinksToGasho(own !== undefined);
+  const ownName = own && (plugins.find((p) => p.id === own.plugin)?.manifest.name ?? own.plugin);
+  useEffect(() => {
+    if (ownName) document.title = `${ownName} - Gasho`;
+  }, [ownName]);
   // After /clear, the session goes on under a new id: its page (and the panel open beside it) goes there too, and shows
   // it already while the address changes.
   const movedTo = route.name === "session" ? movedSession(machines.find((m) => m.id === route.machine), route.sessionId)?.sessionId : undefined;
@@ -878,23 +925,25 @@ export function App() {
     // On an iPhone, the screen's edges are kept clear of its notch and status bar (--safe-*, index.css): the sidebar
     // keeps its own side, this the right and, below the sidebar's width, the left.
     <div className="flex h-dvh overflow-hidden bg-background pr-(--safe-right) pl-(--safe-left) text-foreground md:pl-0">
-      <Sidebar
-        sections={sections}
-        activeId={activeId}
-        onActiveChange={openItem}
-        collapsed={collapsed}
-        onCollapsedChange={setCollapsed}
-        mobileOpen={mobileOpen}
-        onMobileOpenChange={(open) => {
-          setMobileOpen(open);
-          holdList(open);
-        }}
-        onPointerInside={(inside) => {
-          if (inside || !mobileOpen) holdList(inside);
-        }}
-        header={<Brand away={gassho !== null} onGassho={setGassho} />}
-        footer={desktop ? <AccountsButton /> : undefined}
-      />
+      {!own && (
+        <Sidebar
+          sections={sections}
+          activeId={activeId}
+          onActiveChange={openItem}
+          collapsed={collapsed}
+          onCollapsedChange={setCollapsed}
+          mobileOpen={mobileOpen}
+          onMobileOpenChange={(open) => {
+            setMobileOpen(open);
+            holdList(open);
+          }}
+          onPointerInside={(inside) => {
+            if (inside || !mobileOpen) holdList(inside);
+          }}
+          header={<Brand away={gassho !== null} onGassho={setGassho} />}
+          footer={desktop ? <AccountsButton /> : undefined}
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col pt-(--safe-top)">
         {/* The Gasho server serves a new build of the screen, and this page did not reload itself: something is being written in it. */}
         {outdated && (
@@ -930,32 +979,35 @@ export function App() {
             </button>
           </div>
         )}
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 md:hidden">
-          <SidebarTrigger
-            onClick={() => {
-              setMobileOpen(true);
-              holdList(true);
-            }}
-          />
-          {!desktop && (panel || pagePanel) ? (
-            <div ref={setPanelBar} className="flex min-w-0 flex-1 items-center gap-2" />
-          ) : onScreen && onScreenMachine ? (
-            <>
-              <h1 className="min-w-0 truncate text-sm font-semibold">{sessionLabel(onScreen)}</h1>
-              <SessionState machine={onScreenMachine} session={onScreen} />
-            </>
-          ) : (
-            <span className="flex items-center gap-1.5 font-semibold">
-              <span aria-hidden className="font-emoji">
-                {LOGO}
+        {!own && (
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 md:hidden">
+            <SidebarTrigger
+              onClick={() => {
+                setMobileOpen(true);
+                holdList(true);
+              }}
+            />
+            {!desktop && (panel || pagePanel) ? (
+              <div ref={setPanelBar} className="flex min-w-0 flex-1 items-center gap-2" />
+            ) : onScreen && onScreenMachine ? (
+              <>
+                <h1 className="min-w-0 truncate text-sm font-semibold">{sessionLabel(onScreen)}</h1>
+                <SessionState machine={onScreenMachine} session={onScreen} />
+              </>
+            ) : (
+              <span className="flex items-center gap-1.5 font-semibold">
+                <span aria-hidden className="font-emoji">
+                  {LOGO}
+                </span>
+                Gasho
               </span>
-              Gasho
-            </span>
-          )}
-          {/* The connection shows in a session's footer (SessionFooter); here only while it is down. */}
-          {!connected && <span className="ml-auto shrink-0 text-xs text-red-400">再接続中…</span>}
-          {onScreen && <SessionHeaderToggle className={cn("-mr-1", connected && "ml-auto")} />}
-        </header>
+            )}
+            {/* The connection shows in a session's footer (SessionFooter); here only while it is down. */}
+            {!connected && <span className="ml-auto shrink-0 text-xs text-red-400">再接続中…</span>}
+            {onScreen && <SessionHeaderToggle className={cn("-mr-1", connected && "ml-auto")} />}
+          </header>
+        )}
+        {!own && popoutOn && desktop && route.name === "plugin" && <PopoutBar plugin={route.plugin} page={route.page} params={route.params} />}
         <div className="relative flex min-h-0 flex-1">
           {/* layoutScroll: the home screen's tiles slide to new places inside it, also while it scrolls. relative: an
               absolutely placed element with no placed parent of its own (an sr-only status line) is placed in here and
@@ -1022,9 +1074,13 @@ export function App() {
           )}
         </div>
       </div>
-      <PluginBadgeProbes />
-      <PluginSessionListProbe ctx={listContext} />
-      <PluginWorktreeGroupingProbe ctx={groupingContext} off={listMode.kind !== "gasho"} />
+      {!own && (
+        <>
+          <PluginBadgeProbes />
+          <PluginSessionListProbe ctx={listContext} />
+          <PluginWorktreeGroupingProbe ctx={groupingContext} off={listMode.kind !== "gasho"} />
+        </>
+      )}
       <SessionActionDialog
         request={sessionAction}
         onClose={() => setSessionAction(null)}
@@ -1038,8 +1094,12 @@ export function App() {
         }
       />
       <WorktreeActionDialog request={worktreeAction} onClose={() => setWorktreeAction(null)} />
-      <Shortcuts on={{ palette: () => setPaletteOpen((o) => !o), next: () => moveTo(1), previous: () => moveTo(-1), remove: removeOpen }} />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
+      {!own && (
+        <>
+          <Shortcuts on={{ palette: () => setPaletteOpen((o) => !o), next: () => moveTo(1), previous: () => moveTo(-1), remove: removeOpen }} />
+          <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
+        </>
+      )}
       <RepoActionDialog request={repoAction} onClose={() => setRepoAction(null)} />
       <LaunchDialog
         open={launchOpen}

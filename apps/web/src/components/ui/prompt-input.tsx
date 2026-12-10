@@ -191,6 +191,8 @@ export interface PromptInputProps {
   commandsNote?: string;
   /** The list has opened: the moment to read the commands again. */
   onCommandsOpen?: () => void;
+  /** Parts at the top of the box, above what is typed (Gasho's row of ticks of a conversation's turns). */
+  top?: ReactNode;
   className?: string;
 }
 
@@ -627,6 +629,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     footer,
     draft,
     shell = false,
+    top,
     commands,
     commandsNote,
     onCommandsOpen,
@@ -1274,6 +1277,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
         )}
         style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -24px rgba(0,0,0,0.25)" }}
       >
+        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px]">{top}</div>}
         {/* attachment chips */}
         <AnimatePresence initial={false}>
           {attachments.length > 0 && (

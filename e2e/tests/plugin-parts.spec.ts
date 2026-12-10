@@ -1,11 +1,14 @@
 // What a plugin adds to Gasho's screen (docs/plugins.md): the sidebar's item and badge (P1), a page (P2), the session
 // header's items (P3), a panel (P4), a home tile (P6), the end of the conversation (P13), the line under the chat box
 // (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23); what shows when the
-// plugin is not there, disabled, or cannot be loaded; and a part that throws while it is drawn. The plugin is
-// e2e/plugins/e2e-parts, linked before the Gasho server starts.
+// plugin is not there, disabled, or cannot be loaded; a part that throws while it is drawn; and a page in a window of
+// its own (4rtofl/Gasho.Epic#316). The plugin is e2e/plugins/e2e-parts, linked before the Gasho server starts.
+import type { BrowserContext } from "@playwright/test";
+import type { BetaFeature } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession, type GashoHub, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { card, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
+import { CLIENT_SOCKET, onPhone } from "./screen.ts";
 import { mediaAnswer, PNG } from "./session-helpers.ts";
 
 const SESSION = "0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d10";
@@ -299,5 +302,103 @@ test.describe("使えないとき", () => {
       await main.getByRole("button", { name: "もう一度" }).click();
       await expect(main.getByText("直りました")).toBeVisible();
     });
+  });
+});
+
+/**
+ * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that the one of a page's own
+ * window (plugin-page-popout) is enabled, or not: whether gasho-hub has it, and the version of the screen it needs, are
+ * gasho-hub's to test (4rtofl/Gasho.Hub#129).
+ */
+async function popoutFeature(context: BrowserContext, enabled: boolean): Promise<void> {
+  const feature: BetaFeature = {
+    id: "plugin-page-popout",
+    name: "プラグインのページを別ウィンドウで開く",
+    description: "",
+    epic: "4rtofl/Gasho.Epic#316",
+    status: "trial",
+    default: true,
+    requires: {},
+    on: enabled,
+    chosen: !enabled,
+    enabled,
+    missing: [],
+  };
+  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((text) => {
+      if (typeof text !== "string") return ws.send(text);
+      const m = JSON.parse(text) as { type: string; beta?: unknown };
+      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
+      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
+    });
+  });
+}
+
+test.describe("別ウィンドウ", () => {
+  test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
+
+  test("ページの上の帯のボタンで、ページだけを別ウィンドウに開き、そこからのセッションは Gasho のウィンドウで開く", async ({ page, hub, context }) => {
+    test.skip(onPhone(page), "別ウィンドウのボタンは、パソコンの幅でだけ出す");
+    const d = await machine(hub);
+    await popoutFeature(context, true);
+    await page.goto("/#/p/e2e-parts/notes?tag=%E6%A8%AA");
+    const popups: unknown[] = [];
+    page.on("popup", (p) => popups.push(p));
+    const button = page.getByRole("button", { name: "別ウィンドウで開く" });
+    const [popup] = await Promise.all([page.waitForEvent("popup"), button.click()]);
+
+    await test.step("別ウィンドウには、サイドバーも帯も出さず、ページだけを出す", async () => {
+      await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=%E6%A8%AA$/);
+      await expect(popup.getByRole("heading", { name: "E2E メモ", level: 1 })).toBeVisible();
+      await expect(popup.getByText("ページの引数 横")).toBeVisible();
+      await expect(popup.getByRole("navigation", { name: "メニュー" })).toHaveCount(0);
+      await expect(popup.getByRole("button", { name: "別ウィンドウで開く" })).toHaveCount(0);
+      await expect(popup).toHaveTitle("E2E 部品 - Gasho");
+    });
+
+    await test.step("もう一度押しても、新しいウィンドウを開かず、開いているウィンドウを読み込み直さない", async () => {
+      await popup.evaluate(() => {
+        (globalThis as unknown as { e2eMark: string }).e2eMark = "そのまま";
+      });
+      await button.click();
+      // A window that opened would have shown by now; none should.
+      await page.waitForTimeout(500);
+      expect(popups).toHaveLength(1);
+      expect(context.pages()).toHaveLength(2);
+      expect(await popup.evaluate(() => (globalThis as unknown as { e2eMark?: string }).e2eMark)).toBe("そのまま");
+    });
+
+    const session = new RegExp(`#/s/${encodeURIComponent(d.machineId)}/${SESSION}$`);
+    await test.step("別ウィンドウで openSession を呼ぶと、元のウィンドウにセッションが開き、別ウィンドウはページのまま", async () => {
+      await popup.getByRole("button", { name: "セッション 作業 を開く" }).click();
+      await expect(page).toHaveURL(session);
+      await expect(page.getByRole("main").getByText("はい、どうぞ。")).toBeVisible();
+      await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
+      await expect(popup.getByText("ページの引数 横")).toBeVisible();
+    });
+
+    await test.step("別ウィンドウのセッションへのリンクも、元のウィンドウで開く", async () => {
+      await page.evaluate('location.hash = "#/"');
+      await expect(page).toHaveURL(/#\/$/);
+      await popup.getByRole("link", { name: "セッション 作業 へのリンク" }).click();
+      await expect(page).toHaveURL(session);
+      await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
+    });
+
+    await test.step("元のウィンドウを閉じてからセッションを開くと、Gasho の新しいウィンドウで開く", async () => {
+      await page.close();
+      const [other] = await Promise.all([context.waitForEvent("page"), popup.getByRole("button", { name: "セッション 作業 を開く" }).click()]);
+      await expect(other).toHaveURL(session);
+      await expect(other.getByRole("navigation", { name: "メニュー" })).toBeVisible();
+      await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
+    });
+  });
+
+  test("Beta 機能が Off なら、ページの上に帯もボタンも出さない", async ({ page, context }) => {
+    await popoutFeature(context, false);
+    await page.goto("/#/p/e2e-parts/notes");
+    await expect(page.getByRole("main").getByText("ページの引数 なし")).toBeVisible();
+    await expect(page.getByRole("button", { name: "別ウィンドウで開く" })).toHaveCount(0);
   });
 });
