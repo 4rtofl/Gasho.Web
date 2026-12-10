@@ -9,13 +9,17 @@ import { createPortal } from "react-dom";
 import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from "@gasho/protocol";
 import type { CardKeys } from "@/components/permission-card";
 import type { MediaSource } from "@/components/sent-files";
+import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/skill-tags";
 import { AnswerText, SentText, toolSummary, TranscriptEntries } from "@/components/transcript";
+import { canDo } from "@/lib/agents";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
+import { SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { promptDraft } from "@/lib/drafts";
 import { clockTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
-import { loadTranscript, type TranscriptState, transcriptKey, useAppSelector } from "@/lib/store";
+import { loadSkills, useSkills } from "@/lib/skills";
+import { loadTranscript, type TranscriptState, transcriptKey, useAppSelector, useBetaFeature } from "@/lib/store";
 import {
   answeredLines,
   gapBefore,
@@ -24,12 +28,18 @@ import {
   MAX_TICKS,
   minutesOf,
   pageParts,
+  type SkillIndex,
+  skillIndex,
+  skillLine,
+  type SkillUse,
+  skillUses,
   tickWidth,
   TURN_COLORS,
   TURN_LABELS,
   turnEntries,
   turnState,
   type TurnState,
+  typedSkill,
   withoutMarkLine,
 } from "@/lib/turns";
 import { useNow } from "@/lib/use-now";
@@ -115,6 +125,16 @@ export function SessionPages({
   const [selection, closeSelection] = useAnswerSelection(article, shownBySelection !== undefined);
 
   const states = useMemo(() => (turns ?? []).map((t, i) => turnState(t, i === last, s.status)), [turns, last, s.status]);
+  // The skills' tags show with both Beta features; the skills are read as the pages open and as a turn begins.
+  const pagesOn = useBetaFeature(SESSION_PAGING);
+  const tagsOn = useBetaFeature(SKILL_TAGS);
+  const tags = pagesOn && tagsOn;
+  const listsSkills = tags && canDo(machine, s, "skills") && machine.canListSkills === true;
+  useEffect(() => {
+    if (listsSkills && machine.connected) loadSkills(machine.id, s.sessionId);
+  }, [listsSkills, machine.connected, machine.id, s.sessionId, last]);
+  const skillList = useSkills(machine.id, s.sessionId).list;
+  const skills = useMemo(() => (listsSkills && skillList ? skillIndex(skillList) : undefined), [listsSkills, skillList]);
   const go = (i: number) => {
     if (!turns || turns.length === 0) return;
     const j = Math.max(0, Math.min(last, i));
@@ -269,6 +289,8 @@ export function SessionPages({
                 stepsOpen={stepsOpen}
                 onSteps={setStepsOpen}
                 onGo={go}
+                tags={tags}
+                skills={skills}
               />
               {latest && end}
             </motion.article>
@@ -320,6 +342,8 @@ function PageView({
   stepsOpen,
   onSteps,
   onGo,
+  tags,
+  skills,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
@@ -333,11 +357,21 @@ function PageView({
   stepsOpen: boolean;
   onSteps: (open: boolean) => void;
   onGo: (i: number) => void;
+  /** The Beta feature skill-tags is enabled: a call of a skill shows the skill, not its input. */
+  tags: boolean;
+  /** The session's skills, read: the skills used show as tags. */
+  skills?: SkillIndex;
 }) {
   const turn = turns[i]!;
   const next = turns[i + 1];
   const before = turns[i - 1];
-  const parts = useMemo(() => (entries ? pageParts(entries, turn.uuid) : undefined), [entries, turn.uuid]);
+  // A skill typed after "/" is the page's instruction; a command not listed as a skill ("/model") shows as it is.
+  const typed = useMemo(() => {
+    const first = skills && entries?.find((e) => e.uuid === turn.uuid);
+    return first ? typedSkill(first, skills) : undefined;
+  }, [skills, entries, turn.uuid]);
+  const parts = useMemo(() => (entries ? pageParts(entries, turn.uuid, typed !== undefined) : undefined), [entries, turn.uuid, typed]);
+  const uses = useMemo(() => (skills && entries ? skillUses(entries, skills) : []), [skills, entries]);
   const answered = useMemo(
     () => answeredLines(operations, machine.id, s.sessionId, timeOf(turn.ts), timeOf(next?.ts)),
     [operations, machine.id, s.sessionId, turn.ts, next?.ts],
@@ -359,7 +393,15 @@ function PageView({
         )}
       </div>
       {!asIs && (
-        <div className="mb-6 text-[15px] text-foreground/70">{parts?.prompt ? <SentText entry={parts.prompt} source={source} /> : <p className="whitespace-pre-wrap">{turn.prompt}</p>}</div>
+        <div className="mb-6 text-[15px] text-foreground/70">
+          {typed ? (
+            <TypedSkill use={typed} />
+          ) : parts?.prompt ? (
+            <SentText entry={parts.prompt} source={source} />
+          ) : (
+            <p className="whitespace-pre-wrap">{turn.prompt}</p>
+          )}
+        </div>
       )}
       {parts?.added.map((e) => (
         <div key={e.uuid} className="-mt-3 mb-6 text-[15px] text-foreground/70">
@@ -383,10 +425,10 @@ function PageView({
         </p>
       ) : asIs ? (
         <div className="flex flex-col gap-4 text-sm">
-          <TranscriptEntries entries={entries!} start={start} working={live} source={source} />
+          <TranscriptEntries entries={entries!} start={start} working={live} source={source} skills={tags} />
         </div>
       ) : state === "work" ? (
-        <WorkingView tools={parts.tools} tool={parts.lastTool} />
+        <WorkingView tools={parts.tools} tool={parts.lastTool} uses={uses} skillLines={tags} />
       ) : state === "wait" ? (
         <WaitingView session={s} />
       ) : (
@@ -417,6 +459,7 @@ function PageView({
               <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
             </div>
           )}
+          {uses.length > 0 && <UsedSkills uses={uses} />}
           {state === "ask" && next && (
             <button
               type="button"
@@ -443,7 +486,7 @@ function PageView({
           </div>
           {stepsOpen && (
             <div className="mt-1 flex flex-col gap-4 rounded-[10px] bg-surface/70 px-4 py-3 text-sm">
-              <TranscriptEntries entries={parts.steps} start={start} working={live} source={source} />
+              <TranscriptEntries entries={parts.steps} start={start} working={live} source={source} skills={tags} />
             </div>
           )}
         </>
@@ -457,17 +500,42 @@ const timeOf = (ts: string | undefined): number | undefined => {
   return Number.isFinite(t) ? t : undefined;
 };
 
-/** The latest page while Claude works: which tool it runs, until its answer comes. */
-function WorkingView({ tools, tool }: { tools: number; tool: ReturnType<typeof pageParts>["lastTool"] }) {
+/**
+ * The latest page while Claude works: which tool it runs, until its answer comes; the skill it runs, once it has run one,
+ * and the skills used so far. `skillLines`: a call of a skill shows the skill, not its input.
+ */
+function WorkingView({
+  tools,
+  tool,
+  uses,
+  skillLines,
+}: {
+  tools: number;
+  tool: ReturnType<typeof pageParts>["lastTool"];
+  uses: readonly SkillUse[];
+  skillLines: boolean;
+}) {
+  const latest = uses.at(-1);
+  const current = latest?.by === "claude" ? latest : undefined;
   return (
     <>
       <div className="flex items-center gap-3 rounded-xl border border-amber-900/50 bg-surface px-4 py-3.5">
         <LoaderCircle className="size-5 shrink-0 animate-spin text-amber-400 motion-reduce:animate-none" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium text-amber-400">作業中{tools > 0 ? ` · ツール ${tools} 回目` : ""}</p>
-          {tool && <p className="truncate font-mono text-sm text-foreground/90">{tool.summary ?? toolSummary(tool.input)}</p>}
+          {current && <CurrentSkill use={current} />}
+          {tool && (
+            <p className={cn("truncate font-mono text-sm text-foreground/90", current && "mt-1.5")}>
+              {(skillLines && skillLine(tool)) || (tool.summary ?? toolSummary(tool.input))}
+            </p>
+          )}
         </div>
       </div>
+      {current && (
+        <div className="mt-3">
+          <SkillTrail uses={uses} />
+        </div>
+      )}
       <p className="mt-3.5 text-[13px] text-muted-foreground">終わると、ここに回答が出ます。</p>
     </>
   );

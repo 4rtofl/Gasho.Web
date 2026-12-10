@@ -1,8 +1,9 @@
 // The conversation a turn at a time, for the session screen of the Beta feature session-paging (4rtofl/Gasho.Epic#312;
 // Gasho.Hub's docs/session-paging.md). gasho-daemon lists the turns of the whole conversation (TranscriptTurn): where
 // each starts, its instruction, and its title once its work is done. The entries loaded are cut where the turns start;
-// a turn whose entries are not all loaded is read by loading older pages.
-import type { MachineHookEvent, SessionInfo, TranscriptBlock, TranscriptTurn } from "@gasho/protocol";
+// a turn whose entries are not all loaded is read by loading older pages. The skills used in a turn are found in its
+// entries, for their tags (the Beta feature skill-tags, 4rtofl/Gasho.Epic#322).
+import type { MachineHookEvent, SessionInfo, SkillInfo, TranscriptBlock, TranscriptTurn } from "@gasho/protocol";
 import type { LoadedEntry } from "./transcript-page.ts";
 
 /**
@@ -109,10 +110,12 @@ export interface PageParts {
   lastTool?: Extract<TranscriptBlock, { type: "tool_use" }>;
 }
 
-export function pageParts(entries: readonly LoadedEntry[], uuid: string): PageParts {
+/** `typed`: the turn began with a skill typed after "/" (typedSkill), whose note is its instruction. */
+export function pageParts(entries: readonly LoadedEntry[], uuid: string, typed = false): PageParts {
   const own = (e: LoadedEntry) => !e.isSidechain && !e.unreadable;
   const first = entries.find((e) => e.uuid === uuid);
-  const prompt = first?.role === "user" && !first.blocks.some((b) => b.type === "text" && b.text.trimStart().startsWith("<bash-")) ? first : undefined;
+  const message = first?.role === "user" && !first.blocks.some((b) => b.type === "text" && b.text.trimStart().startsWith("<bash-"));
+  const prompt = message || (typed && first?.role === "system") ? first : undefined;
   const added = entries.filter((e) => own(e) && e.role === "user" && e.queued === true);
   let answer: LoadedEntry | undefined;
   for (let i = entries.length - 1; i >= 0; i--) {
@@ -136,6 +139,103 @@ export function pageParts(entries: readonly LoadedEntry[], uuid: string): PagePa
     }
   }
   return { prompt, added, answer, steps, said, tools, lastTool };
+}
+
+/** The tool Claude Code runs a skill with: its input is { skill, args }, its result "Launching skill: <name>". */
+export const SKILL_TOOL = "Skill";
+
+/**
+ * The skill and its arguments in the input of a call of SKILL_TOOL. An input longer than gasho-daemon's limit is cut
+ * and no longer parses: the name is read from what is left.
+ */
+export function skillCall(input: string): { skill: string; args: string } | undefined {
+  try {
+    const o = JSON.parse(input) as { skill?: unknown; args?: unknown };
+    if (typeof o.skill === "string" && o.skill) return { skill: o.skill, args: typeof o.args === "string" ? o.args.trim() : "" };
+    return undefined;
+  } catch {
+    const m = /"skill"\s*:\s*"([^"\\]+)"/.exec(input);
+    return m ? { skill: m[1]!, args: "" } : undefined;
+  }
+}
+
+/** What a call of SKILL_TOOL says on its line, in place of its input: "pr-draft --repo Gasho.Web". None for another tool. */
+export function skillLine(call: { name: string; input: string }): string | undefined {
+  const c = call.name === SKILL_TOOL ? skillCall(call.input) : undefined;
+  return c && (c.args ? `${c.skill} ${c.args}` : c.skill);
+}
+
+/** What the result of a call of SKILL_TOOL says ("Launching skill: pr-draft"), in words: "pr-draft を始めました". */
+export function skillResultText(content: string): string {
+  const m = /^\s*Launching skill:\s*(\S[\s\S]*?)\s*$/.exec(content);
+  return m ? `${m[1]} を始めました` : content;
+}
+
+/** A session's skills by name (session.skills), as the pages look them up. */
+export type SkillIndex = ReadonlyMap<string, SkillInfo>;
+
+export function skillIndex(skills: readonly SkillInfo[]): SkillIndex {
+  return new Map(skills.map((k) => [k.name, k]));
+}
+
+/**
+ * The skill called `name`. A plugin's skill is listed with its plugin's name before it ("gasho:launch-gasho-session"):
+ * a name without it is the one listed skill that ends so, if only one does. A name not listed (a command of Claude
+ * Code's own, "/model") is none.
+ */
+export function findSkill(skills: SkillIndex, name: string): SkillInfo | undefined {
+  const listed = skills.get(name);
+  if (listed || name.includes(":")) return listed;
+  let found: SkillInfo | undefined;
+  for (const [n, k] of skills) {
+    if (!n.endsWith(`:${name}`)) continue;
+    if (found) return undefined;
+    found = k;
+  }
+  return found;
+}
+
+/** A skill used in a turn: typed after "/" by the person, or run by Claude. */
+export interface SkillUse {
+  skill: SkillInfo;
+  args: string;
+  by: "person" | "claude";
+  /** When it began. */
+  ts?: string;
+  /**
+   * The tool calls from it to the next skill (or the end of the turn): Claude Code records no end of a skill, so the
+   * calls after one began are counted as its own until another begins.
+   */
+  tools: number;
+}
+
+/** The skill a note of a typed slash command ("/impl-review 245") ran, with its arguments; none for one not listed. */
+export function typedSkill(entry: LoadedEntry, skills: SkillIndex): Omit<SkillUse, "tools"> | undefined {
+  if (entry.role !== "system" || entry.blocks.length !== 1 || entry.blocks[0]!.type !== "text") return undefined;
+  const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(entry.blocks[0]!.text.trim());
+  const skill = m && findSkill(skills, m[1]!);
+  return skill ? { skill, args: m[2]?.trim() ?? "", by: "person", ts: entry.ts } : undefined;
+}
+
+/** The skills used in a turn's entries, in order. */
+export function skillUses(entries: readonly LoadedEntry[], skills: SkillIndex): SkillUse[] {
+  const uses: SkillUse[] = [];
+  for (const e of entries) {
+    if (e.unreadable) continue;
+    const typed = typedSkill(e, skills);
+    if (typed && !e.isSidechain) {
+      uses.push({ ...typed, tools: 0 });
+      continue;
+    }
+    for (const b of e.blocks) {
+      if (b.type !== "tool_use" || b.sent) continue;
+      const call = b.name === SKILL_TOOL && !e.isSidechain ? skillCall(b.input) : undefined;
+      const skill = call && findSkill(skills, call.skill);
+      if (skill) uses.push({ skill, args: call.args, by: "claude", ts: e.ts, tools: 0 });
+      else if (uses.length > 0) uses[uses.length - 1]!.tools++;
+    }
+  }
+  return uses;
 }
 
 /**
