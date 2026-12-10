@@ -3,7 +3,7 @@
 // pages are sent what is added to a conversation.
 import type { Page } from "@playwright/test";
 import type { HubToDaemon } from "@gasho/protocol";
-import { commandResult, type FakeDaemon, fakeSession, gashoVersion, runsGo, textEntry } from "../harness/index.ts";
+import { commandResult, type FakeDaemon, fakeSession, goHubFrom, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { expectConnection, onPhone, routeConnection } from "./screen.ts";
 
@@ -22,10 +22,7 @@ const SCROLL_TO_TOP = `(() => {
 const countOf = (d: FakeDaemon, type: HubToDaemon["type"]) => d.received.filter((m) => m.type === type).length;
 
 /** gasho-hub sends what is added to a conversation to the pages that show it only, from 1.12.0 (4rtofl/Gasho.Hub#56). */
-const sendsToPagesShowing = () => {
-  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 12));
-};
+const sendsToPagesShowing = () => goHubFrom("1.12.0");
 
 async function openSession(page: Page, d: FakeDaemon): Promise<void> {
   await page.goto(sessionUrl(d));

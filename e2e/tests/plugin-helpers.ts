@@ -3,7 +3,7 @@
 import type { DaemonPluginStatus } from "@gasho/protocol";
 import type { Locator, Page } from "@playwright/test";
 import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
-import { type FakeDaemon, gashoVersion, runsGo, TEST_PLUGINS } from "../harness/index.ts";
+import { type FakeDaemon, goHubFrom, TEST_PLUGINS } from "../harness/index.ts";
 import { expect } from "./fixtures.ts";
 import { onPhone } from "./screen.ts";
 
@@ -14,8 +14,7 @@ export const plugin = (id: string) => `${TEST_PLUGINS}/${id}`;
  * the Go gasho-hub from 1.27.2 on (4rtofl/Gasho.Hub#99). With it, the menu of the list offers 「手で決めた状態」 too.
  */
 export function keepsHeadings(): boolean {
-  const [major = 0, minor = 0, patch = 0] = gashoVersion("hub").split(".").map(Number);
-  return runsGo("hub") && (major > 1 || (major === 1 && (minor > 27 || (minor === 27 && patch >= 2))));
+  return goHubFrom("1.27.2");
 }
 
 /**
