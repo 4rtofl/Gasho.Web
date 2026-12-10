@@ -2,7 +2,8 @@
 // From easyui.site (AIResponse). Gasho shows Claude's replies in it (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361),
 // and draws code with CodeBlock and links with safeHref. Gasho changed: the user-visible strings are in Japanese, the
 // colors are the theme's (they follow the light and dark themes), the Markdown parser draws what react-markdown with
-// GitHub's extensions drew, no model is named by default, and the good / poor buttons show only with onFeedback.
+// GitHub's extensions drew, no model is named by default, the good / poor buttons show only with onFeedback, and the
+// header's timestamp shows on a phone too (the pages put when the turn ended and how long it took there).
 
 import React, {
   createContext,
@@ -744,7 +745,7 @@ export const AIResponseHeader: React.FC<AIResponseHeaderProps> = ({ title = "ア
         ) : (
           label && <span>{label}</span>
         )}
-        {timestamp && <span className="hidden tabular-nums sm:inline">{timestamp}</span>}
+        {timestamp && <span className="whitespace-nowrap tabular-nums">{timestamp}</span>}
       </div>
     </header>
   );

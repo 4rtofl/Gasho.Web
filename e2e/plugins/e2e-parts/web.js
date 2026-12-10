@@ -105,6 +105,17 @@ export default sdk.definePlugin({
   sessionPanels: { notes: NotesPanel },
   homeTiles: [{ id: "tile", title: "E2E タイル", size: "small", after: "operations", component: () => h(sdk.Tile, { title: "E2E タイル" }, h("p", null, "タイルの中身")) }],
   conversationEnd: [{ id: "end", component: ({ session }) => h("p", null, `会話の末尾 ${session.name}`) }],
+  // The bottom of the latest reply's card (P24), while Claude's replies show in cards (ai-response-cards); the part says
+  // whether the screen has the place, as the SDK's session context says.
+  replyCardEnd: [
+    {
+      id: "card",
+      component: function CardEnd({ session }) {
+        const ctx = sdk.useSessionContext();
+        return h("p", null, `カードの下端 ${session.name} ${ctx?.replyCardEnd ? "あり" : "なし"}`);
+      },
+    },
+  ],
   composerFooter: [{ id: "footer", component: () => h("span", null, "入力欄の下") }],
   sessionFooter: [
     { id: "right", component: () => h("span", null, "フッター右") },

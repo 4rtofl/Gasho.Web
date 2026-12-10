@@ -54,7 +54,7 @@ import {
 } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, useAnswerSelectionParts, useComposerFooterParts } from "@/plugins/parts";
+import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, PluginReplyCardEnd, useAnswerSelectionParts, useComposerFooterParts, useReplyCardEndParts } from "@/plugins/parts";
 import { SessionFooter } from "@/components/session-footer";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import type { LaunchInitial } from "@/views/launch";
@@ -128,6 +128,13 @@ export function SessionView({
         : undefined,
     [cardsOn, model, agent, connected, machine, sessionId, key],
   );
+  // The plugins' parts at the bottom of the latest card (P24), when a plugin has some: the same while the session does
+  // not change, so that the latest card is not drawn again for it.
+  const cardEndParts = useReplyCardEndParts();
+  const cardEnd = useMemo(
+    () => (cards && cardEndParts && m && s ? <PluginReplyCardEnd machine={m} session={s} /> : undefined),
+    [cards, cardEndParts, m, s],
+  );
 
   if (!m || !s || !shown) return <SessionNotShown machine={m} machineId={machine} sessionId={sessionId} listed={s !== undefined} />;
 
@@ -165,6 +172,7 @@ export function SessionView({
       source={source}
       selection={selection}
       cards={cards}
+      cardEnd={cardEnd}
     />
   );
 
@@ -291,6 +299,7 @@ export function SessionView({
             end={<PluginConversationEnd machine={m} session={s} />}
             selection={selection}
             cards={cards}
+            cardEnd={cardEnd}
           />
         ) : (
           transcript
