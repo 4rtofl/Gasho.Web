@@ -4,8 +4,10 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Wrench } from "lucide-react";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import type { AgentKind, BackgroundTask, SessionAwaiting, TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import { AgentMark } from "@/components/agent-mark";
 import { AttachmentChip, FileChip } from "@/components/attachments";
+import { BackgroundList } from "@/components/background-tasks";
 import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
@@ -19,7 +21,23 @@ import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
-import { activityBody, entriesOf, pageSteps, promptText, replyMarkdown, type ReplySegment, replySegments, replyStatus, type ReplyStatus, type ReplyStep, replySteps } from "@/lib/reply-turns";
+import {
+  activityBody,
+  entriesOf,
+  lastSaid,
+  saidAfterCalls,
+  pageSteps,
+  promptText,
+  replyMarkdown,
+  type ReplySegment,
+  replySegments,
+  replyStatus,
+  type ReplyStatus,
+  type ReplyStep,
+  replySteps,
+  workingBody,
+  workingSteps,
+} from "@/lib/reply-turns";
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { SKILL_TOOL, skillCall, skillLine, skillResultText } from "@/lib/turns";
@@ -575,7 +593,42 @@ export interface ReplyCards {
   model?: string;
   speaker: string;
   onRegenerate?: (text: string) => Promise<string | undefined>;
+  /** The agent that answers: the icon in the cards' headers, with `activity`. */
+  agent?: AgentKind;
+  /**
+   * The Beta feature activity-while-working (4rtofl/Gasho.Epic#548): while the agent works on a turn, or has said it
+   * waits to go on (SessionInfo.awaiting), only its activity shows, in the conversation itself; once the turn is done,
+   * only the card of its answer, with the work that runs on.
+   */
+  activity?: boolean;
 }
+
+/**
+ * What of the session the latest turn shows with `activity` (ReplyCards): what the agent waits for, and the work running
+ * in the background, which can be stopped from there. The same object while none of it changes.
+ */
+export interface LiveTurnInfo {
+  machineId: string;
+  connected: boolean;
+  sessionId: string;
+  awaiting?: SessionAwaiting;
+  background: readonly BackgroundTask[];
+}
+
+export const LiveTurn = createContext<LiveTurnInfo | undefined>(undefined);
+
+/** What the latest turn's agent waits for, with `activity`: undefined for another turn, or without it. */
+export function useAwaiting(cards: ReplyCards | undefined, latest: boolean): SessionAwaiting | undefined {
+  const live = useContext(LiveTurn);
+  return cards?.activity && latest ? live?.awaiting : undefined;
+}
+
+/**
+ * Whether a turn shows as the agent's activity (with `activity`): while it works on it, or once it is over but the
+ * agent said it waits to go on. A turn stopped or failed shows its card.
+ */
+export const showsWorking = (cards: ReplyCards, status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean =>
+  cards.activity === true && (status === "generating" || (awaiting !== undefined && status === "complete"));
 
 /** How many of a turn's latest steps its activity shows at first: a long turn's earlier steps show on a press. */
 const STEPS_SHOWN = 40;
@@ -634,6 +687,91 @@ function TurnActivity({ steps, generating }: { steps: ReplyStep[]; generating: b
 }
 
 /**
+ * What the agent does in a turn while it works on it (the Beta feature activity-while-working, 4rtofl/Gasho.Epic#548),
+ * in the conversation itself, with no card: 「いまの様子」 (what it waits for, or what it said last), the steps on easyui's
+ * AI Agent Activity with no frame (closed, the one running and the one before it; open, all of them), and the work it
+ * runs in the background, each with its stop button. Its calls of `gasho-daemon session wait` are neither shown nor
+ * counted.
+ */
+function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; generating: boolean; awaiting?: SessionAwaiting }) {
+  const results = useContext(ToolResults);
+  const live = useContext(LiveTurn);
+  const [open, setOpen] = useState(false);
+  const shown = useMemo(() => workingSteps(steps), [steps]);
+  const activities = useMemo(() => shown.map((s) => activityOf(s, results)), [shown, results]);
+  const said = awaiting ? undefined : lastSaid(shown);
+  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read.
+  const told = useMemo(() => (awaiting ? saidAfterCalls(shown).join("\n\n") : ""), [awaiting, shown]);
+  return (
+    <section aria-label="作業中" data-working-activity="" className="flex flex-col gap-3">
+      {(awaiting || said) && (
+        <section aria-label="いまの様子" className="flex min-w-0 items-start gap-2.5 rounded-xl bg-foreground/[0.04] px-3.5 py-3">
+          {generating ? (
+            <LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-sky-400 motion-reduce:animate-none" />
+          ) : (
+            <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-sky-400" />
+          )}
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[11px] font-medium tracking-wide text-muted-foreground">いまの様子</span>
+            {awaiting ? (
+              <>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[length:calc(14px*var(--chat-scale,1))] leading-relaxed">
+                  <dt className="text-muted-foreground">待っているもの</dt>
+                  <dd className="min-w-0 break-words text-foreground">{awaiting.for}</dd>
+                  <dt className="text-muted-foreground">終わったら</dt>
+                  <dd className="min-w-0 break-words text-foreground">{awaiting.then}</dd>
+                </dl>
+                {told && (
+                  <div data-awaiting-said="" {...{ [ANSWER_ATTR]: "" }} className="mt-2 border-t border-border/60 pt-2">
+                    <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="line-clamp-4 text-[length:calc(14px*var(--chat-scale,1))] leading-relaxed break-words whitespace-pre-wrap text-foreground">{said}</p>
+            )}
+          </div>
+        </section>
+      )}
+      <AIAgentActivity bare title="Activity" activities={activities} isRunning={generating} statusLabel={awaiting ? "待機中" : undefined} open={open} onOpenChange={setOpen} peek={2} />
+      {live && (
+        <BackgroundList machineId={live.machineId} connected={live.connected} sessionId={live.sessionId} tasks={live.background} title="バックグラウンドで実行中" />
+      )}
+    </section>
+  );
+}
+
+/**
+ * A turn while the agent works on it (showsWorking): its activity, then the rows of its body that are not steps
+ * (`children`), then `end` (the plugins' parts of the latest turn).
+ */
+function WorkingTurn({
+  steps,
+  generating,
+  awaiting,
+  end,
+  children,
+}: {
+  steps: ReplyStep[];
+  generating: boolean;
+  awaiting?: SessionAwaiting;
+  end?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <WorkingActivity steps={steps} generating={generating} awaiting={awaiting} />
+      {children}
+      {end !== undefined && (
+        <div data-reply-card-end="" className="flex flex-col gap-3 empty:hidden">
+          {end}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * A card of Claude's reply: the header with the session's model, the turn's state and `timestamp`, `heading` (the
  * page's, in bold), the activity of its `steps`, `children` (its body), copy (the Markdown of Claude's texts) and
  * regenerate (`prompt` sent again, when given), and `end` at its bottom (the plugins' parts of the latest card, P24). A
@@ -649,10 +787,13 @@ export function ReplyCard({
   copyText,
   prompt,
   end,
+  latest = false,
   children,
 }: {
   cards: ReplyCards;
   status: ReplyStatus;
+  /** The latest turn's card: with `activity` (ReplyCards), it shows the work that runs on once the turn is done. */
+  latest?: boolean;
   /** What the header says in place of the status's own words. */
   statusLabel?: string;
   /** When the turn ended and how long it took ("15:07 · 40 分"), at the right of the header. */
@@ -666,6 +807,8 @@ export function ReplyCard({
 }) {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
+  const live = useContext(LiveTurn);
+  const still = cards.activity && latest && status !== "generating" ? live : undefined;
   const send = cards.onRegenerate;
   const regenerate =
     send && prompt !== undefined
@@ -680,10 +823,18 @@ export function ReplyCard({
       : undefined;
   return (
     <AIResponse status={sending ? "generating" : status} modelName={cards.model} copyText={copyText} onRegenerate={regenerate} className="p-3.5 sm:p-4">
-      <AIResponseHeader title={cards.speaker} statusLabel={statusLabel} timestamp={timestamp} />
+      <AIResponseHeader
+        title={cards.speaker}
+        statusLabel={statusLabel}
+        timestamp={timestamp}
+        icon={cards.activity && cards.agent ? <AgentMark agent={cards.agent} className="size-[18px]" /> : undefined}
+      />
       {heading}
-      <TurnActivity steps={steps} generating={status === "generating"} />
+      {!cards.activity && <TurnActivity steps={steps} generating={status === "generating"} />}
       <InCard.Provider value={true}>{children !== undefined && children !== false && <div className="mt-3 flex flex-col gap-4">{children}</div>}</InCard.Provider>
+      {still && (
+        <BackgroundList machineId={still.machineId} connected={still.connected} sessionId={still.sessionId} tasks={still.background} title="動き続けているもの" className="mt-3" />
+      )}
       <AIResponseActions className="pt-2" />
       {error && <p className="mt-1 text-xs break-words text-red-400">再生成できませんでした：{error}</p>}
       {end !== undefined && (
@@ -711,11 +862,14 @@ export function PageReplyCard({
   heading,
   prompt,
   end,
+  latest = false,
   children,
 }: {
   cards: ReplyCards;
   entries: readonly LoadedEntry[];
   answers?: readonly LoadedEntry[];
+  /** The latest page's card: see ReplyCard. */
+  latest?: boolean;
   status: ReplyStatus;
   statusLabel?: string;
   timestamp?: string;
@@ -725,17 +879,26 @@ export function PageReplyCard({
   children?: ReactNode;
 }) {
   const generating = status === "generating";
+  const awaiting = useAwaiting(cards, latest);
+  const working = showsWorking(cards, status, awaiting);
   const toolResults = useMemo(() => toolResultsOf(entries, generating), [entries, generating]);
   const steps = useMemo(
-    () => pageSteps(answers?.length ? entries.filter((e) => !answers.includes(e)) : entries, generating),
-    [entries, answers, generating],
+    () => pageSteps(answers?.length && !working ? entries.filter((e) => !answers.includes(e)) : entries, generating || working),
+    [entries, answers, generating, working],
   );
   const copyText = useCallback(() => replyMarkdown(entries), [entries]);
   return (
     <ToolResults.Provider value={toolResults}>
-      <ReplyCard cards={cards} status={status} statusLabel={statusLabel} timestamp={timestamp} heading={heading} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-        {children}
-      </ReplyCard>
+      {working ? (
+        // While Claude works, `children` is what it waits on (a permission); once it is over, its answer, not shown.
+        <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} end={end}>
+          {generating && children}
+        </WorkingTurn>
+      ) : (
+        <ReplyCard cards={cards} status={status} latest={latest} statusLabel={statusLabel} timestamp={timestamp} heading={heading} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+          {children}
+        </ReplyCard>
+      )}
     </ToolResults.Provider>
   );
 }
@@ -752,16 +915,24 @@ function sameTurn(a: Extract<ReplySegment, { kind: "turn" }>, b: Extract<ReplySe
  */
 const TurnCard = memo(
   function TurnCard({ turn, status, cards, latest, end }: { turn: Extract<ReplySegment, { kind: "turn" }>; status: ReplyStatus; cards: ReplyCards; latest: boolean; end?: ReactNode }) {
-    const body = useMemo(() => activityBody(turn.items), [turn.items]);
-    const steps = useMemo(() => replySteps(turn.items), [turn.items]);
+    const awaiting = useAwaiting(cards, latest);
+    const working = showsWorking(cards, status, awaiting);
+    const body = useMemo(() => (working ? workingBody(turn.items) : activityBody(turn.items)), [turn.items, working]);
+    const steps = useMemo(() => replySteps(turn.items, working), [turn.items, working]);
     const copyText = useCallback(() => replyMarkdown(entriesOf(turn.items)), [turn.items]);
     // Only the latest turn regenerates, and not while Claude works on it.
     const prompt = latest && status !== "generating" ? promptText(turn.prompt) : undefined;
     return (
       <ErrorBoundary fallback={() => <RowError />}>
-        <ReplyCard cards={cards} status={status} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-          {body.length > 0 && <Rows items={body} />}
-        </ReplyCard>
+        {working ? (
+          <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} end={end}>
+            {body.length > 0 && <Rows items={body} />}
+          </WorkingTurn>
+        ) : (
+          <ReplyCard cards={cards} status={status} latest={latest} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+            {body.length > 0 && <Rows items={body} />}
+          </ReplyCard>
+        )}
       </ErrorBoundary>
     );
   },
