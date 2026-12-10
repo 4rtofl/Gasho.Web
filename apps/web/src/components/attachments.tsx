@@ -1,13 +1,15 @@
 // The files the user attached to a message in a session's conversation (sent from Gasho: gasho-daemon saved them and
 // mentioned them as @path), as chips by their names. A chip opens the file in a dialog when a plugin's attachment
-// viewer (P23) shows its extension; the viewer reads the file through the Gasho server (GET /media/…), as the files
-// Claude sent are read.
+// viewer (P23) shows its extension, or when it is an image, which Gasho shows zoomed (components/image-preview); the
+// viewer reads the file through the Gasho server (GET /media/…), as the files Claude sent are read.
 import { Paperclip, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useState } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
+import { AttachedImage } from "@/components/image-preview";
 import { SentFilesSource } from "@/components/sent-files";
 import { useFocusBack } from "@/lib/focus-back";
+import { isAttachedImage } from "@/lib/image-preview/images";
 import { mediaUrl } from "@/lib/sent-files";
 import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -27,7 +29,8 @@ export function FileChip({ name, title }: { name: string; title?: string }) {
 
 /**
  * A file attached to a message, at `path` on the working server. It can be pressed only while a plugin's viewer shows
- * its extension and the file can be read (the session's working server is connected); then it opens in that viewer.
+ * its extension or it is an image, and the file can be read (the session's working server is connected); then it opens
+ * in that viewer, or in Gasho's view of an image.
  */
 export function AttachmentChip({ name, path }: { name: string; path: string }) {
   const source = useContext(SentFilesSource);
@@ -35,7 +38,7 @@ export function AttachmentChip({ name, path }: { name: string; path: string }) {
   const machine = useAppSelector((s) => s.machines.find((m) => m.id === source?.machine));
   const session = machine?.sessions.find((s) => s.sessionId === source?.sessionId);
   const [open, setOpen] = useState(false);
-  if (!found || !source?.online || !machine || !session) return <FileChip name={name} title={path} />;
+  if ((!found && !isAttachedImage(name)) || !source?.online || !machine || !session) return <FileChip name={name} title={path} />;
   return (
     <>
       <button
@@ -65,7 +68,10 @@ export function AttachmentChip({ name, path }: { name: string; path: string }) {
 const CLOSE =
   "grid size-9 shrink-0 place-items-center rounded-full text-white/85 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60";
 
-/** The plugin's viewer of an attached file, over the whole screen as the viewer of Claude's files, below its name. */
+/**
+ * The plugin's viewer of an attached file (`viewer`; without one, Gasho's view of an image), over the whole screen as
+ * the viewer of Claude's files, below its name.
+ */
 function AttachmentDialog({
   viewer,
   machine,
@@ -75,7 +81,7 @@ function AttachmentDialog({
   url,
   onClose,
 }: {
-  viewer: NonNullable<ReturnType<typeof useAttachmentViewer>>;
+  viewer: ReturnType<typeof useAttachmentViewer>;
   machine: MachineInfo;
   session: SessionInfo;
   name: string;
@@ -105,7 +111,7 @@ function AttachmentDialog({
           </div>
           <Dialog.Description className="sr-only">添付したファイル</Dialog.Description>
           <div className="min-h-0 flex-1 overflow-auto px-2 pb-2 sm:px-4 sm:pb-4">
-            <PluginAttachmentView {...viewer} machine={machine} session={session} url={url} name={name} />
+            {viewer ? <PluginAttachmentView {...viewer} machine={machine} session={session} url={url} name={name} /> : <AttachedImage url={url} name={name} />}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

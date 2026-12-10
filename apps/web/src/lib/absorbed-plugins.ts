@@ -8,6 +8,8 @@ export const ABSORBED_PLUGINS: readonly string[] = [
   "worktree-status",
   // The line at the end of a session's conversation while it works (components/pondering).
   "pondering",
+  // The images of a session's file panel and of its conversation's attachments, zoomed (components/image-preview).
+  "image-preview",
 ];
 
 export const isAbsorbed = (plugin: string): boolean => ABSORBED_PLUGINS.includes(plugin);
