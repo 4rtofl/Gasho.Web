@@ -3,13 +3,14 @@
 // conversation: it stays at the bottom of the screen, and the conversation scrolls behind it, blurred.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Wrench } from "lucide-react";
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { AttachmentChip, FileChip } from "@/components/attachments";
 import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
 import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
+import { AIResponse, AIResponseActions, AIResponseHeader, AIResponseToolsSummary, MarkdownBlocks } from "@/components/ui/ai-response";
 import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
@@ -17,6 +18,7 @@ import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
+import { callsOf, entriesOf, promptText, replyBody, replyCalls, replyMarkdown, type ReplySegment, replySegments, replyStatus, type ReplyStatus } from "@/lib/reply-turns";
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { SKILL_TOOL, skillCall, skillLine, skillResultText } from "@/lib/turns";
@@ -99,6 +101,12 @@ function toolResultsOf(entries: readonly TranscriptEntry[], working = false): To
  * the Beta feature skill-tags (TranscriptEntries' `skills`).
  */
 const SkillCalls = createContext(false);
+
+/**
+ * Whether the rows are in a card of Claude's replies (the Beta feature ai-response-cards): Claude's text is drawn by the
+ * card's parser, and Claude's own tool calls are left to the card's summary.
+ */
+const InCard = createContext(false);
 
 const FOLD_BOX = "rounded-lg border border-border/60 bg-surface/60 text-xs";
 const FOLD_SUMMARY =
@@ -202,7 +210,6 @@ function ToolFold({ block }: { block: ToolUse }) {
  */
 function ToolsFold({ calls }: { calls: ToolUse[] }) {
   const results = useContext(ToolResults);
-  const skills = useContext(SkillCalls);
   const errors = calls.filter((c) => results.of(c.id)?.isError).length;
   const latest = calls.at(-1);
   return (
@@ -220,18 +227,27 @@ function ToolsFold({ calls }: { calls: ToolUse[] }) {
           {errors > 0 && <span className="ml-auto shrink-0 text-red-400">エラー {errors} 回</span>}
         </span>
       </summary>
-      <AgentActivity className="border-t border-border/60">
-        {calls.map((c, i) => (
-          <AgentActivityItem key={c.id ?? i} status={results.state(c.id)} title={<ToolLabel call={c} />}>
-            {callParts(c, results.of(c.id), skills).map((p) => (
-              <AgentActivityDetail key={p.label} label={p.label} tone={p.tone}>
-                {p.text}
-              </AgentActivityDetail>
-            ))}
-          </AgentActivityItem>
-        ))}
-      </AgentActivity>
+      <ToolTimeline calls={calls} className="border-t border-border/60" />
     </details>
+  );
+}
+
+/** Tool calls on a timeline (4rtofl/Gasho.Epic#255), each with an icon of its state, opened to show its input and result. */
+function ToolTimeline({ calls, className }: { calls: ToolUse[]; className?: string }) {
+  const results = useContext(ToolResults);
+  const skills = useContext(SkillCalls);
+  return (
+    <AgentActivity className={className}>
+      {calls.map((c, i) => (
+        <AgentActivityItem key={c.id ?? i} status={results.state(c.id)} title={<ToolLabel call={c} />}>
+          {callParts(c, results.of(c.id), skills).map((p) => (
+            <AgentActivityDetail key={p.label} label={p.label} tone={p.tone}>
+              {p.text}
+            </AgentActivityDetail>
+          ))}
+        </AgentActivityItem>
+      ))}
+    </AgentActivity>
   );
 }
 
@@ -276,12 +292,11 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
  * answer the plugins' parts can be shown by (P22).
  */
 function BlockView({ block, markdown = false }: { block: TranscriptBlock; markdown?: "claude" | "user" | false }) {
+  const inCard = useContext(InCard);
   switch (block.type) {
     case "text":
       return markdown === "claude" ? (
-        <div {...{ [ANSWER_ATTR]: "" }}>
-          <MarkdownText text={block.text} />
-        </div>
+        <div {...{ [ANSWER_ATTR]: "" }}>{inCard ? <MarkdownBlocks text={block.text} /> : <MarkdownText text={block.text} />}</div>
       ) : (
         <UserText text={block.text} markdown={markdown === "user"} />
       );
@@ -355,6 +370,7 @@ function sentLine(entry: LoadedEntry): string {
 
 /** An entry of the conversation. Entries that would show nothing are left out beforehand (see transcriptItems). */
 function EntryView({ entry }: { entry: LoadedEntry }) {
+  const inCard = useContext(InCard);
   if (entry.unreadable) return <RowError />;
   const time = clockTime(entry.ts);
   if (entry.interrupted) {
@@ -382,10 +398,12 @@ function EntryView({ entry }: { entry: LoadedEntry }) {
       </div>
     );
   }
+  // In a card, Claude's own tool calls are in its summary.
+  const blocks = inCard && !entry.isSidechain ? entry.blocks.filter((b) => !(b.type === "tool_use" && !b.sent)) : entry.blocks;
   return (
     <div className={cn("space-y-2 text-sm", onlyResults && "pl-5")}>
       {entry.isSidechain && <SidechainLabel />}
-      {entry.blocks.map((b, i) => (
+      {blocks.map((b, i) => (
         <BlockView key={i} block={b} markdown={entry.role === "assistant" ? "claude" : "user"} />
       ))}
     </div>
@@ -548,6 +566,165 @@ function RowView({ item }: { item: TranscriptItem }) {
 }
 
 /**
+ * Claude's replies as cards, a turn to a card (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361). `model`: the
+ * session's model, named in the cards' headers. `speaker`: who answers ("Claude"). `onRegenerate`: sends a message
+ * again to the session, resolving to why it could not be sent; without it, no card offers to regenerate.
+ */
+export interface ReplyCards {
+  model?: string;
+  speaker: string;
+  onRegenerate?: (text: string) => Promise<string | undefined>;
+}
+
+/**
+ * The summary of a turn's tool calls, at the bottom of its card: how many, whether one runs and how many failed;
+ * opened, the calls on a timeline.
+ */
+function TurnTools({ calls }: { calls: ToolUse[] }) {
+  const results = useContext(ToolResults);
+  if (calls.length === 0) return null;
+  const errors = calls.filter((c) => results.of(c.id)?.isError).length;
+  const running = calls.some((c) => results.state(c.id) === "running");
+  return (
+    <AIResponseToolsSummary toolCount={calls.length} errors={errors} running={running} className="mt-3">
+      <ToolTimeline calls={calls} className={cn(FOLD_BOX, "mt-2")} />
+    </AIResponseToolsSummary>
+  );
+}
+
+/**
+ * A card of Claude's reply: the header with the session's model and the turn's state, `children` (its body), the
+ * summary of its tool calls, and copy (the Markdown of Claude's texts) and regenerate (`prompt` sent again, when
+ * given). A failure to regenerate is said under the buttons.
+ */
+export function ReplyCard({
+  cards,
+  status,
+  statusLabel,
+  calls,
+  copyText,
+  prompt,
+  children,
+}: {
+  cards: ReplyCards;
+  status: ReplyStatus;
+  /** What the header says in place of the status's own words. */
+  statusLabel?: string;
+  calls: ToolUse[];
+  copyText: () => string;
+  prompt?: string;
+  children?: ReactNode;
+}) {
+  const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const send = cards.onRegenerate;
+  const regenerate =
+    send && prompt !== undefined
+      ? () => {
+          if (sending) return;
+          setError(undefined);
+          setSending(true);
+          void send(prompt)
+            .then(setError, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+            .finally(() => setSending(false));
+        }
+      : undefined;
+  return (
+    <AIResponse status={sending ? "generating" : status} modelName={cards.model} copyText={copyText} onRegenerate={regenerate} className="p-3.5 sm:p-4">
+      <AIResponseHeader title={cards.speaker} statusLabel={statusLabel} />
+      <InCard.Provider value={true}>{children !== undefined && <div className="mt-3 flex flex-col gap-4">{children}</div>}</InCard.Provider>
+      <TurnTools calls={calls} />
+      <AIResponseActions className="pt-2" />
+      {error && <p className="mt-1 text-xs break-words text-red-400">再生成できませんでした：{error}</p>}
+    </AIResponse>
+  );
+}
+
+/**
+ * A page's card (the pages of the Beta feature session-paging): the turn's `entries`, whose tool calls it sums up and
+ * whose texts it copies; its body is `children` (the page's answer).
+ */
+export function PageReplyCard({
+  cards,
+  entries,
+  status,
+  statusLabel,
+  prompt,
+  children,
+}: {
+  cards: ReplyCards;
+  entries: readonly LoadedEntry[];
+  status: ReplyStatus;
+  statusLabel?: string;
+  prompt?: string;
+  children?: ReactNode;
+}) {
+  const toolResults = useMemo(() => toolResultsOf(entries, status === "generating"), [entries, status]);
+  const calls = useMemo(() => callsOf(entries), [entries]);
+  const copyText = useCallback(() => replyMarkdown(entries), [entries]);
+  return (
+    <ToolResults.Provider value={toolResults}>
+      <ReplyCard cards={cards} status={status} statusLabel={statusLabel} calls={calls} copyText={copyText} prompt={prompt}>
+        {children}
+      </ReplyCard>
+    </ToolResults.Provider>
+  );
+}
+
+/** Whether two turns show the same: the same message, and the same rows (sameItem). */
+function sameTurn(a: Extract<ReplySegment, { kind: "turn" }>, b: Extract<ReplySegment, { kind: "turn" }>): boolean {
+  return a.key === b.key && a.prompt === b.prompt && a.items.length === b.items.length && a.items.every((x, i) => sameItem(x, b.items[i]!));
+}
+
+/**
+ * A turn's card. Drawn again only when its rows, its state, or what it offers change: the cards of a long conversation
+ * are not drawn again on every message from the Gasho server, only the latest one, and in it only its changed rows
+ * (Row). Its tool summary reads ToolResults, as the folds do.
+ */
+const TurnCard = memo(
+  function TurnCard({ turn, status, cards, latest }: { turn: Extract<ReplySegment, { kind: "turn" }>; status: ReplyStatus; cards: ReplyCards; latest: boolean }) {
+    const body = useMemo(() => replyBody(turn.items), [turn.items]);
+    const calls = useMemo(() => replyCalls(turn.items), [turn.items]);
+    const copyText = useCallback(() => replyMarkdown(entriesOf(turn.items)), [turn.items]);
+    // Only the latest turn regenerates, and not while Claude works on it.
+    const prompt = latest && status !== "generating" ? promptText(turn.prompt) : undefined;
+    return (
+      <ErrorBoundary fallback={() => <RowError />}>
+        <ReplyCard cards={cards} status={status} calls={calls} copyText={copyText} prompt={prompt}>
+          {body.length > 0 && <Rows items={body} />}
+        </ReplyCard>
+      </ErrorBoundary>
+    );
+  },
+  (prev, next) => prev.status === next.status && prev.cards === next.cards && prev.latest === next.latest && sameTurn(prev.turn, next.turn),
+);
+
+/**
+ * The rows of the conversation with Claude's replies in cards. `working`: the session is at its work; the latest turn
+ * is being generated (with nothing of it yet, its card shows only then).
+ */
+const TurnRows = memo(function TurnRows({ items, cards, working }: { items: TranscriptItem[]; cards: ReplyCards; working: boolean }) {
+  const segments = useMemo(() => replySegments(items), [items]);
+  const lastAt = segments.length - 1;
+  return (
+    <>
+      {segments.map((seg, i) => {
+        if (seg.kind === "row") return <Row key={seg.item.key} item={seg.item} />;
+        const latest = i === lastAt;
+        if (seg.items.length === 0 && !(latest && working)) return null;
+        return <TurnCardOf key={seg.key} turn={seg} cards={cards} latest={latest} generating={latest && working} />;
+      })}
+    </>
+  );
+});
+
+/** A turn's card, with its state read from its entries. */
+function TurnCardOf({ turn, cards, latest, generating }: { turn: Extract<ReplySegment, { kind: "turn" }>; cards: ReplyCards; latest: boolean; generating: boolean }) {
+  const status = useMemo(() => replyStatus(entriesOf(turn.items), generating), [turn.items, generating]);
+  return <TurnCard turn={turn} status={status} cards={cards} latest={latest} />;
+}
+
+/**
  * Entries of the conversation as the conversation shows them, for the pages of the Beta feature session-paging (see
  * SessionPages): tool calls in a row put together, a shell command with what it printed. `start`: the index of
  * entries[0]. `working`: the session is at its work (a call without its result shows as running). `skills`: a call of a
@@ -658,7 +835,8 @@ interface Anchor {
  * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
  * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read. `working`:
  * the session is at its work (Claude works, or waits for an answer); only then is a tool call without its result shown
- * as running.
+ * as running. `cards`: Claude's replies are shown in cards, a turn to a card (the Beta feature ai-response-cards); the
+ * rows are then found inside the cards too ([data-row], [data-sent] anywhere in the list).
  */
 export function Transcript({
   state,
@@ -669,8 +847,10 @@ export function Transcript({
   end,
   source,
   selection: shownBySelection,
+  cards,
 }: {
   state: TranscriptState | undefined;
+  cards?: ReplyCards;
   working?: boolean;
   pending?: PendingMessage[];
   onLoadOlder: () => void;
@@ -758,7 +938,7 @@ export function Transcript({
     const el = scroller.current;
     const box = rowsBox.current;
     if (!el || !box) return;
-    const rows = box.querySelectorAll<HTMLElement>(":scope > [data-sent]");
+    const rows = box.querySelectorAll<HTMLElement>("[data-sent]");
     const viewTop = el.getBoundingClientRect().top;
     let lo = 0;
     let hi = rows.length;
@@ -775,7 +955,7 @@ export function Transcript({
   /** Scrolls to a message sent, by the key of its row. */
   const scrollToSent = (key: string): void => {
     const el = scroller.current;
-    const row = Array.from(rowsBox.current?.querySelectorAll<HTMLElement>(":scope > [data-sent]") ?? []).find((r) => r.dataset.sent === key);
+    const row = Array.from(rowsBox.current?.querySelectorAll<HTMLElement>("[data-sent]") ?? []).find((r) => r.dataset.sent === key);
     if (!el || !row) return;
     const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - SENT_GAP_PX;
     const to = Math.min(Math.max(0, top), el.scrollHeight - el.clientHeight);
@@ -794,7 +974,7 @@ export function Transcript({
     const el = scroller.current;
     const box = rowsBox.current;
     if (!el || !box) return;
-    const rows = box.querySelectorAll<HTMLElement>(":scope > [data-row]");
+    const rows = box.querySelectorAll<HTMLElement>("[data-row]");
     const viewTop = el.getBoundingClientRect().top;
     let lo = 0;
     let hi = rows.length;
@@ -1025,7 +1205,7 @@ export function Transcript({
           ) : (
             <SentFilesSource.Provider value={source}>
               <ToolResults.Provider value={toolResults}>
-                <Rows items={items} />
+                {cards ? <TurnRows items={items} cards={cards} working={working} /> : <Rows items={items} />}
               </ToolResults.Provider>
             </SentFilesSource.Provider>
           )}
