@@ -146,12 +146,15 @@ describe("the grid of cards", () => {
   test("a card's 「入れる」 adds the plugin where it is and then says so; one that asks Gasho to do something lists that first", async () => {
     const user = userEvent.setup();
     const hub = await open();
-    await user.click(within(card("GitHub")).getByRole("button", { name: "入れる" }));
+    // The button shows only its icon: its name is in the tooltip.
+    const add = within(card("GitHub")).getByRole("button", { name: "入れる" });
+    expect([add.textContent, add.title]).toEqual(["", "入れる"]);
+    await user.click(add);
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "github" }]);
-    expect(within(card("GitHub")).getByRole("button", { name: "入れています" })).toBeTruthy();
+    expect(within(card("GitHub")).getByRole("button", { name: "入れています" }).textContent).toBe("");
     await hub.say({ type: "plugins", plugins: [...plugins, installed("github", "GitHub", { genre: "integration" })] });
     await hub.answer({ ok: true });
-    expect(within(card("GitHub")).getByRole("button", { name: "入れました" })).toBeTruthy();
+    expect(within(card("GitHub")).getByRole("button", { name: "入れました" }).textContent).toBe("");
 
     await user.click(within(card("GitHub Review")).getByRole("button", { name: "入れる" }));
     const asked = screen.getByRole("dialog", { name: "GitHub Review を入れますか？" });
@@ -172,10 +175,10 @@ describe("the grid of cards", () => {
     expect(within(card("OK")).getByRole("button", { name: "更新しました" })).toBeTruthy();
   });
 
-  test("a card opens the detail: what the plugin asks Gasho to do, where it runs, how it stands on each working server; its button disables it", async () => {
+  test("a card's 「入れている」 opens the detail: what the plugin asks Gasho to do, where it runs, how it stands on each working server; its button disables it", async () => {
     const user = userEvent.setup();
     const hub = await open();
-    await user.click(screen.getByRole("button", { name: "カンバン の詳細を開く" }));
+    await user.click(within(card("カンバン")).getByRole("button", { name: "入れている" }));
     const detail = screen.getByRole("dialog", { name: "カンバン" });
     expect(within(detail).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("セッションに発言を送るセッションを起動する");
     expect(detail.textContent).toContain("画面と、すべての working server");
