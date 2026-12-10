@@ -760,11 +760,15 @@ export function PluginBadgeProbes() {
 
 // ---- settings (P5) ----
 
+/** Whether a plugin has settings: in its manifest, or a part of its own for them (its web part's `settings`). */
+export const hasPluginSettings = (info: PluginInfo, part: PluginPart | undefined): boolean =>
+  Object.keys(info.manifest.settings ?? {}).length > 0 || Boolean(part?.def.settings);
+
 /** The settings of the enabled plugins, one section each, for the settings screen. */
 export function PluginSettingsSections() {
   const { infos, parts } = usePluginRegistry();
   const shown = infos
-    .filter((info) => info.enabled && (Object.keys(info.manifest.settings ?? {}).length > 0 || parts.find((p) => p.info.id === info.id)?.def.settings))
+    .filter((info) => info.enabled && hasPluginSettings(info, parts.find((p) => p.info.id === info.id)))
     .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"));
   // Opened for one of them (its "設定" on the plugins screen): its section is opened and scrolled to once it is drawn,
   // also after the Gasho server's first snapshot when the page was reloaded there. It is drawn open at its full height
@@ -792,7 +796,6 @@ const pluginSection = (plugin: string) => `plugin:${plugin}`;
 
 function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part: PluginPart | undefined; pending: boolean }) {
   const [open, setOpen] = useSettingsSectionOpen(pluginSection(info.id));
-  const Custom = part?.def.settings;
   return (
     <AccordionSection
       id={`plugin-settings-${info.id}`}
@@ -804,6 +807,16 @@ function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part
       className="scroll-mt-4"
       bodyClassName="space-y-4"
     >
+      <PluginSettings info={info} part={part} />
+    </AccordionSection>
+  );
+}
+
+/** A plugin's settings: those of its manifest, then its own part for them. */
+export function PluginSettings({ info, part }: { info: PluginInfo; part: PluginPart | undefined }) {
+  const Custom = part?.def.settings;
+  return (
+    <>
       <PluginScope id={info.id}>
         {Object.entries(info.manifest.settings ?? {}).map(([key, spec]) => (
           <SettingRow key={key} settingKey={key} spec={spec} />
@@ -814,7 +827,7 @@ function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part
           <Custom />
         </Part>
       )}
-    </AccordionSection>
+    </>
   );
 }
 

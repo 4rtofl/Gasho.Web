@@ -8,7 +8,10 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = [];
+export const BETA_FEATURES: readonly string[] = ["settings-sidebar"];
+
+/** The settings screen as the categories in the sidebar and the content of the one picked (4rtofl/Gasho.Epic#320). */
+export const SETTINGS_SIDEBAR = "settings-sidebar";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

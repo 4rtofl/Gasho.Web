@@ -21,7 +21,7 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin } from "@/lib/accounts";
-import { showsBeta } from "@/lib/beta";
+import { SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -33,7 +33,8 @@ import { TAPS, countTap, type GasshoFrom, type Taps } from "@/lib/gassho";
 import { DESKTOP, useMediaQuery, useWindowWidth } from "@/lib/media";
 import { arrangeSessions, rememberSessions, reorderShown, useSavedOrder } from "@/lib/order";
 import { notInCatalog, updateCount } from "@/lib/plugin-catalog";
-import { go, hrefOf, isOldGitHubLink, pageOf, useRoute, type SessionPanel } from "@/lib/route";
+import { go, hrefOf, isOldGitHubLink, pageOf, useRoute, type Route, type SessionPanel } from "@/lib/route";
+import { setSettingsQuery } from "@/lib/settings-categories";
 import { rememberParents, rememberWorktrees, useRememberedParents, useRememberedWorktrees } from "@/lib/remembered-worktrees";
 import {
   arrangeCategories,
@@ -74,7 +75,7 @@ import {
   worktreeTitle,
   type WorktreeSessions,
 } from "@/lib/sessions";
-import { reloadToNewBuild, useAppSelector, useReadWhileOpen } from "@/lib/store";
+import { reloadToNewBuild, useAppSelector, useBetaFeature, useReadWhileOpen } from "@/lib/store";
 import { typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import {
@@ -105,6 +106,7 @@ import { PairView } from "@/views/pair";
 import { PluginsView } from "@/views/plugins";
 import { SessionState, SessionView } from "@/views/session";
 import { SettingsView } from "@/views/settings";
+import { SettingsNavView, SettingsSidebar } from "@/views/settings-nav";
 import { WorktreeView } from "@/views/worktree";
 
 /** Where this browser keeps the order the sidebar's worktrees were dragged into, and the repositories they are narrowed to. */
@@ -351,6 +353,20 @@ export function App() {
   const launchSession = useSessionLauncher();
   const [launchInitial, setLaunchInitial] = useState<LaunchInitial>();
   useReadWhileOpen(route.name === "session" ? route.machine : undefined, route.name === "session" ? route.sessionId : undefined);
+  // The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): on a computer, the sidebar lists
+  // the settings' categories while it is open, and its 「戻る」 goes back to the screen it was opened from. What was
+  // searched for there is let go once it is left.
+  const settingsSidebar = useBetaFeature(SETTINGS_SIDEBAR);
+  const openedFrom = useRef<Route>({ name: "home" });
+  useEffect(() => {
+    if (route.name === "settings") return;
+    openedFrom.current = route;
+    setSettingsQuery("");
+  }, [route]);
+  // There, a plugin's settings are on the plugins screen: a link to them on the settings screen goes there.
+  useEffect(() => {
+    if (settingsSidebar && route.name === "settings" && route.plugin) go({ name: "plugins", plugin: route.plugin }, { replace: true });
+  }, [settingsSidebar, route]);
 
   if (auth === "checking") return <Centered>読み込み中…</Centered>;
   if (auth === "unreachable") return <Centered>Gasho サーバーにつながりません。再試行しています…</Centered>;
@@ -869,28 +885,33 @@ export function App() {
   // state, and its header leaves them out (see SessionView), so the two bars become one.
   const onScreen = route.name === "session" && !panel && openSession?.managed ? openSession : undefined;
   const onScreenMachine = onScreen && machines.find((m) => m.id === (route.name === "session" ? route.machine : ""));
+  const inSettings = settingsSidebar && desktop && route.name === "settings";
 
   return (
     // On an iPhone, the screen's edges are kept clear of its notch and status bar (--safe-*, index.css): the sidebar
     // keeps its own side, this the right and, below the sidebar's width, the left.
     <div className="flex h-dvh overflow-hidden bg-background pr-(--safe-right) pl-(--safe-left) text-foreground md:pl-0">
-      <Sidebar
-        sections={sections}
-        activeId={activeId}
-        onActiveChange={openItem}
-        collapsed={collapsed}
-        onCollapsedChange={setCollapsed}
-        mobileOpen={mobileOpen}
-        onMobileOpenChange={(open) => {
-          setMobileOpen(open);
-          holdList(open);
-        }}
-        onPointerInside={(inside) => {
-          if (inside || !mobileOpen) holdList(inside);
-        }}
-        header={<Brand away={gassho !== null} onGassho={setGassho} />}
-        footer={desktop ? <AccountsButton /> : undefined}
-      />
+      {inSettings ? (
+        <SettingsSidebar onBack={() => go(openedFrom.current)} collapsed={collapsed} onCollapsedChange={setCollapsed} footer={<AccountsButton />} />
+      ) : (
+        <Sidebar
+          sections={sections}
+          activeId={activeId}
+          onActiveChange={openItem}
+          collapsed={collapsed}
+          onCollapsedChange={setCollapsed}
+          mobileOpen={mobileOpen}
+          onMobileOpenChange={(open) => {
+            setMobileOpen(open);
+            holdList(open);
+          }}
+          onPointerInside={(inside) => {
+            if (inside || !mobileOpen) holdList(inside);
+          }}
+          header={<Brand away={gassho !== null} onGassho={setGassho} />}
+          footer={desktop ? <AccountsButton /> : undefined}
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col pt-(--safe-top)">
         {/* The Gasho server serves a new build of the screen, and this page did not reload itself: something is being written in it. */}
         {outdated && (
@@ -960,7 +981,7 @@ export function App() {
             <PartBoundary what="この画面" resetKey={shown}>
               {route.name === "home" && <HomeView />}
               {route.name === "devices" && <DevicesView />}
-              {route.name === "settings" && <SettingsView />}
+              {route.name === "settings" && (settingsSidebar ? <SettingsNavView /> : <SettingsView />)}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
               {route.name === "accounts" && <AccountsView />}

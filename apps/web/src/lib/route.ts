@@ -73,10 +73,13 @@ export type Route =
   | { name: "home" }
   /** `section`: the section to scroll to once it is shown (#/devices/updates). */
   | { name: "devices"; section?: "updates" }
-  /** `plugin`: the plugin whose section to open and scroll to once it is shown (#/settings/p/<plugin>). */
-  | { name: "settings"; plugin?: string }
-  /** The plugins screen (docs/plugins.md). */
-  | { name: "plugins" }
+  /**
+   * `plugin`: the plugin whose section to open and scroll to once it is shown (#/settings/p/<plugin>). `category`: the
+   * category shown, on the screen of the Beta feature settings-sidebar (#/settings/<category>).
+   */
+  | { name: "settings"; plugin?: string; category?: string }
+  /** The plugins screen (docs/plugins.md). `plugin`: the plugin whose settings are open, with the Beta feature settings-sidebar (#/plugins/p/<plugin>). */
+  | { name: "plugins"; plugin?: string }
   /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
   | { name: "beta" }
   /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
@@ -99,7 +102,11 @@ export function parseHash(hash: string): Route {
   if (hash === "#/settings") return { name: "settings" };
   const settings = hash.match(/^#\/settings\/p\/([^/?]+)$/);
   if (settings?.[1]) return PLUGIN_ID.test(settings[1]) ? { name: "settings", plugin: settings[1] } : { name: "home" };
+  const category = hash.match(/^#\/settings\/([a-z][a-z-]*)$/);
+  if (category?.[1]) return { name: "settings", category: category[1] };
   if (hash === "#/plugins") return { name: "plugins" };
+  const plugins = hash.match(/^#\/plugins\/p\/([^/?]+)$/);
+  if (plugins?.[1]) return PLUGIN_ID.test(plugins[1]) ? { name: "plugins", plugin: plugins[1] } : { name: "plugins" };
   if (hash === "#/beta") return { name: "beta" };
   if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
@@ -182,8 +189,8 @@ export const isOldGitHubLink = (hash: string): boolean => /^#\/s\/[^/]+\/[^/]+\/
 export function hrefOf(r: Route): string {
   if (r.name === "home") return "#/";
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
-  if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : "#/settings";
-  if (r.name === "plugins") return "#/plugins";
+  if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
+  if (r.name === "plugins") return r.plugin ? `#/plugins/p/${encodeURIComponent(r.plugin)}` : "#/plugins";
   if (r.name === "beta") return "#/beta";
   if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {
@@ -214,6 +221,8 @@ export function hrefOf(r: Route): string {
 /** The page `r` shows, apart from the panel beside it and the section scrolled to: another page starts at its top. */
 export function pageOf(r: Route): string {
   if (r.name === "devices") return hrefOf({ name: "devices" });
+  // A plugin's settings opened on the plugins screen stay where they are on it.
+  if (r.name === "plugins") return hrefOf({ name: "plugins" });
   if (r.name === "plugin") return hrefOf({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });
   if (r.name === "session") return hrefOf({ name: "session", machine: r.machine, sessionId: r.sessionId });
   return hrefOf(r);
