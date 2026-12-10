@@ -93,6 +93,35 @@ test("the latest turn is shown with its answer; the ticks, ‹ › and ←→ fl
   expect(hub.commands().some((c) => c.type === "session.interrupt")).toBe(false);
 });
 
+test("where a Stop hook kept Claude going, the page shows the answer before it whole, then that it went on, then the last answer", async () => {
+  location.hash = "#/s/m1/s1";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
+  await hub.say({ type: "beta", beta: { channel: "beta", features: [paging], concluded: [] } });
+  render(<App />);
+  await hub.say({
+    type: "transcript.page",
+    machine: "m1",
+    sessionId: "s1",
+    entries: [
+      said("p1", "user", "自動処理を作って"),
+      said("a1", "assistant", "自動処理は今すぐ使えます。"),
+      { uuid: "h1", role: "system", blocks: [], stopBlocked: true },
+      said("s1", "assistant", "KB に保存します"),
+      said("a2", "assistant", "KB に保存しました。"),
+    ],
+    start: 0,
+    total: 5,
+    turns: [{ index: 0, uuid: "p1", prompt: "自動処理を作って", ts: "2026-12-10T01:00:00Z", endTs: "2026-12-10T01:03:00Z", title: { text: "KB に保存", state: "done", by: "haiku" } }],
+  });
+  await screen.findByText("1 / 1");
+  const before = screen.getByText("自動処理は今すぐ使えます。");
+  const went = screen.getByText("Stop の hook で続けました");
+  const last = screen.getByText("KB に保存しました。");
+  expect(before.compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(went.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText("途中の発言 1 件とツール 0 回は出していません")).toBeTruthy();
+});
+
 test("the list narrows the turns by what is typed and opens the one picked; Esc closes it first", async () => {
   const user = userEvent.setup();
   await open();

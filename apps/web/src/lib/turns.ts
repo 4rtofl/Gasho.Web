@@ -99,7 +99,12 @@ export interface PageParts {
   prompt?: LoadedEntry;
   /** What the person sent during the work, which Claude took in (TranscriptEntry.queued). */
   added: LoadedEntry[];
-  /** Claude's last text: the answer the page shows whole. */
+  /**
+   * Where a Stop hook kept Claude from ending the turn and Claude went on (TranscriptEntry.stopBlocked), oldest first,
+   * each with Claude's last text before it: shown whole before the answer.
+   */
+  stops: { answer?: LoadedEntry }[];
+  /** Claude's last text (after the last stop): the answer the page shows whole. */
   answer?: LoadedEntry;
   /** The rest, in order: what 「途中の発言を見る」 opens. */
   steps: LoadedEntry[];
@@ -117,15 +122,19 @@ export function pageParts(entries: readonly LoadedEntry[], uuid: string, typed =
   const message = first?.role === "user" && !first.blocks.some((b) => b.type === "text" && b.text.trimStart().startsWith("<bash-"));
   const prompt = message || (typed && first?.role === "system") ? first : undefined;
   const added = entries.filter((e) => own(e) && e.role === "user" && e.queued === true);
+  const stops: PageParts["stops"] = [];
   let answer: LoadedEntry | undefined;
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i]!;
-    if (own(e) && e.role === "assistant" && texts(e.blocks)) {
+  for (const e of entries) {
+    if (!own(e)) continue;
+    if (e.stopBlocked) {
+      // Stops with no text of Claude's between are one.
+      if (answer || stops.length === 0) stops.push({ answer });
+      answer = undefined;
+    } else if (e.role === "assistant" && texts(e.blocks)) {
       answer = e;
-      break;
     }
   }
-  const steps = entries.filter((e) => e !== prompt && e !== answer && !added.includes(e));
+  const steps = entries.filter((e) => e !== prompt && e !== answer && !added.includes(e) && !stops.some((s) => s.answer === e));
   let said = 0;
   let tools = 0;
   let lastTool: PageParts["lastTool"];
@@ -138,7 +147,7 @@ export function pageParts(entries: readonly LoadedEntry[], uuid: string, typed =
       }
     }
   }
-  return { prompt, added, answer, steps, said, tools, lastTool };
+  return { prompt, added, stops, answer, steps, said, tools, lastTool };
 }
 
 /** The tool Claude Code runs a skill with: its input is { skill, args }, its result "Launching skill: <name>". */

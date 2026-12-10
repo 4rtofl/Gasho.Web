@@ -1,10 +1,11 @@
 // The session screen of the Beta feature session-paging (4rtofl/Gasho.Epic#312): the conversation a turn at a time.
-// A page is one instruction of the person's and Claude's last answer to it; what came between is folded, counted. A
-// row of ticks at the top of the chat box flips through the turns (the newest on the right), and a list looks one up.
+// A page is one instruction of the person's and Claude's last answer to it (with its answer before each place a Stop
+// hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through
+// the turns (the newest on the right), and a list looks one up.
 // The pages follow the turns gasho-daemon lists (lib/turns.ts); a page whose entries are not loaded loads older pages.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, List, LoaderCircle } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from "@gasho/protocol";
 import type { CardKeys } from "@/components/permission-card";
@@ -28,6 +29,7 @@ import {
   listed,
   MAX_TICKS,
   minutesOf,
+  type PageParts,
   pageParts,
   type SkillIndex,
   skillIndex,
@@ -393,6 +395,7 @@ function PageView({
     return first ? typedSkill(first, skills) : undefined;
   }, [skills, entries, turn.uuid]);
   const parts = useMemo(() => (entries ? pageParts(entries, turn.uuid, typed !== undefined) : undefined), [entries, turn.uuid, typed]);
+  const stopAnswers = useMemo(() => parts?.stops.flatMap((stop) => (stop.answer ? [stop.answer] : [])), [parts]);
   const uses = useMemo(() => (skills && entries ? skillUses(entries, skills) : []), [skills, entries]);
   const answered = useMemo(
     () => answeredLines(operations, machine.id, s.sessionId, timeOf(turn.ts), timeOf(next?.ts)),
@@ -445,6 +448,8 @@ function PageView({
           <PageReplyCard
             cards={cards}
             entries={entries!}
+            // Shown whole in the body once the turn is done; while Claude works, they are steps.
+            answers={live ? undefined : stopAnswers}
             status={live ? "generating" : replyStatus(entries!, false)}
             statusLabel={TURN_LABELS[state] || undefined}
             timestamp={turn.endTs ? `${clockTime(turn.endTs)}${minutesOf(turn) !== undefined ? ` · ${minutesOf(turn)} 分` : ""}` : undefined}
@@ -456,12 +461,7 @@ function PageView({
             {state === "wait" ? (
               <WaitingView session={s} />
             ) : (
-              !live &&
-              parts.answer && (
-                <div className="space-y-2 text-sm">
-                  <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-                </div>
-              )
+              !live && <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
             )}
           </PageReplyCard>
           {uses.length > 0 && !live && <UsedSkills uses={uses} />}
@@ -505,11 +505,7 @@ function PageView({
                 )}
                 {headingOf(turn)}
               </h1>
-              {parts.answer && (
-                <div className="space-y-2 text-sm">
-                  <AnswerText entry={parts.answer} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-                </div>
-              )}
+              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
               {uses.length > 0 && <UsedSkills uses={uses} />}
               {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
             </>
@@ -535,6 +531,32 @@ function PageView({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * A page's answers, whole: Claude's answer before each place a Stop hook kept it going, then its last. `first`: what
+ * the last answer's first text shows in place of itself (the title was taken from that answer).
+ */
+function PageAnswers({ parts, first }: { parts: PageParts; first?: (text: string) => string }) {
+  return (
+    <>
+      {parts.stops.map((stop, k) => (
+        <Fragment key={k}>
+          {stop.answer && (
+            <div className="space-y-2 text-sm">
+              <AnswerText entry={stop.answer} />
+            </div>
+          )}
+          <p className="my-4 text-xs text-muted-foreground">Stop の hook で続けました</p>
+        </Fragment>
+      ))}
+      {parts.answer && (
+        <div className="space-y-2 text-sm">
+          <AnswerText entry={parts.answer} first={first} />
+        </div>
+      )}
+    </>
   );
 }
 

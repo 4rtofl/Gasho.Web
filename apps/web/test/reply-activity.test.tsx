@@ -197,6 +197,24 @@ test("while Claude waits for an answer, the page's card holds the activity and s
   expect(steps(card!).length).toBeGreaterThan(0);
 });
 
+test("the answer before a Stop hook kept Claude going is in the card's body, not again among the activity's steps", async () => {
+  const user = userEvent.setup();
+  const stopEntries = [
+    said("user", "自動処理を作って", { uuid: "k1" }),
+    said("assistant", "自動処理は今すぐ使えます。"),
+    entry("system", [], { stopBlocked: true }),
+    entry("assistant", [bash("t5", "kb place")]),
+    result("t5", "ok"),
+    said("assistant", "KB に保存しました。"),
+  ];
+  await openPages([SESSION_PAGING, AI_RESPONSE_CARDS], {}, stopEntries, [{ index: 0, uuid: "k1", prompt: "自動処理を作って", ts: "2026-12-10T06:07:00Z", endTs: "2026-12-10T06:09:00Z" }]);
+  const [card] = cards();
+  await user.click(within(card!).getByRole("button", { name: /作業の流れ/ }));
+  expect(steps(card!)).toHaveLength(1);
+  expect(within(card!).getAllByText("自動処理は今すぐ使えます。")).toHaveLength(1);
+  expect(within(card!).getByText("Stop の hook で続けました")).toBeTruthy();
+});
+
 // ---- the plugins' place at the bottom of the latest card (P24) ----
 
 const plugin: PluginInfo = {
