@@ -1,6 +1,6 @@
 // The accounts of the agents on each working server (4rtofl/Gasho.Epic#161): what the sidebar's アカウント button and the
 // #/accounts screen show of them, and how long their commands are waited for.
-import type { AgentAccount, AgentAccounts, MachineAccounts, MachineInfo } from "@gasho/protocol";
+import type { AgentAccount, AgentAccounts, AgentKind, MachineAccounts, MachineInfo, SessionInfo } from "@gasho/protocol";
 
 /** An agent whose accounts Gasho manages: Claude Code or Codex. */
 export type AccountAgent = keyof MachineAccounts;
@@ -45,6 +45,45 @@ export const managesAccounts = (m: MachineInfo): boolean => m.canManageAccounts 
 
 /** An agent's accounts on a working server, none when gasho-daemon sent none. */
 export const agentAccounts = (m: MachineInfo, agent: AccountAgent): AgentAccounts => m.accounts?.[agent] ?? { accounts: [] };
+
+/**
+ * The agents whose accounts the screen lets the person pick for a session (session.launch, session.fork and
+ * session.resume's `account`), as the Beta features say: session-accounts for Claude Code's.
+ */
+export type AccountPicking = Partial<Record<AccountAgent, boolean>>;
+
+/** gasho-daemon starts a session of the agent with an account other than the default (as its capabilities say). */
+function picksAccount(m: MachineInfo, agent: AccountAgent): boolean {
+  return (agent === "claude" ? m.canPickAccount : m.canPickCodexAccount) === true;
+}
+
+const isAccountAgent = (agent: AgentKind): agent is AccountAgent => (ACCOUNT_AGENTS as readonly AgentKind[]).includes(agent);
+
+/**
+ * The accounts a session of `agent` can be started with on a working server, the default first: its logged-in ones,
+ * when there are two or more, gasho-daemon can start the agent with one of them and the screen lets the person pick.
+ * None otherwise, and the session runs with the agent's default account, as it always did.
+ */
+export function pickableAccounts(m: MachineInfo, agent: AgentKind, picking: AccountPicking): AgentAccount[] {
+  if (!isAccountAgent(agent) || !picking[agent] || !picksAccount(m, agent)) return [];
+  const usable = sortedAccounts(agentAccounts(m, agent).accounts).filter((a) => a.status === "available");
+  return usable.length > 1 ? usable : [];
+}
+
+/** The account to send for the one picked (`account`): none when it is the one the session would run with anyway. */
+export const accountField = (picked: string | undefined, otherwise: string | undefined): { account?: string } =>
+  picked !== undefined && picked !== otherwise ? { account: picked } : {};
+
+/**
+ * The account a session runs with, when it is not its agent's default: the session's header and its tab name it. None
+ * for a session of the default account, of an account no longer listed, and while the screen does not pick accounts.
+ */
+export function otherAccount(m: MachineInfo, s: SessionInfo, picking: AccountPicking): AgentAccount | undefined {
+  const agent = s.agent ?? "claude";
+  if (!s.account || !isAccountAgent(agent) || !picking[agent]) return undefined;
+  const a = agentAccounts(m, agent).accounts.find((x) => x.id === s.account);
+  return a && !a.default ? a : undefined;
+}
 
 /**
  * The turns of Codex that switching its default account stops (its app-server starts again): its sessions that are

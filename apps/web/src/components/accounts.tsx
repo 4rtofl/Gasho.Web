@@ -1,8 +1,9 @@
 // The accounts of Claude Code and Codex on each working server (4rtofl/Gasho.Epic#161): who is logged in, logging in
 // (the page to open, then Claude Code's code typed here, or Codex's device code waited for), logging out, and which
-// saved account new sessions use. One part, AccountsPanel, for the sidebar's アカウント popover (a computer) and the
-// #/accounts screen (a phone). A gasho-daemon that does not keep accounts says only whether its agents are logged in,
-// and what to run there to log in.
+// saved account new sessions use. An account that sessions run with is logged out only once the person has seen which
+// (gasho-daemon names them, CommandResult.inUse). One part, AccountsPanel, for the sidebar's アカウント popover (a
+// computer) and the #/accounts screen (a phone). A gasho-daemon that does not keep accounts says only whether its agents
+// are logged in, and what to run there to log in.
 import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
@@ -26,6 +27,7 @@ import {
   sortedAccounts,
 } from "@/lib/accounts";
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL } from "@/lib/agents";
+import { sessionLabel } from "@/lib/format";
 import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn, copyToClipboard } from "@/lib/utils";
 
@@ -95,8 +97,11 @@ function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: Ac
   );
 }
 
-/** What the person is asked before it is done. */
-type Asking = { kind: "logout"; account: AgentAccount } | { kind: "default"; account: AgentAccount; turns: number };
+/** What the person is asked before it is done. `inUse`: the logout gasho-daemon refused, for the sessions it named. */
+type Asking =
+  | { kind: "logout"; account: AgentAccount }
+  | { kind: "inUse"; account: AgentAccount; sessions: string[] }
+  | { kind: "default"; account: AgentAccount; turns: number };
 
 function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
   const { accounts, login: told } = agentAccounts(m, agent);
@@ -132,7 +137,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
     if (was && accounts.length > was.count) setDone("ログインしました。");
   }, [login, accounts.length]);
 
-  const run = async <R extends { ok: boolean; error?: string }>(what: string, act: () => Promise<R>, after?: (r: R) => string) => {
+  const run = async <R extends { ok: boolean; error?: string }>(what: string, act: () => Promise<R>, after?: (r: R) => string | undefined) => {
     setBusy(what);
     setError(undefined);
     setCodeError(undefined);
@@ -166,8 +171,18 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
       },
       () => "ログインしました。",
     );
-  const logout = (a: AgentAccount) =>
-    run("logout", () => sendCommand(m.id, { type: "account.logout", agent, account: a.id }, ACCOUNT_WAIT_MS), () => `${accountName(a)} をログアウトしました。`);
+  // Not logged out while sessions run with it: asked again, naming them, and then sent with `force`.
+  const logout = (a: AgentAccount, force = false) =>
+    run(
+      "logout",
+      async () => {
+        const r = await sendCommand(m.id, { type: "account.logout", agent, account: a.id, ...(force ? { force } : {}) }, ACCOUNT_WAIT_MS);
+        if (!r.inUse?.length) return r;
+        setAsking({ kind: "inUse", account: a, sessions: r.inUse });
+        return { ...r, ok: true };
+      },
+      (r) => (r.inUse?.length ? undefined : `${accountName(a)} をログアウトしました。`),
+    );
   const setDefault = (a: AgentAccount) =>
     run(
       "default",
@@ -188,8 +203,8 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
     if (!asking) return;
     const a = asking;
     setAsking(undefined);
-    if (a.kind === "logout") await logout(a.account);
-    else await setDefault(a.account);
+    if (a.kind === "default") await setDefault(a.account);
+    else await logout(a.account, a.kind === "inUse");
   };
 
   return (
@@ -233,14 +248,24 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
           <p>
             {asking.kind === "logout"
               ? `${accountName(asking.account)} をログアウトしますか？${asking.account.default ? "既定のアカウントなので、既定はこの機械の既存のログインに戻ります。" : ""}`
-              : `いま動いている Codex のターンが ${asking.turns} 個あります。切り替えると、Codex を起動し直すので、そのターンは止まります。切り替えますか？`}
+              : asking.kind === "inUse"
+                ? `${accountName(asking.account)} は、次のセッションが使っています。ログアウトすると、これらのセッションはこのアカウントで続けられなくなります。それでもログアウトしますか？`
+                : `いま動いている Codex のターンが ${asking.turns} 個あります。切り替えると、Codex を起動し直すので、そのターンは止まります。切り替えますか？`}
           </p>
+          {asking.kind === "inUse" && (
+            <ul aria-label="このアカウントを使っているセッション" className="mt-1 list-disc pl-4">
+              {asking.sessions.map((id) => {
+                const s = m.sessions.find((x) => x.sessionId === id);
+                return <li key={id}>{s ? sessionLabel(s) : id}</li>;
+              })}
+            </ul>
+          )}
           <div className="mt-2 flex justify-end gap-1.5">
             <button type="button" className={SMALL_BUTTON} onClick={() => setAsking(undefined)}>
               やめる
             </button>
             <button type="button" className={PRIMARY_BUTTON} onClick={() => void confirm()}>
-              {asking.kind === "logout" ? "ログアウトする" : "止めて切り替える"}
+              {asking.kind === "default" ? "止めて切り替える" : "ログアウトする"}
             </button>
           </div>
         </div>

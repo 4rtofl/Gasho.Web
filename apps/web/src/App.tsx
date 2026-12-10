@@ -15,13 +15,13 @@ import { SessionActionDialog, SessionContextMenu, sessionActionsUnavailable, typ
 import { RepoActionDialog, RepoContextMenu, type RepoActionRequest } from "@/components/repo-menu";
 import { WorktreeActionDialog, WorktreeContextMenu, type WorktreeActionRequest } from "@/components/worktree-menu";
 import { showNotice, useNotice } from "@/lib/notice";
-import { AgentMark } from "@/components/agent-mark";
+import { AccountMark, AgentMark } from "@/components/agent-mark";
 import { LaunchMenu } from "@/components/launch-menu";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
 import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
-import { needsLogin } from "@/lib/accounts";
+import { needsLogin, otherAccount } from "@/lib/accounts";
 import { betaEnabled, CLONE_PALETTE, GITHUB_AUTOMATIONS, PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
@@ -56,7 +56,7 @@ import {
   type ListedSession,
 } from "@/lib/session-list";
 import { foldParent, setNesting, useGroupingPrefs, useNestingPrefs, useSessionListPrefs } from "@/lib/session-list-prefs";
-import { useSessionLauncher } from "@/lib/session-launch";
+import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
 import { appleBrowser, shortcutKeys, useShortcuts } from "@/lib/shortcuts";
 import {
   movedSession,
@@ -402,6 +402,7 @@ export function App() {
   // The category whose "＋" is starting a session, and what the dialog opens with when that did not work.
   const [launchingIn, setLaunchingIn] = useState<string>();
   const launchSession = useSessionLauncher();
+  const picking = useAccountPicking();
   const [launchInitial, setLaunchInitial] = useState<LaunchInitial>();
   useReadWhileOpen(route.name === "session" ? route.machine : undefined, route.name === "session" ? route.sessionId : undefined);
   // The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): on a computer, the sidebar lists
@@ -493,10 +494,10 @@ export function App() {
   // not start (Claude Code asks whether to trust the folder, say), "新しいセッション" opens for that folder and tells why.
   const defaultAgent = server?.defaultAgent;
   const marks = showsAgents(machines);
-  const launchIn = async (w: SessionListWorktree, agent = launchAgentFor(w.machine, defaultAgent)) => {
+  const launchIn = async (w: SessionListWorktree, agent = launchAgentFor(w.machine, defaultAgent), account?: string) => {
     if (launchingIn) return;
     setLaunchingIn(w.key);
-    const r = await launchSession(w.machine.id, { cwd: w.path, agent });
+    const r = await launchSession(w.machine.id, { cwd: w.path, agent, account });
     setLaunchingIn(undefined);
     if (r.ok && r.sessionId) {
       setMobileOpen(false);
@@ -504,7 +505,7 @@ export function App() {
       go({ name: "session", machine: w.machine.id, sessionId: r.sessionId });
       return;
     }
-    openLaunch({ machine: w.machine.id, folder: w.path, agent, ...(r.needsTrust ? { trust: r.trustWarnings ?? [] } : { error: r.error ?? "起動できませんでした。" }) });
+    openLaunch({ machine: w.machine.id, folder: w.path, agent, account, ...(r.needsTrust ? { trust: r.trustWarnings ?? [] } : { error: r.error ?? "起動できませんでした。" }) });
   };
   // The "＋" of a category: it starts the default agent, and its menu picks another.
   const launchAction = (title: string, target: SessionListWorktree): SidebarAction => ({
@@ -512,7 +513,7 @@ export function App() {
     icon: launchingIn === target.key ? <LoaderCircle className="animate-spin" /> : <Plus />,
     onClick: () => void launchIn(target),
     wrap: (button) => (
-      <LaunchMenu machine={target.machine} onPick={(agent) => void launchIn(target, agent)}>
+      <LaunchMenu machine={target.machine} onPick={(agent, account) => void launchIn(target, agent, account)}>
         {button}
       </LaunchMenu>
     ),
@@ -524,6 +525,7 @@ export function App() {
     if (!found) return [];
     const { m, s } = found;
     const background = m.connected ? (s.background?.length ?? 0) : 0;
+    const account = otherAccount(m, s, picking);
     return [
       {
         id: row.key,
@@ -532,9 +534,10 @@ export function App() {
         icon: <StatusDot {...sessionDot(m, s, unreadOnes)} />,
         badge: !m.connected ? "オフライン" : s.status === "waiting" ? "確認" : undefined,
         mark:
-          background || marks ? (
+          background || marks || account ? (
             <span className="flex items-center gap-1">
               {marks && <AgentMark agent={sessionAgent(s)} />}
+              {account && <AccountMark account={account} />}
               {background > 0 && (
                 <LoaderCircle role="img" aria-label={`バックグラウンドで ${background} 件実行中`} className="size-3 animate-spin text-sky-400 motion-reduce:animate-none">
                   <title>{`バックグラウンドで ${background} 件実行中`}</title>

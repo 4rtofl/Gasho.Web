@@ -7,11 +7,13 @@ import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
+import { accountField, accountName, pickableAccounts } from "@/lib/accounts";
 import { canDo, sessionAgent } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { go, parseHash } from "@/lib/route";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
+import { useAccountPicking } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { daemonAtLeast, tabAfterRemoval, workRemovalStops, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { getAppState, sendCommand, subscribeAppState, useAppState } from "@/lib/store";
@@ -179,6 +181,11 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
   const input = useRef<HTMLInputElement>(null);
   const problem = nameProblem(name);
   const unchanged = !fork && name.trim() === current;
+  // A fork runs with the session's account unless another is picked (the Beta feature session-accounts).
+  const picking = useAccountPicking();
+  const accounts = fork ? pickableAccounts(machine, sessionAgent(session), picking) : [];
+  const own = session.account ?? accounts.find((a) => a.default)?.id;
+  const [account, setAccount] = useState(() => (accounts.some((a) => a.id === own) ? own : accounts[0]?.id));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -191,7 +198,7 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
     setError(undefined);
     const sessionId = session.sessionId;
     const r = fork
-      ? await sendCommand(machine.id, { type: "session.fork", sessionId, name: name.trim() }, FORK_WAIT_MS)
+      ? await sendCommand(machine.id, { type: "session.fork", sessionId, name: name.trim(), ...accountField(account, own) }, FORK_WAIT_MS)
       : await sendCommand(machine.id, { type: "session.rename", sessionId, name: name.trim() }, RENAME_WAIT_MS);
     setBusy(false);
     if (!r.ok) {
@@ -278,6 +285,23 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60"
                 />
               </label>
+              {accounts.length > 0 && (
+                <label className="mt-3 block space-y-1.5">
+                  <span className="text-xs text-muted-foreground">アカウント</span>
+                  <select
+                    value={account}
+                    disabled={busy}
+                    onChange={(e) => setAccount(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60"
+                  >
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.id === own ? `${accountName(a)}（元のセッションと同じ）` : accountName(a)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
               <div className="mt-5 flex justify-end gap-2">
                 <Dialog.Close asChild>

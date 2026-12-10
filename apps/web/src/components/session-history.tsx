@@ -1,16 +1,18 @@
 // The button before the session tabs: the worktree's past conversations, those Claude Code and Codex keep for its folder
 // that no session has open now, the latest first, each with its agent's mark as the tabs have it. Picking one opens it
-// again as a session started from Gasho.
+// again as a session started from Gasho: with the account it ran with, or one picked above the list (the Beta feature
+// session-accounts).
 import { History, LoaderCircle } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
-import type { PastConversation } from "@gasho/protocol";
+import type { AgentKind, PastConversation } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BUTTON_PRIMARY } from "@/components/dialog-styles";
-import { sessionAgent, showsAgents } from "@/lib/agents";
+import { accountName, pickableAccounts } from "@/lib/accounts";
+import { AGENT_NAME, sessionAgent, showsAgents } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
-import { resumeSession } from "@/lib/session-launch";
+import { resumeSession, useAccountPicking } from "@/lib/session-launch";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,9 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
   const [resuming, setResuming] = useState<string>();
   // Opened, with something to tell before going to it.
   const [notice, setNotice] = useState<{ sessionId: string; text: string }>();
+  // The account picked for each agent's conversations; none: the one it ran with (gasho-daemon knows it, or the default).
+  const picking = useAccountPicking();
+  const [accounts, setAccounts] = useState<Partial<Record<AgentKind, string>>>({});
   // An answer that comes once these tabs are gone (another session picked meanwhile) opens nothing.
   const shown = useRef(true);
   useEffect(() => {
@@ -49,7 +54,9 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
     if (resuming) return;
     setResuming(c.sessionId);
     setError(undefined);
-    const r = await resumeSession(machine.id, c.sessionId);
+    const agent = sessionAgent(c);
+    const picked = accounts[agent];
+    const r = await resumeSession(machine.id, c.sessionId, pickableAccounts(machine, agent, picking).some((a) => a.id === picked) ? picked : undefined);
     if (!shown.current) return;
     setResuming(undefined);
     if (!r.ok || !r.sessionId) return setError(r.error ?? "会話を開き直せませんでした。");
@@ -67,6 +74,12 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
     wasConnected.current = connected;
     if (back && open) void load();
   }, [connected, open]);
+
+  // The agents of the conversations listed whose account can be picked, each with its accounts.
+  const pickers = [...new Set((list ?? []).map(sessionAgent))].flatMap((agent) => {
+    const choices = pickableAccounts(machine, agent, picking);
+    return choices.length > 0 ? [{ agent, choices }] : [];
+  });
 
   const where = (cwd: string) => (cwd === worktree.path ? undefined : cwd.startsWith(`${worktree.path}/`) ? cwd.slice(worktree.path.length + 1) : cwd);
 
@@ -126,35 +139,55 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
           ) : list && list.length === 0 ? (
             <p className="px-2 py-1.5 text-muted-foreground">開いていない過去の会話はありません。</p>
           ) : (
-            <ul className="max-h-96 min-h-0 overflow-y-auto">
-              {(list ?? []).map((c) => {
-                const sub = where(c.cwd);
-                return (
-                  <li key={c.sessionId}>
-                    <button
-                      type="button"
-                      onClick={() => void resume(c)}
-                      disabled={resuming !== undefined}
-                      title={c.title}
-                      className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-raised disabled:pointer-events-none",
-                        resuming !== undefined && resuming !== c.sessionId && "opacity-50",
-                      )}
-                    >
-                      {marks && <AgentMark agent={sessionAgent(c)} />}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{c.title ?? "（題のない会話）"}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {relativeTime(c.lastActivityAt)}
-                          {sub && ` · ${sub}`}
+            <>
+              {pickers.map(({ agent, choices }) => (
+                <label key={agent} className="flex items-center gap-2 px-2 pb-1.5 text-xs text-muted-foreground">
+                  <span className="shrink-0">{pickers.length > 1 || marks ? `${AGENT_NAME[agent]} のアカウント` : "アカウント"}</span>
+                  <select
+                    value={accounts[agent] ?? ""}
+                    disabled={resuming !== undefined}
+                    onChange={(e) => setAccounts((p) => ({ ...p, [agent]: e.target.value || undefined }))}
+                    className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-1.5 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    <option value="">会話のときのアカウント</option>
+                    {choices.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {accountName(a)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <ul className="max-h-96 min-h-0 overflow-y-auto">
+                {(list ?? []).map((c) => {
+                  const sub = where(c.cwd);
+                  return (
+                    <li key={c.sessionId}>
+                      <button
+                        type="button"
+                        onClick={() => void resume(c)}
+                        disabled={resuming !== undefined}
+                        title={c.title}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-raised disabled:pointer-events-none",
+                          resuming !== undefined && resuming !== c.sessionId && "opacity-50",
+                        )}
+                      >
+                        {marks && <AgentMark agent={sessionAgent(c)} />}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{c.title ?? "（題のない会話）"}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {relativeTime(c.lastActivityAt)}
+                            {sub && ` · ${sub}`}
+                          </span>
                         </span>
-                      </span>
-                      {resuming === c.sessionId && <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        {resuming === c.sessionId && <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
           {error && <p className="px-2 pt-1.5 pb-1 text-xs text-red-400">{error}</p>}
         </Popover.Content>

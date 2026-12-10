@@ -95,7 +95,7 @@ function NoSession({ worktree, onAskTrust }: { worktree: WorktreeSessions; onAsk
     <>
       <p>この worktree にセッションはありません。新しいセッションを起動するか、上の行の左の履歴から過去の会話を開き直せます。</p>
       <div className="flex flex-wrap items-center gap-3">
-        <LaunchMenu machine={worktree.machine} onPick={(agent) => void launch(agent)}>
+        <LaunchMenu machine={worktree.machine} onPick={(agent, account) => void launch(agent, account)}>
           <button
             type="button"
             onClick={() => void launch()}
