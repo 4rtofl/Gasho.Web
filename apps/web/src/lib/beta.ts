@@ -8,13 +8,16 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "plugins-card-grid"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
 
 /** A plugin's page in a window of its own, from the bar over it (4rtofl/Gasho.Epic#316, lib/popout.ts). */
 export const PLUGIN_PAGE_POPOUT = "plugin-page-popout";
+
+/** The plugins screen as a grid of cards to narrow down, each opening its plugin's detail (4rtofl/Gasho.Epic#331). */
+export const PLUGINS_CARD_GRID = "plugins-card-grid";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
