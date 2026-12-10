@@ -359,12 +359,12 @@ function PageView({
         )}
       </div>
       {!asIs && (
-        <div className="mb-6 text-[15px] text-foreground/70">{parts?.prompt ? <SentText entry={parts.prompt} /> : <p className="whitespace-pre-wrap">{turn.prompt}</p>}</div>
+        <div className="mb-6 text-[15px] text-foreground/70">{parts?.prompt ? <SentText entry={parts.prompt} source={source} /> : <p className="whitespace-pre-wrap">{turn.prompt}</p>}</div>
       )}
       {parts?.added.map((e) => (
         <div key={e.uuid} className="-mt-3 mb-6 text-[15px] text-foreground/70">
           <p className="text-xs text-muted-foreground">追加{e.ts ? ` · ${clockTime(e.ts)} に届きました` : ""}</p>
-          <SentText entry={e} />
+          <SentText entry={e} source={source} />
         </div>
       ))}
       {answered.length > 0 && (

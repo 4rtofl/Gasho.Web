@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import type { BetaFeature, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { SESSION_PAGING } from "@/lib/beta";
+import { ATTACHMENT_THUMBNAILS, SESSION_PAGING } from "@/lib/beta";
 import { connectHub, machine, session } from "./hub";
 
 const paging: BetaFeature = {
@@ -178,4 +178,25 @@ test("on an earlier page, Esc closes the palette opened over it and the page sta
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByText("2 / 3")).toBeTruthy();
+});
+
+test("an image attached to an instruction is shown small on its page, read from the session (Beta feature attachment-thumbnails)", async () => {
+  location.hash = "#/s/m1/s1";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
+  const thumbnails: BetaFeature = { ...paging, id: ATTACHMENT_THUMBNAILS, epic: "4rtofl/Gasho.Epic#328", requires: { web: "1.52.0" } };
+  await hub.say({ type: "beta", beta: { channel: "beta", features: [paging, thumbnails], concluded: [] } });
+  render(<App />);
+  const file = "/home/u/.local/share/gasho/attachments/s1/20261210T010000-1-shot.png";
+  const prompt = `これを見て\n@${file}`;
+  await hub.say({
+    type: "transcript.page",
+    machine: "m1",
+    sessionId: "s1",
+    entries: [said("p1", "user", prompt), said("a1", "assistant", "見ました。")],
+    start: 0,
+    total: 2,
+    turns: [{ index: 0, uuid: "p1", prompt, ts: "2026-12-10T01:00:00Z", endTs: "2026-12-10T01:01:00Z", title: { text: "画像を見た", state: "done", by: "mark" } }],
+  });
+  await screen.findByText("1 / 1");
+  expect(screen.getByRole("img", { name: "shot.png" }).getAttribute("src")).toMatch(new RegExp(`/media/m1/s1\\?path=${encodeURIComponent(file)}$`));
 });
