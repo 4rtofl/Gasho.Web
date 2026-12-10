@@ -1,8 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { DaemonUpdates } from "@/components/daemon-updates";
+import { UPDATE_ALL_WAIT_MS } from "@/lib/daemon-update";
 import { connectHub, machine, pageFetch, session } from "./hub";
 
 const latest = { daemon: "0.22.0", hub: "0.8.0", checkedAt: Date.now() };
@@ -326,6 +327,57 @@ test("「すべて更新」 goes on past the Gasho server's update that could no
   await vi.waitFor(() => expect(within(webRow()).getByText("Gasho サーバーが、0.2.0 が必要とするバージョンになっていないので、更新しませんでした。")).toBeTruthy());
   expect(posted).toEqual([]);
   expect(screen.getByRole("button", { name: "すべて更新（2）" })).toBeTruthy();
+});
+
+/** gasho-web 0.1.0, whose latest (0.2.0) it can be updated to now. */
+const updatableWeb: WebUpdateInfo = { version: "0.1.0", canUpdate: true, latest: { version: "0.2.0", hubProtocol: 1 }, hubProtocol: 1 };
+
+test("「すべて更新」 says in the Web row that its update could not start, when gasho-web refuses it", async () => {
+  const user = userEvent.setup();
+  const posted: unknown[] = [];
+  // pageFetch's, but gasho-web refuses the update (POST /web/update).
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    if (String(input) === "/web/update" && init?.method === "POST") {
+      posted.push(JSON.parse(String(init.body)));
+      return Response.json({ ok: false, error: "別の更新の途中です。" });
+    }
+    return pageFetch(() => ({ status: 200, body: updatableWeb }), [])(input, init);
+  };
+  await connectHub({ machines: [], latest, server: { ...server, version: "0.8.0" } }, fetch);
+  render(<DaemonUpdates />);
+  await user.click(await screen.findByRole("button", { name: "すべて更新（1）" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "更新する" }));
+
+  await vi.waitFor(() => expect(within(webRow()).getByText("0.2.0 への更新を始められませんでした。別の更新の途中です。")).toBeTruthy());
+  expect(posted).toEqual([{ version: "0.2.0" }]);
+  expect(screen.getByRole("button", { name: "すべて更新（1）" })).toBeTruthy();
+});
+
+test("「すべて更新」 goes on to Web when the Gasho server's update is still running after UPDATE_ALL_WAIT_MS, and its row says why", async () => {
+  // Only setTimeout: the wait is passed at once, and the page's other timers (useNow's, the store's) run as they do.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  try {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const posted: unknown[] = [];
+    const hub = await connectHub({ machines: [], latest, server }, pageFetch(() => ({ status: 200, body: updatableWeb }), posted));
+    render(<DaemonUpdates />);
+    await user.click(await screen.findByRole("button", { name: "すべて更新（2）" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "更新する" }));
+
+    await vi.waitFor(() => expect(hub.sent.at(-1)).toMatchObject({ type: "hub.update", version: "0.8.0" }));
+    await hub.answer({ ok: true });
+    // Its update runs, and does not end (hubUpdateOutcome stays "running").
+    await hub.say({ type: "server", server: { ...server, update: { canUpdate: true, progress: { version: "0.8.0", step: "install", at: Date.now() } } } });
+    await act(() => vi.advanceTimersByTimeAsync(UPDATE_ALL_WAIT_MS - 1_000));
+    expect(posted).toEqual([]);
+    expect(screen.getByRole("button", { name: "更新しています（1/2）：Gasho サーバー" })).toBeTruthy();
+
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(within(row("Gasho サーバー")).getByText("0.8.0 への更新が10分たっても終わらないので、待たずに次に進みました。")).toBeTruthy();
+    await vi.waitFor(() => expect(posted).toEqual([{ version: "0.2.0" }]));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("「すべて更新」 is not shown when nothing can be updated, nor counts a Web whose latest needs a Gasho server it does not update", async () => {
