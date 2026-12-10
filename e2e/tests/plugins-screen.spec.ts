@@ -1,5 +1,5 @@
-// The plugins screen (#/plugins, docs/plugins.md P9 and P10): where the catalog of GashoPlugins is read from and why it
-// could not be, the installed plugins' cards and what they do, and adding a plugin of the catalog. The catalog and the
+// The plugins screen (#/plugins, docs/plugins.md P9 and P10): reading the catalog of GashoPlugins again and why it could
+// not be read, the installed plugins' cards and what they do, and adding a plugin of the catalog. The catalog and the
 // plugins' releases come from the fake gh; the installed plugins are folders of e2e/plugins put in the Gasho server's
 // plugins folder.
 import fs from "node:fs";
@@ -38,10 +38,10 @@ test.describe("長い説明", () => {
   });
 });
 
-test.describe("一覧の出どころ", () => {
+test.describe("一覧の読み込み", () => {
   test.use({ hubOptions: { gh: catalogWith({ plugins: [listedPlugin({ id: "e2e-first", name: "E2E 最初" })] }) } });
 
-  test("読んだリポジトリと時刻、読んでいるあいだと読めなかった理由を出し、つなぎ直すと読み直しを求める", async ({ page, hub }) => {
+  test("読んだリポジトリと時刻は出さず、読めなかった理由を出し、つなぎ直すと読み直しを求める", async ({ page, hub }) => {
     // Every message the screen sends the Gasho server, on every connection.
     const sent: { type: string; refresh?: boolean }[] = [];
     const connections: { close: () => Promise<void> }[] = [];
@@ -53,24 +53,23 @@ test.describe("一覧の出どころ", () => {
         server.send(m);
       });
     });
-    await page.clock.install();
     await page.goto("/#/plugins");
     const main = page.getByRole("main");
     const reload = main.getByRole("button", { name: "再読み込み" });
+    const source = main.getByText("GashoPlugins の一覧（");
 
-    await test.step("Gasho サーバーが起動したときに読んだ一覧を出す", async () => {
-      await expect(main.getByText("4rtofl/GashoPlugins の一覧（たった今確認）")).toBeVisible();
+    await test.step("Gasho サーバーが起動したときに読んだ一覧を、読んだリポジトリと時刻を出さずに出す", async () => {
       await expect(card(main.getByRole("region", { name: "GashoPlugins にあるもの" }), "E2E 最初")).toBeVisible();
+      await expect(source).toHaveCount(0);
     });
 
-    await test.step("「再読み込み」を押すと、読んでいるあいだはそう出して押せなくし、読んだ一覧に替える", async () => {
+    await test.step("「再読み込み」を押すと、読んでいるあいだは押せなくし、読んだ一覧に替える", async () => {
       const [catalog] = catalogWith({ plugins: [listedPlugin({ id: "e2e-first", name: "E2E 最初" }), listedPlugin({ id: "e2e-second", name: "E2E 二つめ" })] });
       await hub.gh.set({ answers: [{ ...catalog!, delayMs: 5_000 }] });
       await reload.click();
-      await expect(main.getByText("4rtofl/GashoPlugins の一覧（読んでいます…）")).toBeVisible();
       await expect(reload).toBeDisabled();
-      await expect(main.getByText("4rtofl/GashoPlugins の一覧（たった今確認）")).toBeVisible({ timeout: 30_000 });
-      await expect(card(main, "E2E 二つめ")).toBeVisible();
+      await expect(source).toHaveCount(0);
+      await expect(card(main, "E2E 二つめ")).toBeVisible({ timeout: 30_000 });
       await expect(reload).toBeEnabled();
     });
 
@@ -86,8 +85,7 @@ test.describe("一覧の出どころ", () => {
         await hub.gh.set({ answers: [answer] });
         await reload.click();
         await expect(main.getByText(`一覧を読めませんでした：${why}`)).toBeVisible({ timeout: 30_000 });
-        // Any words of the time: on a slow machine the five failures take more than 45 seconds, and it says "1 分前".
-        await expect(main.getByText(/^4rtofl\/GashoPlugins の一覧（.+読んだもの）$/)).toBeVisible();
+        await expect(source).toHaveCount(0);
         await expect(card(main, "E2E 二つめ")).toBeVisible();
       }
     });
@@ -99,15 +97,6 @@ test.describe("一覧の出どころ", () => {
       await connections[0]!.close();
       await expect.poll(() => connections.length, { timeout: 30_000 }).toBe(2);
       await expect.poll(asked, { timeout: 30_000 }).toBe(2);
-    });
-
-    await test.step("読んだ時刻は、時間がたつと「n分前」になる", async () => {
-      await hub.gh.set({ answers: catalogWith({ plugins: [listedPlugin({ id: "e2e-first", name: "E2E 最初" })] }) });
-      await reload.click();
-      await expect(main.getByText("4rtofl/GashoPlugins の一覧（たった今確認）")).toBeVisible({ timeout: 30_000 });
-      await page.clock.fastForward("03:00");
-      // Intl.RelativeTimeFormat's words ("3 分前").
-      await expect(main.getByText(/^4rtofl\/GashoPlugins の一覧（3\s?分前に確認）$/)).toBeVisible();
     });
   });
 });
@@ -394,7 +383,8 @@ test.describe("すべて更新", () => {
     await hub.gh.set({ answers: catalogWith({ plugins: [listedPlugin({ id: "e2e-daemon", name: "E2E daemon" })] }) });
     await page.goto("/#/plugins");
     await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E daemon")).toBeVisible();
-    await expect(page.getByText(/4rtofl\/GashoPlugins の一覧（.*確認）/)).toBeVisible({ timeout: 30_000 });
+    // Said once the catalog has been read: before it, there would be no button anyway.
+    await expect(page.getByText("ほかに入れられるプラグインはありません。")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: /すべて更新/ })).toHaveCount(0);
   });
 });
