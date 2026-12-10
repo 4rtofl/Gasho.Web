@@ -1,5 +1,8 @@
 "use client";
-// From easyui.site (AIResponse). Gasho uses CodeBlock and safeHref from it; their user-visible strings are in Japanese.
+// From easyui.site (AIResponse). Gasho shows Claude's replies in it (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361),
+// and draws code with CodeBlock and links with safeHref. Gasho changed: the user-visible strings are in Japanese, the
+// colors are the theme's (they follow the light and dark themes), the Markdown parser draws what react-markdown with
+// GitHub's extensions drew, no model is named by default, and the good / poor buttons show only with onFeedback.
 
 import React, {
   createContext,
@@ -15,7 +18,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 /* -------------------------------------------------------------------------- */
 /*  AIResponse — a streaming-ready AI message: markdown, code, sources, tools, */
 /*  actions. One file · deps: react 19, framer-motion, tailwindcss.            */
-/*  No lucide, no lib/utils, no design-system tokens.                          */
+/*  No lucide, no lib/utils. Gasho: colors from its theme tokens.            */
 /*                                                                             */
 /*  SECURITY: model output is untrusted. Every link (markdown links AND       */
 /*  source URLs) goes through safeHref(): only http, https and mailto (and     */
@@ -118,7 +121,6 @@ export function useAIResponseContext() {
 /*  Small utilities                                                           */
 /* ========================================================================== */
 
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const SPRING = { type: "spring", duration: 0.4, bounce: 0 } as const;
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
@@ -184,49 +186,91 @@ function Ico({ d, className = "h-3.5 w-3.5", sw = 1.7 }: { d: string; className?
 
 /* ---------------------------------- Styles --------------------------------- */
 
-const muted = "text-neutral-500 dark:text-neutral-500";
-const hair = "ring-1 ring-black/[0.07] dark:ring-white/[0.07]";
-const wash = "bg-black/[0.025] dark:bg-white/[0.03]";
-const focus = "outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/70 dark:focus-visible:ring-white/40";
-const iconBtn = `grid h-8 min-w-8 place-items-center rounded-lg text-neutral-500 transition-[color,background-color,transform] duration-150 active:scale-[0.94] [-webkit-tap-highlight-color:transparent] max-sm:h-10 max-sm:min-w-10 [@media(hover:hover)]:hover:bg-black/[0.05] [@media(hover:hover)]:hover:text-neutral-900 dark:[@media(hover:hover)]:hover:bg-white/[0.06] dark:[@media(hover:hover)]:hover:text-neutral-100 ${focus}`;
+const muted = "text-muted-foreground";
+const hair = "ring-1 ring-border";
+const wash = "bg-foreground/[0.03]";
+const focus = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const iconBtn = `grid h-8 min-w-8 place-items-center rounded-lg text-muted-foreground transition-[color,background-color,transform] duration-150 active:scale-[0.94] [-webkit-tap-highlight-color:transparent] max-sm:h-10 max-sm:min-w-10 [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-foreground ${focus}`;
 
 /* ========================================================================== */
 /*  Markdown (small, streaming-friendly, never touches innerHTML)             */
 /* ========================================================================== */
 
+/*
+ * Gasho: what Claude writes is CommonMark with GitHub's extensions, and the conversation showed it with react-markdown
+ * (remark-gfm, remark-breaks). The parser draws the same: headings 1–6, a single newline as a line break, nested lists
+ * and task lists, an ordered list's first number, quotes holding blocks, a table's column alignment, ~~strikethrough~~,
+ * _emphasis_, escaped characters, <autolinks> and bare URLs. An image is a link to it (nothing is loaded from other
+ * servers), and raw HTML is shown as typed text, never drawn.
+ */
+
+type Align = "left" | "center" | "right" | undefined;
+
+interface ListItem {
+  /** A task list's item: whether its box is checked. */
+  checked?: boolean;
+  blocks: Block[];
+}
+
 type Block =
-  | { type: "heading"; level: 1 | 2 | 3 | 4; text: string }
-  | { type: "paragraph"; text: string }
+  | { type: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
+  | { type: "paragraph"; lines: string[] }
   | { type: "code"; lang: string; code: string }
-  | { type: "list"; ordered: boolean; items: string[] }
-  | { type: "quote"; text: string }
-  | { type: "table"; headers: string[]; rows: string[][] }
+  | { type: "list"; ordered: boolean; start?: number; items: ListItem[] }
+  | { type: "quote"; blocks: Block[] }
+  | { type: "table"; headers: string[]; aligns: Align[]; rows: string[][] }
   | { type: "hr" };
 
 const RE = {
-  fence: /^\s*```(.*)$/,
-  heading: /^(#{1,4})\s+(.*)$/,
-  ul: /^\s*[-*+]\s+(.*)$/,
-  ol: /^\s*\d+[.)]\s+(.*)$/,
-  quote: /^\s*>\s?(.*)$/,
-  hr: /^\s*([-*_])(\s*\1){2,}\s*$/,
-  tableDiv: /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/,
+  fence: /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/,
+  heading: /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/,
+  item: /^(\s*)([-*+]|\d{1,9}[.)])(?:\s+(.*))?$/,
+  quote: /^ {0,3}>\s?(.*)$/,
+  hr: /^ {0,3}([-*_])(\s*\1){2,}\s*$/,
+  tableDiv: /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/,
+  task: /^\[([ xX])\]\s+(.*)$/s,
 };
 
-const splitRow = (l: string) =>
-  l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((s) => s.trim());
+/** The cells of a table's row: split at | that is not escaped (\|) nor in `code`. */
+function splitRow(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let code = false;
+  const l = line.trim().replace(/^\|/, "");
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (c === "\\" && l[i + 1] === "|") {
+      cell += "|";
+      i++;
+    } else if (c === "`") {
+      code = !code;
+      cell += c;
+    } else if (c === "|" && !code) {
+      cells.push(cell.trim());
+      cell = "";
+    } else cell += c;
+  }
+  if (cell.trim() || !/\|\s*$/.test(l)) cells.push(cell.trim());
+  return cells;
+}
 
-function parseMarkdown(raw: string): Block[] {
-  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+function alignOf(cell: string): Align {
+  const c = cell.trim();
+  const left = c.startsWith(":");
+  const right = c.endsWith(":");
+  return left && right ? "center" : right ? "right" : left ? "left" : undefined;
+}
+
+const indentOf = (l: string) => l.length - l.trimStart().length;
+const isTable = (lines: string[], i: number) => lines[i].includes("|") && i + 1 < lines.length && RE.tableDiv.test(lines[i + 1]) && lines[i + 1].includes("-");
+
+function parseLines(lines: string[]): Block[] {
   const out: Block[] = [];
   let i = 0;
 
   const startsBlock = (idx: number) => {
     const l = lines[idx];
-    return (
-      RE.fence.test(l) || RE.heading.test(l) || RE.hr.test(l) || RE.ul.test(l) || RE.ol.test(l) || RE.quote.test(l) ||
-      (l.includes("|") && idx + 1 < lines.length && RE.tableDiv.test(lines[idx + 1]))
-    );
+    return RE.fence.test(l) || RE.heading.test(l) || RE.hr.test(l) || RE.item.test(l) || RE.quote.test(l) || isTable(lines, idx);
   };
 
   while (i < lines.length) {
@@ -234,26 +278,33 @@ function parseMarkdown(raw: string): Block[] {
 
     const fence = line.match(RE.fence);
     if (fence) {
+      const mark = fence[1];
+      const indent = indentOf(line);
       const code: string[] = [];
       i++;
-      while (i < lines.length && !RE.fence.test(lines[i])) code.push(lines[i++]);
-      i++; // closing fence (may be missing while streaming)
-      out.push({ type: "code", lang: fence[1].trim() || "text", code: code.join("\n") });
+      // Closed by a fence of the same character, at least as long (it may be missing while streaming).
+      while (i < lines.length && !(lines[i].trim().startsWith(mark) && new RegExp(`^\\s*${mark[0] === "`" ? "`" : "~"}{${mark.length},}\\s*$`).test(lines[i]))) {
+        const l = lines[i++];
+        code.push(l.slice(Math.min(indent, indentOf(l))));
+      }
+      i++;
+      out.push({ type: "code", lang: fence[2] || "text", code: code.join("\n") });
       continue;
     }
 
-    if (line.includes("|") && i + 1 < lines.length && RE.tableDiv.test(lines[i + 1])) {
+    if (isTable(lines, i)) {
       const headers = splitRow(line);
+      const aligns = splitRow(lines[i + 1]).map(alignOf);
       i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(splitRow(lines[i++]));
-      out.push({ type: "table", headers, rows });
+      out.push({ type: "table", headers, aligns, rows });
       continue;
     }
 
     const h = line.match(RE.heading);
     if (h) {
-      out.push({ type: "heading", level: h[1].length as 1 | 2 | 3 | 4, text: h[2] });
+      out.push({ type: "heading", level: h[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: h[2] ?? "" });
       i++;
       continue;
     }
@@ -266,17 +317,66 @@ function parseMarkdown(raw: string): Block[] {
 
     if (RE.quote.test(line)) {
       const q: string[] = [];
-      while (i < lines.length && RE.quote.test(lines[i])) q.push(lines[i++].match(RE.quote)![1]);
-      out.push({ type: "quote", text: q.join(" ") });
+      // A line that follows without ">" goes on the quote's paragraph (a lazy continuation).
+      while (i < lines.length && (RE.quote.test(lines[i]) || (q.length && lines[i].trim() && !startsBlock(i)))) {
+        const m = lines[i].match(RE.quote);
+        q.push(m ? m[1] : lines[i]);
+        i++;
+      }
+      out.push({ type: "quote", blocks: parseLines(q) });
       continue;
     }
 
-    const isUl = RE.ul.test(line);
-    if (isUl || RE.ol.test(line)) {
-      const re = isUl ? RE.ul : RE.ol;
-      const items: string[] = [];
-      while (i < lines.length && re.test(lines[i])) items.push(lines[i++].match(re)![1]);
-      out.push({ type: "list", ordered: !isUl, items });
+    const first = line.match(RE.item);
+    if (first) {
+      const ordered = /\d/.test(first[2]);
+      const base = first[1].length;
+      const items: { checked?: boolean; lines: string[] }[] = [];
+      let content = base + first[2].length + 1;
+      while (i < lines.length) {
+        const l = lines[i];
+        const m = l.match(RE.item);
+        if (m && m[1].length < content && m[1].length >= base - 1 && /\d/.test(m[2]) === ordered && m[1].length <= base + 1) {
+          const text = m[3] ?? "";
+          const task = text.match(RE.task);
+          items.push(task ? { checked: task[1] !== " ", lines: [task[2]] } : { lines: [text] });
+          content = m[1].length + m[2].length + 1;
+          i++;
+          continue;
+        }
+        if (!l.trim()) {
+          // A blank line goes on only when what follows belongs to the list.
+          let j = i + 1;
+          while (j < lines.length && !lines[j].trim()) j++;
+          const next = lines[j];
+          const nm = next?.match(RE.item);
+          if (next === undefined || !(indentOf(next) >= content || (nm && nm[1].length <= base + 1 && /\d/.test(nm[2]) === ordered))) break;
+          items[items.length - 1].lines.push("");
+          i++;
+          continue;
+        }
+        const cur = items[items.length - 1];
+        if (indentOf(l) >= content || (indentOf(l) > base && m)) {
+          // A nested block (a list, code): its indent taken off.
+          cur.lines.push(l.slice(Math.min(content, indentOf(l))));
+          i++;
+          continue;
+        }
+        // A lazy continuation of the item's paragraph.
+        if (cur.lines[cur.lines.length - 1]?.trim() && !startsBlock(i)) {
+          cur.lines.push(l.trim());
+          i++;
+          continue;
+        }
+        break;
+      }
+      const start = ordered ? Number.parseInt(first[2], 10) : undefined;
+      out.push({
+        type: "list",
+        ordered,
+        ...(start !== undefined && start !== 1 ? { start } : {}),
+        items: items.map((it) => ({ ...(it.checked !== undefined ? { checked: it.checked } : {}), blocks: parseLines(it.lines) })),
+      });
       continue;
     }
 
@@ -286,20 +386,41 @@ function parseMarkdown(raw: string): Block[] {
     }
 
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !(para.length && startsBlock(i))) para.push(lines[i++]);
-    out.push({ type: "paragraph", text: para.join(" ") });
+    while (i < lines.length && lines[i].trim() && !(para.length && startsBlock(i))) para.push(lines[i++].trim());
+    out.push({ type: "paragraph", lines: para });
   }
   return out;
 }
 
-const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\[[^\]\n]+\]\([^)\s]+(?:\s+"[^"]*")?\))/g;
+export function parseMarkdown(raw: string): Block[] {
+  return parseLines(raw.replace(/\r\n?/g, "\n").split("\n"));
+}
+
+const INLINE = new RegExp(
+  [
+    String.raw`\\[!-/:-@[-\x60{-~]`, // an escaped character
+    String.raw`(\x60+)[^\x60\n](?:[\s\S]*?[^\x60])?\1(?!\x60)`, // `code`, ``co`de``
+    String.raw`!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)`, // ![image](src)
+    String.raw`\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)`, // [link](href)
+    String.raw`<(?:https?:\/\/|mailto:)[^>\s]+>`, // <https://…>
+    String.raw`https?:\/\/[^\s<]*[^\s<.,:;"')\]!?*_~]`, // a bare URL
+    String.raw`\*\*(?=\S)[^\n]*?\S\*\*`, // **strong**
+    String.raw`(?<![\w_])__(?=\S)[^\n]*?\S__(?![\w_])`, // __strong__
+    String.raw`~~(?=\S)[^\n]*?\S~~`, // ~~strikethrough~~
+    String.raw`\*(?=[^\s*])[^*\n]*?[^\s*]\*|\*[^\s*]\*`, // *em*
+    String.raw`(?<![\w_])_(?=[^\s_])[^_\n]*?[^\s_]_(?![\w_])|(?<![\w_])_[^\s_]_(?![\w_])`, // _em_
+  ].join("|"),
+  "g",
+);
+
+const linkParts = (t: string) => t.match(/^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)/);
 
 function Link({ href, children }: { href: string | undefined; children: React.ReactNode }) {
   const safe = safeHref(href);
   if (!safe) {
     // Unsafe or unparseable → plain text, never a link
     return (
-      <span className="underline decoration-dotted decoration-neutral-400 underline-offset-4" title="安全のためリンクを無効にしました">
+      <span className="underline decoration-dotted decoration-muted-foreground underline-offset-4" title="安全のためリンクを無効にしました">
         {children}
       </span>
     );
@@ -311,10 +432,9 @@ function Link({ href, children }: { href: string | undefined; children: React.Re
       href={safe}
       title={host ? `${host} — ${safe}` : safe}
       {...(external ? { target: "_blank", rel: "noopener noreferrer nofollow ugc", referrerPolicy: "no-referrer" as const } : {})}
-      className={`inline-flex items-baseline gap-0.5 break-words font-medium text-neutral-900 underline decoration-neutral-300 underline-offset-[3px] transition-[text-decoration-color] duration-150 dark:text-neutral-100 dark:decoration-neutral-600 [@media(hover:hover)]:hover:decoration-current ${focus} rounded-sm`}
+      className={`break-words underline decoration-muted-foreground underline-offset-[3px] transition-[text-decoration-color] duration-150 [@media(hover:hover)]:hover:decoration-current ${focus} rounded-sm`}
     >
       {children}
-      {external && <Ico d={PATHS.external} className="h-[0.7em] w-[0.7em] translate-y-[0.05em] self-center text-neutral-400" sw={2} />}
     </a>
   );
 }
@@ -330,24 +450,50 @@ function renderInline(text: string): React.ReactNode[] {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     const t = m[0];
     const k = m.index;
-    if (t.startsWith("`")) {
+    if (t.startsWith("\\")) {
+      nodes.push(t.slice(1));
+    } else if (t.startsWith("`")) {
+      const ticks = m[1].length;
+      const inner = t.slice(ticks, -ticks);
       nodes.push(
-        <code key={k} className={`rounded-md px-1.5 py-0.5 font-mono text-[0.86em] text-neutral-900 dark:text-neutral-100 ${wash} ${hair}`}>
-          {t.slice(1, -1)}
+        <code key={k} className="rounded-md bg-surface-raised px-1.5 py-0.5 font-mono text-[0.86em] text-foreground">
+          {/^ .* $/.test(inner) && inner.trim() ? inner.slice(1, -1) : inner}
         </code>,
       );
-    } else if (t.startsWith("**")) {
-      nodes.push(<strong key={k} className="font-semibold text-neutral-950 dark:text-white">{renderInline(t.slice(2, -2))}</strong>);
-    } else if (t.startsWith("*")) {
-      nodes.push(<em key={k}>{renderInline(t.slice(1, -1))}</em>);
-    } else {
-      const parts = t.match(/^\[([^\]]+)\]\(([^)\s]+)/);
+    } else if (t.startsWith("![")) {
+      // An image is a link to it: opening a conversation loads nothing from other servers.
+      const parts = linkParts(t);
+      const alt = parts?.[1] ?? "";
+      nodes.push(
+        <Link key={k} href={parts?.[2]}>
+          画像：{alt || safeHref(parts?.[2]) || ""}
+        </Link>,
+      );
+    } else if (t.startsWith("[")) {
+      const parts = linkParts(t);
       if (parts) nodes.push(<Link key={k} href={parts[2]}>{renderInline(parts[1])}</Link>);
+      else nodes.push(t);
+    } else if (t.startsWith("<")) {
+      const href = t.slice(1, -1);
+      nodes.push(<Link key={k} href={href}>{href}</Link>);
+    } else if (/^https?:/.test(t)) {
+      nodes.push(<Link key={k} href={t}>{t}</Link>);
+    } else if (t.startsWith("**") || t.startsWith("__")) {
+      nodes.push(<strong key={k} className="font-semibold text-foreground">{renderInline(t.slice(2, -2))}</strong>);
+    } else if (t.startsWith("~~")) {
+      nodes.push(<del key={k} className="text-muted-foreground">{renderInline(t.slice(2, -2))}</del>);
+    } else {
+      nodes.push(<em key={k}>{renderInline(t.slice(1, -1))}</em>);
     }
     last = re.lastIndex;
   }
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
+}
+
+/** A paragraph's lines, each newline a line break (as remark-breaks). */
+function renderLines(lines: string[]): React.ReactNode[] {
+  return lines.flatMap((l, i) => (i === 0 ? renderInline(l) : [<br key={`br${i}`} />, ...renderInline(l)]));
 }
 
 function Caret() {
@@ -359,6 +505,119 @@ function Caret() {
       animate={reduce ? { opacity: 0.7 } : { opacity: [1, 0.15, 1] }}
       transition={reduce ? undefined : { repeat: Infinity, duration: 1.1, ease: "easeInOut" }}
     />
+  );
+}
+
+const HEADING = {
+  1: "mt-5 mb-2 text-lg font-semibold",
+  2: "mt-5 mb-2 text-base font-semibold",
+  3: "mt-4 mb-1.5 text-sm font-semibold",
+  4: "mt-3 mb-1 text-sm font-semibold",
+  5: "mt-3 mb-1 text-sm font-medium",
+  6: "mt-3 mb-1 text-sm font-medium text-muted-foreground",
+} as const;
+
+/** Blocks, drawn. `tight`: a list item's, whose paragraphs take no room around them. */
+function Blocks({ blocks, tight = false, caret }: { blocks: Block[]; tight?: boolean; caret?: React.ReactNode }) {
+  const lastIdx = blocks.length - 1;
+  return (
+    <>
+      {blocks.map((b, idx) => {
+        const key = `${idx}-${b.type}`;
+        const end = idx === lastIdx ? caret : null;
+        switch (b.type) {
+          case "heading": {
+            const Tag = `h${b.level}` as const;
+            return (
+              <Tag key={key} className={HEADING[b.level]}>
+                {renderInline(b.text)}
+                {end}
+              </Tag>
+            );
+          }
+          case "paragraph":
+            return tight ? (
+              <div key={key}>
+                {renderLines(b.lines)}
+                {end}
+              </div>
+            ) : (
+              <p key={key} className="my-2">
+                {renderLines(b.lines)}
+                {end}
+              </p>
+            );
+          case "code":
+            return <CodeBlock key={key} language={b.lang} code={b.code} className="my-3" />;
+          case "list": {
+            const Tag = b.ordered ? "ol" : "ul";
+            const tasks = !b.ordered && b.items.some((it) => it.checked !== undefined);
+            return (
+              <Tag
+                key={key}
+                start={b.start}
+                className={cx(
+                  "my-2 space-y-1",
+                  tasks ? "pl-1" : "pl-5",
+                  b.ordered ? "list-decimal marker:text-muted-foreground marker:tabular-nums" : !tasks && "list-disc",
+                )}
+              >
+                {b.items.map((it, j) => (
+                  <li key={j} className={cx("break-words [&>ol]:my-1 [&>ul]:my-1", it.checked !== undefined && "list-none")}>
+                    {it.checked !== undefined && (
+                      <input type="checkbox" checked={it.checked} disabled readOnly aria-label={it.checked ? "済み" : "未完了"} className="mr-1.5 align-middle" />
+                    )}
+                    {it.checked !== undefined && it.blocks[0]?.type === "paragraph" ? (
+                      <>
+                        {renderLines(it.blocks[0].lines)}
+                        <Blocks blocks={it.blocks.slice(1)} tight caret={j === b.items.length - 1 ? end : null} />
+                      </>
+                    ) : (
+                      <Blocks blocks={it.blocks} tight caret={j === b.items.length - 1 ? end : null} />
+                    )}
+                  </li>
+                ))}
+              </Tag>
+            );
+          }
+          case "quote":
+            return (
+              <blockquote key={key} className="my-2 border-l-2 border-border pl-3 text-muted-foreground">
+                <Blocks blocks={b.blocks} caret={end} />
+              </blockquote>
+            );
+          case "hr":
+            return <hr key={key} className="my-4 border-border" />;
+          case "table":
+            return (
+              <div key={key} className="my-3 overflow-x-auto rounded-lg border border-border">
+                <table className="w-full border-collapse text-left text-[length:calc(13px*var(--chat-scale,1))]">
+                  <thead className="bg-surface-raised">
+                    <tr>
+                      {b.headers.map((h, j) => (
+                        <th key={j} scope="col" style={b.aligns[j] ? { textAlign: b.aligns[j] } : undefined} className="border-b border-border px-2.5 py-1.5 font-medium whitespace-nowrap">
+                          {renderInline(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((row, r) => (
+                      <tr key={r}>
+                        {b.headers.map((_, c) => (
+                          <td key={c} style={b.aligns[c] ? { textAlign: b.aligns[c] } : undefined} className="border-b border-border/60 px-2.5 py-1.5 align-top">
+                            {renderInline(row[c] ?? "")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+        }
+      })}
+    </>
   );
 }
 
@@ -384,7 +643,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language = "text", code, f
           type="button"
           onClick={() => copy(code)}
           aria-label={copied ? "コードをコピーしました" : "コードをコピー"}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(11.5px*var(--chat-scale,1))] text-neutral-500 transition-colors duration-150 [@media(hover:hover)]:hover:text-neutral-900 dark:[@media(hover:hover)]:hover:text-neutral-100 ${focus}`}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(11.5px*var(--chat-scale,1))] text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:text-foreground ${focus}`}
         >
           <Ico d={copied ? PATHS.check : PATHS.copy} className={cx("h-3 w-3", copied && "text-emerald-500")} sw={copied ? 2.2 : 1.7} />
           <span className={copied ? "text-emerald-500" : ""}>{copied ? "コピーしました" : "コピー"}</span>
@@ -392,8 +651,8 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language = "text", code, f
       </figcaption>
       <pre
         tabIndex={0}
-        aria-label={`${filename || language} code`}
-        className="overflow-x-auto px-3.5 pb-3.5 pt-0.5 font-mono text-[length:calc(12.5px*var(--chat-scale,1))] leading-[1.7] text-neutral-800 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-400/60 dark:text-neutral-200"
+        aria-label={`${filename || language} のコード`}
+        className="overflow-x-auto px-3.5 pb-3.5 pt-0.5 font-mono text-[length:calc(12.5px*var(--chat-scale,1))] leading-[1.7] text-foreground/90 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <code>{code}</code>
       </pre>
@@ -410,6 +669,8 @@ export interface AIResponseHeaderProps {
   modelBadge?: string;
   timestamp?: string;
   icon?: React.ReactNode;
+  /** Gasho: what the status says in place of the status's own words (the pages' 「確認」 and 「途中」). */
+  statusLabel?: React.ReactNode;
   className?: string;
 }
 
@@ -435,7 +696,7 @@ const Shimmer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     <motion.span
       className="bg-clip-text text-transparent"
       style={{
-        backgroundImage: "linear-gradient(90deg, var(--color-neutral-500, rgb(115 115 115)) 35%, var(--color-neutral-300, rgb(212 212 212)) 50%, var(--color-neutral-500, rgb(115 115 115)) 65%)",
+        backgroundImage: "linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%)",
         backgroundSize: "250% 100%",
       }}
       animate={reduce ? undefined : { backgroundPosition: ["120% 0", "-120% 0"] }}
@@ -446,34 +707,43 @@ const Shimmer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   );
 };
 
-export const AIResponseHeader: React.FC<AIResponseHeaderProps> = ({
-  title = "Assistant",
-  modelBadge,
-  timestamp,
-  icon,
-  className,
-}) => {
+/** What the header says of each status. */
+export const STATUS_LABELS: Record<AIResponseStatus, string> = {
+  idle: "",
+  generating: "生成中",
+  streaming: "生成中",
+  complete: "完了",
+  error: "エラー",
+  cancelled: "中断",
+};
+
+export const AIResponseHeader: React.FC<AIResponseHeaderProps> = ({ title = "アシスタント", modelBadge, timestamp, icon, statusLabel, className }) => {
   const { status, modelName, accentColor } = useAIResponseContext();
   const badge = modelBadge || modelName;
   const busy = status === "streaming" || status === "generating";
+  const label = statusLabel ?? STATUS_LABELS[status];
 
   return (
     <header className={cx("flex items-center justify-between gap-3", className)}>
       <div className="flex min-w-0 items-center gap-2.5">
         {icon ?? <Orb active={busy} accent={accentColor} />}
-        <span className="truncate text-[13px] font-medium tracking-[-0.01em] text-neutral-900 dark:text-neutral-100">{title}</span>
-        {badge && <span className={`truncate text-[12px] ${muted}`}>{badge}</span>}
+        <span className="truncate text-[length:calc(13px*var(--chat-scale,1))] font-medium tracking-[-0.01em] text-foreground">{title}</span>
+        {badge && <span className={`truncate text-[length:calc(12px*var(--chat-scale,1))] ${muted}`}>{badge}</span>}
       </div>
 
-      <div className={`flex shrink-0 items-center gap-3 text-[12px] ${muted}`} role="status" aria-live="polite">
-        {status === "streaming" && (
+      <div className={`flex shrink-0 items-center gap-3 text-[length:calc(12px*var(--chat-scale,1))] ${muted}`} role="status" aria-live="polite">
+        {busy ? (
           <span className="flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
-            Streaming
+            <Shimmer>{label}</Shimmer>
           </span>
+        ) : status === "error" ? (
+          <span className="text-destructive">{label}</span>
+        ) : status === "cancelled" ? (
+          <span className="text-amber-500">{label}</span>
+        ) : (
+          label && <span>{label}</span>
         )}
-        {status === "generating" && <Shimmer>Thinking</Shimmer>}
-        {status === "cancelled" && <span>Stopped</span>}
         {timestamp && <span className="hidden tabular-nums sm:inline">{timestamp}</span>}
       </div>
     </header>
@@ -485,22 +755,37 @@ export const AIResponseHeader: React.FC<AIResponseHeaderProps> = ({
 /* ========================================================================== */
 
 export interface AIResponseContentProps {
+  /** Gasho: the Markdown to draw in place of the response's content; drawn as it is, whatever the status. */
+  text?: string;
   className?: string;
 }
 
-export const AIResponseContent: React.FC<AIResponseContentProps> = ({ className }) => {
+/** Markdown drawn by the parser above; parsed again only when its text changes. */
+export const MarkdownBlocks = React.memo(function MarkdownBlocks({ text, streaming = false, className }: { text: string; streaming?: boolean; className?: string }) {
+  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  const last = blocks[blocks.length - 1]?.type;
+  const caret = streaming ? <Caret /> : null;
+  return (
+    <div aria-live={streaming ? "polite" : undefined} aria-busy={streaming || undefined} className={cx("min-w-0 break-words text-sm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}>
+      <Blocks blocks={blocks} caret={last === "code" || last === "table" || last === "hr" ? null : caret} />
+      {streaming && (last === "code" || last === "table" || last === "hr") && <Caret />}
+    </div>
+  );
+});
+
+export const AIResponseContent: React.FC<AIResponseContentProps> = ({ text, className }) => {
   const { content, status, onRegenerate } = useAIResponseContext();
   const reduce = useReducedMotion();
-  const blocks = useMemo(() => parseMarkdown(content), [content]);
-  const streaming = status === "streaming";
+
+  if (text !== undefined) return <MarkdownBlocks text={text} className={className} />;
 
   if (status === "generating" && !content) {
     return (
-      <div className="space-y-2.5 py-5" role="status" aria-label="Generating response">
+      <div className="space-y-2.5 py-5" role="status" aria-label="返答を生成しています">
         {["w-3/4", "w-11/12", "w-1/2"].map((w, i) => (
           <motion.div
             key={i}
-            className={`h-2.5 rounded-full bg-black/[0.06] dark:bg-white/[0.07] ${w}`}
+            className={`h-2.5 rounded-full bg-muted ${w}`}
             animate={reduce ? undefined : { opacity: [0.5, 1, 0.5] }}
             transition={reduce ? undefined : { repeat: Infinity, duration: 1.6, delay: i * 0.15, ease: "easeInOut" }}
           />
@@ -511,14 +796,14 @@ export const AIResponseContent: React.FC<AIResponseContentProps> = ({ className 
 
   if (status === "error") {
     return (
-      <div role="alert" className={`my-5 flex items-start gap-3 rounded-xl bg-rose-500/[0.06] p-4 ring-1 ring-rose-500/20`}>
-        <Ico d={PATHS.alert} className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+      <div role="alert" className="my-5 flex items-start gap-3 rounded-xl bg-destructive/[0.06] p-4 ring-1 ring-destructive/20">
+        <Ico d={PATHS.alert} className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
         <div className="min-w-0 flex-1 text-[13px] leading-relaxed">
-          <p className="font-medium text-neutral-900 dark:text-neutral-100">Couldn’t finish this response</p>
-          <p className={`mt-0.5 break-words ${muted}`}>{content || "The connection dropped or the model timed out."}</p>
+          <p className="font-medium text-foreground">返答を最後まで作れませんでした</p>
+          <p className={`mt-0.5 break-words ${muted}`}>{content || "接続が切れたか、時間切れになりました。"}</p>
           {onRegenerate && (
-            <button type="button" onClick={onRegenerate} className={`mt-2 rounded-md text-[12.5px] font-medium text-neutral-900 underline decoration-neutral-300 underline-offset-4 dark:text-neutral-100 ${focus}`}>
-              Try again
+            <button type="button" onClick={onRegenerate} className={`mt-2 rounded-md text-[12.5px] font-medium text-foreground underline decoration-border underline-offset-4 ${focus}`}>
+              もう一度
             </button>
           )}
         </div>
@@ -526,93 +811,8 @@ export const AIResponseContent: React.FC<AIResponseContentProps> = ({ className 
     );
   }
 
-  if (!content) {
-    return <p className={`py-8 text-center text-[13px] ${muted}`}>Ready when you are.</p>;
-  }
-
-  const lastIdx = blocks.length - 1;
-  const caretAt = (idx: number) => streaming && idx === lastIdx;
-  const enter = streaming && !reduce ? { opacity: 0, y: 5 } : false;
-
-  return (
-    <div
-      aria-live={streaming ? "polite" : "off"}
-      aria-busy={streaming}
-      className={cx("space-y-4 py-5 text-[14.5px] leading-[1.7] tracking-[-0.003em] text-neutral-700 dark:text-neutral-300", className)}
-    >
-      {blocks.map((b, idx) => {
-        const key = `${idx}-${b.type}`;
-        const caret = caretAt(idx) ? <Caret /> : null;
-        const wrap = (node: React.ReactNode) => (
-          <motion.div key={key} initial={enter} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE_OUT }}>
-            {node}
-          </motion.div>
-        );
-
-        switch (b.type) {
-          case "heading": {
-            const size = { 1: "text-[19px]", 2: "text-[16.5px]", 3: "text-[15px]", 4: "text-[14.5px]" }[b.level];
-            return wrap(
-              <h3 className={`${size} pt-2 font-semibold leading-snug tracking-[-0.02em] text-neutral-950 dark:text-white`}>
-                {renderInline(b.text)}
-                {caret}
-              </h3>,
-            );
-          }
-          case "paragraph":
-            return wrap(<p className="break-words">{renderInline(b.text)}{caret}</p>);
-          case "code":
-            return wrap(<CodeBlock language={b.lang} code={b.code} />);
-          case "list": {
-            const Tag = b.ordered ? "ol" : "ul";
-            return wrap(
-              <Tag className={cx("space-y-1.5 pl-5 marker:text-neutral-400", b.ordered ? "list-decimal marker:tabular-nums" : "list-disc")}>
-                {b.items.map((it, j) => (
-                  <li key={j} className="break-words pl-1">
-                    {renderInline(it)}
-                    {caret && j === b.items.length - 1 ? caret : null}
-                  </li>
-                ))}
-              </Tag>,
-            );
-          }
-          case "quote":
-            return wrap(
-              <blockquote className="border-l-2 border-black/10 pl-4 text-neutral-500 dark:border-white/15">
-                {renderInline(b.text)}
-                {caret}
-              </blockquote>,
-            );
-          case "hr":
-            return wrap(<hr className="border-black/[0.08] dark:border-white/[0.08]" />);
-          case "table":
-            return wrap(
-              <div className={`overflow-x-auto rounded-xl ${hair}`}>
-                <table className="w-full min-w-[320px] border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className={`${wash} text-[11.5px] font-medium ${muted}`}>
-                      {b.headers.map((h, j) => (
-                        <th key={j} scope="col" className="px-3.5 py-2.5 font-medium">{renderInline(h)}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                    {b.rows.map((row, r) => (
-                      <tr key={r}>
-                        {row.map((cell, c) => (
-                          <td key={c} className="px-3.5 py-2.5 text-neutral-700 dark:text-neutral-300">{renderInline(cell)}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>,
-            );
-        }
-      })}
-      {streaming && blocks[lastIdx]?.type !== undefined && ["code", "table", "hr"].includes(blocks[lastIdx].type) && <Caret />}
-    </div>
-  );
+  if (!content) return null;
+  return <MarkdownBlocks text={content} streaming={status === "streaming"} className={cx("py-5", className)} />;
 };
 
 /* ========================================================================== */
@@ -626,12 +826,7 @@ export interface AIResponseSourcesProps {
   className?: string;
 }
 
-export const AIResponseSources: React.FC<AIResponseSourcesProps> = ({
-  sources: propSources,
-  title = "Sources",
-  defaultExpanded = false,
-  className,
-}) => {
+export const AIResponseSources: React.FC<AIResponseSourcesProps> = ({ sources: propSources, title = "出典", defaultExpanded = false, className }) => {
   const { sources: ctx } = useAIResponseContext();
   const sources = propSources ?? ctx;
   const [open, setOpen] = useState(defaultExpanded);
@@ -643,36 +838,30 @@ export const AIResponseSources: React.FC<AIResponseSourcesProps> = ({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`inline-flex h-8 items-center gap-1.5 rounded-lg pr-2 text-[12.5px] text-neutral-500 transition-colors duration-150 [@media(hover:hover)]:hover:text-neutral-900 dark:[@media(hover:hover)]:hover:text-neutral-100 ${focus}`}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-lg pr-2 text-[12.5px] text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:text-foreground ${focus}`}
       >
         <Ico d={PATHS.chevron} className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} />
         {title}
-        <span className="tabular-nums text-neutral-400">{sources.length}</span>
+        <span className="tabular-nums">{sources.length}</span>
       </button>
 
       <AnimatePresence initial={false}>
         {open && (
-          <motion.ul
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={SPRING}
-            className="overflow-hidden"
-          >
+          <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden">
             {sources.map((s, i) => {
               const href = safeHref(s.url);
               const host = href ? hostOf(href) : "";
               const inner = (
                 <>
-                  <span className="mt-px w-4 shrink-0 text-right text-[11.5px] tabular-nums text-neutral-400">{i + 1}</span>
+                  <span className={`mt-px w-4 shrink-0 text-right text-[11.5px] tabular-nums ${muted}`}>{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                      <span className="truncate text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{s.title}</span>
-                      {host && <span className="shrink-0 text-[11.5px] text-neutral-400">{host}</span>}
+                      <span className="truncate text-[13px] font-medium text-foreground">{s.title}</span>
+                      {host && <span className={`shrink-0 text-[11.5px] ${muted}`}>{host}</span>}
                     </span>
                     {s.snippet && <span className={`mt-0.5 line-clamp-1 block text-[12px] ${muted}`}>{s.snippet}</span>}
                   </span>
-                  {href && isExternal(href) && <Ico d={PATHS.external} className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />}
+                  {href && isExternal(href) && <Ico d={PATHS.external} className={`mt-0.5 h-3 w-3 shrink-0 ${muted}`} />}
                 </>
               );
               const row = "flex items-start gap-3 rounded-xl px-2.5 py-2";
@@ -683,12 +872,12 @@ export const AIResponseSources: React.FC<AIResponseSourcesProps> = ({
                       href={href}
                       title={href}
                       {...(isExternal(href) ? { target: "_blank", rel: "noopener noreferrer nofollow ugc", referrerPolicy: "no-referrer" as const } : {})}
-                      className={`${row} transition-colors duration-150 [@media(hover:hover)]:hover:bg-black/[0.035] dark:[@media(hover:hover)]:hover:bg-white/[0.04] ${focus}`}
+                      className={`${row} transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover ${focus}`}
                     >
                       {inner}
                     </a>
                   ) : (
-                    <div className={row} title={s.url ? "Link blocked for your safety" : undefined}>
+                    <div className={row} title={s.url ? "安全のためリンクを無効にしました" : undefined}>
                       {inner}
                     </div>
                   )}
@@ -709,20 +898,22 @@ export const AIResponseSources: React.FC<AIResponseSourcesProps> = ({
 export interface AIResponseToolsSummaryProps {
   toolCount: number;
   tools?: Array<{ name: string; status?: "success" | "running" | "error"; duration?: string }>;
+  /** Gasho: how many of the calls failed, and whether one runs, said on the button. */
+  errors?: number;
+  running?: boolean;
+  /** Gasho: what the summary shows opened, in place of the list of `tools`; drawn only while it is open. */
+  children?: React.ReactNode;
   onToggleDetails?: () => void;
   className?: string;
 }
 
-const DOT = { success: "bg-emerald-500", running: "animate-pulse bg-amber-400", error: "bg-rose-500" } as const;
+const DOT = { success: "bg-emerald-500", running: "animate-pulse bg-amber-400", error: "bg-destructive" } as const;
+const DOT_LABELS = { success: "成功", running: "実行中", error: "エラー" } as const;
 
-export const AIResponseToolsSummary: React.FC<AIResponseToolsSummaryProps> = ({
-  toolCount,
-  tools = [],
-  onToggleDetails,
-  className,
-}) => {
+export const AIResponseToolsSummary: React.FC<AIResponseToolsSummaryProps> = ({ toolCount, tools = [], errors = 0, running = false, children, onToggleDetails, className }) => {
   const [open, setOpen] = useState(false);
   if (toolCount <= 0) return null;
+  const hasDetails = children !== undefined || tools.length > 0;
 
   return (
     <div className={cx("pt-1", className)}>
@@ -733,33 +924,38 @@ export const AIResponseToolsSummary: React.FC<AIResponseToolsSummaryProps> = ({
           setOpen((v) => !v);
           onToggleDetails?.();
         }}
-        className={`inline-flex h-8 items-center gap-2 rounded-full bg-black/[0.03] pl-3 pr-2.5 text-[12.5px] text-neutral-500 ${hair} transition-[color,background-color,transform] duration-150 active:scale-[0.98] dark:bg-white/[0.03] [@media(hover:hover)]:hover:text-neutral-900 dark:[@media(hover:hover)]:hover:text-neutral-100 ${focus}`}
+        className={`inline-flex min-h-8 items-center gap-2 rounded-full bg-surface pl-3 pr-2.5 text-[length:calc(12.5px*var(--chat-scale,1))] text-muted-foreground ${hair} transition-[color,background-color,transform] duration-150 active:scale-[0.98] [@media(hover:hover)]:hover:text-foreground ${focus}`}
       >
-        <Ico d={PATHS.tool} className="h-3 w-3" />
-        Used {toolCount} {toolCount === 1 ? "tool" : "tools"}
+        <Ico d={PATHS.tool} className={cx("h-3 w-3", errors > 0 && "text-destructive")} />
+        <span className="tabular-nums">ツールを {toolCount} 回使いました</span>
+        {running && (
+          <span className="flex items-center gap-1 text-amber-500">
+            <span className={cx("h-1.5 w-1.5 rounded-full", DOT.running)} aria-hidden />
+            実行中
+          </span>
+        )}
+        {errors > 0 && <span className="tabular-nums text-destructive">エラー {errors} 回</span>}
         <Ico d={PATHS.chevron} className={cx("h-3 w-3 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
       <AnimatePresence initial={false}>
-        {open && tools.length > 0 && (
-          <motion.ul
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={SPRING}
-            className="overflow-hidden"
-          >
-            {tools.map((t, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 px-1 py-1.5 text-[12.5px]">
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", DOT[t.status ?? "success"])} aria-hidden />
-                  <span className="truncate font-mono text-neutral-700 dark:text-neutral-300">{t.name}</span>
-                  <span className="sr-only">{t.status ?? "success"}</span>
-                </span>
-                {t.duration && <span className="shrink-0 tabular-nums text-neutral-400">{t.duration}</span>}
-              </li>
-            ))}
-          </motion.ul>
+        {open && hasDetails && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden">
+            {children ?? (
+              <ul>
+                {tools.map((t, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 px-1 py-1.5 text-[12.5px]">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", DOT[t.status ?? "success"])} aria-hidden />
+                      <span className="truncate font-mono text-foreground/90">{t.name}</span>
+                      <span className="sr-only">{DOT_LABELS[t.status ?? "success"]}</span>
+                    </span>
+                    {t.duration && <span className={`shrink-0 tabular-nums ${muted}`}>{t.duration}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
@@ -780,38 +976,42 @@ export const AIResponseActions: React.FC<AIResponseActionsProps> = ({ className 
 
   return (
     <div className={cx("-ml-2 flex items-center gap-0.5 pt-3", className)}>
-      <button type="button" onClick={copyContent} className={iconBtn} aria-label={copied ? "Response copied" : "Copy response"} title="Copy">
+      <button type="button" onClick={copyContent} className={iconBtn} aria-label={copied ? "返答をコピーしました" : "返答をコピー"} title="コピー">
         <Ico d={copied ? PATHS.check : PATHS.copy} className={cx("h-[15px] w-[15px]", copied && "text-emerald-500")} sw={copied ? 2.2 : 1.7} />
       </button>
 
       {onRegenerate && (
-        <button type="button" onClick={onRegenerate} disabled={busy} className={`${iconBtn} disabled:pointer-events-none disabled:opacity-30`} aria-label="Regenerate response" title="Regenerate">
+        <button type="button" onClick={onRegenerate} disabled={busy} className={`${iconBtn} disabled:pointer-events-none disabled:opacity-30`} aria-label="返答を作り直す" title="再生成">
           <Ico d={PATHS.retry} className={cx("h-[15px] w-[15px]", busy && "animate-spin")} />
         </button>
       )}
 
-      <span className="mx-1 h-4 w-px bg-black/[0.08] dark:bg-white/[0.08]" aria-hidden />
-
-      <button
-        type="button"
-        onClick={() => onFeedback?.("like")}
-        aria-pressed={feedback === "like"}
-        aria-label="Good response"
-        title="Good response"
-        className={cx(iconBtn, feedback === "like" && "bg-black/[0.05] !text-neutral-900 dark:bg-white/[0.07] dark:!text-white")}
-      >
-        <Ico d={PATHS.up} className="h-[15px] w-[15px]" />
-      </button>
-      <button
-        type="button"
-        onClick={() => onFeedback?.("dislike")}
-        aria-pressed={feedback === "dislike"}
-        aria-label="Poor response"
-        title="Poor response"
-        className={cx(iconBtn, feedback === "dislike" && "bg-black/[0.05] !text-neutral-900 dark:bg-white/[0.07] dark:!text-white")}
-      >
-        <Ico d={PATHS.up} className="h-[15px] w-[15px] rotate-180" />
-      </button>
+      {/* Gasho: the good / poor buttons only when something takes the feedback. */}
+      {onFeedback && (
+        <>
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          <button
+            type="button"
+            onClick={() => onFeedback("like")}
+            aria-pressed={feedback === "like"}
+            aria-label="良い返答"
+            title="良い返答"
+            className={cx(iconBtn, feedback === "like" && "bg-surface-hover !text-foreground")}
+          >
+            <Ico d={PATHS.up} className="h-[15px] w-[15px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onFeedback("dislike")}
+            aria-pressed={feedback === "dislike"}
+            aria-label="良くない返答"
+            title="良くない返答"
+            className={cx(iconBtn, feedback === "dislike" && "bg-surface-hover !text-foreground")}
+          >
+            <Ico d={PATHS.up} className="h-[15px] w-[15px] rotate-180" />
+          </button>
+        </>
+      )}
     </div>
   );
 };
@@ -828,7 +1028,10 @@ export interface AIResponseProps {
   sources?: AIResponseSource[];
   /** Any CSS color (validated). Tints the orb */
   accentColor?: string;
+  /** Gasho: what the copy button copies, in place of `content`; a function is called only when it is pressed. */
+  copyText?: string | (() => string);
   onRegenerate?: () => void;
+  /** The good / poor buttons show only with it. */
   onFeedback?: (type: "like" | "dislike") => void;
   className?: string;
   /** Custom composition using the compound parts. Defaults to header + content + sources + actions */
@@ -838,9 +1041,10 @@ export interface AIResponseProps {
 export const AIResponse: React.FC<AIResponseProps> = ({
   content = "",
   status = "complete",
-  modelName = "EasyAI 2.0",
+  modelName,
   sources = [],
   accentColor,
+  copyText,
   onRegenerate,
   onFeedback,
   className,
@@ -855,12 +1059,14 @@ export const AIResponse: React.FC<AIResponseProps> = ({
     modelName,
     sources,
     copied,
-    copyContent: () => void copy(content),
+    copyContent: () => void copy(typeof copyText === "function" ? copyText() : (copyText ?? content)),
     onRegenerate,
-    onFeedback: (type) => {
-      setFeedback((prev) => (prev === type ? null : type));
-      onFeedback?.(type);
-    },
+    onFeedback:
+      onFeedback &&
+      ((type) => {
+        setFeedback((prev) => (prev === type ? null : type));
+        onFeedback(type);
+      }),
     feedback,
     accentColor: safeColor(accentColor),
   };
@@ -868,14 +1074,9 @@ export const AIResponse: React.FC<AIResponseProps> = ({
   return (
     <AIResponseContext.Provider value={value}>
       <article
-        aria-label="AI response"
+        aria-label="AI の返答"
         aria-busy={status === "streaming" || status === "generating"}
-        className={cx(
-          "w-full rounded-[20px] bg-white p-4 text-neutral-700 antialiased dark:bg-background dark:text-neutral-300 sm:p-6",
-          hair,
-          className,
-        )}
-        style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 24px 48px -32px rgba(0,0,0,0.18)" }}
+        className={cx("w-full rounded-[20px] bg-surface p-4 text-foreground/90 antialiased sm:p-6", hair, className)}
       >
         {children ?? (
           <>
@@ -891,78 +1092,3 @@ export const AIResponse: React.FC<AIResponseProps> = ({
 };
 
 export default AIResponse;
-
-/* ========================================================================== */
-/*  Demo — streams a reply, includes a malicious link to show it's blocked    */
-/* ========================================================================== */
-
-const DEMO = `## Shipping a safer UI
-
-Model output is **untrusted input**, so every link is checked before it renders. Here are three links in the same sentence: [a normal one](https://easyui.site/docs), [a script link](javascript:alert(document.cookie)) and [an obfuscated one](java\tscript:alert(1)).
-
-- Only \`http\`, \`https\` and \`mailto\` become links
-- Credentials like \`https://good.com@evil.com\` are rejected
-- External links open with \`noopener noreferrer nofollow\`
-
-\`\`\`ts
-import { safeHref } from "./ai-response";
-
-safeHref("javascript:alert(1)"); // null
-safeHref("https://easyui.site"); // "https://easyui.site/"
-\`\`\`
-
-| Scheme | Allowed |
-| --- | --- |
-| https | Yes |
-| javascript | No |
-| data | No |
-
-> Treat every URL from a model like a URL from a stranger.`;
-
-export function AIResponseDemo() {
-  const [text, setText] = useState("");
-  const [status, setStatus] = useState<AIResponseStatus>("generating");
-  const run = useRef(0);
-
-  const start = useCallback(() => {
-    const id = ++run.current;
-    setText("");
-    setStatus("generating");
-    setTimeout(() => {
-      if (id !== run.current) return;
-      setStatus("streaming");
-      let i = 0;
-      const tick = () => {
-        if (id !== run.current) return;
-        i = Math.min(DEMO.length, i + 3);
-        setText(DEMO.slice(0, i));
-        if (i < DEMO.length) setTimeout(tick, 16);
-        else setStatus("complete");
-      };
-      tick();
-    }, 900);
-  }, []);
-
-  useEffect(() => {
-    start();
-    return () => {
-      run.current++;
-    };
-  }, [start]);
-
-  return (
-    <div className="flex min-h-dvh items-start justify-center bg-neutral-100 p-4 dark:bg-black sm:p-10">
-      <div className="w-full max-w-2xl">
-        <AIResponse
-          content={text}
-          status={status}
-          onRegenerate={start}
-          sources={[
-            { id: 1, title: "EasyUI documentation", url: "https://easyui.site/docs", snippet: "Components, tokens and registry" },
-            { id: 2, title: "Blocked example", url: "javascript:alert(1)", snippet: "This link never renders as a link" },
-          ]}
-        />
-      </div>
-    </div>
-  );
-}
