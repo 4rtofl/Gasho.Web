@@ -2,7 +2,7 @@ import { ArrowLeft, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPul
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
-import { BackgroundTasks, useBackgroundListOpen } from "@/components/background-tasks";
+import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
 import { BackgroundToggle, EffortPicker, effortChoices, MODELS } from "@/components/session-controls";
@@ -195,6 +195,7 @@ export function SessionView({
 
   return (
     <LiveTurn.Provider value={live}>
+    <BackgroundInConversation>
     <div className="flex h-full flex-col">
       <SessionTabs worktree={worktreesByLastUse([m]).find((w) => w.id === worktree)!} current={sessionId} onAction={onSessionAction} onAskTrust={onAskTrust} />
       {headerShown && (
@@ -331,6 +332,7 @@ export function SessionView({
       </div>
       <SessionFooter machine={m} session={s} />
     </div>
+    </BackgroundInConversation>
     </LiveTurn.Provider>
   );
 }
@@ -558,7 +560,9 @@ function Composer({
   const offersSkills = canDo(machine, s, "skills");
   const skills = useSkills(machine.id, s.sessionId);
   const [backgroundOpen, toggleBackground] = useBackgroundListOpen();
-  const showsBackground = canDo(machine, s, "background");
+  // Not above the chat box while the latest turn shows it (the Beta feature activity-while-working).
+  const inConversation = useBackgroundInConversation();
+  const showsBackground = canDo(machine, s, "background") && !inConversation;
   // Once the session runs with what was picked, follow the session again.
   useEffect(() => {
     if (picked && picked === current) setPicks((p) => (p.model === current ? { ...p, model: undefined } : p));

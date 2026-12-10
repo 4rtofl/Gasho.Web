@@ -109,7 +109,9 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(main.getByText(/session wait/)).toHaveCount(0);
 
     // The work in the background is in the activity, and stopped from there.
-    const running = main.getByRole("region", { name: "バックグラウンドで実行中" }).filter({ hasText: "リリースを待つ" });
+    // …and only there: the panel above the chat box is hidden while the activity shows it.
+    await expect(page.getByRole("region", { name: "バックグラウンドで実行中" })).toHaveCount(1);
+    const running = main.getByRole("region", { name: "作業中" }).getByRole("region", { name: "バックグラウンドで実行中" });
     d.handle("session.stopTask", (m) => commandResult(m));
     await running.getByRole("button", { name: "リリースを待つ を止める" }).click();
     expect(await d.waitFor("session.stopTask")).toMatchObject({ sessionId: SESSION_ID, taskId: "b1" });
@@ -141,11 +143,21 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(card.getByRole("img", { name: "Claude Code" })).toBeVisible();
 
     const still = card.getByRole("region", { name: "動き続けているもの" });
+    await expect(still).toBeVisible();
+    // Not above the chat box too.
+    await expect(page.getByRole("region", { name: "バックグラウンドで実行中" })).toHaveCount(0);
     d.handle("session.stopTask", (m) => commandResult(m));
     await still.getByRole("button", { name: "npm run dev を止める" }).click();
     expect(await d.waitFor("session.stopTask")).toMatchObject({ sessionId: SESSION_ID, taskId: "dev" });
     d.updateSession(SESSION_ID, { background: undefined });
     await expect(still).toHaveCount(0);
+
+    // With the latest turn not a card (a shell command run after it), the panel above the chat box shows it again.
+    d.updateSession(SESSION_ID, { background });
+    await expect(still).toBeVisible();
+    d.append(SESSION_ID, [entry("user", [{ type: "text", text: "<bash-input>ls</bash-input>" }]), entry("user", [{ type: "text", text: "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>" }])]);
+    await expect(still).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "バックグラウンドで実行中" })).toBeVisible();
   });
 
   test("Antigravity のセッションでは、AI Response のアイコンが Antigravity のものになる", async ({ page, hub, context }) => {

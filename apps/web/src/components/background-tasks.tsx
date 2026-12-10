@@ -5,7 +5,7 @@
 // (BackgroundToggle); this browser remembers which. Its look is that of EasyUI's panels (the model picker, the slash menu).
 import { motion, useReducedMotion } from "framer-motion";
 import { Bot, Radio, SquareTerminal, Workflow, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { BackgroundTask, BackgroundTaskKind, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { elapsedTime } from "@/lib/format";
 import { sendCommand } from "@/lib/store";
@@ -58,6 +58,25 @@ export function useBackgroundListOpen(): [boolean, () => void] {
   }, []);
   return [open, toggle];
 }
+
+/**
+ * How many lists of the work in the background the conversation shows (BackgroundList, in the latest turn's activity or
+ * card, with the Beta feature activity-while-working): while one does, the panel above the chat box is hidden, so that
+ * the same work does not show in two places. Each list counts itself while it shows the work, so that the panel is
+ * hidden by what is actually shown.
+ */
+const InConversation = createContext<{ shown: number; count: (by: 1 | -1) => void } | undefined>(undefined);
+
+/** Counts the lists of InConversation, for `children`. */
+export function BackgroundInConversation({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(0);
+  const count = useCallback((by: 1 | -1) => setShown((n) => n + by), []);
+  const value = useMemo(() => ({ shown, count }), [shown, count]);
+  return <InConversation.Provider value={value}>{children}</InConversation.Provider>;
+}
+
+/** Whether the conversation shows the work in the background (InConversation): the panel above the chat box is not shown then. */
+export const useBackgroundInConversation = (): boolean => (useContext(InConversation)?.shown ?? 0) > 0;
 
 /**
  * Stopping the work a session runs in the background (session.stopTask): which stop is on its way (a task's id, or
@@ -125,7 +144,14 @@ export function BackgroundList({
 }) {
   const now = useNow(10_000);
   const { stopping, message, stop } = useStopTasks(machineId, sessionId, tasks);
-  if (tasks.length === 0) return null;
+  const count = useContext(InConversation)?.count;
+  const showing = tasks.length > 0;
+  useEffect(() => {
+    if (!showing || !count) return;
+    count(1);
+    return () => count(-1);
+  }, [showing, count]);
+  if (!showing) return null;
   const disabled = !connected || stopping !== undefined;
   return (
     <section aria-label={title} className={cn("flex flex-col gap-1 rounded-xl border border-border/70 bg-foreground/[0.02] px-3 py-2", className)}>
