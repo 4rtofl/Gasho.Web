@@ -10,7 +10,8 @@ import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
 import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
-import { AIResponse, AIResponseActions, AIResponseHeader, AIResponseToolsSummary, MarkdownBlocks } from "@/components/ui/ai-response";
+import { AIAgentActivity, type AgentActivityItemData, type ActivityStatus as StepStatus } from "@/components/ui/ai-agent-activity";
+import { AIResponse, AIResponseActions, AIResponseHeader, MarkdownBlocks } from "@/components/ui/ai-response";
 import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
@@ -18,7 +19,7 @@ import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
-import { callsOf, entriesOf, promptText, replyBody, replyCalls, replyMarkdown, type ReplySegment, replySegments, replyStatus, type ReplyStatus } from "@/lib/reply-turns";
+import { activityBody, entriesOf, pageSteps, promptText, replyMarkdown, type ReplySegment, replySegments, replyStatus, type ReplyStatus, type ReplyStep, replySteps } from "@/lib/reply-turns";
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { SKILL_TOOL, skillCall, skillLine, skillResultText } from "@/lib/turns";
@@ -576,43 +577,91 @@ export interface ReplyCards {
   onRegenerate?: (text: string) => Promise<string | undefined>;
 }
 
-/**
- * The summary of a turn's tool calls, at the bottom of its card: how many, whether one runs and how many failed;
- * opened, the calls on a timeline.
- */
-function TurnTools({ calls }: { calls: ToolUse[] }) {
-  const results = useContext(ToolResults);
-  if (calls.length === 0) return null;
-  const errors = calls.filter((c) => results.of(c.id)?.isError).length;
-  const running = calls.some((c) => results.state(c.id) === "running");
-  return (
-    <AIResponseToolsSummary toolCount={calls.length} errors={errors} running={running} className="mt-3">
-      <ToolTimeline calls={calls} className={cn(FOLD_BOX, "mt-2")} />
-    </AIResponseToolsSummary>
-  );
+/** How many of a turn's latest steps its activity shows at first: a long turn's earlier steps show on a press. */
+const STEPS_SHOWN = 40;
+
+/** A tool call's state, as the activity says it: one that will not get its result is easyui's cancelled. */
+const STEP_STATUS: Record<ActivityStatus, StepStatus> = { running: "running", success: "success", error: "error", stopped: "cancelled" };
+
+/** The first line of a text, for a step's title. */
+const firstLine = (text: string): string => text.trim().split("\n", 1)[0]!.replace(/^#+\s*/, "");
+
+/** A step of a turn as the activity shows it: its state, its title, and (opened) its parts. */
+function activityOf(step: ReplyStep, results: ToolResultsOf): AgentActivityItemData {
+  if (step.kind === "text") {
+    return {
+      id: step.key,
+      type: "thinking",
+      status: "success",
+      title: <span className="min-w-0 truncate">{firstLine(step.text)}</span>,
+      details: () => [{ label: "途中の発言", text: step.text }],
+    };
+  }
+  const { call } = step;
+  const skill = call.name === SKILL_TOOL ? skillLine(call) : undefined;
+  return {
+    id: step.key,
+    type: skill ? "skill" : "tool_execution",
+    status: STEP_STATUS[results.state(call.id)],
+    title: skill ? (
+      <>
+        <span className="shrink-0 text-muted-foreground">スキル</span>
+        <span className="min-w-0 flex-1 truncate font-mono">{skill}</span>
+      </>
+    ) : (
+      <ToolLabel call={call} />
+    ),
+    details: () => callParts(call, results.of(call.id), true),
+  };
 }
 
 /**
- * A card of Claude's reply: the header with the session's model and the turn's state, `children` (its body), the
- * summary of its tool calls, and copy (the Markdown of Claude's texts) and regenerate (`prompt` sent again, when
- * given). A failure to regenerate is said under the buttons.
+ * What Claude did in a turn, in its card (4rtofl/Gasho.Epic#471): the steps on easyui's AI Agent Activity, oldest first,
+ * the one running marked. Open while Claude works on the turn; once it is done, it closes where it is (the card's body
+ * then shows the answer), and opens again on a press. A turn with no step, done, has none.
+ */
+function TurnActivity({ steps, generating }: { steps: ReplyStep[]; generating: boolean }) {
+  const results = useContext(ToolResults);
+  const [open, setOpen] = useState(generating);
+  const [was, setWas] = useState(generating);
+  if (was !== generating) {
+    setWas(generating);
+    setOpen(generating);
+  }
+  const activities = useMemo(() => steps.map((s) => activityOf(s, results)), [steps, results]);
+  if (steps.length === 0 && !generating) return null;
+  return <AIAgentActivity activities={activities} isRunning={generating} open={open} onOpenChange={setOpen} limit={STEPS_SHOWN} className="mt-3" />;
+}
+
+/**
+ * A card of Claude's reply: the header with the session's model, the turn's state and `timestamp`, `heading` (the
+ * page's, in bold), the activity of its `steps`, `children` (its body), copy (the Markdown of Claude's texts) and
+ * regenerate (`prompt` sent again, when given), and `end` at its bottom (the plugins' parts of the latest card, P24). A
+ * failure to regenerate is said under the buttons.
  */
 export function ReplyCard({
   cards,
   status,
   statusLabel,
-  calls,
+  timestamp,
+  heading,
+  steps,
   copyText,
   prompt,
+  end,
   children,
 }: {
   cards: ReplyCards;
   status: ReplyStatus;
   /** What the header says in place of the status's own words. */
   statusLabel?: string;
-  calls: ToolUse[];
+  /** When the turn ended and how long it took ("15:07 · 40 分"), at the right of the header. */
+  timestamp?: string;
+  heading?: ReactNode;
+  steps: ReplyStep[];
   copyText: () => string;
   prompt?: string;
+  end?: ReactNode;
   children?: ReactNode;
 }) {
   const [error, setError] = useState<string>();
@@ -631,40 +680,54 @@ export function ReplyCard({
       : undefined;
   return (
     <AIResponse status={sending ? "generating" : status} modelName={cards.model} copyText={copyText} onRegenerate={regenerate} className="p-3.5 sm:p-4">
-      <AIResponseHeader title={cards.speaker} statusLabel={statusLabel} />
-      <InCard.Provider value={true}>{children !== undefined && <div className="mt-3 flex flex-col gap-4">{children}</div>}</InCard.Provider>
-      <TurnTools calls={calls} />
+      <AIResponseHeader title={cards.speaker} statusLabel={statusLabel} timestamp={timestamp} />
+      {heading}
+      <TurnActivity steps={steps} generating={status === "generating"} />
+      <InCard.Provider value={true}>{children !== undefined && children !== false && <div className="mt-3 flex flex-col gap-4">{children}</div>}</InCard.Provider>
       <AIResponseActions className="pt-2" />
       {error && <p className="mt-1 text-xs break-words text-red-400">再生成できませんでした：{error}</p>}
+      {end !== undefined && (
+        <div data-reply-card-end="" className="mt-2 flex flex-col gap-3 border-t border-border/60 pt-3 empty:hidden">
+          {end}
+        </div>
+      )}
     </AIResponse>
   );
 }
 
 /**
- * A page's card (the pages of the Beta feature session-paging): the turn's `entries`, whose tool calls it sums up and
- * whose texts it copies; its body is `children` (the page's answer).
+ * A page's card (the pages of the Beta feature session-paging): the turn's `entries`, whose steps its activity shows
+ * (all of them while Claude works, `status` generating; the answer's texts are the body once it is done) and whose
+ * texts it copies; its body is `children` (the page's answer).
  */
 export function PageReplyCard({
   cards,
   entries,
   status,
   statusLabel,
+  timestamp,
+  heading,
   prompt,
+  end,
   children,
 }: {
   cards: ReplyCards;
   entries: readonly LoadedEntry[];
   status: ReplyStatus;
   statusLabel?: string;
+  timestamp?: string;
+  heading?: ReactNode;
   prompt?: string;
+  end?: ReactNode;
   children?: ReactNode;
 }) {
-  const toolResults = useMemo(() => toolResultsOf(entries, status === "generating"), [entries, status]);
-  const calls = useMemo(() => callsOf(entries), [entries]);
+  const generating = status === "generating";
+  const toolResults = useMemo(() => toolResultsOf(entries, generating), [entries, generating]);
+  const steps = useMemo(() => pageSteps(entries, generating), [entries, generating]);
   const copyText = useCallback(() => replyMarkdown(entries), [entries]);
   return (
     <ToolResults.Provider value={toolResults}>
-      <ReplyCard cards={cards} status={status} statusLabel={statusLabel} calls={calls} copyText={copyText} prompt={prompt}>
+      <ReplyCard cards={cards} status={status} statusLabel={statusLabel} timestamp={timestamp} heading={heading} steps={steps} copyText={copyText} prompt={prompt} end={end}>
         {children}
       </ReplyCard>
     </ToolResults.Provider>
@@ -679,32 +742,38 @@ function sameTurn(a: Extract<ReplySegment, { kind: "turn" }>, b: Extract<ReplySe
 /**
  * A turn's card. Drawn again only when its rows, its state, or what it offers change: the cards of a long conversation
  * are not drawn again on every message from the Gasho server, only the latest one, and in it only its changed rows
- * (Row). Its tool summary reads ToolResults, as the folds do.
+ * (Row). Its activity reads ToolResults, as the folds do. `end`: the plugins' parts at its bottom (the latest card's).
  */
 const TurnCard = memo(
-  function TurnCard({ turn, status, cards, latest }: { turn: Extract<ReplySegment, { kind: "turn" }>; status: ReplyStatus; cards: ReplyCards; latest: boolean }) {
-    const body = useMemo(() => replyBody(turn.items), [turn.items]);
-    const calls = useMemo(() => replyCalls(turn.items), [turn.items]);
+  function TurnCard({ turn, status, cards, latest, end }: { turn: Extract<ReplySegment, { kind: "turn" }>; status: ReplyStatus; cards: ReplyCards; latest: boolean; end?: ReactNode }) {
+    const body = useMemo(() => activityBody(turn.items), [turn.items]);
+    const steps = useMemo(() => replySteps(turn.items), [turn.items]);
     const copyText = useCallback(() => replyMarkdown(entriesOf(turn.items)), [turn.items]);
     // Only the latest turn regenerates, and not while Claude works on it.
     const prompt = latest && status !== "generating" ? promptText(turn.prompt) : undefined;
     return (
       <ErrorBoundary fallback={() => <RowError />}>
-        <ReplyCard cards={cards} status={status} calls={calls} copyText={copyText} prompt={prompt}>
+        <ReplyCard cards={cards} status={status} steps={steps} copyText={copyText} prompt={prompt} end={end}>
           {body.length > 0 && <Rows items={body} />}
         </ReplyCard>
       </ErrorBoundary>
     );
   },
-  (prev, next) => prev.status === next.status && prev.cards === next.cards && prev.latest === next.latest && sameTurn(prev.turn, next.turn),
+  (prev, next) =>
+    prev.status === next.status && prev.cards === next.cards && prev.latest === next.latest && prev.end === next.end && sameTurn(prev.turn, next.turn),
 );
+
+/** Whether the latest of the segments shows as a card: a turn with rows, or one Claude works on. */
+export function latestCardShown(segments: readonly ReplySegment[], working: boolean): boolean {
+  const last = segments.at(-1);
+  return last?.kind === "turn" && (last.items.length > 0 || working);
+}
 
 /**
  * The rows of the conversation with Claude's replies in cards. `working`: the session is at its work; the latest turn
- * is being generated (with nothing of it yet, its card shows only then).
+ * is being generated (with nothing of it yet, its card shows only then). `end`: at the bottom of the latest card.
  */
-const TurnRows = memo(function TurnRows({ items, cards, working }: { items: TranscriptItem[]; cards: ReplyCards; working: boolean }) {
-  const segments = useMemo(() => replySegments(items), [items]);
+const TurnRows = memo(function TurnRows({ segments, cards, working, end }: { segments: ReplySegment[]; cards: ReplyCards; working: boolean; end?: ReactNode }) {
   const lastAt = segments.length - 1;
   return (
     <>
@@ -712,16 +781,28 @@ const TurnRows = memo(function TurnRows({ items, cards, working }: { items: Tran
         if (seg.kind === "row") return <Row key={seg.item.key} item={seg.item} />;
         const latest = i === lastAt;
         if (seg.items.length === 0 && !(latest && working)) return null;
-        return <TurnCardOf key={seg.key} turn={seg} cards={cards} latest={latest} generating={latest && working} />;
+        return <TurnCardOf key={seg.key} turn={seg} cards={cards} latest={latest} generating={latest && working} end={latest ? end : undefined} />;
       })}
     </>
   );
 });
 
 /** A turn's card, with its state read from its entries. */
-function TurnCardOf({ turn, cards, latest, generating }: { turn: Extract<ReplySegment, { kind: "turn" }>; cards: ReplyCards; latest: boolean; generating: boolean }) {
+function TurnCardOf({
+  turn,
+  cards,
+  latest,
+  generating,
+  end,
+}: {
+  turn: Extract<ReplySegment, { kind: "turn" }>;
+  cards: ReplyCards;
+  latest: boolean;
+  generating: boolean;
+  end?: ReactNode;
+}) {
   const status = useMemo(() => replyStatus(entriesOf(turn.items), generating), [turn.items, generating]);
-  return <TurnCard turn={turn} status={status} cards={cards} latest={latest} />;
+  return <TurnCard turn={turn} status={status} cards={cards} latest={latest} end={end} />;
 }
 
 /**
@@ -848,9 +929,15 @@ export function Transcript({
   source,
   selection: shownBySelection,
   cards,
+  cardEnd,
 }: {
   state: TranscriptState | undefined;
   cards?: ReplyCards;
+  /**
+   * With `cards`: what comes at the bottom of the latest card (the plugins' parts there, P24); at the end of the
+   * conversation, above `end`, when the latest turn has no card.
+   */
+  cardEnd?: ReactNode;
   working?: boolean;
   pending?: PendingMessage[];
   onLoadOlder: () => void;
@@ -901,6 +988,9 @@ export function Transcript({
 
   const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
+  // With the cards, the rows in turns; the plugins' parts of the latest card go in it when there is one.
+  const segments = useMemo(() => (cards ? replySegments(items) : undefined), [cards, items]);
+  const cardInLatest = segments !== undefined && latestCardShown(segments, working);
   const [textSize] = useChatTextSize();
   // The messages sent, newest first.
   const sent = useMemo<NavSectionItem[]>(
@@ -1058,7 +1148,7 @@ export function Transcript({
   // the conversation's box narrows when a panel opens beside it. While at the bottom, keep the newest entry, and what
   // comes after it, above the chat box.
   const hasFooter = footer !== undefined;
-  const hasEnd = end !== undefined;
+  const hasEnd = end !== undefined || (cards !== undefined && cardEnd !== undefined);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -1205,7 +1295,7 @@ export function Transcript({
           ) : (
             <SentFilesSource.Provider value={source}>
               <ToolResults.Provider value={toolResults}>
-                {cards ? <TurnRows items={items} cards={cards} working={working} /> : <Rows items={items} />}
+                {cards && segments ? <TurnRows segments={segments} cards={cards} working={working} end={cardInLatest ? cardEnd : undefined} /> : <Rows items={items} />}
               </ToolResults.Provider>
             </SentFilesSource.Provider>
           )}
@@ -1214,6 +1304,7 @@ export function Transcript({
           ))}
           {hasEnd && (
             <div ref={endBox} className="flex flex-col gap-4 empty:hidden">
+              {cards && !cardInLatest && cardEnd}
               {end}
             </div>
           )}

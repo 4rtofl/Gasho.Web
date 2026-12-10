@@ -79,6 +79,92 @@ export function replyCalls(items: readonly TranscriptItem[]): ToolUse[] {
   return calls;
 }
 
+/**
+ * A step of what Claude did in a turn, for the card's activity (4rtofl/Gasho.Epic#471): what it said on the way, or one
+ * of its own tool calls (a skill's too).
+ */
+export type ReplyStep = { kind: "text"; key: string; text: string } | { kind: "call"; key: string; call: ToolUse };
+
+/** A row's blocks (or an entry's), and whether they are Claude's own texts and calls (not a subagent's). */
+interface Unit {
+  key: string;
+  blocks: readonly TranscriptBlock[];
+  isSidechain: boolean;
+  /** Claude's own entry (texts it wrote are steps or its answer). */
+  own: boolean;
+}
+
+const ownEntry = (e: LoadedEntry): boolean => e.role === "assistant" && !e.isSidechain && !e.unreadable;
+
+const unitOfItem = (item: TranscriptItem): Unit =>
+  item.kind === "entry"
+    ? { key: item.key, blocks: item.entry.blocks, isSidechain: item.entry.isSidechain === true, own: ownEntry(item.entry) }
+    : item.kind === "tools"
+      ? { key: item.key, blocks: item.calls, isSidechain: item.isSidechain, own: false }
+      : { key: item.key, blocks: [], isSidechain: false, own: false };
+
+const unitOfEntry = (e: LoadedEntry, i: number): Unit => ({ key: e.uuid || `i${i}`, blocks: e.blocks, isSidechain: e.isSidechain === true, own: ownEntry(e) });
+
+/** Where the last own tool call is: the unit's index and the block's index in it. */
+function lastCallOf(units: readonly Unit[]): { unit: number; block: number } | undefined {
+  for (let i = units.length - 1; i >= 0; i--) {
+    const u = units[i]!;
+    for (let j = u.blocks.length - 1; j >= 0; j--) if (ownCall(u.blocks[j]!, u)) return { unit: i, block: j };
+  }
+  return undefined;
+}
+
+function stepsOf(units: readonly Unit[], trailing: boolean): ReplyStep[] {
+  const last = lastCallOf(units);
+  const steps: ReplyStep[] = [];
+  units.forEach((u, i) => {
+    u.blocks.forEach((b, j) => {
+      if (ownCall(b, u)) steps.push({ kind: "call", key: b.id ?? `${u.key}:${j}`, call: b });
+      else if (b.type === "text" && u.own && b.text.trim()) {
+        const before = last !== undefined && (i < last.unit || (i === last.unit && j < last.block));
+        if (before || trailing) steps.push({ kind: "text", key: `${u.key}:${j}`, text: b.text });
+      }
+    });
+  });
+  return steps;
+}
+
+/**
+ * The steps of a turn's rows, oldest first: Claude's own tool calls, and its texts before the last of them (what it
+ * said on the way). Its texts after the last call are its answer, which the card's body shows (activityBody).
+ */
+export function replySteps(items: readonly TranscriptItem[]): ReplyStep[] {
+  return stepsOf(items.map(unitOfItem), false);
+}
+
+/**
+ * The steps of a page's entries, as replySteps. `trailing`: the texts after the last call are steps too (a page while
+ * Claude works, whose answer is not shown yet).
+ */
+export function pageSteps(entries: readonly LoadedEntry[], trailing = false): ReplyStep[] {
+  return stepsOf(entries.map(unitOfEntry), trailing);
+}
+
+/**
+ * The rows a card shows in its body under the activity (4rtofl/Gasho.Epic#471): those of replyBody, but for Claude's
+ * own entries whose texts all come before its last tool call (the activity shows them as steps). What else an entry
+ * holds (an image, files sent) keeps it in the body.
+ */
+export function activityBody(items: readonly TranscriptItem[]): TranscriptItem[] {
+  const units = items.map(unitOfItem);
+  const last = lastCallOf(units);
+  const body = replyBody(items);
+  if (!last) return body;
+  const at = new Map(items.map((item, i) => [item, i]));
+  return body.filter((item) => {
+    const i = at.get(item)!;
+    const u = units[i]!;
+    if (!u.own || i > last.unit) return true;
+    const stepsOnly = u.blocks.every((b, j) => (b.type === "text" ? i < last.unit || j < last.block : ownCall(b, u)));
+    return !stepsOnly;
+  });
+}
+
 /** Claude's own tool calls among entries (a page's). */
 export function callsOf(entries: readonly TranscriptEntry[]): ToolUse[] {
   return entries.flatMap((e) => e.blocks.filter((b): b is ToolUse => ownCall(b, e)));
