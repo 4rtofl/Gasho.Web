@@ -1,11 +1,11 @@
 // The home screen: its heading and tiles, the sessions' cards, the notifications, the latest operations, the number
 // tiles' charts, the tiles' order and the columns of the grid, with fake gasho-daemons.
-import type { Page } from "@playwright/test";
-import type { SessionInfo } from "@gasho/protocol";
+import type { BrowserContext, Page } from "@playwright/test";
+import type { BetaFeature, SessionInfo } from "@gasho/protocol";
 import { type FakeDaemon, gashoVersion, runsGo } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
-import { sidebarWidth } from "./screen.ts";
+import { CLIENT_SOCKET, sidebarWidth } from "./screen.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -531,6 +531,90 @@ test.describe("ホームに出す通知の種類", () => {
       await expect(stack).toContainText("通知（2）");
       await expect(home).toHaveText("ホーム2");
       await expect(bell("alpha")).toBeVisible();
+    } finally {
+      await other.close();
+    }
+  });
+});
+
+/**
+ * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that the one of reading all
+ * the home's notifications at once (notification-read-all) is enabled: whether gasho-hub has it, and the version of the
+ * screen it needs, are gasho-hub's to test (4rtofl/Gasho.Hub#140).
+ */
+async function readAllFeature(context: BrowserContext): Promise<void> {
+  const feature: BetaFeature = {
+    id: "notification-read-all",
+    name: "通知をまとめて既読にする",
+    description: "",
+    epic: "4rtofl/Gasho.Epic#342",
+    status: "trial",
+    default: true,
+    requires: {},
+    on: true,
+    chosen: false,
+    enabled: true,
+    missing: [],
+  };
+  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((text) => {
+      if (typeof text !== "string") return ws.send(text);
+      const m = JSON.parse(text) as { type: string };
+      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
+      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
+    });
+  });
+}
+
+test.describe("通知をまとめて既読にする", () => {
+  test.skip(!keepsHomeKinds(), "ホームに出す通知の種類を持つ gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
+
+  test("Beta 機能が有効なら「すべて既読」で一覧の通知が既読になり、別のブラウザーでも既読になり、ホームに出さない種類は未読で残る", async ({ page, hub, browser, context }) => {
+    const alpha = worktreeSession("alpha");
+    const bravo = worktreeSession("bravo");
+    const charlie = worktreeSession("charlie");
+    const daemon = await hub.fakeDaemon({ name: "mac", sessions: [alpha, bravo, charlie] });
+    sendHook(daemon, alpha.sessionId, "Stop", { summary: "alpha の答え" });
+    sendHook(daemon, bravo.sessionId, "Stop", { summary: "bravo の答え" });
+    sendHook(daemon, charlie.sessionId, "StopFailure", { summary: "API Error: 529" });
+    await readAllFeature(context);
+
+    // The home shows no error.
+    await page.goto("/#/settings");
+    const section = page.getByRole("region", { name: "ホームに出す通知" });
+    await page.getByRole("button", { name: "ホームに出す通知" }).click();
+    const errorSwitch = section.getByRole("switch", { name: /^エラー/ });
+    await errorSwitch.click();
+    await expect(section).toContainText("完了・確認待ち・入力待ち");
+
+    // Without the Beta feature, the tile has no button for it.
+    const other = await browser.newContext();
+    await other.addCookies([await hub.browserCookie("e2e-other-browser")]);
+    const otherPage = await other.newPage();
+    try {
+      await otherPage.goto(hub.screenUrl);
+      await expect(notificationTile(otherPage)).toContainText("通知（2）");
+      await expect(notificationTile(otherPage).getByRole("button", { name: "すべて既読" })).toHaveCount(0);
+
+      await page.goto("/");
+      const stack = notificationTile(page);
+      await expect(stack).toContainText("通知（2）");
+      await stack.getByRole("button", { name: "すべて既読" }).click();
+      await expect(stack).toContainText("通知（0）");
+      await expect(stack.getByText("新しい通知はありません")).toBeVisible();
+      await expect(stack.getByRole("button", { name: "すべて既読" })).toHaveCount(0);
+      await expect(notificationTile(otherPage)).toContainText("通知（0）");
+
+      // The error was left unread: shown again, it is there. The section is still open (kept in this browser).
+      await page.goto("/#/settings");
+      await errorSwitch.click();
+      await expect(section).toContainText("すべて");
+      await expect(notificationTile(otherPage)).toContainText("通知（1）");
+      await expect(notificationTile(otherPage)).toContainText("charlie がエラーで止まりました");
+      await page.goto("/");
+      await expect(stack).toContainText("通知（1）");
+      await expect(stack.getByRole("button", { name: "すべて既読" })).toBeVisible();
     } finally {
       await other.close();
     }

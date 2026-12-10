@@ -1,7 +1,7 @@
 'use client';
 
 // From easyui.site (NotificationStack). Changed for Gasho: the list is controlled by the caller
-// (notifications / onDismiss / onSelect), the demo "Simulate" button is removed, and labels are Japanese.
+// (notifications / onDismiss / onSelect / onDismissAll), the demo "Simulate" button is removed, and labels are Japanese.
 
 import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -24,6 +24,8 @@ export interface NotificationStackProps {
   notifications: NotificationItem[];
   onDismiss?: (id: string) => void;
   onSelect?: (id: string) => void;
+  /** Reads every notification listed at once; without it, the heading has no button for that. */
+  onDismissAll?: () => void;
   title?: string;
   emptyText?: string;
   className?: string;
@@ -34,6 +36,7 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
   notifications,
   onDismiss,
   onSelect,
+  onDismissAll,
   title = '通知',
   emptyText = '新しい通知はありません',
   className,
@@ -66,14 +69,24 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
             {title}（{notifications.length}）
           </span>
         </div>
-        {notifications.length > 1 && (
-          <button
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="text-[11px] text-neutral-500 hover:text-neutral-400 transition-colors cursor-pointer"
-          >
-            {isExpanded ? '重ねる' : 'すべて表示'}
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {onDismissAll && notifications.length > 0 && (
+            <button
+              onClick={onDismissAll}
+              className="text-[11px] text-neutral-500 hover:text-neutral-400 transition-colors cursor-pointer"
+            >
+              すべて既読
+            </button>
+          )}
+          {notifications.length > 1 && (
+            <button
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="text-[11px] text-neutral-500 hover:text-neutral-400 transition-colors cursor-pointer"
+            >
+              {isExpanded ? '重ねる' : 'すべて表示'}
+            </button>
+          )}
+        </div>
       </div>
 
       <div
