@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, FlaskConical, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowUp, BookOpen, Bot, CircleUserRound, FlaskConical, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import { GasshoOverlay } from "@/components/gassho";
@@ -21,7 +21,7 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin } from "@/lib/accounts";
-import { PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
+import { betaEnabled, GITHUB_AUTOMATIONS, PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -96,6 +96,7 @@ import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView
 import { usePluginRegistry } from "@/plugins/registry";
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/worktree-groupings";
+import { AutomationsView } from "@/views/automations";
 import { BetaView } from "@/views/beta";
 import { DevicesView } from "@/views/devices";
 import { MISMATCH_TEXT } from "@/lib/protocol-range";
@@ -273,7 +274,7 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, betaShown } = useAppSelector((s) => ({
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, betaShown, automationsShown } = useAppSelector((s) => ({
     auth: s.auth,
     machines: s.machines,
     notifications: s.notifications,
@@ -285,6 +286,7 @@ export function App() {
     outdated: s.outdated,
     protocolMismatch: s.protocolMismatch,
     betaShown: showsBeta(s.beta),
+    automationsShown: betaEnabled(s.beta, GITHUB_AUTOMATIONS),
   }));
   // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
   const own = popout();
@@ -802,6 +804,8 @@ export function App() {
         },
         // The plugins that the catalog has a newer version of, or no longer lists.
         { id: "plugins", label: "プラグイン", icon: <Puzzle />, badge: updateCount(plugins, catalog) + notInCatalog(plugins, catalog).size || undefined },
+        // While its Beta feature is enabled (4rtofl/Gasho.Epic#251).
+        ...(automationsShown ? [{ id: "automations", label: "自動処理", icon: <Bot /> }] : []),
         // On the Beta channel only (4rtofl/Gasho.Epic#262): on Stable, every Beta feature is off.
         ...(betaShown ? [{ id: "beta", label: "Beta 機能", icon: <FlaskConical /> }] : []),
         { id: "settings", label: "設定", icon: <Settings /> },
@@ -823,7 +827,7 @@ export function App() {
         : route.name;
   // A row of the sidebar opened (pressed, moved to with ⌥⌘↑↓, or picked from ⌘K).
   const openItem = (id: string) => {
-    if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "beta" || id === "accounts") return go({ name: id });
+    if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "beta" || id === "automations" || id === "accounts") return go({ name: id });
     const item = pluginItems.find((i) => i.id === id);
     if (item) return go({ name: "plugin", plugin: item.plugin, page: item.page.id, params: item.page.params ?? {} });
     // A session's row of the plugin's categories.
@@ -1038,6 +1042,7 @@ export function App() {
               {route.name === "settings" && (settingsSidebar ? <SettingsNavView /> : <SettingsView />)}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
+              {route.name === "automations" && <AutomationsView />}
               {route.name === "accounts" && <AccountsView />}
               {/* The page stays where it is while its panel opens beside it, so it keeps its state and its scroll. */}
               {route.name === "plugin" && (desktop || !pagePanel) && <PluginPageView plugin={route.plugin} page={route.page} params={route.params} />}
