@@ -2,8 +2,8 @@
 import { Bell } from "lucide-react";
 import { useState } from "react";
 import type { NotificationKind } from "@gasho/protocol";
+import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
-import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { DEFAULT_KINDS, disablePush, enablePush, iosOutsideApp, NOTIFICATION_KINDS, pushSupported, useSubscriptionEndpoint } from "@/lib/push";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { useAppState } from "@/lib/store";
@@ -66,9 +66,10 @@ export function PushSettingsSection() {
   const disabled = Boolean(why) || !push || !connected || busy || endpoint === null;
 
   return (
-    <AccordionSection
+    <SettingsSection
       icon={<Bell className="size-4" />}
       title="この端末に通知する"
+      scope="browser"
       description="Gasho を開いていないときも、セッションの名前と通知の種類だけを通知します。会話の中身は出しません。Gasho を前面に出しているあいだは、この端末には通知しません。"
       open={open}
       onOpenChange={setOpen}
@@ -97,6 +98,6 @@ export function PushSettingsSection() {
       ) : (
         <p className="text-xs text-muted-foreground">オンにすると、通知する種類を選べます。</p>
       )}
-    </AccordionSection>
+    </SettingsSection>
   );
 }
