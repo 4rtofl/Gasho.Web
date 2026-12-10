@@ -1,192 +1,62 @@
+// The 端末 screen: the browsers and working servers registered with the Gasho server, the registration code, and the
+// updates of the Gasho server, gasho-web and each working server's gasho-daemon. With the Beta feature devices-cards
+// (4rtofl/Gasho.Epic#337) on, the screen is the one of views/devices-cards.tsx; else the one below.
 import { Copy, KeyRound, Laptop, Monitor, RefreshCw } from "lucide-react";
-import { AlertDialog, Dialog } from "radix-ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DeviceInfo, PairingCode } from "@gasho/protocol";
-import { DaemonUpdates } from "@/components/daemon-updates";
-import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
+import { DaemonUpdatesSection, useDeviceUpdates, type DeviceUpdates } from "@/components/daemon-updates";
+import { KIND_LABEL, RenameDialog, RevokeDialog, type DeviceAction } from "@/components/device-dialogs";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
-import {
-  createPairingCode,
-  errorText,
-  listDevices,
-  renameDevice,
-  revokeDevice,
-  unregisterThisBrowser,
-} from "@/lib/api";
-import { useFocusBack } from "@/lib/focus-back";
+import { DEVICES_CARDS } from "@/lib/beta";
+import { pairCommand } from "@/lib/devices-cards";
+import { createPairingCode, errorText, listDevices } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
-import { hubOrigin } from "@/lib/hub-url";
-import { becomeUnregistered, useAppState } from "@/lib/store";
-import { keepOpenWhileComposing } from "@/lib/text-input";
+import { useAppState, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
+import { DevicesCards } from "@/views/devices-cards";
 
-const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server" };
-
-/** A device, as it was when its button was pressed, and what to do with it. */
-interface DeviceAction {
-  action: "rename" | "revoke";
-  device: DeviceInfo;
+/** The devices registered with the Gasho server, as GET /api/devices lists them, read again by `reload`. */
+export interface DeviceList {
+  /** Undefined until first read: the list is not "none" before then, nor when reading it failed. */
+  devices: DeviceInfo[] | undefined;
+  error: string | undefined;
+  setError: (error: string | undefined) => void;
+  reload: () => Promise<void>;
 }
 
-/** Renaming a device. The Gasho server keeps the name: every browser shows the same. */
-function RenameDialog({ device, onRenamed, onClose }: { device: DeviceInfo; onRenamed: () => Promise<void>; onClose: () => void }) {
-  const back = useFocusBack();
-  const [name, setName] = useState(device.name);
-  const [busy, setBusy] = useState(false);
+function useDeviceList(): DeviceList {
+  const { machines, connected } = useAppState();
+  const [devices, setDevices] = useState<DeviceInfo[]>();
   const [error, setError] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
-  const blank = !name.trim();
-  const unchanged = name.trim() === device.name;
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy || blank || unchanged) return;
-    setBusy(true);
-    setError(undefined);
+  const reload = useCallback(async () => {
     try {
-      await renameDevice(device.id, name.trim());
-    } catch (err) {
-      setBusy(false);
-      setError(errorText(err));
-      return;
-    }
-    await onRenamed();
-    onClose();
-  };
-
-  return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        // While waiting, the answer is still to come: the dialog stays to show it.
-        if (!open && !busy) onClose();
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className={DIALOG_OVERLAY} />
-        <Dialog.Content
-          className={DIALOG_PANEL}
-          onEscapeKeyDown={keepOpenWhileComposing}
-          onOpenAutoFocus={(e) => {
-            back.opened();
-            e.preventDefault();
-            input.current?.focus();
-            input.current?.select();
-          }}
-          onCloseAutoFocus={back.closed}
-        >
-          <Dialog.Title className="text-base font-semibold tracking-tight">名前を変更</Dialog.Title>
-          <form onSubmit={submit}>
-            <Dialog.Description className="mt-2 text-sm text-muted-foreground">
-              {device.kind === "machine" ? "端末の一覧とサイドバーに出る名前を変えます。" : "端末の一覧に出る名前を変えます。"}
-              どのブラウザにも同じ名前が出ます。
-            </Dialog.Description>
-            <label className="mt-4 block space-y-1.5">
-              <span className="text-xs text-muted-foreground">名前</span>
-              <input
-                ref={input}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setError(undefined);
-                }}
-                maxLength={60}
-                disabled={busy}
-                spellCheck={false}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60"
-              />
-            </label>
-            {error && (
-              <p role="alert" className="mt-2 text-sm text-red-400">
-                {error}
-              </p>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <Dialog.Close asChild>
-                <button type="button" disabled={busy} className={BUTTON_SECONDARY}>
-                  キャンセル
-                </button>
-              </Dialog.Close>
-              <button type="submit" disabled={busy || blank || unchanged} className={BUTTON_PRIMARY}>
-                {busy ? "変更しています…" : "変更する"}
-              </button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-/** Revoking a device's registration. This browser's own is taken away by signing it out, which shows the pairing screen. */
-function RevokeDialog({ device, onRevoked, onClose }: { device: DeviceInfo; onRevoked: () => Promise<void>; onClose: () => void }) {
-  const back = useFocusBack();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const revoke = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      if (device.current) await unregisterThisBrowser();
-      else await revokeDevice(device.id);
+      setDevices(await listDevices());
+      setError(undefined);
     } catch (e) {
-      setBusy(false);
       setError(errorText(e));
-      return;
     }
-    if (device.current) becomeUnregistered();
-    else await onRevoked();
-    onClose();
-  };
+  }, []);
+  // Read again as working servers come and go, and as the page connects to the Gasho server again.
+  useEffect(() => {
+    void reload();
+  }, [reload, machines.length, connected]);
+  return { devices, error, setError, reload };
+}
 
-  return (
-    <AlertDialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className={DIALOG_OVERLAY} />
-        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
-          <AlertDialog.Title className="text-base font-semibold tracking-tight">
-            {device.current ? "このブラウザの登録を取り消しますか？" : `${KIND_LABEL[device.kind]}「${device.name}」の登録を取り消しますか？`}
-          </AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
-            {device.current
-              ? `いま開いているこのブラウザ（「${device.name}」）です。取り消すと登録の画面に戻り、もう一度登録するまで使えません。`
-              : "取り消すと、もう一度登録するまで使えません。"}
-          </AlertDialog.Description>
-          {error && (
-            <p role="alert" className="mt-3 text-sm text-red-400">
-              {error}
-            </p>
-          )}
-          <div className="mt-5 flex justify-end gap-2">
-            <AlertDialog.Cancel asChild>
-              <button type="button" disabled={busy} className={BUTTON_SECONDARY}>
-                キャンセル
-              </button>
-            </AlertDialog.Cancel>
-            {/* Not AlertDialog.Action, which would close the dialog before the answer comes. */}
-            <button type="button" onClick={() => void revoke()} disabled={busy} className={BUTTON_DANGER}>
-              {busy ? "取り消しています…" : "登録を取り消す"}
-            </button>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
-  );
+export function DevicesView() {
+  // Above both forms: the Beta features are told again each time the page connects, and the form may change meanwhile.
+  const updates = useDeviceUpdates();
+  const list = useDeviceList();
+  return useBetaFeature(DEVICES_CARDS) ? <DevicesCards list={list} updates={updates} /> : <DevicesList list={list} updates={updates} />;
 }
 
 /** Counts down every second; kept separate so the device table is not re-rendered every second. */
 function CodePanel({ code }: { code: PairingCode }) {
   const now = useNow(1000);
   const left = Math.max(0, Math.round((code.expiresAt - now) / 1000));
-  const command = `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh -s -- --server ${hubOrigin()} --code ${code.code}`;
+  const command = pairCommand(code.code);
   return (
     <div className="space-y-3 rounded-xl border border-border bg-background p-4">
       {/* On a phone the time left goes under the code, rather than either breaking in two. */}
@@ -215,28 +85,12 @@ function CodePanel({ code }: { code: PairingCode }) {
   );
 }
 
-export function DevicesView() {
-  const { machines, connected } = useAppState();
+function DevicesList({ list, updates }: { list: DeviceList; updates: DeviceUpdates }) {
+  const { machines } = useAppState();
   const now = useNow();
-  // Undefined until first read: the list is not "none" before then, nor when reading it failed.
-  const [devices, setDevices] = useState<DeviceInfo[]>();
+  const { devices, error, setError, reload } = list;
   const [code, setCode] = useState<PairingCode>();
-  const [error, setError] = useState<string>();
   const [picked, setPicked] = useState<DeviceAction | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setDevices(await listDevices());
-      setError(undefined);
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }, []);
-
-  // Read again as working servers come and go, and as the page connects to the Gasho server again.
-  useEffect(() => {
-    void reload();
-  }, [reload, machines.length, connected]);
 
   const online = useMemo(() => new Set(machines.filter((m) => m.connected).map((m) => m.id)), [machines]);
 
@@ -344,7 +198,7 @@ export function DevicesView() {
         {code && <CodePanel code={code} />}
       </section>
 
-      <DaemonUpdates />
+      <DaemonUpdatesSection updates={updates} />
 
       {error && <p className="text-sm text-red-400">{error}</p>}
 
