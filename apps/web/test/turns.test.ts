@@ -1,9 +1,9 @@
 // The turns of the Beta feature session-paging (4rtofl/Gasho.Epic#312): how those told one by one join the list, which
-// entries a page has, and what it shows of them.
+// entries a page has, and what it shows of them; the skills used in a turn (skill-tags, 4rtofl/Gasho.Epic#322).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
-import { answerText, pageParts, turnEntries, withoutMarkLine, withTurn } from "../src/lib/turns.ts";
+import { answerText, findSkill, pageParts, skillCall, skillIndex, skillUses, turnEntries, withoutMarkLine, withTurn } from "../src/lib/turns.ts";
 
 const turn = (index: number, uuid: string, extra: Partial<TranscriptTurn> = {}): TranscriptTurn => ({ index, uuid, prompt: uuid, ...extra });
 
@@ -95,4 +95,41 @@ test("the line of the mark a heading was taken from is left out of the answer, a
   assert.equal(withoutMarkLine("✅ 完了: README を読みました\n\nこのフォルダーは試すためのものです。"), "このフォルダーは試すためのものです。");
   assert.equal(withoutMarkLine("**❓ 確認: PR を作りますか**\n本文"), "本文");
   assert.equal(withoutMarkLine("本文の ✅ は残す"), "本文の ✅ は残す");
+});
+
+test("a skill used is one listed: a plugin's by its name alone when only one ends so, a call cut short by its name; the calls after it are its own", () => {
+  const skills = skillIndex([{ name: "pr-draft" }, { name: "gasho:launch-gasho-session" }, { name: "a:same" }, { name: "b:same" }]);
+  assert.equal(findSkill(skills, "launch-gasho-session")?.name, "gasho:launch-gasho-session");
+  assert.equal(findSkill(skills, "same"), undefined);
+  assert.equal(findSkill(skills, "model"), undefined);
+  // An input longer than gasho-daemon's limit is cut.
+  assert.deepEqual(skillCall('{"skill":"pr-draft","args":"--repo Gasho.W'), { skill: "pr-draft", args: "" });
+
+  const use = (uuid: string, skill: string, isSidechain = false): TranscriptEntry => ({
+    uuid,
+    role: "assistant",
+    isSidechain,
+    blocks: [{ type: "tool_use", name: "Skill", input: JSON.stringify({ skill }) }],
+  });
+  const tool: TranscriptEntry = { uuid: "t", role: "assistant", blocks: [{ type: "tool_use", name: "Bash", input: "{}" }] };
+  const uses = skillUses(
+    [
+      { uuid: "m", role: "system", blocks: [{ type: "text", text: "/model opus" }] },
+      tool,
+      use("u1", "launch-gasho-session"),
+      tool,
+      // Not listed, and a subagent's: calls of the skill before.
+      use("u2", "unknown"),
+      use("u3", "pr-draft", true),
+      use("u4", "pr-draft"),
+    ],
+    skills,
+  );
+  assert.deepEqual(
+    uses.map((u) => [u.skill.name, u.by, u.tools]),
+    [
+      ["gasho:launch-gasho-session", "claude", 3],
+      ["pr-draft", "claude", 0],
+    ],
+  );
 });
