@@ -1,68 +1,75 @@
-// EasyUI's Animated Tabs (easyui.site/components/animated-tabs), its pill look: tabs in a rounded bar, the pill under
-// the chosen one gliding to the next, ← → Home End moving between them. Changed for Gasho: only the bar (the caller shows
-// what a tab chooses, in the panel `panel` names); a tab has a count beside its name, in the accent when `accent`.
+"use client";
+// EasyUI's Animated Tabs (easyui.site/components/animated-tabs): a row of tabs with a pill that slides to the one
+// picked. Changed for Gasho: it picks one value, a radio group whose items are radios (← → and Home / End move to
+// another and pick it, as they did), with no content under it and no glass variant, and its items wrap on a narrow
+// screen. `value` may be none of them: none is picked, and the first one takes the focus.
 import { motion } from "framer-motion";
 import { useId } from "react";
 import { motionTransitions } from "@/lib/motion-tokens";
 import { cn } from "@/lib/utils";
 
-export interface AnimatedTab<T extends string> {
-  id: T;
+export interface AnimatedTab {
+  id: string;
   label: string;
-  count?: number;
-  /** The count in the accent (when it is not 0). */
-  accent?: boolean;
 }
 
-export function AnimatedTabs<T extends string>({
+export function AnimatedTabs({
   tabs,
   value,
   onChange,
   label,
-  panel,
+  disabled = false,
+  className,
 }: {
-  tabs: AnimatedTab<T>[];
-  value: T;
-  onChange: (id: T) => void;
+  tabs: AnimatedTab[];
+  value: string | undefined;
+  onChange: (id: string) => void;
+  /** What is picked, for a screen reader. */
   label: string;
-  /** The id of the element that shows the chosen tab's content. */
-  panel: string;
+  disabled?: boolean;
+  className?: string;
 }) {
-  const id = useId();
-  const tabId = (t: T) => `${id}-${t}`;
+  const uid = useId();
+  const focusable = tabs.some((t) => t.id === value) ? value : tabs[0]?.id;
   return (
-    <div role="tablist" aria-label={label} className="flex shrink-0 items-center gap-0.5 self-start rounded-full border border-border bg-surface p-[3px] select-none">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      className={cn("flex max-w-full flex-wrap items-center gap-1 self-start rounded-xl border border-border bg-surface p-1 select-none", className)}
+    >
       {tabs.map((tab, i) => {
-        const on = tab.id === value;
+        const active = tab.id === value;
         return (
           <button
             key={tab.id}
-            id={tabId(tab.id)}
+            id={`${uid}-${tab.id}`}
             type="button"
-            role="tab"
-            aria-selected={on}
-            aria-controls={panel}
-            tabIndex={on ? 0 : -1}
-            onClick={() => onChange(tab.id)}
-            onKeyDown={(e) => {
-              const n = tabs.length;
-              const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : undefined;
-              const t = next === undefined ? undefined : tabs[next];
-              if (!t) return;
-              e.preventDefault();
-              onChange(t.id);
-              document.getElementById(tabId(t.id))?.focus();
+            role="radio"
+            aria-checked={active}
+            disabled={disabled}
+            tabIndex={tab.id === focusable ? 0 : -1}
+            onClick={() => !active && onChange(tab.id)}
+            onKeyDown={(event) => {
+              let next = i;
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (i + 1) % tabs.length;
+              else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (i - 1 + tabs.length) % tabs.length;
+              else if (event.key === "Home") next = 0;
+              else if (event.key === "End") next = tabs.length - 1;
+              else return;
+              event.preventDefault();
+              const to = tabs[next];
+              if (!to) return;
+              onChange(to.id);
+              document.getElementById(`${uid}-${to.id}`)?.focus();
             }}
             className={cn(
-              "relative flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
-              on ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              "relative flex h-8 cursor-pointer items-center rounded-lg px-3.5 text-sm font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+              active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {on && <motion.span layoutId={`${id}-pill`} transition={motionTransitions.springMorph} className="absolute inset-0 rounded-full bg-surface-raised" />}
-            <span className="relative flex items-center gap-1.5">
-              {tab.label}
-              {tab.count !== undefined && <span className={cn("text-xs tabular-nums", tab.accent && tab.count > 0 ? "text-emerald-400" : "text-muted-foreground")}>{tab.count}</span>}
-            </span>
+            {active && <motion.span layoutId={`${uid}-pill`} className="absolute inset-0 rounded-lg bg-primary" transition={motionTransitions.springMorph} />}
+            <span className="relative z-10">{tab.label}</span>
           </button>
         );
       })}

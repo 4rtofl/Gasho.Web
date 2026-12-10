@@ -11,7 +11,7 @@ import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { CatalogPlugin, MachineInfo, PluginCatalog, PluginCommand, PluginInfo, PluginPermission } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
-import { AnimatedTabs } from "@/components/ui/animated-tabs";
+import { AnimatedTabList } from "@/components/ui/animated-tab-list";
 import { IOSSearchBar } from "@/components/ui/ios-search-bar";
 import { PeekCard } from "@/components/ui/peek-card";
 import { SheetContent } from "@/components/ui/sheet";
@@ -199,11 +199,11 @@ export function PluginsGrid() {
             </button>
           )}
         </div>
-        <IOSSearchBar value={query} onChange={setQuery} placeholder="名前・できることで探す" className="w-full md:w-auto" />
+        <IOSSearchBar value={query} onChange={setQuery} placeholder="名前・できることで探す" className="h-10 md:w-[300px]" />
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <AnimatedTabs
+        <AnimatedTabList
           label="プラグインの一覧"
           panel={panel}
           value={tab}
