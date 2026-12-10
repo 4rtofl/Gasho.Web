@@ -527,8 +527,8 @@ test("別のブラウザーからこの端末を取り消すと、登録の画�
     await other.addCookies([await hub.browserCookie("e2e-other")]);
     const otherPage = await other.newPage();
     await otherPage.goto("/#/devices");
-    otherPage.once("dialog", (dialog) => void dialog.accept());
     await otherPage.getByRole("row").filter({ hasText: BROWSER }).getByRole("button", { name: "取り消す" }).click();
+    await otherPage.getByRole("alertdialog").getByRole("button", { name: "登録を取り消す" }).click();
     await expect(otherPage.getByRole("row").filter({ hasText: BROWSER })).toHaveCount(0);
   } finally {
     await other.close();

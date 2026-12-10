@@ -1,7 +1,9 @@
 import { Copy, KeyRound, Laptop, Monitor, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertDialog, Dialog } from "radix-ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { DeviceInfo, PairingCode } from "@gasho/protocol";
 import { DaemonUpdates } from "@/components/daemon-updates";
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import {
@@ -12,13 +14,173 @@ import {
   revokeDevice,
   unregisterThisBrowser,
 } from "@/lib/api";
+import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
 import { hubOrigin } from "@/lib/hub-url";
 import { becomeUnregistered, useAppState } from "@/lib/store";
+import { keepOpenWhileComposing } from "@/lib/text-input";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
 
 const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server" };
+
+/** A device, as it was when its button was pressed, and what to do with it. */
+interface DeviceAction {
+  action: "rename" | "revoke";
+  device: DeviceInfo;
+}
+
+/** Renaming a device. The Gasho server keeps the name: every browser shows the same. */
+function RenameDialog({ device, onRenamed, onClose }: { device: DeviceInfo; onRenamed: () => Promise<void>; onClose: () => void }) {
+  const back = useFocusBack();
+  const [name, setName] = useState(device.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  const blank = !name.trim();
+  const unchanged = name.trim() === device.name;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || blank || unchanged) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await renameDevice(device.id, name.trim());
+    } catch (err) {
+      setBusy(false);
+      setError(errorText(err));
+      return;
+    }
+    await onRenamed();
+    onClose();
+  };
+
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        // While waiting, the answer is still to come: the dialog stays to show it.
+        if (!open && !busy) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className={DIALOG_OVERLAY} />
+        <Dialog.Content
+          className={DIALOG_PANEL}
+          onEscapeKeyDown={keepOpenWhileComposing}
+          onOpenAutoFocus={(e) => {
+            back.opened();
+            e.preventDefault();
+            input.current?.focus();
+            input.current?.select();
+          }}
+          onCloseAutoFocus={back.closed}
+        >
+          <Dialog.Title className="text-base font-semibold tracking-tight">名前を変更</Dialog.Title>
+          <form onSubmit={submit}>
+            <Dialog.Description className="mt-2 text-sm text-muted-foreground">
+              {device.kind === "machine" ? "端末の一覧とサイドバーに出る名前を変えます。" : "端末の一覧に出る名前を変えます。"}
+              どのブラウザにも同じ名前が出ます。
+            </Dialog.Description>
+            <label className="mt-4 block space-y-1.5">
+              <span className="text-xs text-muted-foreground">名前</span>
+              <input
+                ref={input}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError(undefined);
+                }}
+                maxLength={60}
+                disabled={busy}
+                spellCheck={false}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60"
+              />
+            </label>
+            {error && (
+              <p role="alert" className="mt-2 text-sm text-red-400">
+                {error}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <Dialog.Close asChild>
+                <button type="button" disabled={busy} className={BUTTON_SECONDARY}>
+                  キャンセル
+                </button>
+              </Dialog.Close>
+              <button type="submit" disabled={busy || blank || unchanged} className={BUTTON_PRIMARY}>
+                {busy ? "変更しています…" : "変更する"}
+              </button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Revoking a device's registration. This browser's own is taken away by signing it out, which shows the pairing screen. */
+function RevokeDialog({ device, onRevoked, onClose }: { device: DeviceInfo; onRevoked: () => Promise<void>; onClose: () => void }) {
+  const back = useFocusBack();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const revoke = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (device.current) await unregisterThisBrowser();
+      else await revokeDevice(device.id);
+    } catch (e) {
+      setBusy(false);
+      setError(errorText(e));
+      return;
+    }
+    if (device.current) becomeUnregistered();
+    else await onRevoked();
+    onClose();
+  };
+
+  return (
+    <AlertDialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className={DIALOG_OVERLAY} />
+        <AlertDialog.Content className={DIALOG_PANEL} onOpenAutoFocus={back.opened} onCloseAutoFocus={back.closed}>
+          <AlertDialog.Title className="text-base font-semibold tracking-tight">
+            {device.current ? "このブラウザの登録を取り消しますか？" : `${KIND_LABEL[device.kind]}「${device.name}」の登録を取り消しますか？`}
+          </AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+            {device.current
+              ? `いま開いているこのブラウザ（「${device.name}」）です。取り消すと登録の画面に戻り、もう一度登録するまで使えません。`
+              : "取り消すと、もう一度登録するまで使えません。"}
+          </AlertDialog.Description>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex justify-end gap-2">
+            <AlertDialog.Cancel asChild>
+              <button type="button" disabled={busy} className={BUTTON_SECONDARY}>
+                キャンセル
+              </button>
+            </AlertDialog.Cancel>
+            {/* Not AlertDialog.Action, which would close the dialog before the answer comes. */}
+            <button type="button" onClick={() => void revoke()} disabled={busy} className={BUTTON_DANGER}>
+              {busy ? "取り消しています…" : "登録を取り消す"}
+            </button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
 
 /** Counts down every second; kept separate so the device table is not re-rendered every second. */
 function CodePanel({ code }: { code: PairingCode }) {
@@ -60,6 +222,7 @@ export function DevicesView() {
   const [devices, setDevices] = useState<DeviceInfo[]>();
   const [code, setCode] = useState<PairingCode>();
   const [error, setError] = useState<string>();
+  const [picked, setPicked] = useState<DeviceAction | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -76,15 +239,6 @@ export function DevicesView() {
   }, [reload, machines.length, connected]);
 
   const online = useMemo(() => new Set(machines.filter((m) => m.connected).map((m) => m.id)), [machines]);
-
-  const act = async (fn: () => Promise<unknown>) => {
-    try {
-      await fn();
-      await reload();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
 
   const columns = useMemo<DataTableColumn<DeviceInfo>[]>(
     () => [
@@ -135,22 +289,14 @@ export function DevicesView() {
             <button
               type="button"
               className="rounded-md border border-border px-2 py-1 text-xs hover:border-border-hover"
-              onClick={() => {
-                const name = window.prompt("新しい名前", d.name)?.trim();
-                if (name && name !== d.name) void act(() => renameDevice(d.id, name));
-              }}
+              onClick={() => setPicked({ action: "rename", device: d })}
             >
               名前を変更
             </button>
             <button
               type="button"
               className="rounded-md border border-red-500/40 px-2 py-1 text-xs text-red-400 hover:border-red-500"
-              onClick={() => {
-                const what = d.current ? "このブラウザ" : `「${d.name}」`;
-                if (!window.confirm(`${what}の登録を取り消しますか？取り消すと、もう一度登録するまで使えません。`)) return;
-                if (d.current) void unregisterThisBrowser().then(becomeUnregistered, (e) => setError(errorText(e)));
-                else void act(() => revokeDevice(d.id));
-              }}
+              onClick={() => setPicked({ action: "revoke", device: d })}
             >
               取り消す
             </button>
@@ -215,6 +361,13 @@ export function DevicesView() {
         />
       ) : (
         !error && <p className="text-sm text-neutral-500">読み込み中…</p>
+      )}
+
+      {picked?.action === "rename" && (
+        <RenameDialog key={`rename/${picked.device.id}`} device={picked.device} onRenamed={reload} onClose={() => setPicked(null)} />
+      )}
+      {picked?.action === "revoke" && (
+        <RevokeDialog key={`revoke/${picked.device.id}`} device={picked.device} onRevoked={reload} onClose={() => setPicked(null)} />
       )}
     </div>
   );
