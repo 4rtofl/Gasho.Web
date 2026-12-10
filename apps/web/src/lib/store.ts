@@ -28,9 +28,10 @@ import type {
   SessionCommand,
   SessionInfo,
   SessionModel,
+  TranscriptTurn,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
-import { BETA_FEATURES, betaEnabled } from "./beta";
+import { BETA_FEATURES, betaEnabled, SESSION_PAGING } from "./beta";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageWebVersion } from "./hub-url.ts";
@@ -41,6 +42,7 @@ import { type AutoReload, onOutOfDate, outOfDate } from "./server-update";
 import { forgetStarting, movedSession, readableWorktrees, rememberStarting, unreadOfSession } from "./sessions";
 import { mergeTokenDays } from "./token-days.ts";
 import { type LoadedEntry, readableEntries, sameEntry, takePage } from "./transcript-page";
+import { withTurn } from "./turns";
 
 /** Close code the Gasho server uses when this browser is not (or no longer) registered. */
 const CLOSE_UNAUTHORIZED = 4401;
@@ -52,6 +54,13 @@ export interface TranscriptState {
   total: number;
   loading: boolean;
   error?: string;
+  /**
+   * All the turns of the conversation, oldest first (the Beta feature session-paging): from the latest page read with
+   * them, and each one told since (transcript.turn).
+   */
+  turns?: TranscriptTurn[];
+  /** The latest page was asked for with the turns: a conversation that comes without them has none (a Codex session's). */
+  askedTurns?: boolean;
 }
 
 /** The branch graph of a session's repository. */
@@ -141,6 +150,8 @@ export interface State {
 }
 
 const PAGE_SIZE = 80;
+/** The most entries the Gasho server reads at a time. */
+const MAX_PAGE_SIZE = 500;
 const MAX_EVENTS = 300;
 /** As many as the Gasho server sends at most (RecentOperations, SentTimes of its store). */
 export const MAX_OPERATIONS = 2000;
@@ -866,11 +877,20 @@ function handle(m: HubToClient): void {
     case "transcript.page": {
       const key = transcriptKey(m.machine, m.sessionId);
       const cur = state.transcripts[key];
+      const kept = { ...((m.turns ?? cur?.turns) ? { turns: m.turns ?? cur?.turns } : {}), ...(cur?.askedTurns ? { askedTurns: true } : {}) };
       if (m.error) {
-        setTranscript(key, { entries: cur?.entries ?? [], start: cur?.start ?? 0, total: cur?.total ?? 0, loading: false, error: m.error });
+        setTranscript(key, { entries: cur?.entries ?? [], start: cur?.start ?? 0, total: cur?.total ?? 0, loading: false, error: m.error, ...kept });
         break;
       }
-      setTranscript(key, takePage(cur, { ...m, entries: readableEntries(m.entries) }));
+      setTranscript(key, { ...takePage(cur, { ...m, entries: readableEntries(m.entries) }), ...kept });
+      break;
+    }
+    case "transcript.turn": {
+      const key = transcriptKey(m.machine, m.sessionId);
+      const cur = state.transcripts[key];
+      // Turns come with the first page read with them: one told before belongs to it.
+      if (!cur?.turns) break;
+      setTranscript(key, { ...cur, turns: withTurn(cur.turns, m.turn) });
       break;
     }
     case "transcript.append": {
@@ -989,16 +1009,20 @@ export async function saveFile(
   return r;
 }
 
-function requestPage(machine: string, sessionId: string, before: number | undefined): void {
+function requestPage(machine: string, sessionId: string, before: number | undefined, limit = PAGE_SIZE): void {
   const key = transcriptKey(machine, sessionId);
   const cur = state.transcripts[key];
+  // The pages of session-paging list all the turns: the latest page brings them (older pages have them already).
+  const turns = before === undefined && betaEnabled(state.beta, SESSION_PAGING);
   setTranscript(key, {
     entries: cur?.entries ?? [],
     start: cur?.start ?? 0,
     total: cur?.total ?? 0,
     loading: true,
+    ...(cur?.turns ? { turns: cur.turns } : {}),
+    ...(turns || cur?.askedTurns ? { askedTurns: true } : {}),
   });
-  send({ type: "transcript.get", machine, sessionId, before, limit: PAGE_SIZE });
+  send({ type: "transcript.get", machine, sessionId, before, limit, ...(turns ? { turns } : {}) });
 }
 
 /**
@@ -1054,12 +1078,16 @@ export function showTranscript(machine: string, sessionId: string): () => void {
 }
 
 /** Loads the latest page, or the page before what is loaded when `older` is true. */
-export function loadTranscript(machine: string, sessionId: string, older = false): void {
+/**
+ * `older`: reads the page before what is loaded. `from`: with it, reads back to this entry at once (as far as the Gasho
+ * server reads at a time): a page of session-paging far back.
+ */
+export function loadTranscript(machine: string, sessionId: string, older = false, from?: number): void {
   const cur = state.transcripts[transcriptKey(machine, sessionId)];
   if (cur?.loading) return;
   if (older) {
     if (!cur || cur.start === 0) return;
-    requestPage(machine, sessionId, cur.start);
+    requestPage(machine, sessionId, cur.start, from === undefined ? PAGE_SIZE : Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, cur.start - from)));
   } else {
     requestPage(machine, sessionId, undefined);
   }

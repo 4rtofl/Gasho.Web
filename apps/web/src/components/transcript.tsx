@@ -523,6 +523,59 @@ function RowView({ item }: { item: TranscriptItem }) {
   );
 }
 
+/**
+ * Entries of the conversation as the conversation shows them, for the pages of the Beta feature session-paging (see
+ * SessionPages): tool calls in a row put together, a shell command with what it printed. `start`: the index of
+ * entries[0]. `working`: the session is at its work (a call without its result shows as running).
+ */
+export function TranscriptEntries({
+  entries,
+  start,
+  working = false,
+  source,
+}: {
+  entries: readonly LoadedEntry[];
+  start: number;
+  working?: boolean;
+  source?: MediaSource;
+}) {
+  const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
+  const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
+  return (
+    <SentFilesSource.Provider value={source}>
+      <ToolResults.Provider value={toolResults}>
+        <Rows items={items} />
+      </ToolResults.Provider>
+    </SentFilesSource.Provider>
+  );
+}
+
+/**
+ * The texts of one of Claude's entries, as an answer the plugins' parts can be shown by (P22). `first`: what the first
+ * text shows in place of itself (its mark line taken away).
+ */
+export function AnswerText({ entry, first }: { entry: LoadedEntry; first?: (text: string) => string }) {
+  const at = entry.blocks.findIndex((b) => b.type === "text");
+  return (
+    <>
+      {entry.blocks.map((b, i) =>
+        b.type !== "text" ? null : <BlockView key={i} block={i === at && first ? { ...b, text: first(b.text) } : b} markdown="claude" />,
+      )}
+    </>
+  );
+}
+
+/** What the person sent: their text, with the files sent from Gasho as chips. */
+export function SentText({ entry }: { entry: LoadedEntry }) {
+  return (
+    <>
+      {entry.blocks.map((b, i) => (
+        <BlockView key={i} block={b} markdown="user" />
+      ))}
+    </>
+  );
+}
+
 /** A short conversation drawn as the session screen draws one, with its text at `textSize` px: the settings screen's sample. */
 export function TranscriptSample({ entries, textSize }: { entries: readonly TranscriptEntry[]; textSize: number }) {
   const toolResults = useMemo(() => toolResultsOf(entries), [entries]);

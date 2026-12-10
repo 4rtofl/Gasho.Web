@@ -8,7 +8,10 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["settings-sidebar"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "settings-sidebar"];
+
+/** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
+export const SESSION_PAGING = "session-paging";
 
 /** The settings screen as the categories in the sidebar and the content of the one picked (4rtofl/Gasho.Epic#320). */
 export const SETTINGS_SIDEBAR = "settings-sidebar";
