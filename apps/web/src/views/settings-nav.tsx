@@ -3,8 +3,9 @@
 // (SettingsSidebar, which App draws in place of its sidebar), with 「戻る」 at its top and 「設定を探す」 under it, and the
 // screen shows the content of the one picked. On a phone the screen lists them first, and a category's content goes
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
-// sections when they are kept in different places. The plugins' settings are on the plugins screen.
-import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, SquareTerminal, Type, type LucideIcon } from "lucide-react";
+// sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
+// each as on the screen of one page, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
+import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, SquareTerminal, Type, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
@@ -20,10 +21,11 @@ import { AGENT_NAME, adjustsEffort } from "@/lib/agents";
 import { useChatTextSize } from "@/lib/chat-text";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useSubscriptionEndpoint } from "@/lib/push";
-import { go, useRoute } from "@/lib/route";
+import { go, useRoute, type Route } from "@/lib/route";
 import { CATEGORY_WORDS, matchesQuery, useSettingsQuery, type SettingsCategoryId } from "@/lib/settings-categories";
 import { OWN_BUILD, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { PluginSettingsSections, usePluginsWithSettings } from "@/plugins/parts";
 import {
   ChatTextSection,
   HomeNotificationsSection,
@@ -46,6 +48,8 @@ export interface SettingsCategory {
   tag?: string;
   /** Where its settings are kept, beside its heading; none when its sections are kept in different places. */
   scope?: SettingsScope;
+  /** What else it is found by in 「設定を探す」, besides its settings' names (CATEGORY_WORDS): the plugins' names and settings. */
+  words?: string;
 }
 
 /** The heading over the agents' categories, while nothing is searched for. */
@@ -68,6 +72,7 @@ export function useSettingsCategories(): SettingsCategory[] {
   const codex = useAgentDefaults("codex");
   const antigravity = useAgentDefaults("antigravity");
   const headings = server?.headings;
+  const plugins = usePluginsWithSettings();
   const tag = (a: AgentKind) => (agent.current === a ? "既定" : undefined);
   const agentRow = (id: "codex" | "antigravity", d: typeof codex, icon: LucideIcon, tile: string): SettingsCategory[] =>
     d.shown
@@ -108,30 +113,47 @@ export function useSettingsCategories(): SettingsCategory[] {
     ...(headings
       ? [{ id: "sidebar" as const, name: "サイドバー", icon: PanelLeft, tile: "bg-violet-600", value: `worktree の見出し ${headings.length === 0 ? "なし" : `${headings.length} 個`}`, scope: "server" as const }]
       : []),
+    ...(plugins.length > 0
+      ? [
+          {
+            id: "plugins" as const,
+            name: "プラグイン",
+            icon: Puzzle,
+            tile: "bg-fuchsia-700",
+            value: plugins.map((p) => p.manifest.name).join("・"),
+            words: plugins.flatMap((p) => [p.manifest.name, ...Object.values(p.manifest.settings ?? {}).map((s) => s.label)]).join(" "),
+          },
+        ]
+      : []),
     { id: "about", name: "バージョン", icon: Info, tile: "bg-neutral-600", value: `画面 ${OWN_BUILD}` },
   ];
 }
 
 /** The categories found by what is typed in 「設定を探す」: by their names, what they are set to, and their settings' names. */
 export function searchCategories(categories: SettingsCategory[], query: string): SettingsCategory[] {
-  return categories.filter((c) => matchesQuery(query, [c.name, c.value, CATEGORY_WORDS[c.id]]));
+  return categories.filter((c) => matchesQuery(query, [c.name, c.value, CATEGORY_WORDS[c.id], c.words ?? ""]));
+}
+
+/** The groups the categories are listed in, apart; the agents' under a heading of their own. */
+const GROUPS: { title?: string; ids: readonly SettingsCategoryId[] }[] = [
+  { ids: ["display", "notify"] },
+  { title: AGENTS_HEADING, ids: AGENTS },
+  { ids: ["sidebar", "plugins"] },
+  { ids: ["about"] },
+];
+
+/** The categories in the groups they are listed in. One group while searched for. */
+export function groupCategories(found: SettingsCategory[], searching: boolean): { title?: string; categories: SettingsCategory[] }[] {
+  if (searching) return [{ categories: found }];
+  return GROUPS.map((g) => ({ title: g.title, categories: found.filter((c) => g.ids.includes(c.id)) })).filter((g) => g.categories.length > 0);
 }
 
 /**
- * The categories in the groups they are listed in: the agents under a heading of their own, and the versions last. One
- * group while searched for.
+ * The category a settings route shows: the one asked for when it is shown (「プラグイン」 for a plugin's section), or, on a
+ * computer, the first.
  */
-export function groupCategories(found: SettingsCategory[], searching: boolean): { title?: string; categories: SettingsCategory[] }[] {
-  if (searching) return [{ categories: found }];
-  return [
-    { categories: found.filter((c) => !AGENTS.includes(c.id) && c.id !== "about") },
-    { title: AGENTS_HEADING, categories: found.filter((c) => AGENTS.includes(c.id)) },
-    { categories: found.filter((c) => c.id === "about") },
-  ].filter((g) => g.categories.length > 0);
-}
-
-/** The category a settings route shows: the one asked for when it is shown, or, on a computer, the first. */
-export function shownCategory(categories: SettingsCategory[], asked: string | undefined, desktop: boolean): SettingsCategory | undefined {
+export function shownCategory(categories: SettingsCategory[], route: Route, desktop: boolean): SettingsCategory | undefined {
+  const asked = route.name === "settings" ? (route.category ?? (route.plugin ? "plugins" : undefined)) : undefined;
   return categories.find((c) => c.id === asked) ?? (desktop ? categories[0] : undefined);
 }
 
@@ -166,7 +188,7 @@ export function SettingsSidebar({
     ...(c.tag ? { badge: c.tag } : {}),
   });
   const sections: SidebarSection[] = groupCategories(found, query.trim() !== "").map((g) => ({ title: g.title, items: g.categories.map(item) }));
-  const shown = shownCategory(categories, route.name === "settings" ? route.category : undefined, true);
+  const shown = shownCategory(categories, route, true);
   return (
     <Sidebar
       sections={sections}
@@ -212,7 +234,7 @@ export function SettingsNavView() {
   const route = useRoute();
   const desktop = useMediaQuery(DESKTOP);
   const categories = useSettingsCategories();
-  const shown = shownCategory(categories, route.name === "settings" ? route.category : undefined, desktop);
+  const shown = shownCategory(categories, route, desktop);
   if (!shown) return <CategoryList categories={categories} />;
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5 p-4 md:px-8 md:py-10">
@@ -255,6 +277,8 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
       return <AgentDefaults agent={id} />;
     case "sidebar":
       return <HeadingSettingsSection />;
+    case "plugins":
+      return <PluginSettingsSections />;
     case "about":
       return (
         <>

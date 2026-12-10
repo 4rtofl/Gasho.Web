@@ -3,11 +3,10 @@
 // while the plugin is enabled), and why it cannot be used when it cannot; and the plugins of GashoPlugins (its catalog,
 // P10), listed by genre, to add, update and remove. Every change goes live at once (hot reload). Plugins being
 // developed are linked with the Gasho server's command instead (npm run hub:plugin -- add --link), and are never
-// updated from the catalog. With the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320), an enabled plugin's settings
-// open in its card (#/plugins/p/<plugin>), not on the settings screen.
+// updated from the catalog.
 import { ArrowUpCircle, LoaderCircle, Palette, Plus, Puzzle, RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { AlertDialog, Dialog } from "radix-ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { CatalogPlugin, MachineInfo, PluginCatalog, PluginDaemonState, PluginInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +17,11 @@ import { relativeTime } from "@/lib/format";
 import { ABSORBED_NOTE, isAbsorbed } from "@/lib/absorbed-plugins";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { byGenre, genreName, genreOf } from "@/lib/plugin-genres";
-import { SETTINGS_SIDEBAR } from "@/lib/beta";
-import { go, useRoute } from "@/lib/route";
-import { requestCatalog, sendPluginCommand, useAppState, useBetaFeature } from "@/lib/store";
+import { go } from "@/lib/route";
+import { requestCatalog, sendPluginCommand, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { hasPluginSettings, PluginSettings } from "@/plugins/parts";
-import { apiSupported, usePluginRegistry, type PluginPart } from "@/plugins/registry";
+import { apiSupported, usePluginRegistry } from "@/plugins/registry";
 import { useSessionListMode } from "@/plugins/session-list";
 import { enabledThemes } from "@/plugins/theme";
 
@@ -127,7 +124,6 @@ export function PluginsView() {
               <PluginCard
                 key={info.id}
                 info={info}
-                part={parts.find((p) => p.info.id === info.id)}
                 machines={machines}
                 genre={genreName(catalog, genreOf(info, catalog))}
                 loadError={errors[info.id]}
@@ -236,7 +232,6 @@ function CatalogStatus({ catalog }: { catalog: PluginCatalog | undefined }) {
 
 function PluginCard({
   info,
-  part,
   machines,
   genre,
   loadError,
@@ -251,8 +246,6 @@ function PluginCard({
   onRemove,
 }: {
   info: PluginInfo;
-  /** Its web part, loaded. */
-  part: PluginPart | undefined;
   machines: MachineInfo[];
   /** The name of its genre (from the catalog). */
   genre?: string;
@@ -280,17 +273,7 @@ function PluginCard({
   const [busy, setBusy] = useState<"change" | "update">();
   const [error, setError] = useState<string>();
   const m = info.manifest;
-  const settingsHere = useBetaFeature(SETTINGS_SIDEBAR);
-  const hasSettings = settingsHere ? hasPluginSettings(info, part) : Object.keys(m.settings ?? {}).length > 0;
-  const route = useRoute();
-  const settingsOpen = settingsHere && info.enabled && route.name === "plugins" && route.plugin === info.id;
-  // Opened from a link (or a reload there), the card comes into view.
-  const card = useRef<HTMLLIElement>(null);
-  const openedHere = useRef(false);
-  useEffect(() => {
-    if (settingsOpen && !openedHere.current) card.current?.scrollIntoView({ block: "start" });
-    openedHere.current = false;
-  }, [settingsOpen]);
+  const hasSettings = Object.keys(m.settings ?? {}).length > 0;
   const run = async (cmd: Parameters<typeof sendPluginCommand>[0], what: "change" | "update" = "change") => {
     if (what === "update") onUpdated();
     setBusy(what);
@@ -305,7 +288,7 @@ function PluginCard({
   const state = busy ?? (updating ? "update" : undefined);
   return (
     // A long URL or path with no space or hyphen (in a description or an error) breaks where it reaches the edge.
-    <li ref={card} className="scroll-mt-4 space-y-3 rounded-2xl border border-border bg-surface/40 p-4 break-words" aria-current={updating || undefined}>
+    <li className="space-y-3 rounded-2xl border border-border bg-surface/40 p-4 break-words" aria-current={updating || undefined}>
       {/* The switch and the buttons stay at the top right, below the text only on a phone. */}
       <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="min-w-0 sm:flex-1">
@@ -346,13 +329,8 @@ function PluginCard({
           {hasSettings && info.enabled && (
             <button
               type="button"
-              className={cn(BUTTON, settingsOpen && "border-border-hover bg-surface")}
-              aria-expanded={settingsHere ? settingsOpen : undefined}
-              onClick={() => {
-                if (!settingsHere) return go({ name: "settings", plugin: info.id });
-                openedHere.current = true;
-                go(settingsOpen ? { name: "plugins" } : { name: "plugins", plugin: info.id }, { replace: true });
-              }}
+              className={BUTTON}
+              onClick={() => go({ name: "settings", plugin: info.id })}
             >
               <Settings2 className="size-3.5" />
               設定
@@ -378,11 +356,6 @@ function PluginCard({
       {permissionsText(m.permissions) && <p className="text-xs text-muted-foreground">{permissionsText(m.permissions)}</p>}
       {/* Disabled, it runs nowhere: every working server would only say so. */}
       {m.daemon && info.enabled && <DaemonStates info={info} machines={machines} />}
-      {settingsOpen && hasSettings && (
-        <section aria-label={`${m.name} の設定`} className="space-y-4 rounded-xl border border-border bg-background p-4">
-          <PluginSettings info={info} part={part} />
-        </section>
-      )}
     </li>
   );
 }

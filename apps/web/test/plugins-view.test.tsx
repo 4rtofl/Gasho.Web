@@ -1,9 +1,7 @@
 // The plugins screen (views/plugins.tsx): what is installed and what GashoPlugins offers.
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { PluginInfo } from "@gasho/protocol";
-import { SETTINGS_SIDEBAR } from "@/lib/beta";
 import { PluginsView } from "@/views/plugins";
 import { connectHub } from "./hub";
 
@@ -43,32 +41,4 @@ test("the card of a plugin Gasho took in asks for it to be removed", async () =>
   expect(noted("Better WorktreeList")).toBe(true);
   expect(noted("Pondering")).toBe(true);
   expect(noted("メモ")).toBe(false);
-});
-
-test("with the Beta feature settings-sidebar, a plugin's 「設定」 opens its settings in its card, and closes them", async () => {
-  const user = userEvent.setup();
-  location.hash = "#/plugins";
-  const notes: PluginInfo = {
-    id: "notes",
-    manifest: { id: "notes", name: "メモ", version: "1.0.0", api: "1.8", settings: { shown: { label: "表示する", scope: "server", type: "boolean", default: false } } },
-    dev: false,
-    enabled: true,
-    values: { shown: true },
-    shared: {},
-  };
-  const feature = { id: SETTINGS_SIDEBAR, name: "設定", description: "", epic: "4rtofl/Gasho.Epic#320", status: "trial" as const, default: true, requires: {}, on: true, chosen: false, enabled: true, missing: [] };
-  const hub = await connectHub({ plugins: [notes], beta: { channel: "beta", features: [feature], concluded: [] } });
-  render(<PluginsView />);
-  const open = screen.getByRole("button", { name: "設定" });
-  expect(open.getAttribute("aria-expanded")).toBe("false");
-
-  await user.click(open);
-  expect(location.hash).toBe("#/plugins/p/notes");
-  const settings = screen.getByRole("region", { name: "メモ の設定" });
-  await user.click(within(settings).getByRole("checkbox", { name: "表示する" }));
-  expect(hub.sent.at(-1)).toMatchObject({ type: "plugin.setting", plugin: "notes", key: "shown", value: false });
-
-  await user.click(open);
-  expect(location.hash).toBe("#/plugins");
-  expect(screen.queryByRole("region", { name: "メモ の設定" })).toBeNull();
 });

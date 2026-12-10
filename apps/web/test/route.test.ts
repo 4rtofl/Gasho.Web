@@ -29,7 +29,6 @@ test("routes survive a round trip through the URL, including a session's panel a
 test("plugins' pages, panels and worktree screens keep their params in the query, sorted, and a bad plugin id goes home", () => {
   const routes: Route[] = [
     { name: "plugins" },
-    { name: "plugins", plugin: "github-review" },
     { name: "plugin", plugin: "kanban", page: "board", params: {} },
     { name: "plugin", plugin: "kanban", page: "board", params: { view: "すべて", q: "a&b=c" } },
     { name: "plugin", plugin: "github-review", page: "review", params: {}, panel: { id: "pr", params: {} } },
@@ -106,7 +105,6 @@ test("a panel opened or closed, or a section scrolled to, stays on the page; ano
   assert.notEqual(pageOf({ ...page, params: { repo: "b" } }), pageOf(page));
   assert.equal(pageOf({ name: "devices", section: "updates" }), pageOf({ name: "devices" }));
   assert.notEqual(pageOf({ name: "settings" }), pageOf({ name: "plugins" }));
-  assert.equal(pageOf({ name: "plugins", plugin: "notes" }), pageOf({ name: "plugins" }));
   assert.notEqual(pageOf({ name: "settings", category: "notify" }), pageOf({ name: "settings", category: "display" }));
 });
 

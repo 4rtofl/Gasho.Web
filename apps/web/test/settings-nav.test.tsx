@@ -3,7 +3,7 @@
 // the first screen. Off, the screen of one page stays.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaInfo, ServerInfo } from "@gasho/protocol";
+import type { BetaInfo, PluginInfo, ServerInfo } from "@gasho/protocol";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { SETTINGS_SIDEBAR } from "@/lib/beta";
@@ -48,6 +48,7 @@ const row = (name: string) => within(sidebar()).getByRole("button", { name: new 
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   setSettingsQuery("");
 });
 
@@ -160,13 +161,40 @@ test("on a phone the categories are the first screen: a row opens its content, a
   expect(screen.getByRole("navigation", { name: "設定の分類" })).toBeTruthy();
 });
 
-test("a plugin's settings opened on the settings screen go to the plugins screen; Off, the screen of one page stays", async () => {
-  location.hash = "#/settings/p/notes";
-  const { unmount } = render(<App />);
-  await connectHub({ server: server(), beta: beta(true) });
-  expect(location.hash).toBe("#/plugins/p/notes");
-  unmount();
+const notes: PluginInfo = {
+  id: "notes",
+  manifest: { id: "notes", name: "メモ", version: "1.0.0", api: "1.8", settings: { shown: { label: "表示する", scope: "server", type: "boolean", default: false } } },
+  dev: false,
+  enabled: true,
+  values: { shown: true },
+  shared: {},
+};
 
+test("the plugins' settings are in 「プラグイン」: a plugin's 「設定」 on the plugins screen opens its section there, and its settings find it", async () => {
+  const user = userEvent.setup();
+  const scrolled: Element[] = [];
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+    scrolled.push(this);
+  });
+  location.hash = "#/plugins";
+  render(<App />);
+  const hub = await connectHub({ server: server(), beta: beta(true), plugins: [notes] });
+
+  await user.click(within(screen.getByRole("main")).getByRole("button", { name: "設定" }));
+  expect(location.hash).toBe("#/settings/p/notes");
+  expect(row("プラグイン").getAttribute("aria-current")).toBe("page");
+  expect(row("プラグイン").textContent).toContain("メモ");
+  expect(screen.getByRole("heading", { level: 1, name: "プラグイン" })).toBeTruthy();
+  const section = screen.getByRole("region", { name: "メモ" });
+  expect(scrolled).toContain(section);
+  await user.click(within(section).getByRole("checkbox", { name: "表示する" }));
+  expect(hub.sent.at(-1)).toMatchObject({ type: "plugin.setting", plugin: "notes", key: "shown", value: false });
+
+  await user.type(screen.getByRole("searchbox", { name: "設定を探す" }), "表示する");
+  expect(within(sidebar()).getAllByRole("button", { name: /^(表示|通知|Claude Code|Codex|サイドバー|プラグイン|バージョン)/ })).toEqual([row("プラグイン")]);
+});
+
+test("Off, the screen of one page stays", async () => {
   location.hash = "#/settings";
   render(<App />);
   await connectHub({ server: server(), beta: beta(false) });

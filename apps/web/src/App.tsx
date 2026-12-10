@@ -419,10 +419,6 @@ export function App() {
     openedFrom.current = route;
     setSettingsQuery("");
   }, [route]);
-  // There, a plugin's settings are on the plugins screen: a link to them on the settings screen goes there.
-  useEffect(() => {
-    if (settingsSidebar && route.name === "settings" && route.plugin) go({ name: "plugins", plugin: route.plugin }, { replace: true });
-  }, [settingsSidebar, route]);
 
   if (auth === "checking") return <Centered>読み込み中…</Centered>;
   if (auth === "unreachable") return <Centered>Gasho サーバーにつながりません。再試行しています…</Centered>;
