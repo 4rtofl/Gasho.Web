@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
-import { modelLabel, promptText, replyBody, replyCalls, replyMarkdown, replySegments, replyStatus } from "../src/lib/reply-turns.ts";
+import { activityBody, modelLabel, pageSteps, promptText, replyBody, replyCalls, replyMarkdown, replySegments, replyStatus, replySteps } from "../src/lib/reply-turns.ts";
 import { transcriptItems } from "../src/lib/transcript-items.ts";
 
 let n = 0;
@@ -14,7 +14,7 @@ const entry = (role: TranscriptEntry["role"], blocks: TranscriptBlock[], extra: 
   ...extra,
 });
 const said = (role: TranscriptEntry["role"], text: string, extra: Partial<TranscriptEntry> = {}) => entry(role, [{ type: "text", text }], extra);
-const call = (id: string): TranscriptBlock => ({ type: "tool_use", id, name: "Bash", input: "{}" });
+const call = (id: string, name = "Bash"): TranscriptBlock => ({ type: "tool_use", id, name, input: "{}" });
 const result = (id: string) => entry("user", [{ type: "tool_result", toolUseId: id, content: "ok", isError: false }]);
 
 const itemsOf = (entries: TranscriptEntry[]) => {
@@ -91,4 +91,39 @@ test("the model is named as Claude Code names it, without (default)", () => {
   assert.equal(modelLabel("Sonnet 5.5 (default)"), "Sonnet 5.5");
   assert.equal(modelLabel(undefined), undefined);
   assert.equal(promptText(entry("user", [{ type: "image" } as TranscriptBlock])), undefined);
+});
+
+const stepNames = (steps: ReturnType<typeof replySteps>) => steps.map((s) => (s.kind === "call" ? s.call.id : s.text));
+
+test("a card's activity holds Claude's own calls and what it said before the last of them; the body keeps the answer after it", () => {
+  const entries = [
+    said("assistant", "見ます。"),
+    entry("assistant", [call("a")]),
+    result("a"),
+    entry("assistant", [call("b"), call("c")]),
+    entry("assistant", [{ type: "text", text: "途中です。" }, call("d", "Skill")]),
+    entry("assistant", [call("e")], { isSidechain: true }),
+    said("assistant", "サブエージェントの文", { isSidechain: true }),
+    entry("assistant", [{ type: "text", text: "画像です。" }, { type: "image" }]),
+    said("user", "割り込みの追加", { queued: true }),
+    said("assistant", "終わりました。"),
+  ];
+  const items = itemsOf(entries);
+  // Oldest first; a subagent's calls and texts are not Claude's own steps.
+  assert.deepEqual(stepNames(replySteps(items)), ["見ます。", "a", "b", "c", "途中です。", "d"]);
+  // The body: the subagent's rows, an entry with an image (its text is a step too), the message taken in, the answer.
+  assert.deepEqual(
+    activityBody(items).map((i) => (i.kind === "entry" ? i.entry.blocks.map((b) => (b.type === "text" ? b.text : b.type)).join("+") : i.kind)),
+    ["tool_use", "サブエージェントの文", "画像です。+image", "割り込みの追加", "終わりました。"],
+  );
+  // A turn with no tool call keeps all its texts in its body, and has no step.
+  const plain = itemsOf([said("assistant", "はい。"), said("assistant", "以上です。")]);
+  assert.deepEqual(replySteps(plain), []);
+  assert.equal(activityBody(plain).length, 2);
+});
+
+test("a page's steps are its entries' own calls and texts; while Claude works, the texts after the last call too", () => {
+  const entries = [said("assistant", "調べます。"), entry("assistant", [call("a")]), result("a"), said("assistant", "答えです。")];
+  assert.deepEqual(stepNames(pageSteps(entries)), ["調べます。", "a"]);
+  assert.deepEqual(stepNames(pageSteps(entries, true)), ["調べます。", "a", "答えです。"]);
 });

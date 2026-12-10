@@ -1,6 +1,7 @@
 // What a plugin adds to Gasho's screen (docs/plugins.md): the sidebar's item and badge (P1), a page (P2), the session
 // header's items (P3), a panel (P4), a home tile (P6), the end of the conversation (P13), the line under the chat box
-// (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23); what shows when the
+// (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23), the bottom of the latest
+// reply's card (P24, with the Beta feature ai-response-cards); what shows when the
 // plugin is not there, disabled, or cannot be loaded; a part that throws while it is drawn; and a page in a window of
 // its own (4rtofl/Gasho.Epic#316). The plugin is e2e/plugins/e2e-parts, linked before the Gasho server starts.
 import type { BrowserContext } from "@playwright/test";
@@ -310,10 +311,15 @@ test.describe("使えないとき", () => {
  * window (plugin-page-popout) is enabled, or not: whether gasho-hub has it, and the version of the screen it needs, are
  * gasho-hub's to test (4rtofl/Gasho.Hub#129).
  */
-async function popoutFeature(context: BrowserContext, enabled: boolean): Promise<void> {
+function popoutFeature(context: BrowserContext, enabled: boolean): Promise<void> {
+  return betaFeature(context, "plugin-page-popout", enabled);
+}
+
+/** Tells every page of the context that the Beta feature `id` is enabled, or not, in place of what gasho-hub tells. */
+async function betaFeature(context: BrowserContext, id: string, enabled: boolean): Promise<void> {
   const feature: BetaFeature = {
-    id: "plugin-page-popout",
-    name: "プラグインのページを別ウィンドウで開く",
+    id,
+    name: id,
     description: "",
     epic: "4rtofl/Gasho.Epic#316",
     status: "trial",
@@ -400,5 +406,34 @@ test.describe("別ウィンドウ", () => {
     await page.goto("/#/p/e2e-parts/notes");
     await expect(page.getByRole("main").getByText("ページの引数 なし")).toBeVisible();
     await expect(page.getByRole("button", { name: "別ウィンドウで開く" })).toHaveCount(0);
+  });
+});
+
+test.describe("返答のカードの下端", () => {
+  test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
+
+  test("ai-response-cards が On なら、最新の返答のカードの下端に部品を出し、プラグインは場所があると知る", async ({ page, hub, context }) => {
+    const d = await machine(hub);
+    await betaFeature(context, "ai-response-cards", true);
+    await page.goto(sessionUrl(d));
+    const main = page.getByRole("main");
+    const card = main.getByRole("article", { name: "AI の返答" });
+    await expect(card.getByText("はい、どうぞ。")).toBeVisible();
+    await expect(card.getByText("カードの下端 作業 あり")).toBeVisible();
+    // Below the card's body, above the chat box.
+    const answer = (await card.getByText("はい、どうぞ。").boundingBox())!;
+    const part = (await card.getByText("カードの下端 作業 あり").boundingBox())!;
+    expect(answer.y).toBeLessThan(part.y);
+    expect(part.y).toBeLessThan((await chatBox(page).boundingBox())!.y);
+  });
+
+  test("ai-response-cards が Off なら、その場所は無く、部品を出さない", async ({ page, hub, context }) => {
+    const d = await machine(hub);
+    await betaFeature(context, "ai-response-cards", false);
+    await page.goto(sessionUrl(d));
+    const main = page.getByRole("main");
+    await expect(main.getByText("会話の末尾 作業")).toBeVisible();
+    await expect(main.getByText(/カードの下端/)).toHaveCount(0);
+    await expect(main.getByRole("article", { name: "AI の返答" })).toHaveCount(0);
   });
 });

@@ -44,7 +44,7 @@ const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, star
 const cardsOf = (onRegenerate?: ReplyCards["onRegenerate"]): ReplyCards => ({ model: "Opus 5.5", speaker: "Claude", onRegenerate });
 const cards = () => screen.getAllByRole("article", { name: "AI の返答" });
 
-test("a turn's texts and tool calls are in one card, with the model and its state; the summary opens the calls", async () => {
+test("a turn's texts and tool calls are in one card, with the model and its state; its activity, closed, opens the steps", async () => {
   const user = userEvent.setup();
   const entries = [
     said("user", "テストを流して"),
@@ -67,15 +67,19 @@ test("a turn's texts and tool calls are in one card, with the model and its stat
   expect(within(first!).getByText("Claude")).toBeTruthy();
   expect(within(first!).getByText("Opus 5.5")).toBeTruthy();
   expect(within(first!).getByRole("status").textContent).toBe("完了");
-  expect(within(first!).getByText("流します。")).toBeTruthy();
   // The table and the task list are drawn by the card.
   expect(within(first!).getByRole("table")).toBeTruthy();
   expect(within(first!).getAllByRole("checkbox")).toHaveLength(2);
-  // The calls are not shown one by one: the summary counts them, and opens them on a timeline.
+  // The calls and what Claude said on the way are in the activity, closed once the turn is done: it counts them, and
+  // opens them on a timeline, oldest first.
   expect(within(first!).queryByText("npm test")).toBeNull();
-  const summary = within(first!).getByRole("button", { name: /ツールを 3 回使いました/ });
-  expect(summary.textContent).toContain("エラー 1 回");
-  await user.click(summary);
+  expect(within(first!).queryByText("流します。")).toBeNull();
+  const activity = within(first!).getByRole("button", { name: /作業の流れ/ });
+  expect(activity.getAttribute("aria-expanded")).toBe("false");
+  expect(activity.textContent).toContain("4 件中 3 件完了");
+  expect(activity.textContent).toContain("エラー 1 件");
+  await user.click(activity);
+  expect(within(first!).getByText("流します。")).toBeTruthy();
   expect(within(first!).getByText("npm test")).toBeTruthy();
   expect(within(first!).getByText("npm run lint")).toBeTruthy();
   // The person's messages stay outside the cards.
@@ -129,11 +133,13 @@ test("a message received is drawn into the latest card only: the earlier cards a
   const cardsValue = cardsOf();
   const entries: TranscriptEntry[] = [];
   for (let i = 0; i < 200; i++) entries.push(said("user", `指示 ${i}`), said("assistant", `返答 ${i}`), entry("assistant", [call(`t${i}`, "ls")]), result(`t${i}`, "ok"));
-  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} working />);
+  // With the plugins' place at the bottom of the latest card, and the activity of every card (4rtofl/Gasho.Epic#471).
+  const end = <p>候補</p>;
+  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} working />);
   expect(cards()).toHaveLength(200);
   vi.mocked(AIResponse).mockClear();
   act(() => {
-    rerender(<Transcript state={loaded([...entries, said("assistant", "続き")])} onLoadOlder={() => {}} cards={cardsValue} working />);
+    rerender(<Transcript state={loaded([...entries, said("assistant", "続き")])} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} working />);
   });
   expect(vi.mocked(AIResponse).mock.calls.length).toBe(1);
   expect(within(cards()[199]!).getByText("続き")).toBeTruthy();
@@ -195,7 +201,7 @@ test("on the pages of session-paging, the answer is in a card that says the page
   // The page's state is in the card's header, not twice.
   expect(within(card).getByRole("status").textContent).toBe("確認");
   expect(screen.getAllByText("確認")).toHaveLength(1);
-  expect(within(card).getByRole("button", { name: /ツールを 1 回使いました/ })).toBeTruthy();
+  expect(within(card).getByRole("button", { name: /作業の流れ/ }).textContent).toContain("1 件中 1 件完了");
   await user.click(within(card).getByRole("button", { name: "返答を作り直す" }));
   expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "s1", text: "PR を作って" });
 

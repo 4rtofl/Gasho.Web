@@ -93,13 +93,19 @@ export function SessionPages({
   end,
   selection: shownBySelection,
   cards,
+  cardEnd,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
   state: TranscriptState | undefined;
   source: MediaSource;
-  /** The page's answer is shown in a card of Claude's reply (the Beta feature ai-response-cards). */
+  /**
+   * The page is shown in a card of Claude's reply (the Beta feature ai-response-cards): its heading, what Claude does
+   * while it works (AI Agent Activity), and its answer.
+   */
   cards?: ReplyCards;
+  /** With `cards`: at the bottom of the latest page's card (the plugins' parts there, P24); below the page without one. */
+  cardEnd?: ReactNode;
   /** The chat box, with what it shows for the pages. */
   composer: (paging: Paging) => ReactNode;
   /** The conversation as a whole, for one whose turns gasho-daemon does not list (a Codex session's). */
@@ -299,6 +305,7 @@ export function SessionPages({
                 skills={skills}
                 cards={cards}
                 latest={latest}
+                cardEnd={latest && cards ? cardEnd : undefined}
               />
               {latest && end}
             </motion.article>
@@ -354,6 +361,7 @@ function PageView({
   skills,
   cards,
   latest,
+  cardEnd,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
@@ -375,6 +383,8 @@ function PageView({
   cards?: ReplyCards;
   /** The page is the latest turn's: its card offers to regenerate. */
   latest: boolean;
+  /** At the bottom of the page's card; at the bottom of the page when it has none. */
+  cardEnd?: ReactNode;
 }) {
   const turn = turns[i]!;
   const next = turns[i + 1];
@@ -432,88 +442,89 @@ function PageView({
           ))}
         </ul>
       )}
-      {!parts ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" />
-          読み込み中…
-        </p>
-      ) : asIs ? (
-        <div className="flex flex-col gap-4 text-sm">
-          <TranscriptEntries entries={entries!} start={start} working={live} source={source} skills={tags} />
-        </div>
-      ) : state === "work" ? (
-        <WorkingView tools={parts.tools} tool={parts.lastTool} uses={uses} skillLines={tags} />
-      ) : state === "wait" ? (
-        <WaitingView session={s} />
+      {cards && parts && !asIs ? (
+        <>
+          <PageReplyCard
+            cards={cards}
+            entries={entries!}
+            status={live ? "generating" : replyStatus(entries!, false)}
+            statusLabel={TURN_LABELS[state] || undefined}
+            timestamp={turn.endTs ? `${clockTime(turn.endTs)}${minutesOf(turn) !== undefined ? ` · ${minutesOf(turn)} 分` : ""}` : undefined}
+            heading={turn.title && <CardHeading turn={turn} />}
+            // A message the person wrote (not a skill or a command typed), sent again from the latest page.
+            prompt={latest && !live && parts.prompt?.role === "user" ? promptText(parts.prompt) : undefined}
+            end={cardEnd}
+          >
+            {state === "wait" ? (
+              <WaitingView session={s} />
+            ) : (
+              !live && <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
+            )}
+          </PageReplyCard>
+          {uses.length > 0 && !live && <UsedSkills uses={uses} />}
+          {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
+        </>
       ) : (
         <>
-          <div className="mb-2 flex items-center gap-2.5">
-            {/* With the cards, the card's header says the state. */}
-            {!cards && TURN_LABELS[state] && (
-              <span className="rounded-full px-2.5 py-0.5 text-[13px] font-medium" style={{ color: TURN_COLORS[state], background: `${TURN_COLORS[state]}1f` }}>
-                {TURN_LABELS[state]}
-              </span>
-            )}
-            {turn.endTs && (
-              <span className="text-[13px] text-muted-foreground">
-                {clockTime(turn.endTs)}
-                {minutesOf(turn) !== undefined ? ` · ${minutesOf(turn)} 分` : ""}
-              </span>
-            )}
-          </div>
-          <h1 className={cn("mb-4 text-[length:calc(26px*var(--chat-scale,1))] leading-snug font-semibold", turn.title ? "text-foreground" : "text-foreground/60")}>
-            {turn.title?.by === "haiku" && (
-              <span aria-label="Haiku が付けた見出し" title="Haiku が付けた見出し" className="mr-1.5 text-[0.7em] text-muted-foreground">
-                ✦
-              </span>
-            )}
-            {headingOf(turn)}
-          </h1>
-          {cards ? (
-            <PageReplyCard
-              cards={cards}
-              entries={entries!}
-              status={replyStatus(entries!, false)}
-              statusLabel={TURN_LABELS[state] || undefined}
-              // A message the person wrote (not a skill or a command typed), sent again from the latest page.
-              prompt={latest && parts.prompt?.role === "user" ? promptText(parts.prompt) : undefined}
-            >
-              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-            </PageReplyCard>
-          ) : (
-            <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
-          )}
-          {uses.length > 0 && <UsedSkills uses={uses} />}
-          {state === "ask" && next && (
-            <button
-              type="button"
-              onClick={() => onGo(i + 1)}
-              className="mt-4 inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border border-sky-900 bg-sky-950/60 px-3.5 text-sm text-sky-200 hover:bg-sky-950"
-            >
-              <span className="truncate">
-                この確認への答え: 「{next.prompt}」（{i + 2} 件目）
-              </span>
-              <ChevronRight className="size-3.5 shrink-0" />
-            </button>
-          )}
-        </>
-      )}
-      {/* With the cards, the card sums up the tools: only what Claude said on the way is counted here. */}
-      {parts && !asIs && (parts.said > 0 || (parts.tools > 0 && !(cards && !live))) && (
-        <>
-          <div className="mt-5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
-            <span>
-              {cards && !live ? `途中の発言 ${parts.said} 件は出していません` : `途中の発言 ${parts.said} 件とツール ${parts.tools} 回は出していません`}
-            </span>
-            <button type="button" onClick={() => onSteps(!stepsOpen)} aria-expanded={stepsOpen} className="min-h-9 px-1 text-sky-300 hover:underline">
-              {stepsOpen ? "閉じる" : "途中の発言を見る"}
-            </button>
-          </div>
-          {stepsOpen && (
-            <div className="mt-1 flex flex-col gap-4 rounded-[10px] bg-surface/70 px-4 py-3 text-sm">
-              <TranscriptEntries entries={parts.steps} start={start} working={live} source={source} skills={tags} />
+          {!parts ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" />
+              読み込み中…
+            </p>
+          ) : asIs ? (
+            <div className="flex flex-col gap-4 text-sm">
+              <TranscriptEntries entries={entries!} start={start} working={live} source={source} skills={tags} />
             </div>
+          ) : state === "work" ? (
+            <WorkingView tools={parts.tools} tool={parts.lastTool} uses={uses} skillLines={tags} />
+          ) : state === "wait" ? (
+            <WaitingView session={s} />
+          ) : (
+            <>
+              <div className="mb-2 flex items-center gap-2.5">
+                {TURN_LABELS[state] && (
+                  <span className="rounded-full px-2.5 py-0.5 text-[13px] font-medium" style={{ color: TURN_COLORS[state], background: `${TURN_COLORS[state]}1f` }}>
+                    {TURN_LABELS[state]}
+                  </span>
+                )}
+                {turn.endTs && (
+                  <span className="text-[13px] text-muted-foreground">
+                    {clockTime(turn.endTs)}
+                    {minutesOf(turn) !== undefined ? ` · ${minutesOf(turn)} 分` : ""}
+                  </span>
+                )}
+              </div>
+              <h1 className={cn("mb-4 text-[length:calc(26px*var(--chat-scale,1))] leading-snug font-semibold", turn.title ? "text-foreground" : "text-foreground/60")}>
+                {turn.title?.by === "haiku" && (
+                  <span aria-label="Haiku が付けた見出し" title="Haiku が付けた見出し" className="mr-1.5 text-[0.7em] text-muted-foreground">
+                    ✦
+                  </span>
+                )}
+                {headingOf(turn)}
+              </h1>
+              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
+              {uses.length > 0 && <UsedSkills uses={uses} />}
+              {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
+            </>
           )}
+          {parts && !asIs && (parts.said > 0 || parts.tools > 0) && (
+            <>
+              <div className="mt-5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
+                <span>
+                  途中の発言 {parts.said} 件とツール {parts.tools} 回は出していません
+                </span>
+                <button type="button" onClick={() => onSteps(!stepsOpen)} aria-expanded={stepsOpen} className="min-h-9 px-1 text-sky-300 hover:underline">
+                  {stepsOpen ? "閉じる" : "途中の発言を見る"}
+                </button>
+              </div>
+              {stepsOpen && (
+                <div className="mt-1 flex flex-col gap-4 rounded-[10px] bg-surface/70 px-4 py-3 text-sm">
+                  <TranscriptEntries entries={parts.steps} start={start} working={live} source={source} skills={tags} />
+                </div>
+              )}
+            </>
+          )}
+          {cardEnd}
         </>
       )}
     </div>
@@ -543,6 +554,36 @@ function PageAnswers({ parts, first }: { parts: PageParts; first?: (text: string
         </div>
       )}
     </>
+  );
+}
+
+/** A page's heading in its card: bold, under the header (the cards of the Beta feature ai-response-cards). */
+function CardHeading({ turn }: { turn: TranscriptTurn }) {
+  return (
+    <h1 className="mt-2.5 text-[length:calc(18px*var(--chat-scale,1))] leading-snug font-semibold text-foreground">
+      {turn.title?.by === "haiku" && (
+        <span aria-label="Haiku が付けた見出し" title="Haiku が付けた見出し" className="mr-1.5 text-[0.7em] text-muted-foreground">
+          ✦
+        </span>
+      )}
+      {turn.title?.text}
+    </h1>
+  );
+}
+
+/** The button to the page that answers what this one asks. */
+function AnswerLink({ next, i, onGo }: { next: TranscriptTurn; i: number; onGo: (i: number) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onGo(i + 1)}
+      className="mt-4 inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border border-sky-900 bg-sky-950/60 px-3.5 text-sm text-sky-200 hover:bg-sky-950"
+    >
+      <span className="truncate">
+        この確認への答え: 「{next.prompt}」（{i + 2} 件目）
+      </span>
+      <ChevronRight className="size-3.5 shrink-0" />
+    </button>
   );
 }
 

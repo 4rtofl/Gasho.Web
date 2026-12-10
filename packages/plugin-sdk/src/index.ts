@@ -52,6 +52,13 @@ export interface SessionContext {
   session: SessionInfo;
   /** This plugin's daemon part on the session's working server. */
   daemon: DaemonReadiness;
+  /**
+   * Whether the session's screen has the place at the bottom of the latest reply's card (replyCardEnd, P24): true while
+   * Claude's replies show in cards there (the Beta feature ai-response-cards), and the parts of replyCardEnd then show.
+   * A part meant for one place or the other shows at the end of the conversation (conversationEnd) only without it.
+   * Undefined on a screen of plugin API 1.28 or older, which has no such place. Plugin API 1.29.
+   */
+  replyCardEnd?: boolean;
 }
 
 /** The panel open beside a session. */
@@ -161,6 +168,28 @@ export interface ConversationEndItem {
   /** Whether it shows for this session. */
   when?: (ctx: SessionContext) => boolean;
   component: ComponentType<ConversationEndProps>;
+}
+
+/** A part at the bottom of the latest reply's card (P24), and the session it is drawn for. */
+export interface ReplyCardEndProps {
+  machine: MachineInfo;
+  session: SessionInfo;
+}
+
+/**
+ * A part at the bottom of the card of the latest reply in a session's conversation (P24), under its body and its
+ * buttons: in the card of the latest turn, on the pages and in the conversation as a whole, while Claude's replies show
+ * in cards (the Beta feature ai-response-cards; SessionContext.replyCardEnd says so). When the latest turn has no card
+ * (a slash command's page, say), its parts show at the end of the conversation instead, just above those of
+ * conversationEnd: with the cards on, a part of replyCardEnd always shows in one place. Plugin API 1.29.
+ */
+export interface ReplyCardEndItem {
+  id: string;
+  /** Where it goes among the plugins' parts there: a smaller one comes first. By default 500. */
+  order?: number;
+  /** Whether it shows for this session. */
+  when?: (ctx: SessionContext) => boolean;
+  component: ComponentType<ReplyCardEndProps>;
 }
 
 /** A worktree of a working server, for the tabs a plugin adds to it and the screens they open (P15). Plugin API 1.5. */
@@ -552,6 +581,8 @@ export interface PluginDefinition {
   settings?: ComponentType;
   /** Parts at the end of a session's conversation (P13). Plugin API 1.2. */
   conversationEnd?: ConversationEndItem[];
+  /** Parts at the bottom of the latest reply's card in a session's conversation (P24). Plugin API 1.29. */
+  replyCardEnd?: ReplyCardEndItem[];
   /** Tabs beside a worktree's sessions (P15). Plugin API 1.5. */
   worktreeTabs?: WorktreeTabItem[];
   /** The screens the worktree's tabs open (P15). Plugin API 1.5. */
