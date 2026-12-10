@@ -8,7 +8,10 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = [];
+export const BETA_FEATURES: readonly string[] = ["github-automations"];
+
+/** The automations that start sessions on GitHub's events, and their screen 「自動処理」 (4rtofl/Gasho.Epic#251). */
+export const GITHUB_AUTOMATIONS = "github-automations";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
