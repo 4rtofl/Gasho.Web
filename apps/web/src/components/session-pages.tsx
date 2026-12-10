@@ -58,6 +58,15 @@ const SWIPE_PX = 60;
 const editable = (t: EventTarget | null): t is HTMLElement =>
   t instanceof HTMLElement && (t.isContentEditable || t.closest("input, textarea, select") !== null);
 
+/**
+ * A key pressed in a dialog or menu opened over the screen (the ⌘K palette, a session's menu) is that one's: Esc closes
+ * it, and the page shown stays.
+ */
+const overScreen = (t: EventTarget | null, screen: HTMLElement | null): boolean => {
+  const layer = t instanceof Element ? t.closest('[role="dialog"], [role="alertdialog"], [role="menu"]') : null;
+  return layer !== null && !(screen?.contains(layer) ?? false);
+};
+
 /** The list of the chat box's skills or emoji is open: Esc closes it first. */
 const suggestionsOpen = (): boolean => document.querySelector('[role="listbox"][aria-label="スキル"], [role="listbox"][aria-label="絵文字"]') !== null;
 
@@ -102,6 +111,7 @@ export function SessionPages({
   const [away, setAway] = useState<{ uuid: string; state: TurnState }>();
   const article = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [selection, closeSelection] = useAnswerSelection(article, shownBySelection !== undefined);
 
   const states = useMemo(() => (turns ?? []).map((t, i) => turnState(t, i === last, s.status)), [turns, last, s.status]);
@@ -142,6 +152,7 @@ export function SessionPages({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (overScreen(e.target, root.current)) return;
       const { cur, latest, listOpen } = now.current;
       if (e.key === "Escape") {
         if (suggestionsOpen()) return;
@@ -212,7 +223,7 @@ export function SessionPages({
   const pill = !latest && turns ? pillLabel(turns, last, liveState, away) : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={root} className="flex h-full min-h-0 flex-col">
       <div
         ref={article}
         className="min-h-0 flex-1 overflow-y-auto"

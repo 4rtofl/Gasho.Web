@@ -156,3 +156,26 @@ test("what was sent and waits on the working server is listed in the box and can
   await user.click(screen.getByRole("button", { name: "取り消す" }));
   expect(hub.commands().at(-1)).toMatchObject({ type: "session.cancelInput", sessionId: "s1", inputId: "in-2" });
 });
+
+test("a question takes Esc with its option focused: it stops without answering", async () => {
+  const user = userEvent.setup();
+  const hub = await open({
+    status: "waiting",
+    permissionRequests: [{ id: "q-1", toolName: "AskUserQuestion", input: "{}", at: Date.now(), questions: [{ question: "どちらで進めますか？", header: "進め方", options: [{ label: "A" }, { label: "B" }] }] }],
+  });
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "A" })).toBe(document.activeElement);
+  await act(() => new Promise((r) => setTimeout(r, 550)));
+  await user.keyboard("{Escape}");
+  expect(hub.commands().at(-1)).toMatchObject({ type: "permission.answer", permissionId: "q-1", decision: "deny" });
+});
+
+test("on an earlier page, Esc closes the palette opened over it and the page stays", async () => {
+  const user = userEvent.setup();
+  await open();
+  await user.click(screen.getByRole("button", { name: "前のやりとり" }));
+  await user.keyboard("{Meta>}k{/Meta}");
+  expect(screen.getByRole("combobox")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.getByText("2 / 3")).toBeTruthy();
+});

@@ -60,9 +60,13 @@ export interface CardKeys {
   escape: () => boolean;
 }
 
-/** Whether a key goes to a field being written in, not to the card. */
+/**
+ * Whether a key goes to a field being written in, not to the card. A question's option (a radio button or a checkbox,
+ * which has the focus as the card shows) is none: Esc there still stops without answering.
+ */
 const typing = (e: globalThis.KeyboardEvent): boolean =>
-  e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest("input, textarea, select") !== null);
+  e.target instanceof HTMLElement &&
+  (e.target.isContentEditable || e.target.closest('textarea, select, input:not([type="radio"]):not([type="checkbox"])') !== null);
 
 /** The card's keys while it is shown: `on` gets each key pressed, outside a field, without a modifier. */
 function useCardKeys(keys: CardKeys | undefined, on: (key: string, e: globalThis.KeyboardEvent) => boolean) {
