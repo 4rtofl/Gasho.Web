@@ -1,7 +1,8 @@
 'use client';
 
 // From easyui.site (NotificationStack). Changed for Gasho: the list is controlled by the caller
-// (notifications / onDismiss / onSelect), the demo "Simulate" button is removed, and labels are Japanese.
+// (notifications / onDismiss / onSelect), the demo "Simulate" button is removed, labels are Japanese, and the cards'
+// padding is less (the stack sits in a home tile, which has padding of its own).
 
 import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -59,7 +60,7 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
 
   return (
     <div className={cn('flex flex-col gap-3 w-full select-none', className)}>
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between px-2">
         <div className="flex items-center gap-2 text-xs font-medium text-neutral-400">
           <Bell className="w-3.5 h-3.5 text-neutral-600" />
           <span>
@@ -121,7 +122,7 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
                     right: 0,
                     marginBottom: isExpanded ? 8 : 0,
                   }}
-                  className="rounded-xl border border-neutral-800 bg-surface p-3.5 shadow-md cursor-grab active:cursor-grabbing hover:border-neutral-700 transition-colors"
+                  className="rounded-xl border border-neutral-800 bg-surface p-3 shadow-md cursor-grab active:cursor-grabbing hover:border-neutral-700 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div

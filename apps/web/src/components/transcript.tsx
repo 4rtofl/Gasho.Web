@@ -19,6 +19,7 @@ import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
+import { SKILL_TOOL, skillCall, skillLine, skillResultText } from "@/lib/turns";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -93,6 +94,12 @@ function toolResultsOf(entries: readonly TranscriptEntry[], working = false): To
   };
 }
 
+/**
+ * Whether a call of a skill (SKILL_TOOL) shows the skill and its arguments in place of its input's JSON: on the pages of
+ * the Beta feature skill-tags (TranscriptEntries' `skills`).
+ */
+const SkillCalls = createContext(false);
+
 const FOLD_BOX = "rounded-lg border border-border/60 bg-surface/60 text-xs";
 const FOLD_SUMMARY =
   "flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden";
@@ -136,16 +143,31 @@ function resultLabel(r: ToolResult): string {
  * A shrink that only outweighs the name's still takes a part of a pixel from the name, which then ends in "…".
  */
 function ToolLabel({ call }: { call: ToolUse }) {
+  const skill = useContext(SkillCalls) ? skillLine(call) : undefined;
   return (
     <>
       <span className="min-w-0 truncate font-mono font-medium text-foreground/90">{call.name}</span>
-      <span className="min-w-0 flex-1 truncate font-mono">{call.summary ?? toolSummary(call.input)}</span>
+      <span className="min-w-0 flex-1 truncate font-mono">{skill ?? call.summary ?? toolSummary(call.input)}</span>
     </>
   );
 }
 
-/** What a call's fold shows: its input, and its result once it has come. */
-function callParts(call: ToolUse, result: ToolResult | undefined): FoldPart[] {
+/**
+ * What a call's fold shows: its input, and its result once it has come. A skill's (with `skills`): its arguments, and
+ * that it began.
+ */
+function callParts(call: ToolUse, result: ToolResult | undefined, skills = false): FoldPart[] {
+  const skill = skills && call.name === SKILL_TOOL ? skillCall(call.input) : undefined;
+  if (skill) {
+    return [
+      { label: "引数", text: skill.args || "（なし）" },
+      !result
+        ? { label: "結果", text: "（まだありません）" }
+        : result.isError
+          ? { label: resultLabel(result), text: result.content || "（出力なし）", tone: "error" as const }
+          : { label: "結果", text: skillResultText(result.content) || "（出力なし）" },
+    ];
+  }
   return [
     { label: "入力", text: pretty(call.input) },
     result
@@ -157,6 +179,7 @@ function callParts(call: ToolUse, result: ToolResult | undefined): FoldPart[] {
 /** A tool call and, once it has come, its result, in one fold. */
 function ToolFold({ block }: { block: ToolUse }) {
   const result = useContext(ToolResults).of(block.id);
+  const skills = useContext(SkillCalls);
   return (
     <Fold
       summary={
@@ -166,7 +189,7 @@ function ToolFold({ block }: { block: ToolUse }) {
           {result?.isError && <span className="ml-auto shrink-0 text-red-400">エラー</span>}
         </span>
       }
-      parts={callParts(block, result)}
+      parts={callParts(block, result, skills)}
     />
   );
 }
@@ -179,6 +202,7 @@ function ToolFold({ block }: { block: ToolUse }) {
  */
 function ToolsFold({ calls }: { calls: ToolUse[] }) {
   const results = useContext(ToolResults);
+  const skills = useContext(SkillCalls);
   const errors = calls.filter((c) => results.of(c.id)?.isError).length;
   const latest = calls.at(-1);
   return (
@@ -199,7 +223,7 @@ function ToolsFold({ calls }: { calls: ToolUse[] }) {
       <AgentActivity className="border-t border-border/60">
         {calls.map((c, i) => (
           <AgentActivityItem key={c.id ?? i} status={results.state(c.id)} title={<ToolLabel call={c} />}>
-            {callParts(c, results.of(c.id)).map((p) => (
+            {callParts(c, results.of(c.id), skills).map((p) => (
               <AgentActivityDetail key={p.label} label={p.label} tone={p.tone}>
                 {p.text}
               </AgentActivityDetail>
@@ -526,25 +550,30 @@ function RowView({ item }: { item: TranscriptItem }) {
 /**
  * Entries of the conversation as the conversation shows them, for the pages of the Beta feature session-paging (see
  * SessionPages): tool calls in a row put together, a shell command with what it printed. `start`: the index of
- * entries[0]. `working`: the session is at its work (a call without its result shows as running).
+ * entries[0]. `working`: the session is at its work (a call without its result shows as running). `skills`: a call of a
+ * skill shows the skill and its arguments (the Beta feature skill-tags).
  */
 export function TranscriptEntries({
   entries,
   start,
   working = false,
   source,
+  skills = false,
 }: {
   entries: readonly LoadedEntry[];
   start: number;
   working?: boolean;
   source?: MediaSource;
+  skills?: boolean;
 }) {
   const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
   return (
     <SentFilesSource.Provider value={source}>
       <ToolResults.Provider value={toolResults}>
-        <Rows items={items} />
+        <SkillCalls.Provider value={skills}>
+          <Rows items={items} />
+        </SkillCalls.Provider>
       </ToolResults.Provider>
     </SentFilesSource.Provider>
   );
@@ -565,14 +594,14 @@ export function AnswerText({ entry, first }: { entry: LoadedEntry; first?: (text
   );
 }
 
-/** What the person sent: their text, with the files sent from Gasho as chips. */
-export function SentText({ entry }: { entry: LoadedEntry }) {
+/** What the person sent: their text, with the files sent from Gasho as chips, read from `source`'s session. */
+export function SentText({ entry, source }: { entry: LoadedEntry; source?: MediaSource }) {
   return (
-    <>
+    <SentFilesSource.Provider value={source}>
       {entry.blocks.map((b, i) => (
         <BlockView key={i} block={b} markdown="user" />
       ))}
-    </>
+    </SentFilesSource.Provider>
   );
 }
 

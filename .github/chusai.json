@@ -1,0 +1,10 @@
+{
+  "install": ["npm ci"],
+  "verify": [
+    "npm run typecheck",
+    "npm test",
+    "npm run web:build",
+    "go -C go vet ./...",
+    "go -C go test ./..."
+  ]
+}
