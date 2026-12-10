@@ -72,6 +72,13 @@ test("opens with the box alone, reads the repositories of every working server t
   await user.type(box(), "ＡＰＩ");
   expect(screen.getByText("一致するリポジトリ")).toBeTruthy();
   expect(options()).toEqual(["team/api"]);
+
+  // A URL of a listed repository finds it, in each form a typed one is taken in.
+  for (const url of ["git@github.com:me/site.git", "ssh://git@github.com/me/site", "https://github.com/me/site/"]) {
+    await user.clear(box());
+    await user.type(box(), url);
+    expect(options(), url).toEqual(["me/siteMy siteTypeScript"]);
+  }
 });
 
 test("a repository typed in that is not listed can be cloned, also while the list is read and when it could not be", async () => {

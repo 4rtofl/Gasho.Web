@@ -74,9 +74,15 @@ export function mergeCloneable(lists: readonly CloneableList[]): CloneableRepos 
 /** Full-width letters and digits (typed with a Japanese input method left on) match their ASCII ones. */
 const fold = (s: string) => s.normalize("NFKC").toLowerCase();
 
-/** The repositories whose owner/name has what is typed (a GitHub URL's, too). */
+/**
+ * The repositories whose owner/name has what is typed (a GitHub URL's, too, in the forms typedRepo takes): the dialog
+ * offers a listed repository in place of the one typed, so a URL of one must find it.
+ */
 export function matchingRepos(repos: readonly CloneableRepo[], typed: string): CloneableRepo[] {
-  const q = fold(typed.trim()).replace(/^(?:https:\/\/)?github\.com\//, "").replace(/\.git$/, "");
+  const q = fold(typed.trim())
+    .replace(/^(?:(?:https:\/\/)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])/, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/, "");
   return q ? repos.filter((r) => fold(`${r.owner}/${r.name}`).includes(q)) : [...repos];
 }
 
