@@ -8,10 +8,13 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "skill-tags"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
+
+/** The skills used in a turn, as tags of their names on its page (4rtofl/Gasho.Epic#322): with SESSION_PAGING only. */
+export const SKILL_TAGS = "skill-tags";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

@@ -6,7 +6,8 @@ import userEvent from "@testing-library/user-event";
 import type { BetaFeature, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { SESSION_PAGING } from "@/lib/beta";
+import { SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
+import { clockTime } from "@/lib/format";
 import { connectHub, machine, session } from "./hub";
 
 const paging: BetaFeature = {
@@ -178,4 +179,117 @@ test("on an earlier page, Esc closes the palette opened over it and the page sta
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByText("2 / 3")).toBeTruthy();
+});
+
+// The skills used, as tags of their names (4rtofl/Gasho.Epic#322, the Beta feature skill-tags, with session-paging).
+const skillTags: BetaFeature = { ...paging, id: SKILL_TAGS, name: "使ったスキルを名前の札で出す", epic: "4rtofl/Gasho.Epic#322", requires: { web: "1.52.0" } };
+const SKILLS = [
+  { name: "impl-review", description: "実装報告書とブランチの差分を読み直し、PR を出してよいかを判定する。" },
+  { name: "pr-draft", description: "ブランチの変更から、PR 名と PR 本文の草案を作る。" },
+  { name: "clear-writing", description: "人が読む文章を、初見の読み手が一度で理解できる形に書く。" },
+];
+const call = (uuid: string, id: string, name: string, input: object, ts?: string): TranscriptEntry => ({
+  uuid,
+  role: "assistant",
+  ts,
+  blocks: [{ type: "tool_use", id, name, input: JSON.stringify(input) }],
+});
+const result = (uuid: string, id: string, content: string): TranscriptEntry => ({ uuid, role: "user", blocks: [{ type: "tool_result", toolUseId: id, content, isError: false }] });
+const TYPED_AT = "2026-12-10T10:31:00Z";
+const DRAFT_AT = "2026-12-10T10:56:00Z";
+const typedTurn = [
+  { ...said("k1", "system", "/impl-review 245"), ts: TYPED_AT },
+  call("c1", "b1", "Bash", { command: "git diff --stat" }),
+  result("r1", "b1", "1 file changed"),
+  call("c2", "s1", "Skill", { skill: "pr-draft", args: "--repo Gasho.Web" }, DRAFT_AT),
+  result("r2", "s1", "Launching skill: pr-draft"),
+  call("c3", "b2", "Bash", { command: "gh pr list --state merged" }),
+  result("r3", "b2", "#150"),
+  call("c4", "b3", "Read", { file_path: "/repo/CONTRIBUTING.md" }),
+  result("r4", "b3", "..."),
+];
+
+async function openSkills(list: TranscriptEntry[], pageTurns: TranscriptTurn[], extra: Partial<SessionInfo> = {}, features = [paging, skillTags]) {
+  location.hash = "#/s/m1/s1";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", ...extra })], { canListSkills: true })] });
+  await hub.say({ type: "beta", beta: { channel: "beta", features, concluded: [] } });
+  render(<App />);
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries: list, start: 0, total: list.length, turns: pageTurns });
+  const asked = hub.commands().find((c) => c.type === "session.skills");
+  if (asked) await hub.answer({ ok: true, skills: SKILLS }, asked);
+  return hub;
+}
+
+test("a typed skill is the page's instruction as its tag and arguments; the skills used are tags under the answer, and one pressed tells how it was used", async () => {
+  const user = userEvent.setup();
+  const list = [
+    ...typedTurn,
+    said("a1", "assistant", "Draft の PR を作りました。"),
+    { ...said("m1", "system", "/model opus"), ts: "2026-12-10T11:00:00Z" },
+    said("m2", "system", "Set model to Opus"),
+  ];
+  const pageTurns: TranscriptTurn[] = [
+    { index: 0, uuid: "k1", prompt: "/impl-review 245", ts: TYPED_AT, endTs: "2026-12-10T11:00:00Z", title: { text: "判定は可、Draft の PR を作成", state: "done", by: "haiku" } },
+    { index: 10, uuid: "m1", prompt: "/model opus", ts: "2026-12-10T11:00:00Z" },
+  ];
+  await openSkills(list, pageTurns);
+  // A command not among the skills shows as it is.
+  expect(await screen.findByText("/model opus")).toBeTruthy();
+  expect(screen.queryByText("使ったスキル")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "前のやりとり" }));
+  expect(screen.getByText("245")).toBeTruthy();
+  expect(screen.getByText(SKILLS[0]!.description)).toBeTruthy();
+  expect(screen.queryByText("/impl-review 245")).toBeNull();
+  expect(screen.getByRole("heading", { name: /判定は可/ })).toBeTruthy();
+
+  const tag = (name: string) => screen.getByRole("button", { name });
+  expect(screen.getByText("使ったスキル")).toBeTruthy();
+  await user.click(tag("pr-draft"));
+  expect(tag("pr-draft").getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText(SKILLS[1]!.description)).toBeTruthy();
+  expect(screen.getByText(`${clockTime(DRAFT_AT)} · Claude が使った`)).toBeTruthy();
+  expect(screen.getByText("--repo Gasho.Web")).toBeTruthy();
+  // The calls after it began, until the end of the turn; not the skill's own call.
+  expect(screen.getByText(/この間のツール 2 回/)).toBeTruthy();
+  await user.click(tag("impl-review"));
+  expect(screen.getByText(`${clockTime(TYPED_AT)} · あなたが打った`)).toBeTruthy();
+  expect(screen.getByText(/この間のツール 1 回/)).toBeTruthy();
+
+  // Among the calls, the skill's shows its name and arguments, and that it began: not its input's JSON.
+  await user.click(screen.getByRole("button", { name: "途中の発言を見る" }));
+  expect(screen.getAllByText("pr-draft --repo Gasho.Web").length).toBeGreaterThan(0);
+  expect(screen.getByText("pr-draft を始めました")).toBeTruthy();
+  expect(document.body.textContent).not.toContain('"skill"');
+  expect(document.body.textContent).not.toContain("Launching skill");
+});
+
+test("while Claude works, the skill it runs is a tag with when it began, the skills used so far after it; another one takes its place", async () => {
+  const hub = await openSkills(typedTurn.slice(0, 7), [{ index: 0, uuid: "k1", prompt: "/impl-review 245", ts: TYPED_AT }], { status: "busy" });
+  const box = (await screen.findByText(/^作業中/)).closest("div.rounded-xl") as HTMLElement;
+  expect(within(box).getByText("pr-draft")).toBeTruthy();
+  expect(within(box).getByText(`を使用中 · ${clockTime(DRAFT_AT)} から`)).toBeTruthy();
+  const trail = screen.getByText("使ったスキル").parentElement!;
+  expect(within(trail).getAllByText(/^(impl-review|pr-draft)$/).map((e) => e.textContent)).toEqual(["impl-review", "pr-draft"]);
+
+  await hub.say({
+    type: "transcript.append",
+    machine: "m1",
+    sessionId: "s1",
+    entries: [call("c5", "s2", "Skill", { skill: "clear-writing" }, "2026-12-10T11:02:00Z")],
+  });
+  expect(within(box).queryByText("pr-draft")).toBeNull();
+  expect(within(box).getAllByText("clear-writing").length).toBe(2);
+  expect(within(box).getByText(`を使用中 · ${clockTime("2026-12-10T11:02:00Z")} から`)).toBeTruthy();
+  expect(within(screen.getByText("使ったスキル").parentElement!).getAllByText(/^(impl-review|pr-draft|clear-writing)$/).length).toBe(3);
+});
+
+test("without the Beta feature skill-tags, a typed skill shows as it is and a skill's call as its input", async () => {
+  const list = [...typedTurn, said("a1", "assistant", "Draft の PR を作りました。")];
+  const hub = await openSkills(list, [{ index: 0, uuid: "k1", prompt: "/impl-review 245", ts: TYPED_AT }], {}, [paging]);
+  expect(hub.commands().some((c) => c.type === "session.skills")).toBe(false);
+  expect(await screen.findByText("/impl-review 245")).toBeTruthy();
+  expect(screen.queryByText("使ったスキル")).toBeNull();
+  expect(screen.queryByText("pr-draft --repo Gasho.Web")).toBeNull();
+  expect(document.body.textContent).toContain("Launching skill: pr-draft");
 });
