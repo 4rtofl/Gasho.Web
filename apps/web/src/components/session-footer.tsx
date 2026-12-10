@@ -12,11 +12,14 @@
 // The limits come from the status line of the working server's sessions (SessionInfo.limits) and from Claude Code's
 // get_usage, which gasho-daemon reads when a browser asks (usage.get): every 5 minutes while the footer is on screen,
 // every minute while the details are open. The newer of the two is shown; the models' weekly limits come only from
-// get_usage.
+// get_usage. With the Beta feature account-usage, where gasho-daemon reads each account's (4rtofl/Gasho.Epic#500), both
+// are those of the session's own account: get_usage's read with it, and the status line of the sessions with it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, SessionInfo } from "@gasho/protocol";
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
+import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, sessionAccount } from "@/lib/account-usage";
+import { ACCOUNT_USAGE } from "@/lib/beta";
 import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
@@ -38,7 +41,7 @@ import {
   type LimitsView,
   type Tone,
 } from "@/lib/plan-usage";
-import { sendToHub, useAppSelector } from "@/lib/store";
+import { sendToHub, useAppSelector, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginSessionFooter } from "@/plugins/parts";
@@ -60,37 +63,46 @@ const TONE_BAR: Record<Tone, string> = {
   danger: "bg-red-500",
 };
 
+/** usage.get's fields for the usage of an account of Claude Code other than the default (`named`); none for the default's. */
+const askFor = (named: string | undefined) => (named !== undefined ? { agent: "claude" as const, account: named } : {});
+
 /**
  * Asks the Gasho server to have the working server read its plan usage again when what is known is too old: while the
- * page is on screen, and sooner while the details are open.
+ * page is on screen, and sooner while the details are open. `named`: the account of Claude Code to read it with.
  */
-function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean): void {
+function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean, named: string | undefined): void {
   const visible = usePageVisible();
   const tick = useNow(ASK_EVERY_MS);
   const can = claude && machine.connected && machine.canReadUsage === true;
   useEffect(() => {
-    if (can && visible) sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: open ? DETAILS_MAX_AGE_MS : FOOTER_MAX_AGE_MS });
-  }, [can, visible, open, tick, machine.id]);
+    if (can && visible) sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: open ? DETAILS_MAX_AGE_MS : FOOTER_MAX_AGE_MS, ...askFor(named) });
+  }, [can, visible, open, tick, machine.id, named]);
 }
 
 /** The limits of the plan Codex uses, in a session of Codex. */
 const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
 
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
+  const claude = sessionAgent(session) === "claude";
+  // The limits of the session's own account, where they are read per account; else the working server's, as before.
+  const accountUsage = useBetaFeature(ACCOUNT_USAGE);
+  const perAccount = claude && readsAccountUsage(machine, accountUsage);
+  const account = perAccount ? sessionAccount(machine, session) : undefined;
+  const named = namedAccount(machine, account);
   const { connected, me, memory, known } = useAppSelector((s) => ({
     connected: s.connected,
     me: s.me,
     memory: s.memory[machine.id],
-    known: s.usage[machine.id],
+    known: perAccount ? accountUsageOf(s.usage, s.accountUsage, machine, "claude", account) : s.usage[machine.id],
   }));
   const phone = !useMediaQuery(DESKTOP);
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
-  const claude = sessionAgent(session) === "claude";
-  useUsageReads(machine, claude, open);
+  useUsageReads(machine, claude, open, named);
 
-  const view = claude ? limitsView(known?.usage, latestStatusLineLimits(machine)) : undefined;
+  const reported = perAccount ? accountStatusLineLimits(machine, account) : latestStatusLineLimits(machine);
+  const view = claude ? limitsView(known?.usage, reported) : undefined;
   const mem = machine.connected ? memory : undefined;
   const context = session.context;
   const rows = (claude ? footerRows(view) : codexLimitRows(codexLimitsOf(session))).flatMap((row) => {
@@ -215,6 +227,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
               session={session}
               view={view}
               known={known}
+              named={named}
               {...(phone ? { phone: { connected, deviceName: me?.name, memory: mem } } : {})}
             />
           </div>
@@ -382,12 +395,15 @@ export function UsageDetails({
   session,
   view,
   known,
+  named,
   phone,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
   view: LimitsView | undefined;
   known: MachineUsage | undefined;
+  /** The account of Claude Code the limits are read with, when it is not the default. */
+  named?: string;
   /** On a phone, what its footer shows only by a dot or a share: the connection, this browser's name and the memory. */
   phone?: { connected: boolean; deviceName?: string; memory?: MachineMemory };
 }) {
@@ -481,7 +497,7 @@ export function UsageDetails({
                 <button
                   type="button"
                   disabled={reading}
-                  onClick={() => sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: 0 })}
+                  onClick={() => sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: 0, ...askFor(named) })}
                   className="h-6 shrink-0 cursor-pointer rounded-md border border-border bg-surface px-2 text-xs font-medium text-foreground outline-none hover:border-border-hover hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
                   読み直す
