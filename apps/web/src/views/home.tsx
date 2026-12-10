@@ -91,6 +91,11 @@ const TILE_SPANS: Record<TileSize, string> = {
 };
 /** Two rows high, from three columns. */
 const TALL = "@min-[662px]/home:row-span-2";
+/**
+ * As high as its content rather than its row: the notifications' tile shares a row with the sessions' tile, which grows
+ * with the sessions.
+ */
+const FIT = "self-start";
 /** A plugin may name a size Gasho does not know (yet): it is then small. */
 const tileClass = (size: TileSize, tall?: boolean) => cn(TILE_SPANS[size] ?? TILE_SPANS.small, tall && TALL);
 
@@ -206,7 +211,7 @@ export function HomeView() {
   });
 
   // The tiles by id, with their sizes; the grid shows them in the order they were put in.
-  const tiles: Record<TileId, { size: TileSize; tall?: boolean; content: ReactNode }> = {
+  const tiles: Record<TileId, { size: TileSize; fit?: boolean; content: ReactNode }> = {
     // The meters: each state's share of the sessions, in the colors of the state dots elsewhere in Gasho.
     busy: {
       size: "stat",
@@ -275,9 +280,10 @@ export function HomeView() {
     },
     notifications: {
       size: "small",
-      tall: true,
+      fit: true,
       content: (
-        <Tile>
+        // The cards have padding of their own: the tile's is less, so that their titles have room.
+        <Tile className="px-2 pb-2">
           <NotificationStack
             notifications={unread.map((n) => ({
               id: n.id,
@@ -398,7 +404,7 @@ export function HomeView() {
         {sort.order.map((id) => {
           if (isTile(id)) {
             return (
-              <BentoItem key={id} id={id} name={TILE_NAMES[id]} sort={sort} className={tileClass(tiles[id].size, tiles[id].tall)}>
+              <BentoItem key={id} id={id} name={TILE_NAMES[id]} sort={sort} className={cn(tileClass(tiles[id].size), tiles[id].fit && FIT)}>
                 {tiles[id].content}
               </BentoItem>
             );
