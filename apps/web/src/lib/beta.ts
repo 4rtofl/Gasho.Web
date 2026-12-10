@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -57,6 +57,12 @@ export const CODEX_ACCOUNT_SERVERS = "codex-account-servers";
  * a session's own account in its footer (4rtofl/Gasho.Epic#500).
  */
 export const ACCOUNT_USAGE = "account-usage";
+
+/**
+ * With AI_RESPONSE_CARDS: while the agent works on a turn (or has said it waits to go on, SessionInfo.awaiting), only its
+ * AI Agent Activity shows, in the conversation; once the turn is done, only its card of the answer (4rtofl/Gasho.Epic#548).
+ */
+export const ACTIVITY_WHILE_WORKING = "activity-while-working";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
