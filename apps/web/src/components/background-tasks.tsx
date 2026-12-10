@@ -3,10 +3,10 @@
 // runs, each with a button that stops it the way Claude Code's own list of background tasks does (session.stopTask);
 // Claude is then told that the person stopped it. The button next to the effort picker shows or hides the list
 // (BackgroundToggle); this browser remembers which. Its look is that of EasyUI's panels (the model picker, the slash menu).
-import { motion, useReducedMotion } from "framer-motion";
 import { Bot, Radio, SquareTerminal, Workflow, type LucideIcon } from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { BackgroundTask, BackgroundTaskKind, MachineInfo, SessionInfo } from "@gasho/protocol";
+import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE, Panel, STOP } from "@/components/panel";
 import { elapsedTime } from "@/lib/format";
 import { sendCommand } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
@@ -21,7 +21,6 @@ const KIND: Record<BackgroundTaskKind, { label: string; icon: LucideIcon }> = {
 
 /** A little longer than the Gasho server waits for the working server (each task is stopped in turn, on the screen). */
 const STOP_WAIT_MS = 70_000;
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 /* Whether the list is shown, kept in localStorage for every session (a private window: for this page view only). */
 const OPEN_KEY = "gasho.backgroundList";
@@ -196,7 +195,6 @@ export function BackgroundList({
 
 export function BackgroundTasks({ machine, session, open = true }: { machine: MachineInfo; session: SessionInfo; open?: boolean }) {
   const tasks = session.background ?? [];
-  const reduce = useReducedMotion();
   const now = useNow(10_000);
   const { stopping, message, stop } = useStopTasks(machine.id, session.sessionId, tasks);
   // Hidden at once, as EasyUI's panels close; it glides in when shown.
@@ -204,22 +202,15 @@ export function BackgroundTasks({ machine, session, open = true }: { machine: Ma
   const disabled = !machine.connected || stopping !== undefined;
 
   return (
-    <motion.section
-      aria-label="バックグラウンドで実行中"
-      initial={{ opacity: 0, y: reduce ? 0 : 6, scale: reduce ? 1 : 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.16, ease: EASE_OUT }}
-      style={{ transformOrigin: "bottom left" }}
-      // Shrinks with the cards above the chat box when they are taller than the conversation's box: the rows scroll.
-      className="mb-2 flex min-h-0 flex-col overflow-hidden rounded-2xl bg-popover shadow-xl ring-1 ring-white/[0.1]"
-    >
-      <div className="flex min-h-10 shrink-0 items-center gap-2 py-1 pr-1.5 pl-3.5">
+    // Shrinks with the cards above the chat box when they are taller than the conversation's box: the rows scroll.
+    <Panel aria-label="バックグラウンドで実行中" className="mb-2">
+      <div className={PANEL_HEAD}>
         <span aria-hidden className="relative flex size-2 shrink-0">
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-sky-400/60 motion-reduce:hidden" />
           <span className="relative inline-flex size-2 rounded-full bg-sky-400" />
         </span>
-        <h2 className="truncate text-xs font-medium text-neutral-400">バックグラウンドで実行中</h2>
-        <span aria-label={`${tasks.length} 件`} className="rounded-full bg-white/[0.08] px-1.5 py-px text-[10.5px] font-medium text-neutral-400 tabular-nums">
+        <h2 className={PANEL_TITLE}>バックグラウンドで実行中</h2>
+        <span aria-label={`${tasks.length} 件`} className={PANEL_COUNT}>
           {tasks.length}
         </span>
         <span className="flex-1" />
@@ -240,15 +231,15 @@ export function BackgroundTasks({ machine, session, open = true }: { machine: Ma
           const { label, icon: Icon } = KIND[t.kind] ?? KIND.shell;
           const command = t.command && t.command !== t.title ? t.command : undefined;
           return (
-            <li key={t.id} className="flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 [@media(hover:hover)]:hover:bg-white/[0.04]">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-neutral-300 ring-1 ring-white/[0.06]">
+            <li key={t.id} className={cn(PANEL_ROW, "[@media(hover:hover)]:hover:bg-white/[0.04]")}>
+              <span className={cn(PANEL_TILE, "bg-white/[0.05] text-neutral-300 ring-white/[0.06]")}>
                 <Icon className="size-4" aria-label={label} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium text-neutral-100" title={t.title}>
+                <span className={cn(PANEL_ROW_TITLE, "truncate")} title={t.title}>
                   {t.title}
                 </span>
-                <span className="block truncate text-[12px] text-neutral-500" title={command}>
+                <span className={cn(PANEL_ROW_NOTE, "truncate")} title={command}>
                   <TaskLine task={t} now={now} />
                 </span>
               </span>
@@ -266,10 +257,6 @@ export function BackgroundTasks({ machine, session, open = true }: { machine: Ma
         })}
       </ul>
       {message && <p className={cn("border-t border-white/[0.06] px-3.5 py-2 text-xs", message.error ? "text-red-400" : "text-amber-400")}>{message.text}</p>}
-    </motion.section>
+    </Panel>
   );
 }
-
-/** A stop button: quiet until it is pointed at, then red. */
-const STOP =
-  "h-8 shrink-0 rounded-lg px-2.5 text-[12.5px] font-medium transition-[color,background-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:pointer-events-none disabled:opacity-40 [@media(hover:hover)]:hover:bg-red-500/10 [@media(hover:hover)]:hover:text-red-300";
