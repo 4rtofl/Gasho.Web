@@ -1,9 +1,10 @@
-// Putting the items of a list or a grid in another order: dragging them with a mouse, a finger or a pen, or moving
-// them with the keyboard. While dragging, the item follows the pointer and the others make room for it (they slide
-// with framer-motion's layout animation); near the top or bottom of the list or page, it scrolls; Esc puts everything
-// back. The new order is reported once, when the item is dropped, and the item then settles into its place. The home
-// screen's tiles and the sidebar's sessions use it. Groups of items under headings can be one list, with the headings
-// fixed in it: an item then goes from one group to another (itemsByGroup, groupDrop).
+// Putting the items of a list, a row or a grid in another order: dragging them with a mouse, a finger or a pen, or
+// moving them with the keyboard. While dragging, the item follows the pointer and the others make room for it (they
+// slide with framer-motion's layout animation); near the ends of the list, row or page, it scrolls; Esc puts
+// everything back. The new order is reported once, when the item is dropped, and the item then settles into its place.
+// The home screen's tiles, the sidebar's sessions and the tabs above a session use it. Groups of items under headings
+// can be one list, with the headings fixed in it: an item then goes from one group to another (itemsByGroup,
+// groupDrop).
 import {
   animate,
   motionValue,
@@ -42,6 +43,9 @@ export function arrayMove<T>(list: readonly T[], from: number, to: number): T[] 
  * nearest the dragged item's own can change back once the items have made room, and an item held still kept swapping
  * between two places. Past an item's middle by its edge, it is still past it once that item has moved. For items of
  * one height, both come to the same place.
+ *
+ * A row is a list laid on its side: its places with left for top and width for height (acrossRow), and its dragged
+ * item's left for `top`.
  */
 export function listIndex(rects: readonly Rect[], from: number, top: number): number {
   const box = rects[from];
@@ -55,6 +59,9 @@ export function listIndex(rects: readonly Rect[], from: number, top: number): nu
 }
 
 const middleOf = (r: Rect) => r.top + r.height / 2;
+
+/** A row's place as a list's (listIndex). */
+const acrossRow = (r: Rect): Rect => ({ left: r.top, top: r.left, width: r.height, height: r.width });
 
 /**
  * Where the dragged tile of a grid goes, by the tile the pointer is over: before that tile when the pointer is on its
@@ -142,7 +149,7 @@ function union(rects: readonly Rect[]): Rect {
 const DRAG_THRESHOLD = 4;
 /** The order changes at most this often while dragging (ms): a pointer shaking on a border does not flicker. */
 const MOVE_INTERVAL = 60;
-/** Within this distance of the top or bottom of the scrolling list or page (px), it scrolls, faster nearer the edge. */
+/** Within this distance of the ends of the scrolling list, row or page (px), it scrolls, faster nearer the edge. */
 const SCROLL_EDGE = 56;
 /** How far it scrolls in a frame at the edge (px). */
 const SCROLL_SPEED = 18;
@@ -156,8 +163,11 @@ const INSTANT: Transition = { duration: 0 };
 export interface SortableOptions {
   /** The items, in the order they are shown when nothing is being dragged. */
   ids: readonly string[];
-  /** `list`: a vertical list (the item moves up and down only). `grid`: tiles of any sizes in a CSS grid. */
-  mode: "list" | "grid";
+  /**
+   * `list`: a vertical list (the item moves up and down only). `row`: a horizontal one (left and right only), in an
+   * element that scrolls sideways. `grid`: tiles of any sizes in a CSS grid.
+   */
+  mode: "list" | "row" | "grid";
   /**
    * The new order, after a drop or a move with the keyboard. It should change `ids` at once (React state or a
    * store), or the items show their old order for a moment.
@@ -241,11 +251,12 @@ function layoutRect(el: HTMLElement): Rect {
   };
 }
 
-/** The element the item scrolls in: the page's main area, or the sidebar's list. */
-function scrollParent(el: HTMLElement): HTMLElement | null {
+/** The element the item scrolls in, up and down (`y`: the page's main area, the sidebar's list) or sideways (`x`: a row of tabs). */
+function scrollParent(el: HTMLElement, axis: "x" | "y" = "y"): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
-    const { overflowY } = getComputedStyle(p);
-    if (overflowY === "auto" || overflowY === "scroll") return p;
+    const style = getComputedStyle(p);
+    const overflow = axis === "x" ? style.overflowX : style.overflowY;
+    if (overflow === "auto" || overflow === "scroll") return p;
   }
   return null;
 }
@@ -373,7 +384,7 @@ class Sorter {
       grab: { x: point.x - r.left, y: point.y - r.top },
       started: false,
       before: [...this.order],
-      scroller: scrollParent(el),
+      scroller: scrollParent(el, this.mode === "row" ? "x" : "y"),
       moved: 0,
       frame: 0,
       shown: { x: r.left, y: r.top },
@@ -468,7 +479,7 @@ class Sorter {
     if (from < 0 || !this.elements.has(d.id)) return this.finish(false);
     this.autoScroll(d);
     const placed = this.follow(d, from);
-    if (placed) this.reorder(d, from, placed.rects, placed.top);
+    if (placed) this.reorder(d, from, placed.rects, placed.shown);
   };
 
   /** The first place an item can be dragged to: below the first fixed item, if there is one. */
@@ -477,8 +488,8 @@ class Sorter {
     return i < 0 ? 0 : i + 1;
   }
 
-  /** Shows the dragged item (at `from` in the order) under the pointer; the items' places, and its top as shown. */
-  private follow(d: Drag, from: number): { rects: Rect[]; top: number } | undefined {
+  /** Shows the dragged item (at `from` in the order) under the pointer; the items' places, and its corner as shown. */
+  private follow(d: Drag, from: number): { rects: Rect[]; shown: Point } | undefined {
     const rects: Rect[] = [];
     for (const id of this.order) {
       const el = this.elements.get(id);
@@ -493,27 +504,31 @@ class Sorter {
     const left = clamp(d.point.x - d.grab.x, area.left, area.left + area.width - box.width);
     const top = clamp(d.point.y - d.grab.y, area.top, area.top + area.height - box.height);
     const x = this.mode === "list" ? 0 : left - box.left;
+    const y = this.mode === "row" ? 0 : top - box.top;
     const m = this.motion(d.id);
     m.x.set(x);
-    m.y.set(top - box.top);
-    d.shown = { x: box.left + x, y: top };
-    return { rects, top };
+    m.y.set(y);
+    d.shown = { x: box.left + x, y: box.top + y };
+    return { rects, shown: d.shown };
   }
 
   private autoScroll(d: Drag): void {
     const s = d.scroller;
     if (!s) return;
     const r = s.getBoundingClientRect();
-    const edge = Math.min(SCROLL_EDGE, r.height / 4);
+    const row = this.mode === "row";
+    const [start, end, at] = row ? [r.left, r.right, d.point.x] : [r.top, r.bottom, d.point.y];
+    const edge = Math.min(SCROLL_EDGE, (end - start) / 4);
     const speed = (depth: number) => Math.ceil(Math.min(1, depth / edge) * SCROLL_SPEED);
-    const above = r.top + edge - d.point.y;
-    const below = d.point.y - (r.bottom - edge);
-    if (above > 0) s.scrollTop -= speed(above);
-    else if (below > 0) s.scrollTop += speed(below);
+    const before = start + edge - at;
+    const after = at - (end - edge);
+    const by = before > 0 ? -speed(before) : after > 0 ? speed(after) : 0;
+    if (row) s.scrollLeft += by;
+    else s.scrollTop += by;
   }
 
-  /** `rects`: the items' places now, in the order shown; `top`: the dragged item's top as shown (a list's). */
-  private reorder(d: Drag, from: number, rects: Rect[], top: number): void {
+  /** `rects`: the items' places now, in the order shown; `shown`: the dragged item's corner as shown (a list's or a row's). */
+  private reorder(d: Drag, from: number, rects: Rect[], shown: Point): void {
     const now = performance.now();
     if (now - d.moved < MOVE_INTERVAL) return;
     let next: string[];
@@ -527,7 +542,10 @@ class Sorter {
       const to = gridIndex(places, start, p, grid.clientWidth);
       if (to === undefined) return;
       next = arrayMove(d.before, start, to);
-    } else next = arrayMove(this.order, from, Math.max(this.first(), listIndex(rects, from, top)));
+    } else {
+      const to = this.mode === "row" ? listIndex(rects.map(acrossRow), from, shown.x) : listIndex(rects, from, shown.y);
+      next = arrayMove(this.order, from, Math.max(this.first(), to));
+    }
     if (same(next, this.order)) return;
     d.moved = now;
     this.set.preview(next);
@@ -565,7 +583,7 @@ class Sorter {
     if (el) {
       const box = layoutRect(el);
       m.x.set(this.mode === "list" ? 0 : shown.x - box.left);
-      m.y.set(shown.y - box.top);
+      m.y.set(this.mode === "row" ? 0 : shown.y - box.top);
     }
     const t = this.reduce ? INSTANT : SORT_SPRING;
     const settling = ++this.settlings;

@@ -2,13 +2,16 @@
 // A single newline is a line break, as in chat apps and GitHub comments; Claude often writes one item per line.
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
 // opening a conversation never loads anything from other servers.
-// GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images.
-import { Children, isValidElement, useState, type ComponentProps, type ReactNode } from "react";
-import Markdown, { type Components } from "react-markdown";
+// GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
+// plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
+import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
+import Markdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { CodeBlock, safeHref } from "@/components/ui/ai-response";
-import { GITHUB_HTML, webImageSrc } from "@/lib/github-html";
+import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
+import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
+import { rehypeTaskItems, withTask } from "@/lib/task-list";
 
 function Pre({ children }: { children?: ReactNode }) {
   const child = Children.toArray(children)[0];
@@ -32,10 +35,17 @@ function ImageLink({ src, alt }: ComponentProps<"img">) {
   );
 }
 
-/** An image of a GitHub body; a link to it, as in the conversation, when it is not on the web or does not load. */
+/** The plugin's copies of a body's images, by their addresses in the body (GitHubMarkdown's `images`). */
+const ImageCopies = createContext<Readonly<Record<string, string>> | undefined>(undefined);
+
+/**
+ * An image of a GitHub body, from the plugin's copy of it when there is one; a link to its address, as in the
+ * conversation, when it is not on the web or does not load.
+ */
 function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
+  const copies = useContext(ImageCopies);
   const [failed, setFailed] = useState<string>();
-  const url = webImageSrc(src);
+  const url = localImageSrc(typeof src === "string" ? copies?.[src] : undefined) ?? webImageSrc(src);
   if (!url || failed === url) return <ImageLink src={src} alt={alt} />;
   return (
     <img
@@ -47,6 +57,27 @@ function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
       referrerPolicy="no-referrer"
       onError={() => setFailed(url)}
       className="inline-block h-auto max-w-full rounded-md align-middle"
+    />
+  );
+}
+
+/** The text of a GitHubMarkdown and what a press of a checkbox of its task lists does, when they may be pressed. */
+const TaskToggles = createContext<{ text: string; onToggle: (toggle: TaskToggle) => void } | undefined>(undefined);
+
+/** A checkbox of a task list; pressable inside a GitHubMarkdown given onTaskToggle, once rehypeTaskItems found its item. */
+function TaskCheckbox({ node, checked }: ComponentProps<"input"> & ExtraProps) {
+  const tasks = useContext(TaskToggles);
+  const index = node?.properties.dataTaskIndex;
+  const at = node?.properties.dataTaskAt;
+  if (!tasks || typeof index !== "number" || typeof at !== "number") {
+    return <input type="checkbox" checked={!!checked} disabled readOnly className="mr-1.5 align-middle" />;
+  }
+  return (
+    <input
+      type="checkbox"
+      checked={!!checked}
+      onChange={() => tasks.onToggle({ index, checked: !checked, text: withTask(tasks.text, at, !checked) })}
+      className="mr-1.5 cursor-pointer align-middle"
     />
   );
 }
@@ -114,6 +145,7 @@ const components: Components = {
 const githubComponents: Components = {
   ...components,
   img: WebImage,
+  input: TaskCheckbox,
   details: ({ children, open }) => <details open={open} className="my-2 rounded-lg border border-border px-3 py-1.5">{children}</details>,
   summary: ({ children }) => <summary className="cursor-pointer font-medium marker:text-muted-foreground">{children}</summary>,
   kbd: ({ children }) => (
@@ -123,7 +155,8 @@ const githubComponents: Components = {
 
 const BODY = "min-w-0 break-words text-sm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
 
-export function MarkdownText({ text }: { text: string }) {
+/** Parsed again only when its text changes: react-markdown parses it on every draw. */
+export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
   return (
     <div className={BODY}>
       <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components} skipHtml>
@@ -131,13 +164,13 @@ export function MarkdownText({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
+});
 
 /**
  * What the user typed, as Markdown like Claude's text. Raw HTML is shown as typed (`<div>`, `<Foo>`): without skipHtml,
- * react-markdown turns it into text.
+ * react-markdown turns it into text. Parsed again only when its text changes, as MarkdownText.
  */
-export function UserMarkdown({ text }: { text: string }) {
+export const UserMarkdown = memo(function UserMarkdown({ text }: { text: string }) {
   return (
     <div className={BODY}>
       <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
@@ -145,16 +178,22 @@ export function UserMarkdown({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
+});
+
+const GITHUB_TASKS: NonNullable<Options["rehypePlugins"]> = [...GITHUB_HTML, rehypeTaskItems];
 
 /** The body of an issue, a pull request or a comment on GitHub (plugins' Markdown). */
-export function GitHubMarkdown({ text }: { text: string }) {
+export function GitHubMarkdown({ text, images, onTaskToggle }: MarkdownProps) {
   return (
     // An <img> on a line of its own is not in a paragraph; the margin keeps screenshots one under another apart.
     <div className={`${BODY} [&>img]:my-2`}>
-      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={GITHUB_HTML} components={githubComponents}>
-        {text}
-      </Markdown>
+      <ImageCopies.Provider value={images}>
+        <TaskToggles.Provider value={onTaskToggle && { text, onToggle: onTaskToggle }}>
+          <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={onTaskToggle ? GITHUB_TASKS : GITHUB_HTML} components={githubComponents}>
+            {text}
+          </Markdown>
+        </TaskToggles.Provider>
+      </ImageCopies.Provider>
     </div>
   );
 }

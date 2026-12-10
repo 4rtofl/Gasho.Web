@@ -7,7 +7,6 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { CatalogPlugin, PluginManifest } from "@gasho/protocol";
-import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
 import { catalogAnswer, type FakeAnswer } from "./fakes.ts";
 import type { GashoHub } from "./hub.ts";
 import { GASHO_DIR } from "./process.ts";
@@ -119,10 +118,14 @@ export async function releasePlugin(hub: GashoHub, dir: string, o: { genre?: str
   };
 }
 
-/** An entry of the catalog that only shows on the plugins screen: there is no release behind it. */
+/**
+ * An entry of the catalog that only shows on the plugins screen: there is no release behind it. Its plugin API is 1.0
+ * unless it says otherwise, which every Gasho server runs: one of this screen's API (PLUGIN_API of the SDK) would be refused by a
+ * Gasho server older than the screen, before it is downloaded.
+ */
 export function listedPlugin(o: Partial<CatalogPlugin> & { id: string }): CatalogPlugin {
   const version = o.version ?? "1.0.0";
-  return { name: o.id, api: PLUGIN_API, daemon: false, release: `${o.id}-v${version}`, file: `${o.id}-${version}.tgz`, sha256: "0".repeat(64), size: 1, ...o, version };
+  return { name: o.id, api: "1.0", daemon: false, release: `${o.id}-v${version}`, file: `${o.id}-${version}.tgz`, sha256: "0".repeat(64), size: 1, ...o, version };
 }
 
 /** The fake gh's answers for a catalog of these releases (and plugins only listed), and for downloading each release. */

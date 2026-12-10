@@ -1,17 +1,17 @@
 // Files Claude sent to the person (Claude Code's SendUserFile), in the conversation: the images and videos as they
-// are, the other files by their names. The images and videos are read from the working server through the Gasho
-// server (GET /media/…) when they are shown, so they show what the files hold now. A picture opens larger in a viewer,
-// which goes through the call's images and videos.
+// are, the other files by their names, to download. They are read from the working server through the Gasho server
+// (GET /media/…) when they are shown or downloaded, so they give what the files hold now. A picture opens larger in a
+// viewer, which goes through the call's images and videos.
 import { ChevronLeft, ChevronRight, Download, FileText, Film, ImageIcon, ImageOff, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { createContext, useContext, useEffect, useState, type KeyboardEvent } from "react";
 import type { SentFile, SentFiles as Sent } from "@gasho/protocol";
 import { useFocusBack } from "@/lib/focus-back";
 import { fileName, mediaUrl, sentFilesLayout } from "@/lib/sent-files";
-import { useAppState } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-/** The session whose conversation is shown, to read its images and videos from. Absent where none are read (a sample). */
+/** The session whose conversation is shown, to read its files from. Absent where none are read (a sample). */
 export interface MediaSource {
   machine: string;
   sessionId: string;
@@ -40,17 +40,18 @@ export function SentFiles({ sent, error }: { sent: Sent; error?: string }) {
   const source = useContext(SentFilesSource);
   const [viewing, setViewing] = useState<number>();
   const { shown, listed, viewable } = sentFilesLayout(sent.files, sent.attach === true);
-  const url = (f: SentFile) => (source ? mediaUrl(source.machine, source.sessionId, f.path) : "");
+  const url = (f: SentFile, download = false) => (source ? mediaUrl(source.machine, source.sessionId, f.path, { download }) : "");
   const canShow = source?.online === true;
   const open = (f: SentFile) => setViewing(viewable.indexOf(f));
   const images = shown.filter((f) => f.kind === "image");
   const videos = shown.filter((f) => f.kind === "video");
+  const downloadable = sent.files.some((f) => f.kind === "file");
   return (
     <div role="group" aria-label="Claude が送ったファイル" className="space-y-2">
-      {shown.length > 0 && !canShow && (
+      {!canShow && (shown.length > 0 || downloadable) && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ImageOff className="size-3.5 shrink-0" />
-          {source ? "working server がオフラインのため、画像と動画を表示できません。" : "画像と動画は、セッションの画面で表示します。"}
+          {notReadable(source !== undefined, shown.length > 0, downloadable)}
         </p>
       )}
       {canShow && images.length === 1 && images[0] && <Picture file={images[0]} src={url(images[0])} slot={SLOT} onOpen={() => open(images[0]!)} />}
@@ -65,7 +66,12 @@ export function SentFiles({ sent, error }: { sent: Sent; error?: string }) {
       {(listed.length > 0 || (!canShow && shown.length > 0)) && (
         <div className="flex flex-wrap gap-1.5">
           {(canShow ? listed : sent.files).map((f, i) => (
-            <FileChip key={i} file={f} onOpen={canShow && f.kind !== "file" ? () => open(f) : undefined} />
+            <FileChip
+              key={i}
+              file={f}
+              onOpen={canShow && f.kind !== "file" ? () => open(f) : undefined}
+              download={canShow && f.kind === "file" ? url(f, true) : undefined}
+            />
           ))}
         </div>
       )}
@@ -76,6 +82,18 @@ export function SentFiles({ sent, error }: { sent: Sent; error?: string }) {
       )}
     </div>
   );
+}
+
+/**
+ * Why the files are not shown or saved here: the working server is offline (`offline`), or this is not a session's
+ * conversation (a sample). `media`: there are images or videos to show; `files`: there are other files to save.
+ */
+function notReadable(offline: boolean, media: boolean, files: boolean): string {
+  if (offline) {
+    const what = media && files ? "画像と動画の表示とファイルの保存が" : media ? "画像と動画を表示" : "ファイルを保存";
+    return `working server がオフラインのため、${what}できません。`;
+  }
+  return media && files ? "画像と動画の表示とファイルの保存は、セッションの画面でします。" : media ? "画像と動画は、セッションの画面で表示します。" : "ファイルは、セッションの画面で保存します。";
 }
 
 /** Says that a file could not be shown: on a line, or in its cell of a grid. */
@@ -104,7 +122,7 @@ function Unavailable({ file, cell = "" }: { file: SentFile; cell?: string }) {
 function Picture({ file, src, slot, cell = false, onOpen }: { file: SentFile; src: string; slot: string; cell?: boolean; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   // Read again once the Gasho server is connected again: it may have failed only because the server was away.
-  const { connected } = useAppState();
+  const connected = useAppSelector((s) => s.connected);
   useEffect(() => setFailed(false), [src, connected]);
   if (failed) return <Unavailable file={file} cell={cell ? slot : ""} />;
   const name = fileName(file.path);
@@ -127,7 +145,7 @@ function Picture({ file, src, slot, cell = false, onOpen }: { file: SentFile; sr
 function Video({ file, src }: { file: SentFile; src: string }) {
   const [failed, setFailed] = useState(false);
   // Read again once the Gasho server is connected again: it may have failed only because the server was away.
-  const { connected } = useAppState();
+  const connected = useAppSelector((s) => s.connected);
   useEffect(() => setFailed(false), [src, connected]);
   if (failed) return <Unavailable file={file} />;
   return (
@@ -145,8 +163,11 @@ function Video({ file, src }: { file: SentFile; src: string }) {
   );
 }
 
-/** A file by its name (its path on hover). An image or a video Claude offered as a file opens in the viewer. */
-function FileChip({ file, onOpen }: { file: SentFile; onOpen?: () => void }) {
+/**
+ * A file by its name (its path on hover). An image or a video Claude offered as a file opens in the viewer (`onOpen`);
+ * another file is saved from `download`, where the Gasho server gives it as an attachment.
+ */
+function FileChip({ file, onOpen, download }: { file: SentFile; onOpen?: () => void; download?: string }) {
   const Icon = file.kind === "image" ? ImageIcon : file.kind === "video" ? Film : FileText;
   const body = (
     <>
@@ -155,6 +176,14 @@ function FileChip({ file, onOpen }: { file: SentFile; onOpen?: () => void }) {
     </>
   );
   const look = "inline-flex max-w-full items-center gap-1.5 rounded-lg bg-white/[0.06] px-2 py-1 text-xs";
+  const pressable = "hover:bg-white/[0.1] focus-visible:ring-2 focus-visible:ring-ring/50 outline-none";
+  if (download) {
+    return (
+      <a href={download} download={fileName(file.path)} title={`${file.path}（押すと保存）`} className={cn(look, pressable)}>
+        {body}
+      </a>
+    );
+  }
   if (!onOpen) {
     return (
       <span title={file.path} className={look}>
@@ -163,7 +192,7 @@ function FileChip({ file, onOpen }: { file: SentFile; onOpen?: () => void }) {
     );
   }
   return (
-    <button type="button" title={`${file.path}（押すと表示）`} onClick={onOpen} className={cn(look, "hover:bg-white/[0.1] focus-visible:ring-2 focus-visible:ring-ring/50 outline-none")}>
+    <button type="button" title={`${file.path}（押すと表示）`} onClick={onOpen} className={cn(look, pressable)}>
       {body}
     </button>
   );
@@ -185,7 +214,7 @@ function Viewer({
 }: {
   files: SentFile[];
   index: number;
-  url: (f: SentFile) => string;
+  url: (f: SentFile, download?: boolean) => string;
   onIndex: (i: number) => void;
   onClose: () => void;
 }) {
@@ -232,7 +261,7 @@ function Viewer({
                 {index + 1} / {files.length}
               </span>
             )}
-            <a href={src} download={name} aria-label="保存" title="保存" className={VIEWER_BUTTON}>
+            <a href={url(file, true)} download={name} aria-label="保存" title="保存" className={VIEWER_BUTTON}>
               <Download className="size-4.5" />
             </a>
             <Dialog.Close aria-label="閉じる" title="閉じる（Esc）" className={VIEWER_BUTTON}>

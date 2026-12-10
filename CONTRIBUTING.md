@@ -1,0 +1,48 @@
+# Gasho.Web への貢献
+
+貢献の決まり（Issue の立て方、ブランチ、PR、レビューとマージ、リリース）は、Gasho のすべてのリポジトリで共通で、[Gasho.Epic の CONTRIBUTING.md](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md) にあります。ここには、このリポジトリだけのことを書きます。
+
+## 必須のチェック
+
+main のルールセットは、PR に次のチェックを求めます。すべて通らないと、マージできません。
+
+- `go`
+- `install-worker`
+- `install.sh (darwin-arm64)`
+- `install.sh (linux-x64)`
+- `test`
+- `typecheck`
+- `update (darwin-arm64)`
+- `update (linux-x64)`
+- `web:build`
+
+必須のチェックや、下の「手元で確かめる」のコマンドを変えたときは、このファイルを同じ PR で直します。[Gasho.Epic の CONTRIBUTING.md](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md) の必須のチェックの表も、同じ親の Issue の中で直します（[この決まりを変えるとき](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md#この決まりを変えるとき)）。
+
+## 手元で確かめる
+
+PR を出す前に、次を流します。Node.js 24 以上と、`go/go.mod` の版の Go が要ります。
+
+```sh
+# typecheck・test・web:build
+npm ci
+npm run typecheck
+npm test
+npm run web:build
+
+# go（gofmt -l は何も出さなければ通る）
+(cd go && gofmt -l . && go vet ./... && go test ./...)
+
+# install-worker
+(cd infra/install && npm test)
+
+# install.sh（手元のマシンの分）
+node scripts/native.ts
+node scripts/pack.ts
+node scripts/check-release.ts
+t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/share GASHO_WEB_PORT=17740 sh scripts/check-install.sh
+
+# update（手元のマシンの分）
+mkdir -p dist/releases && cp -R dist/release dist/releases/0.1.0
+node scripts/next-release.ts 0.1.1
+t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/share GASHO_WEB_PORT=17740 sh scripts/check-update.sh dist/releases 0.1.0 0.1.1
+```

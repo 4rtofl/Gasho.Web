@@ -5,18 +5,25 @@
 // opens the details (with the memory), and what does not fit the width is left out. The footer keeps the iPhone's home
 // indicator clear (its safe area), right under the chat box.
 //
+// A session shows the values of its own agent only (4rtofl/Gasho.Epic#55): the context window as Claude Code's status
+// line or Codex's app-server reported it, the Claude.ai plan's limits in a session of Claude Code, and in a session of
+// Codex the limits of the plan Codex uses (SessionInfo.codexLimits, 4rtofl/Gasho.Epic#56).
+//
 // The limits come from the status line of the working server's sessions (SessionInfo.limits) and from Claude Code's
 // get_usage, which gasho-daemon reads when a browser asks (usage.get): every 5 minutes while the footer is on screen,
 // every minute while the details are open. The newer of the two is shown; the models' weekly limits come only from
 // get_usage.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import type { MachineInfo, MachineMemory, MachineUsage, SessionInfo } from "@gasho/protocol";
+import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, SessionInfo } from "@gasho/protocol";
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
+import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
 import {
   clampPercent,
+  codexLimitRows,
+  codexPlanName,
   footerRows,
   latestStatusLineLimits,
   limitsView,
@@ -31,7 +38,7 @@ import {
   type LimitsView,
   type Tone,
 } from "@/lib/plan-usage";
-import { sendToHub, useAppState } from "@/lib/store";
+import { sendToHub, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginSessionFooter } from "@/plugins/parts";
@@ -57,28 +64,36 @@ const TONE_BAR: Record<Tone, string> = {
  * Asks the Gasho server to have the working server read its plan usage again when what is known is too old: while the
  * page is on screen, and sooner while the details are open.
  */
-function useUsageReads(machine: MachineInfo, open: boolean): void {
+function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean): void {
   const visible = usePageVisible();
   const tick = useNow(ASK_EVERY_MS);
-  const can = machine.connected && machine.canReadUsage === true;
+  const can = claude && machine.connected && machine.canReadUsage === true;
   useEffect(() => {
     if (can && visible) sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: open ? DETAILS_MAX_AGE_MS : FOOTER_MAX_AGE_MS });
   }, [can, visible, open, tick, machine.id]);
 }
 
+/** The limits of the plan Codex uses, in a session of Codex. */
+const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
+
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  const { connected, me, memory, usage } = useAppState();
+  const { connected, me, memory, known } = useAppSelector((s) => ({
+    connected: s.connected,
+    me: s.me,
+    memory: s.memory[machine.id],
+    known: s.usage[machine.id],
+  }));
   const phone = !useMediaQuery(DESKTOP);
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
-  useUsageReads(machine, open);
+  const claude = sessionAgent(session) === "claude";
+  useUsageReads(machine, claude, open);
 
-  const known = usage[machine.id];
-  const view = limitsView(known?.usage, latestStatusLineLimits(machine));
-  const mem = machine.connected ? memory[machine.id] : undefined;
+  const view = claude ? limitsView(known?.usage, latestStatusLineLimits(machine)) : undefined;
+  const mem = machine.connected ? memory : undefined;
   const context = session.context;
-  const rows = footerRows(view).flatMap((row) => {
+  const rows = (claude ? footerRows(view) : codexLimitRows(codexLimitsOf(session))).flatMap((row) => {
     const percent = shownPercent(row.window, now);
     return percent === undefined ? [] : [{ row, percent }];
   });
@@ -358,8 +373,9 @@ function Limit({ row, now }: { row: LimitRow; now: number }) {
 }
 
 /**
- * The details: the context window and the plan's usage limits, as the usage plugin's popover showed them (and the
- * memory, on a phone, where the footer shows only its share).
+ * The details: the context window and the plan's usage limits (Claude.ai's in a session of Claude Code, those of the
+ * plan Codex uses in a session of Codex), as the usage plugin's popover showed them (and the memory, on a phone, where
+ * the footer shows only its share).
  */
 export function UsageDetails({
   machine,
@@ -403,31 +419,35 @@ export function UsageDetails({
         ? "この working server の Claude Code は Claude.ai のプランで使っていないので、使用量の上限はありません。"
         : modelsNote;
   const context = session.context;
+  const offline = !machine.connected && <p className="text-xs text-muted-foreground">working server がオフラインです。最後に受け取った値を出しています。</p>;
+  if (sessionAgent(session) !== "claude") {
+    const limits = codexLimitsOf(session);
+    const rows = codexLimitRows(limits);
+    const plan = codexPlanName(limits?.plan);
+    return (
+      <div className="flex flex-col gap-3">
+        {phone && <Connection connected={phone.connected} deviceName={phone.deviceName} />}
+        {memory && <Memory machine={machine} memory={memory} />}
+        {context && <Context context={context} divided={Boolean(memory)} now={now} />}
+        {limits && rows.length > 0 && (
+          <section className={cn("flex flex-col gap-2", (context || memory) && "border-t border-border pt-3")}>
+            {rows.map((row) => (
+              <Limit key={row.key} row={row} now={now} />
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Codex{plan && `（${plan} プラン）`}から受け取った値（{relativeTime(limits.at, now)}）
+            </p>
+          </section>
+        )}
+        {offline}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
-      {phone && (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Dot connected={phone.connected} />
-          {phone.connected ? "接続中" : "再接続中…"}
-          {phone.deviceName && ` · ${phone.deviceName}`}
-        </p>
-      )}
-      {memory && (
-        <section className="flex flex-col gap-1.5">
-          <Heading label={`${machine.name} のメモリ`} percent={memoryPercent(memory)} className={MEMORY_LEVELS[memoryLevel(memoryPercent(memory))].text} />
-          <p className="text-xs text-muted-foreground tabular-nums">{memoryAmount(memory)}</p>
-        </section>
-      )}
-      {context && (
-        <section className={cn("flex flex-col gap-1.5", memory && "border-t border-border pt-3")}>
-          <Heading label="コンテキスト" percent={clampPercent(context.percent)} />
-          <Meter label="コンテキストの使用率" percent={clampPercent(context.percent)} tone={toneOf(context.percent)} />
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {tokens(context.used)} / {tokens(context.size)} トークン
-          </p>
-          <p className="text-xs text-muted-foreground">最後の返答の時点（{relativeTime(context.at, now)}）</p>
-        </section>
-      )}
+      {phone && <Connection connected={phone.connected} deviceName={phone.deviceName} />}
+      {memory && <Memory machine={machine} memory={memory} />}
+      {context && <Context context={context} divided={Boolean(memory)} now={now} />}
       <section className={cn("flex flex-col gap-2", (context || memory) && "border-t border-border pt-3")}>
         {view && view.source !== "none" && (
           <>
@@ -470,8 +490,41 @@ export function UsageDetails({
             </div>
           )}
         </div>
-        {!machine.connected && <p className="text-xs text-muted-foreground">working server がオフラインです。最後に受け取った値を出しています。</p>}
+        {offline}
       </section>
     </div>
+  );
+}
+
+/** On a phone: the connection to the Gasho server, and this browser's name. */
+function Connection({ connected, deviceName }: { connected: boolean; deviceName?: string }) {
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Dot connected={connected} />
+      {connected ? "接続中" : "再接続中…"}
+      {deviceName && ` · ${deviceName}`}
+    </p>
+  );
+}
+
+function Memory({ machine, memory }: { machine: MachineInfo; memory: MachineMemory }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <Heading label={`${machine.name} のメモリ`} percent={memoryPercent(memory)} className={MEMORY_LEVELS[memoryLevel(memoryPercent(memory))].text} />
+      <p className="text-xs text-muted-foreground tabular-nums">{memoryAmount(memory)}</p>
+    </section>
+  );
+}
+
+function Context({ context, divided, now }: { context: ContextWindow; divided: boolean; now: number }) {
+  return (
+    <section className={cn("flex flex-col gap-1.5", divided && "border-t border-border pt-3")}>
+      <Heading label="コンテキスト" percent={clampPercent(context.percent)} />
+      <Meter label="コンテキストの使用率" percent={clampPercent(context.percent)} tone={toneOf(context.percent)} />
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {tokens(context.used)} / {tokens(context.size)} トークン
+      </p>
+      <p className="text-xs text-muted-foreground">最後の返答の時点（{relativeTime(context.at, now)}）</p>
+    </section>
   );
 }

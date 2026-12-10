@@ -1,9 +1,11 @@
 // The home screen: its heading and tiles, the sessions' cards, the notifications, the latest operations, the number
 // tiles' charts, the tiles' order and the columns of the grid, with fake gasho-daemons.
 import type { Page } from "@playwright/test";
-import type { FakeDaemon } from "../harness/index.ts";
+import type { SessionInfo } from "@gasho/protocol";
+import { type FakeDaemon, gashoVersion, runsGo } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
+import { sidebarWidth } from "./screen.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -364,6 +366,31 @@ test.describe("数のタイルのグラフ", () => {
   });
 });
 
+test("Codex を起動できる working server では、Codex のセッションのトークンも数え、集計の範囲をそう書く", async ({ page, hub }) => {
+  const hour = 3600_000;
+  const now = Date.now();
+  const usage = (input: number) => ({ input, output: 0, cacheWrite: 0, cacheRead: 0 });
+  const used = (input: number, agent?: "codex"): Partial<SessionInfo> => ({
+    ...(agent ? { agent } : {}),
+    tokenHours: [[Math.floor(now / hour) * hour, usage(input)]],
+    tokens: usage(input),
+  });
+  const daemon = await hub.fakeDaemon({
+    sessions: [worktreeSession("claude-one", used(1_000)), worktreeSession("codex-one", used(2_000, "codex"))],
+    capabilities: { agents: { codex: { status: "available", version: "0.170.0", canLaunch: true } } },
+  });
+  await page.goto("/");
+  await expect(numberTile(page, "トークン", "3,000")).toContainText("過去24時間（Claude Code と Codex）");
+  await expect(tile(page, "トークンの内訳（過去24時間）").getByRole("list", { name: "セッションごとのトークン" })).toContainText("codex-one");
+
+  // The days do not say which agent used them: the heatmap says what each agent's count holds.
+  const today = new Date(now + 9 * hour).toISOString().slice(0, 10);
+  daemon.send({ type: "token.days", days: [[today, 3_000]] });
+  await expect(tile(page, "トークンのヒートマップ")).toContainText(
+    "日本時間で1日を区切っています。Claude Code はサブエージェントを含み、Codex はサブエージェントを除きます。",
+  );
+});
+
 test.describe("タイルの並べ替え", () => {
   test("つまみのドラッグと、矢印キー・Home・End で並びが変わり、読み込み直しても残り、「並びを元に戻す」で戻る", async ({ page, isMobile }) => {
     await page.goto("/");
@@ -427,7 +454,9 @@ test.describe("列の数", () => {
     }
     await page.setViewportSize({ width: 1100, height: 800 });
     await expect.poll(() => columns(page)).toBe(3);
-    await page.getByRole("button", { name: "サイドバーを畳む" }).click();
+    // Folded with Ctrl+B: its foot has no button that folds it.
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect.poll(() => sidebarWidth(page)).toBe(56);
     await expect.poll(() => columns(page)).toBe(4);
   });
 });
@@ -445,5 +474,65 @@ test.describe("時刻で変わる表示", () => {
     await page.clock.fastForward("10:00");
     await expect(card).toContainText(/10\s?分前/);
     await expect(notificationTile(page).getByRole("button", { name: /worker の応答が終わりました/ })).toContainText(/10\s?分前/);
+  });
+});
+
+/** A Gasho server that keeps the kinds of notification the home shows (4rtofl/Gasho.Epic#165, in the series 1.24). */
+const keepsHomeKinds = () => {
+  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
+  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 24));
+};
+
+test.describe("ホームに出す通知の種類", () => {
+  test.skip(!keepsHomeKinds(), "ホームに出す通知の種類を持つ gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
+
+  test("設定で「完了」をオフにすると、別のブラウザーでも完了の通知がホームの一覧・「ホーム」の横の数・ベルから外れ、オンに戻すとまた出る", async ({ page, hub, browser, isMobile }) => {
+    const done = worktreeSession("alpha");
+    const asking = worktreeSession("bravo");
+    const daemon = await hub.fakeDaemon({ name: "mac", sessions: [done, asking] });
+    sendHook(daemon, done.sessionId, "Stop", { summary: "alpha の答え" });
+    sendHook(daemon, asking.sessionId, "Notification", { notificationType: "permission_prompt", summary: "Bash: npm test" });
+    // The project's device too: on a phone, the sidebar is in its drawer, which stays open from here on.
+    const other = await browser.newContext();
+    await other.addCookies([await hub.browserCookie("e2e-other-browser")]);
+    const otherPage = await other.newPage();
+    try {
+      await otherPage.goto(hub.screenUrl);
+      if (isMobile) await otherPage.getByRole("button", { name: "サイドバーを開く" }).click();
+      const stack = notificationTile(otherPage);
+      const nav = otherPage.getByRole("navigation", { name: "メニュー" });
+      const home = nav.getByRole("button", { name: /^ホーム/ });
+      const bell = (branch: string) =>
+        nav
+          .locator("[data-sort-row]")
+          .filter({ has: otherPage.getByText(branch, { exact: true }) })
+          .getByRole("img", { name: "読んでいない通知があります" });
+      // Never changed: every kind.
+      await expect(stack).toContainText("通知（2）");
+      await expect(home).toHaveText("ホーム2");
+      await expect(bell("alpha")).toBeVisible();
+
+      await page.goto("/#/settings");
+      const section = page.getByRole("region", { name: "ホームに出す通知" });
+      await expect(section).toContainText("すべて");
+      await page.getByRole("button", { name: "ホームに出す通知" }).click();
+      const doneSwitch = section.getByRole("switch", { name: /^完了/ });
+      await doneSwitch.click();
+      await expect(section).toContainText("確認待ち・入力待ち・エラー");
+
+      await expect(stack).toContainText("通知（1）");
+      await expect(stack).not.toContainText("alpha の応答が終わりました");
+      await expect(home).toHaveText("ホーム1");
+      await expect(bell("alpha")).toHaveCount(0);
+      await expect(bell("bravo")).toBeVisible();
+
+      // Still kept, not read: turned on again, it is there.
+      await doneSwitch.click();
+      await expect(stack).toContainText("通知（2）");
+      await expect(home).toHaveText("ホーム2");
+      await expect(bell("alpha")).toBeVisible();
+    } finally {
+      await other.close();
+    }
   });
 });

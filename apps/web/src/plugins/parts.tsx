@@ -1,14 +1,17 @@
 // Where the plugins' parts go on Gasho's screen (docs/plugins.md): sidebar items and their badges (P1), pages (P2),
 // session header items (P3), session panels (P4), settings (P5), home tiles (P6), the end of a session's
 // conversation (P13), the line under its chat box (P14), a worktree's tabs and their screens (P15), the view of a
-// file in a session's file panel (P20) and the popup by text selected in Claude's answers (P22). Every part is drawn
-// in the scope of its plugin (the SDK's hooks find it there) and inside an error boundary of its own, so that a plugin
-// that throws shows an error in its place while the rest of Gasho goes on.
+// file in a session's file panel (P20), the popup by text selected in Claude's answers (P22) and the view of a file
+// attached in a session's conversation (P23). Every part is drawn in the scope of its plugin (the SDK's hooks find it
+// there) and inside an error boundary of its own, so that a plugin that throws shows an error in its place while the
+// rest of Gasho goes on.
 import { Popover as RadixPopover } from "radix-ui";
 import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type {
   AnswerSelection,
   AnswerSelectionItem,
+  AttachmentViewer,
+  AttachmentViewerProps,
   ComposerFooterItem,
   SessionFooterItem,
   ConversationEndItem,
@@ -32,7 +35,7 @@ import { SELECTION_POPUP_ATTR, type TrackedSelection } from "@/lib/answer-select
 import { go, hrefOf, useRoute, type PagePanel, type Route, type SessionPanel, type WorktreeView } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { setSettingsSectionOpen, useSettingsSectionOpen } from "@/lib/settings-sections";
-import { useAppState } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { viewerShows } from "./definition";
@@ -198,11 +201,10 @@ export function PluginPagePanelView({ plugin, panel, docked, onClose }: { plugin
 
 export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: { machine: string; sessionId: string; panel: SessionPanel; docked: boolean; onClose: () => void }) {
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
-  const { machines } = useAppState();
+  const m = useAppSelector((st) => st.machines.find((x) => x.id === machine));
   const plugin = panel.plugin ?? "";
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
-  const m = machines.find((x) => x.id === machine);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   const why = unavailable(info, part, errors, loading, synced);
   const Panel = part && Object.hasOwn(part.def.sessionPanels ?? {}, panel.id ?? "") ? part.def.sessionPanels?.[panel.id ?? ""] : undefined;
@@ -640,6 +642,30 @@ export function PluginFileView({ part, viewer, fallback, ...props }: FileViewerP
   return (
     <SessionScopeContext.Provider value={{ machine: props.machine, session: props.session, daemon: readiness(part.info, props.machine.id) }}>
       <Part part={part} fallback={fallback}>
+        <View {...props} />
+      </Part>
+    </SessionScopeContext.Provider>
+  );
+}
+
+// ---- the view of a file attached in a session's conversation (P23) ----
+
+/** The plugins' view of a file attached as `name`: the first plugin's, in the plugins' order, whose viewer shows it. */
+export function useAttachmentViewer(name: string): { part: PluginPart; viewer: AttachmentViewer } | undefined {
+  const { parts } = usePluginRegistry();
+  for (const part of parts) {
+    const viewer = part.def.attachmentViewers?.find((v) => viewerShows(v, name));
+    if (viewer) return { part, viewer };
+  }
+  return undefined;
+}
+
+/** A plugin's view of an attached file, in the dialog the conversation opens. */
+export function PluginAttachmentView({ part, viewer, ...props }: AttachmentViewerProps & { part: PluginPart; viewer: AttachmentViewer }) {
+  const View = viewer.component;
+  return (
+    <SessionScopeContext.Provider value={{ machine: props.machine, session: props.session, daemon: readiness(part.info, props.machine.id) }}>
+      <Part part={part}>
         <View {...props} />
       </Part>
     </SessionScopeContext.Provider>

@@ -1,0 +1,1 @@
+{ "id": "e2e-terminal", "name": "E2E シェル", "version": "1.0.0", "api": "1.22", "web": { "js": "web.js" }, "permissions": ["terminal"] }

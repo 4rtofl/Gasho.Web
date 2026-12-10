@@ -1,11 +1,13 @@
-// The tabs above a session: the sessions Gasho shows in the same worktree, in the order they started. A tab opens its
-// session, and its "×" removes it (asking first, as the menu's 削除 does, when that stops its work); a right-click (a
-// long press on a phone) opens the session's menu (see session-menu). The button before the
+// The tabs above a session: the sessions Gasho shows in the same worktree, in the order they started, or in the order
+// they were dragged into with a mouse (kept for each worktree in this browser, lib/order; sessions started since come
+// last). A tab opens its session, and its "×" removes it (asking first, as the menu's 削除 does, when that stops its
+// work); a right-click (a long press on a phone) opens the session's menu (see session-menu). The button before the
 // tabs lists the worktree's past conversations (see session-history); "＋" after them starts a new session in it. The
 // plugins' tabs of the worktree come last (docs/plugins.md, P15). While a plugin's categories list the sessions in the
 // sidebar (P17, hideSessionTabs), the sessions' tabs and their "＋" are left out: the sidebar has them. Above the tabs,
 // the conversations open in the worktree outside Gasho, if any (see outside-sessions). At the right end, while a
 // session is open, the button that hides or shows its header (on a phone, it is in the top bar).
+import { motion } from "framer-motion";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentKind, MachineInfo, SessionInfo } from "@gasho/protocol";
@@ -19,15 +21,20 @@ import { StatusDot } from "@/components/status-badge";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
 import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
+import { arrangeTabs, rememberSessions, sameOrder, useSavedOrder } from "@/lib/order";
 import { go, type WorktreeView } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
-import { useAppState } from "@/lib/store";
+import { useSortable } from "@/lib/sortable";
+import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PluginWorktreeTabs } from "@/plugins/parts";
 import { useSessionListMode } from "@/plugins/session-list";
 import type { LaunchInitial } from "@/views/launch";
+
+/** The key of a worktree's tabs' order in localStorage, before the worktree's id. */
+const TAB_ORDER_KEY = "gasho.sessionTabs:";
 
 /**
  * Starting a session in a worktree's top folder and opening it: whether it can be, whether it is under way, and why it
@@ -38,7 +45,7 @@ import type { LaunchInitial } from "@/views/launch";
  */
 export function useWorktreeLaunch(worktree: WorktreeSessions, onAskTrust: (initial: LaunchInitial) => void) {
   const { machine } = worktree;
-  const defaultAgent = useAppState().server?.defaultAgent;
+  const defaultAgent = useAppSelector((s) => s.server?.defaultAgent);
   const launchSession = useSessionLauncher();
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState<string>();
@@ -63,6 +70,8 @@ export function useWorktreeLaunch(worktree: WorktreeSessions, onAskTrust: (initi
       else setError(r.error ?? "起動できませんでした。");
       return;
     }
+    // Started without a default its agent does not offer: said at the top of the session it goes to.
+    if (r.warning) showNotice(r.warning);
     go({ name: "session", machine: machine.id, sessionId: r.sessionId });
   };
   return { canLaunch, launching, error, launch, defaultAgent };
@@ -93,30 +102,63 @@ export function SessionTabs({
   }, []);
   const { canLaunch, launching, error, launch, defaultAgent } = useWorktreeLaunch(worktree, onAskTrust);
   const hidden = hidesSessionTabs(useSessionListMode());
-  const { notifications, machines } = useAppState();
-  const unread = unreadSessions(notifications);
-  const marks = showsAgents(machines);
+  const { notifications, marks, homeKinds } = useAppSelector((s) => ({
+    notifications: s.notifications,
+    marks: showsAgents(s.machines),
+    homeKinds: s.server?.homeNotificationKinds,
+  }));
+  const unread = unreadSessions(notifications, homeKinds);
+  // The tabs in the order dragged into, if any. Put back in the order the sessions started, nothing is kept.
+  const started = sessions.map((s) => s.sessionId);
+  const byId = new Map(sessions.map((s) => [s.sessionId, s]));
+  const [savedOrder, saveOrder] = useSavedOrder(TAB_ORDER_KEY + worktree.id);
+  const sort = useSortable({
+    ids: arrangeTabs(started, savedOrder),
+    mode: "row",
+    onCommit: (ids) => saveOrder(sameOrder(ids, started) ? undefined : rememberSessions(ids, savedOrder)),
+    label: (id) => {
+      const s = byId.get(id);
+      return s ? sessionLabel(s) : id;
+    },
+  });
 
   return (
     <>
       <OutsideSessions worktree={worktree} />
       <div className="flex shrink-0 items-center border-b border-border">
-        <nav
+        {/* relative: the tabs' places are read from it, as scrolled (lib/sortable). layoutScroll: the tabs slide to new
+            places inside it, also while it scrolls. */}
+        <motion.nav
+          layoutScroll
           aria-label={hidden ? "この worktree" : "この worktree のセッション"}
-          className="flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:px-4 [&::-webkit-scrollbar]:hidden"
+          className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:px-4 [&::-webkit-scrollbar]:hidden"
         >
           <SessionHistory worktree={worktree} />
           {!hidden &&
-            sessions.map((s) => {
+            sort.order.map((id) => {
+              const s = byId.get(id);
+              if (!s) return null;
               const open = s.sessionId === current;
+              const p = sort.item(id);
               return (
                 <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction}>
-                  <div
-                    ref={open ? active : undefined}
+                  {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
+                  <motion.div
+                    ref={(el: HTMLDivElement | null) => {
+                      p.ref(el);
+                      if (open) active.current = el;
+                    }}
+                    layout={p.layout}
+                    transition={p.transition}
+                    style={p.style}
+                    onPointerDown={(e) => {
+                      if (e.pointerType === "mouse") sort.start(id, e);
+                    }}
                     className={cn(
                       "relative flex h-9 max-w-56 shrink-0 items-center text-xs transition-colors",
                       "after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full",
                       open ? "text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
+                      sort.dragging && sort.active === id && "rounded-md bg-background shadow-lg ring-1 ring-border",
                     )}
                   >
                     <button
@@ -143,7 +185,7 @@ export function SessionTabs({
                       ) : null}
                     </button>
                     <CloseTabButton machine={machine} session={s} onAction={onAction} />
-                  </div>
+                  </motion.div>
                 </SessionContextMenu>
               );
             })}
@@ -167,7 +209,10 @@ export function SessionTabs({
               {error}
             </p>
           )}
-        </nav>
+          <p className="sr-only" aria-live="polite">
+            {sort.announcement}
+          </p>
+        </motion.nav>
         {/* Outside the tabs, so it stays in view however far they scroll. */}
         {current && <SessionHeaderToggle className="mr-2 hidden md:grid" />}
       </div>

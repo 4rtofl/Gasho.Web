@@ -1,0 +1,98 @@
+// The turns of the Beta feature session-paging (4rtofl/Gasho.Epic#312): how those told one by one join the list, which
+// entries a page has, and what it shows of them.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
+import { answerText, pageParts, turnEntries, withoutMarkLine, withTurn } from "../src/lib/turns.ts";
+
+const turn = (index: number, uuid: string, extra: Partial<TranscriptTurn> = {}): TranscriptTurn => ({ index, uuid, prompt: uuid, ...extra });
+
+test("a turn told on its own replaces the one of the same instruction or the same first entry, in the order of the conversation", () => {
+  const turns = [turn(0, "a"), turn(5, "b")];
+  // Its end and title came.
+  assert.deepEqual(withTurn(turns, turn(5, "b", { endTs: "t", title: { text: "版を上げた", state: "done", by: "mark" } })), [
+    turn(0, "a"),
+    turn(5, "b", { endTs: "t", title: { text: "版を上げた", state: "done", by: "mark" } }),
+  ]);
+  // A new one goes after.
+  assert.deepEqual(
+    withTurn(turns, turn(9, "c")).map((t) => t.uuid),
+    ["a", "b", "c"],
+  );
+  // /model before the instruction: the turn starts at the note, and the instruction's own entry takes its place.
+  assert.deepEqual(
+    withTurn([...turns, turn(9, "note")], turn(9, "c")).map((t) => t.uuid),
+    ["a", "b", "c"],
+  );
+});
+
+test("a page has the entries of its turn, and none while the start of its turn is not loaded", () => {
+  const turns = [turn(0, "a"), turn(3, "b"), turn(6, "c")];
+  const entries = Array.from({ length: 8 }, (_, i) => ({ uuid: `e${i}`, role: "user", blocks: [] }) as TranscriptEntry);
+  assert.deepEqual(
+    turnEntries(turns, 1, entries, 0)?.map((e) => e.uuid),
+    ["e3", "e4", "e5"],
+  );
+  // The latest turn has every entry after its start.
+  assert.deepEqual(
+    turnEntries(turns, 2, entries.slice(2), 2)?.map((e) => e.uuid),
+    ["e6", "e7"],
+  );
+  assert.equal(turnEntries(turns, 0, entries.slice(2), 2), undefined);
+});
+
+test("a page shows the instruction, what was added during the work and Claude's last text, and counts the rest", () => {
+  const text = (uuid: string, role: TranscriptEntry["role"], t: string, extra: Partial<TranscriptEntry> = {}): TranscriptEntry => ({
+    uuid,
+    role,
+    blocks: [{ type: "text", text: t }],
+    ...extra,
+  });
+  const call = (uuid: string, command: string): TranscriptEntry => ({
+    uuid,
+    role: "assistant",
+    blocks: [{ type: "tool_use", id: uuid, name: "Bash", input: JSON.stringify({ command }) }],
+  });
+  const entries = [
+    text("p", "user", "テストを足して"),
+    text("s1", "assistant", "読みます"),
+    call("c1", "npm test"),
+    text("q", "user", "ついでに lint も", { queued: true }),
+    text("sub", "assistant", "サブエージェントの発言", { isSidechain: true }),
+    call("c2", "npm run lint"),
+    text("a", "assistant", "✅ 完了: 足しました"),
+    { uuid: "r", role: "user", blocks: [{ type: "tool_result", toolUseId: "c2", content: "ok" }] } as TranscriptEntry,
+  ];
+  const parts = pageParts(entries, "p");
+  assert.equal(parts.prompt?.uuid, "p");
+  assert.deepEqual(
+    parts.added.map((e) => e.uuid),
+    ["q"],
+  );
+  assert.equal(parts.answer?.uuid, "a");
+  assert.deepEqual(
+    parts.steps.map((e) => e.uuid),
+    ["s1", "c1", "sub", "c2", "r"],
+  );
+  // The subagent's text is not Claude's own.
+  assert.equal(parts.said, 1);
+  assert.equal(parts.tools, 2);
+  assert.equal(parts.lastTool?.id, "c2");
+
+  // A shell command's page has no instruction of its own: its entries show as they are.
+  assert.equal(pageParts([text("b", "user", "<bash-input>ls</bash-input>")], "b").prompt, undefined);
+});
+
+test("what was answered from Gasho is said in words, the device it was answered on left out", () => {
+  assert.equal(answerText("[allow] Bash gh pr create (by MacBook)"), "Bash gh pr create を許可");
+  assert.equal(answerText("[always] Edit a.ts"), "Edit a.ts を今後も許可");
+  assert.equal(answerText("[deny] Bash rm -rf / — やめて"), "Bash rm -rf / — やめて を拒否");
+  assert.equal(answerText("[approve] 計画"), "計画を承認");
+  assert.equal(answerText("session.input"), undefined);
+});
+
+test("the line of the mark a heading was taken from is left out of the answer, and nothing else", () => {
+  assert.equal(withoutMarkLine("✅ 完了: README を読みました\n\nこのフォルダーは試すためのものです。"), "このフォルダーは試すためのものです。");
+  assert.equal(withoutMarkLine("**❓ 確認: PR を作りますか**\n本文"), "本文");
+  assert.equal(withoutMarkLine("本文の ✅ は残す"), "本文の ✅ は残す");
+});

@@ -1,0 +1,1 @@
+{ "id": "better-worktree-list", "name": "Better WorktreeList", "version": "1.0.1", "api": "1.8", "web": { "js": "web.js" } }

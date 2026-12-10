@@ -32,6 +32,27 @@ export function hubUpdateToTell(server: ServerInfo | undefined, latest: LatestVe
   return to && server?.update.rolledBack?.from !== to ? to : undefined;
 }
 
+/**
+ * Where the Gasho server's update stands, as 「すべて更新」 waits for it before Web: "running" while the page is not
+ * connected to it and while the update runs, its trial included (Web's new version may need the new version's protocol,
+ * which going back by itself would take away again); "done" once it runs `version` past its trial; "failed" when it
+ * failed or went back by itself (the row says why). `before` is the times of the failure and of the going back the row
+ * showed when the update was started.
+ */
+export function hubUpdateOutcome(
+  server: ServerInfo | undefined,
+  connected: boolean,
+  version: string,
+  before: { failed?: number; rolledBack?: number },
+): "running" | "done" | "failed" {
+  const u = server?.update;
+  if (!connected || !server || !u) return "running";
+  if (u.failed?.version === version && u.failed.at !== before.failed) return "failed";
+  if (u.rolledBack?.from === version && u.rolledBack.at !== before.rolledBack) return "failed";
+  if (u.progress) return "running";
+  return server.version === version ? "done" : "running";
+}
+
 /** Whether a newer Gasho server is published than the one running (updatable from Gasho or not). */
 export function hubNewerPublished(server: ServerInfo | undefined, latest: LatestVersions | undefined): boolean {
   const to = latest?.hub;

@@ -107,13 +107,13 @@ test.describe("セッションの一覧（P17）", () => {
 });
 
 test.describe("worktree の分け方（P18）", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] } });
+  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] }, grouping: { plugin: "e2e-groupings", grouping: "branch" } });
 
-  test("最初の分け方で worktree を分け、畳み、メニューで分けないに替え、フックが壊れると分けずに並べる", async ({ page, hub }) => {
+  test("プラグインの分け方で worktree を分け、畳み、メニューで分けないに替え、フックが壊れると分けずに並べる", async ({ page, hub }) => {
     await machine(hub);
     await page.goto("/");
 
-    await test.step("まだ選んだことのないブラウザーでは、最初の分け方で分ける。どのカテゴリにも入らない worktree は「その他」に並べる", async () => {
+    await test.step("選んだプラグインの分け方で分ける。どのカテゴリにも入らない worktree は「その他」に並べる", async () => {
       const nav = await sidebar(page);
       await expect(nav.getByRole("button", { name: /^E2E feat/ })).toBeVisible();
       const labels = await rows(nav);
@@ -220,7 +220,7 @@ async function openHeadingMenu(page: Page, heading: Locator, testInfo: TestInfo)
 }
 
 test.describe("リポジトリのカテゴリのメニュー（P18、API 1.19）", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-repo-groupings")] } });
+  test.use({ hubOptions: { plugins: [plugin("e2e-repo-groupings")] }, grouping: { plugin: "e2e-repo-groupings", grouping: "repo" } });
 
   test("リポジトリを伝えたカテゴリの見出しのメニューで登録を外す。セッションのある worktree は残り、伝えないカテゴリにはメニューを出さない", async ({ page, hub }, testInfo) => {
     const APP = "/work/app";

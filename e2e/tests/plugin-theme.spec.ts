@@ -4,6 +4,7 @@
 import { addPlugin } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { card, plugin } from "./plugin-helpers.ts";
+import { CLIENT_SOCKET } from "./screen.ts";
 
 test.use({ hubOptions: { plugins: [plugin("e2e-theme-a")] } });
 
@@ -15,7 +16,7 @@ test("有効なテーマの色を当て、読み込み直したときは描く�
   // Until `reach` is true, the screen's connection reaches no Gasho server (it never hears of the plugins).
   let reach = true;
   const connections: { close: () => Promise<void> }[] = [];
-  await page.routeWebSocket(/\/ws\/client$/, (ws) => {
+  await page.routeWebSocket(CLIENT_SOCKET, (ws) => {
     connections.push(ws);
     if (reach) ws.connectToServer();
   });

@@ -1,6 +1,6 @@
 // The build command's tools (gasho-plugin build) and the React the plugins' parts run with, at the versions Gasho's
 // screen is built with (apps/web/package.json). scripts/pack.ts puts them in the SDK's package.json, and the release
-// (scripts/release.ts at the repository's root) publishes a new SDK when they change.
+// (scripts/release-sdk.ts at the repository's root) publishes a new SDK when they change.
 type PackageJson = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 
 export const BUILD_TOOLS = ["vite", "@vitejs/plugin-react", "@tailwindcss/vite", "tailwindcss"];

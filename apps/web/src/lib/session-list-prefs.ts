@@ -2,12 +2,13 @@
 // person dragged the categories and their sessions into, and the folded categories (lib/session-list), one localStorage
 // key per plugin; and which plugin's list was shown last, so that the next page waits for it rather than showing the
 // worktrees first. Of the groupings of the worktrees (P18, lib/worktree-groupings): the one picked, and the same orders
-// and folding, one key per grouping. Of the worktrees nested under those they were started from (lib/worktree-nesting):
+// and folding, one key per grouping; what was kept of a plugin's grouping that Gasho took in (lib/worktree-groupings,
+// takenIn) is read as Gasho's own one's. Of the worktrees nested under those they were started from (lib/worktree-nesting):
 // whether to nest them, and the parents folded. A private window or blocked storage keeps them for this page view only, as
 // lib/order does.
 import { useCallback, useSyncExternalStore } from "react";
 import type { CategoryPrefs, RememberedList } from "./session-list.ts";
-import type { GroupingChoice } from "./worktree-groupings.ts";
+import { keptAsPlugin, takenIn, type GroupingChoice } from "./worktree-groupings.ts";
 
 const PREFS_PREFIX = "gasho.sessionList.";
 const REMEMBERED_KEY = "gasho.sessionList";
@@ -85,23 +86,51 @@ export function useSessionListPrefs(plugin: string | undefined): [CategoryPrefs,
   return useCategoryPrefs(plugin ? PREFS_PREFIX + plugin : undefined);
 }
 
+/**
+ * What was kept under the key `from` goes under `to`, unless something is kept there already: once, before `to` is
+ * read first. Not told to the listeners: it is read as it was kept.
+ */
+function moveKept(from: string, to: string): void {
+  if (values.has(to)) return;
+  try {
+    const kept = localStorage.getItem(from);
+    if (kept === null || localStorage.getItem(to) !== null) return;
+    localStorage.setItem(to, kept);
+    localStorage.removeItem(from);
+  } catch {
+    // storage unavailable: nothing to move
+  }
+}
+
+/** For Gasho's own grouping with the key `grouping` that was a plugin's: what was kept of the plugin's becomes its. */
+export function takeOverGroupingPrefs(grouping: string): void {
+  const was = keptAsPlugin(grouping);
+  if (was) moveKept(GROUPING_PREFS_PREFIX + was, GROUPING_PREFS_PREFIX + grouping);
+}
+
 /** The preferences of a grouping of the worktrees (`<plugin>/<grouping>`; none for none), and a way to change them. */
 export function useGroupingPrefs(grouping: string | undefined): [CategoryPrefs, ChangePrefs] {
+  if (grouping) takeOverGroupingPrefs(grouping);
   return useCategoryPrefs(grouping ? GROUPING_PREFS_PREFIX + grouping : undefined);
 }
 
 function checkChoice(v: unknown): GroupingChoice | undefined {
   if (v === "none") return v;
-  return isRecord(v) && typeof v.plugin === "string" && typeof v.grouping === "string" ? { plugin: v.plugin, grouping: v.grouping } : undefined;
+  return isRecord(v) && typeof v.plugin === "string" && typeof v.grouping === "string" ? takenIn({ plugin: v.plugin, grouping: v.grouping }) : undefined;
 }
 
-/** The grouping of the worktrees picked in this browser: "none" (分けない), a plugin's, or undefined when none was ever picked. */
+/**
+ * The grouping of the worktrees picked in this browser: "none" (分けない), Gasho's own or a plugin's, or undefined when
+ * none was ever picked. A plugin's that Gasho took in is read as Gasho's own one.
+ */
+export const groupingChoice = (): GroupingChoice | undefined => read(GROUPING_KEY, checkChoice) as GroupingChoice | undefined;
+
 export function useGroupingChoice(): GroupingChoice | undefined {
-  return useSyncExternalStore(subscribe, () => read(GROUPING_KEY, checkChoice) as GroupingChoice | undefined);
+  return useSyncExternalStore(subscribe, groupingChoice);
 }
 
 export function chooseGrouping(choice: GroupingChoice): void {
-  const now = read(GROUPING_KEY, checkChoice) as GroupingChoice | undefined;
+  const now = groupingChoice();
   if (now === choice || (typeof now === "object" && typeof choice === "object" && now.plugin === choice.plugin && now.grouping === choice.grouping)) return;
   write(GROUPING_KEY, choice);
 }

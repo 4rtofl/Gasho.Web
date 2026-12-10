@@ -20,12 +20,12 @@ import type {
   RequestOptions,
   RemoveWorktreeResult,
   RequestTarget,
-  SendInputResult,
+  ResumeSessionResult,
   SessionActivity,
   SessionContext,
 } from "@gasho/plugin-sdk";
 import { PLUGIN_API, SDK_EXPORTS } from "@gasho/plugin-sdk/exports";
-import type { PluginInfo, PluginSettingSpec, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, PluginInfo, PluginSettingSpec, SessionInfo, SessionProfile } from "@gasho/protocol";
 import { GitHubMarkdown } from "@/components/markdown";
 import { removeSession } from "@/components/session-menu";
 import { removeWorktree } from "@/components/worktree-menu";
@@ -34,14 +34,16 @@ import { PANEL_BUTTON, panelRepo, RepoTabs, SidePanel } from "@/components/side-
 import { TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { sessionActivity } from "@/lib/activity";
 import { relativeTime } from "@/lib/format";
-import { addPending, removePending, settlePending } from "@/lib/pending";
+import { showNotice } from "@/lib/notice";
 import { backTo, go, hrefOf, noteOpenedFrom, useRoute, type Route } from "@/lib/route";
-import { useSessionLauncher } from "@/lib/session-launch";
-import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppState } from "@/lib/store";
+import { resumeSession, useSessionLauncher } from "@/lib/session-launch";
+import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useEventFor } from "./events";
 import { callPlugin, useRequestFor } from "./requests";
+import { MessageInput, sendFromPlugin, Transcript } from "./conversation";
+import { Terminal, useTerminalEnd } from "./terminal";
 
 /** The plugin a part belongs to (set by PluginScope). */
 export const PluginScopeContext = createContext<string | undefined>(undefined);
@@ -53,8 +55,7 @@ export const PanelScopeContext = createContext<{ docked: boolean; onClose: () =>
 /** The plugin of the part being drawn, as the Gasho server last described it. */
 export function usePluginInfo(): PluginInfo {
   const id = useContext(PluginScopeContext);
-  const { plugins } = useAppState();
-  const info = id ? plugins.find((p) => p.id === id) : undefined;
+  const info = useAppSelector((s) => (id ? s.plugins.find((p) => p.id === id) : undefined));
   if (!id || !info) throw new Error("@gasho/plugin-sdk のフックは、プラグインの部品の中で使ってください。");
   return info;
 }
@@ -78,6 +79,18 @@ export function readiness(info: PluginInfo, machine: string): DaemonReadiness {
     default:
       return { ready: false, reason: "この working server のことが分かりません。" };
   }
+}
+
+/**
+ * Why a session of this kind (a chat) cannot be started on a working server, for people; undefined when it can. Checked
+ * before sending, so that a Gasho server that does not know `profile` (and would start an ordinary session, with files
+ * and a shell) is never asked to: a working server says the kinds it starts (MachineInfo.profiles).
+ */
+export function profileProblem(machine: MachineInfo | undefined, profile: SessionProfile): string | undefined {
+  if (!machine) return "この working server のことが分かりません。";
+  if (machine.profiles?.includes(profile)) return undefined;
+  if (!machine.connected) return "working server がオフラインです。";
+  return "この working server の gasho-daemon は古いため、チャットを起動できません。gasho-daemon を更新してください。";
 }
 
 // ---- settings and state Gasho keeps for plugins ----
@@ -270,10 +283,12 @@ function useNavigation(): Navigation {
 // ---- what a session is working on ----
 
 /** Kept while its inputs stay the same, so that a part using it is drawn again only when something changed. */
-function useSessionActivity(machine: string, sessionId: string): SessionActivity {
-  const { machines, events, transcripts } = useAppState();
-  const status = machines.find((m) => m.id === machine)?.sessions.find((s) => s.sessionId === sessionId)?.status;
-  const entries = transcripts[transcriptKey(machine, sessionId)]?.entries;
+export function useSessionActivity(machine: string, sessionId: string): SessionActivity {
+  const { status, events, entries } = useAppSelector((st) => ({
+    status: st.machines.find((m) => m.id === machine)?.sessions.find((s) => s.sessionId === sessionId)?.status,
+    events: st.events,
+    entries: st.transcripts[transcriptKey(machine, sessionId)]?.entries,
+  }));
   return useMemo(() => sessionActivity({ machine, sessionId, status }, events, entries), [machine, sessionId, status, events, entries]);
 }
 
@@ -365,10 +380,14 @@ function githubRepos(s: SessionInfo) {
   return s.github ? [{ github: s.github, ...(s.gitBranch ? { branch: s.gitBranch } : {}) }] : [];
 }
 
+/** The permission to start sessions, which also opens conversations again and wakes hibernated sessions. */
+const canLaunch = (info: PluginInfo) => info.manifest.permissions?.includes("session.launch") === true;
+const noLaunch = (info: PluginInfo) => `${info.manifest.name} には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。`;
+
 /** The SDK, as plugins get it. */
 export const sdk: GashoSdk = {
   definePlugin: (def: PluginDefinition) => def,
-  useMachines: () => useAppState().machines,
+  useMachines: () => useAppSelector((s) => s.machines),
   useSessionContext: () => useContext(SessionScopeContext),
   useDaemonReady: (machine: string) => readiness(usePluginInfo(), machine),
   useRequest: <T,>(target: RequestTarget | undefined, options?: RequestOptions) => useRequestFor<T>(useContext(PluginScopeContext) ?? "", target, options),
@@ -386,49 +405,50 @@ export const sdk: GashoSdk = {
   useNavigation,
   useSendInput: () => {
     const info = usePluginInfo();
-    return async ({ machine, sessionId, text, model, effort, ultracode }): Promise<CallResult<SendInputResult>> => {
-      if (!info.manifest.permissions?.includes("session.input")) {
-        return { ok: false, error: `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。` };
-      }
-      const key = transcriptKey(machine, sessionId);
-      const pending = addPending(key, { text: text.trim(), files: [], after: getAppState().transcripts[key]?.total ?? 0 });
-      const r = await sendCommand(
-        machine,
-        {
-          type: "session.input",
-          sessionId,
-          text,
-          ...(model ? { model } : {}),
-          ...(effort ? { effort } : {}),
-          ...(ultracode !== undefined ? { ultracode } : {}),
-          via: info.id,
-        },
-        160_000,
-      );
-      if (!r.ok) {
-        removePending(key, pending);
-        return { ok: false, error: r.error ?? "送れませんでした。", ...(r.unknown ? { unknown: true } : {}) };
-      }
-      settlePending(key, pending, r.queued ? "queued" : "sent");
-      return {
-        ok: true,
-        data: { queued: r.queued === true, ...(r.warning ? { warning: r.warning } : {}), ...(r.unapplied?.length ? { unapplied: r.unapplied } : {}) },
-      };
-    };
+    return (input) => sendFromPlugin(info, input);
   },
   useLaunchSession: () => {
     const info = usePluginInfo();
     const launchSession = useSessionLauncher();
-    return async ({ machine, cwd, name, trust, agent }): Promise<LaunchResult> => {
-      if (!info.manifest.permissions?.includes("session.launch")) {
-        return { ok: false, error: `${info.manifest.name} には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。` };
+    return async ({ machine, cwd, name, trust, agent, model, effort, profile }): Promise<LaunchResult> => {
+      if (!canLaunch(info)) return { ok: false, error: noLaunch(info) };
+      const problem = profile && profileProblem(getAppState().machines.find((m) => m.id === machine), profile);
+      if (problem) return { ok: false, error: problem };
+      const r = await launchSession(machine, {
+        cwd,
+        name: name?.trim() || undefined,
+        trust,
+        agent,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        ...(profile ? { profile } : {}),
+      });
+      if (r.ok && r.sessionId) {
+        // The plugin is told of the session only: why a default of its agent went unused is said to the person.
+        if (r.warning) showNotice(r.warning);
+        return { ok: true, sessionId: r.sessionId };
       }
-      const r = await launchSession(machine, { cwd, name: name?.trim() || undefined, trust, agent });
-      if (r.ok && r.sessionId) return { ok: true, sessionId: r.sessionId };
       if (r.needsTrust) {
         return { ok: false, error: "Claude Code がこのフォルダーを信頼するかを聞いています。", needsTrust: true, ...(r.trustWarnings ? { trustWarnings: r.trustWarnings } : {}) };
       }
       return { ok: false, error: r.error ?? "起動できませんでした。" };
+    };
+  },
+  useResumeSession: () => {
+    const info = usePluginInfo();
+    return async ({ machine, sessionId }): Promise<ResumeSessionResult> => {
+      if (!canLaunch(info)) return { ok: false, error: noLaunch(info) };
+      const r = await resumeSession(machine, sessionId);
+      if (r.ok && r.sessionId) return { ok: true, sessionId: r.sessionId, ...(r.warning ? { warning: r.warning } : {}) };
+      return { ok: false, error: r.error ?? "会話を開き直せませんでした。" };
+    };
+  },
+  useWakeSession: () => {
+    const info = usePluginInfo();
+    return async ({ machine, sessionId }) => {
+      if (!canLaunch(info)) return { ok: false, error: noLaunch(info) };
+      const r = await sendCommand(machine, { type: "session.wake", sessionId });
+      return r.ok ? { ok: true } : { ok: false, error: r.error ?? "再開できませんでした。" };
     };
   },
   useRemoveSession: () => {
@@ -465,6 +485,10 @@ export const sdk: GashoSdk = {
   Markdown: GitHubMarkdown,
   RelativeTime,
   Popover,
+  Terminal,
+  useTerminalEnd,
+  Transcript,
+  MessageInput,
 };
 
 let installed = false;

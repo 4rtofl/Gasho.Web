@@ -5,11 +5,12 @@
 // compaction (where Claude Code summarized the conversation, and the summary).
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { shellCommand, shellOutput } from "./shell.ts";
+import type { LoadedEntry } from "./transcript-page.ts";
 
 export type ToolUse = Extract<TranscriptBlock, { type: "tool_use" }>;
 
 export type TranscriptItem =
-  | { kind: "entry"; key: string; entry: TranscriptEntry }
+  | { kind: "entry"; key: string; entry: LoadedEntry }
   /** Two or more tool calls in a row, oldest first. */
   | { kind: "tools"; key: string; calls: ToolUse[]; isSidechain: boolean }
   /**
@@ -23,6 +24,23 @@ export type TranscriptItem =
    * recorded yet. The item takes its key from the summary, so it stays open when the page with its mark comes.
    */
   | { kind: "compaction"; key: string; summary?: string; ts?: string };
+
+/**
+ * Whether two items show the same. The items are made anew whenever entries come, but from the same entries: a row
+ * whose item is the same is not drawn again.
+ */
+export function sameItem(a: TranscriptItem, b: TranscriptItem): boolean {
+  if (a.key !== b.key) return false;
+  if (a.kind === "entry" && b.kind === "entry") return a.entry === b.entry;
+  if (a.kind === "tools" && b.kind === "tools") {
+    return a.isSidechain === b.isSidechain && a.calls.length === b.calls.length && a.calls.every((c, i) => c === b.calls[i]);
+  }
+  if (a.kind === "shell" && b.kind === "shell") {
+    return a.command === b.command && a.ts === b.ts && a.output?.stdout === b.output?.stdout && a.output?.stderr === b.output?.stderr;
+  }
+  if (a.kind === "compaction" && b.kind === "compaction") return a.summary === b.summary && a.ts === b.ts;
+  return false;
+}
 
 /** A tool call shown as a fold: files Claude sent are shown as they are, on their own. */
 const isToolCall = (b: TranscriptBlock): b is ToolUse => b.type === "tool_use" && !b.sent;
@@ -40,12 +58,12 @@ function userText(e: TranscriptEntry | undefined): string | undefined {
  * without a uuid; a group takes its key from its first entry, so it keeps its key (and stays open) as calls are added.
  */
 export function transcriptItems(
-  entries: readonly TranscriptEntry[],
+  entries: readonly LoadedEntry[],
   start: number,
   called: (id: string | undefined) => boolean,
 ): TranscriptItem[] {
   const items: TranscriptItem[] = [];
-  let run: { key: string; entries: { key: string; entry: TranscriptEntry }[]; calls: ToolUse[]; isSidechain: boolean } | undefined;
+  let run: { key: string; entries: { key: string; entry: LoadedEntry }[]; calls: ToolUse[]; isSidechain: boolean } | undefined;
   const endRun = (): void => {
     if (!run) return;
     if (run.calls.length > 1) items.push({ kind: "tools", key: `tools:${run.key}`, calls: run.calls, isSidechain: run.isSidechain });
@@ -56,6 +74,12 @@ export function transcriptItems(
     const entry = entries[i]!;
     const key = entry.uuid || `i${start + i}`;
     const { blocks } = entry;
+    // One that cannot be drawn says so in its place (it has no blocks, which would leave it out).
+    if (entry.unreadable) {
+      endRun();
+      items.push({ kind: "entry", key, entry });
+      continue;
+    }
     if (blocks.every((b) => b.type === "tool_result" && called(b.toolUseId))) continue;
     if (entry.compaction) {
       endRun();

@@ -2,6 +2,8 @@
 // sends to, and the app icon's badge.
 import { useEffect, useState } from "react";
 import type { MachineInfo, NotificationKind, PushInfo } from "@gasho/protocol";
+import { go, parseHash } from "./route";
+import { shownSessions } from "./sessions";
 import { getAppState, sendToHub, subscribeAppState } from "./store";
 
 export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string; note: string }[] = [
@@ -40,7 +42,8 @@ export function startPush(): void {
     if (d?.type !== "gasho.open" || typeof d.url !== "string") return;
     try {
       const url = new URL(d.url, location.href);
-      if (url.origin === location.origin) location.hash = url.hash || "#/";
+      // go: a page's own window (lib/popout.ts) shows it in Gasho's window.
+      if (url.origin === location.origin) go(parseHash(url.hash || "#/"));
     } catch {
       // not a page of Gasho
     }
@@ -66,7 +69,7 @@ export function waitingCount(machines: MachineInfo[]): number {
   let n = 0;
   for (const m of machines) {
     if (!m.connected) continue;
-    for (const s of m.sessions) if (s.managed && s.status === "waiting") n++;
+    for (const s of shownSessions(m)) if (s.status === "waiting") n++;
   }
   return n;
 }

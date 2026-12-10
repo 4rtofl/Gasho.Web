@@ -3,11 +3,20 @@
 import type { DaemonPluginStatus } from "@gasho/protocol";
 import type { Locator, Page } from "@playwright/test";
 import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
-import { type FakeDaemon, TEST_PLUGINS } from "../harness/index.ts";
+import { type FakeDaemon, gashoVersion, runsGo, TEST_PLUGINS } from "../harness/index.ts";
 import { expect } from "./fixtures.ts";
 import { onPhone } from "./screen.ts";
 
 export const plugin = (id: string) => `${TEST_PLUGINS}/${id}`;
+
+/**
+ * Whether the Gasho server keeps the headings of the sidebar's worktrees and where they were put (ServerInfo.headings):
+ * the Go gasho-hub from 1.27.2 on (4rtofl/Gasho.Hub#99). With it, the menu of the list offers 「手で決めた状態」 too.
+ */
+export function keepsHeadings(): boolean {
+  const [major = 0, minor = 0, patch = 0] = gashoVersion("hub").split(".").map(Number);
+  return runsGo("hub") && (major > 1 || (major === 1 && (minor > 27 || (minor === 27 && patch >= 2))));
+}
 
 /**
  * The sidebar's items: on a phone, in the drawer, opened anew (one still closing from the step before would be gone

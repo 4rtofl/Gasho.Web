@@ -5,7 +5,7 @@
 // (components/ui/sidebar.tsx), Ctrl is taken on a Mac too, but not in a box that text is written in, where Ctrl with a
 // letter moves the cursor.
 import { useEffect, useRef } from "react";
-import { appleKeys, typingIn } from "./text-input.ts";
+import { appleKeys, inTerminal, typingIn } from "./text-input.ts";
 
 export type Shortcut = "palette" | "sidebar" | "next" | "previous" | "remove";
 
@@ -79,7 +79,7 @@ export function useShortcuts(on: Partial<Record<Shortcut, () => void>>) {
     const onKey = (e: KeyboardEvent) => {
       const s = shortcutOf(e, appleBrowser(), typingIn(e.target));
       const run = s && latest.current[s];
-      if (!run || ownKeys(e.target)) return;
+      if (!run || ownKeys(e.target) || inTerminal(e.target, e)) return;
       e.preventDefault();
       e.stopPropagation();
       run();

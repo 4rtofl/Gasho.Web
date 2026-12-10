@@ -47,3 +47,10 @@ export function typingIn(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) return TEXT_TYPES.has(target.type);
   return target instanceof HTMLElement && target.isContentEditable;
 }
+
+/**
+ * Whether a key goes to a terminal (the SDK's Terminal, marked data-gasho-terminal): there Ctrl with a letter is the
+ * shell's (Ctrl+B goes back a character, Ctrl+K cuts the line), not the screen's shortcut. ⌘ stays the screen's.
+ */
+export const inTerminal = (target: EventTarget | null, e: { metaKey: boolean }) =>
+  !e.metaKey && target instanceof Element && target.closest("[data-gasho-terminal]") !== null;

@@ -1,22 +1,27 @@
 // Settings of this browser: the size of the conversation's text on the session screen, with a sample of a
-// conversation to see it by, and its notifications (Web Push). The default agent, model and effort level are the Gasho
-// server's, the same for every browser. Then the versions of Gasho running now. Each is a section that folds
-// (lib/settings-sections).
-import { Check, CircleAlert, Copy, Cpu, Gauge, Info, RotateCcw, Type } from "lucide-react";
+// conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
+// level, are the Gasho server's, the same for every browser, and so are the headings of the sidebar's worktrees
+// (「手で決めた状態」) and the kinds of notification the home shows, and so is 「Beta を有効にする」, the release channel.
+// Then the versions of Gasho running now. Each is a section that folds (lib/settings-sections).
+import { Check, CircleAlert, Copy, Cpu, Gauge, Home, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AgentKind, EffortLevel, SessionModel, TranscriptEntry } from "@gasho/protocol";
+import type { AgentKind, EffortLevel, NotificationKind, SessionModel, TranscriptEntry } from "@gasho/protocol";
+import { HeadingSettingsSection } from "@/components/heading-settings";
 import { PushSettingsSection } from "@/components/push-settings";
-import { EFFORTS, MODELS } from "@/components/session-controls";
+import { ReleaseChannelSection } from "@/components/release-channel-settings";
+import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
 import { SemiGauge } from "@/components/ui/semi-gauge";
-import { AGENT_NAME, codexOffered } from "@/lib/agents";
+import { AGENT_NAME, OTHER_AGENTS, adjustsEffort, agentDefaultProblems, agentModelsOf, agentOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
+import { NOTIFICATION_KINDS } from "@/lib/push";
 import { go } from "@/lib/route";
 import { useSettingsSectionOpen } from "@/lib/settings-sections";
-import { OWN_BUILD, setDefaultAgent, setDefaultEffort, setDefaultModel, useAppState } from "@/lib/store";
+import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, setHomeNotificationKinds, useAppState } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { versionRows, versionsText } from "@/lib/versions";
 import { PluginSettingsSections } from "@/plugins/parts";
@@ -145,10 +150,20 @@ export function SettingsView() {
 
       <DefaultEffortSection />
 
+      <AgentDefaultsSection agent="codex" />
+
+      <AgentDefaultsSection agent="antigravity" />
+
+      <HeadingSettingsSection />
+
+      <HomeNotificationsSection />
+
       <PushSettingsSection />
 
       {/* The settings of the enabled plugins (docs/plugins.md, P5). */}
       <PluginSettingsSections />
+
+      <ReleaseChannelSection />
 
       <VersionsSection />
     </div>
@@ -158,13 +173,15 @@ export function SettingsView() {
 /** How long the copy button says how the copy went. */
 const COPIED_MS = 2000;
 
-/** The agent a new session starts with. Shown once Codex is installed on some working server. */
+/** The agent a new session starts with. Shown once an agent besides Claude Code is installed on some working server. */
 export function DefaultAgentSection() {
   const { server, machines } = useAppState();
   const [error, setError] = useState<string>();
   const [open, setOpen] = useSettingsSectionOpen("default-agent");
   const current = server?.defaultAgent;
-  if (!current || !machines.some(codexOffered)) return null;
+  if (!current || !machines.some(offersChoice)) return null;
+  // Claude Code, the agents some working server offers, and the default even where none offers it now.
+  const agents: AgentKind[] = ["claude", ...OTHER_AGENTS.filter((a) => a === current || machines.some((m) => agentOffered(m, a)))];
   const pick = async (agent: AgentKind) => {
     setError(undefined);
     const r = await setDefaultAgent(agent);
@@ -173,13 +190,13 @@ export function DefaultAgentSection() {
   return (
     <AccordionSection
       title="既定のエージェント"
-      description="「＋」で起動するエージェントです。どのブラウザーでも同じです。Codex を使えない working server では、Claude Code を起動します。"
+      description={`「＋」で起動するエージェントです。どのブラウザーでも同じです。${agents.length > 2 ? "選んだエージェントを" : `${AGENT_NAME[agents[1] ?? "codex"]} を`}使えない working server では、Claude Code を起動します。`}
       open={open}
       onOpenChange={setOpen}
       actions={<span className="text-sm">{AGENT_NAME[current]}</span>}
     >
       <div role="radiogroup" aria-label="既定のエージェント" className="flex flex-wrap gap-2">
-        {(["claude", "codex"] as const).map((agent) => (
+        {agents.map((agent) => (
           <button
             key={agent}
             type="button"
@@ -226,14 +243,14 @@ export function DefaultModelSection() {
   return (
     <AccordionSection
       icon={<Cpu className="size-4" />}
-      title="既定のモデル"
-      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）のモデルです。どのブラウザーでも同じです。起動したあとは、入力欄でそのセッションだけ切り替えられます。Codex のセッションと、開き直し・フォークには使いません。"
+      title="Claude Code の既定のモデル"
+      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）のモデルです。どのブラウザーでも同じです。起動したあとは、入力欄でそのセッションだけ切り替えられます。開き直し・フォークには使いません。"
       open={open}
       onOpenChange={setOpen}
       actions={<span className="text-sm">{current === "default" || !selected ? CLAUDE_DEFAULT : selected.name}</span>}
     >
       <label className="block max-w-sm space-y-1.5">
-        <span className="text-xs text-muted-foreground">既定のモデル</span>
+        <span className="text-xs text-muted-foreground">Claude Code の既定のモデル</span>
         <select value={selected?.id ?? ""} onChange={(e) => void pick(e.target.value as SessionModel)} className={FIELD}>
           {!selected && <option value="" disabled>Fable（Pro プランでは使えません）</option>}
           {models.map((m) => (
@@ -268,8 +285,8 @@ export function DefaultEffortSection() {
   return (
     <AccordionSection
       icon={<Gauge className="size-4" />}
-      title="既定の Effort"
-      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）の Effort です。どのブラウザーでも同じです。モデルにその Effort が無いときは、そのモデルにある近い Effort で起動します。Codex のセッションと、開き直し・フォークには使いません。"
+      title="Claude Code の既定の Effort"
+      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）の Effort です。どのブラウザーでも同じです。モデルにその Effort が無いときは、そのモデルにある近い Effort で起動します。開き直し・フォークには使いません。"
       open={open}
       onOpenChange={setOpen}
       actions={<span className="text-sm">{EFFORTS.find((e) => e.id === current)?.name ?? CLAUDE_DEFAULT}</span>}
@@ -278,7 +295,7 @@ export function DefaultEffortSection() {
         steps={EFFORTS}
         value={current}
         onChange={(effort) => void pick(effort)}
-        label="既定の Effort"
+        label="Claude Code の既定の Effort"
         empty={{ name: "既定", description: "working server の Claude Code の設定（effortLevel）のまま起動します" }}
       >
         <button
@@ -296,6 +313,153 @@ export function DefaultEffortSection() {
         </button>
       </SemiGauge>
       {error && <p className="text-xs text-red-400">{error}</p>}
+    </AccordionSection>
+  );
+}
+
+/**
+ * The model and effort level a new session of an agent with its own models (Codex, Antigravity) starts with: one of the
+ * models the working servers' agent lists, and one of its effort levels. Shown once the agent is offered, by a Gasho
+ * server that keeps them. A saved one that a list does not have stays shown, with why it will not be used as it is.
+ */
+export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "claude"> }) {
+  const { machines, server } = useAppState();
+  const [error, setError] = useState<string>();
+  const [open, setOpen] = useSettingsSectionOpen(`${agent}-defaults`);
+  const saved = server?.agentDefaults;
+  if (!saved || !machines.some((m) => agentOffered(m, agent))) return null;
+  const name = AGENT_NAME[agent];
+  const own = `${name} の既定`;
+  const current = saved[agent] ?? {};
+  const models = agentModelsOf(machines, agent);
+  const listed = models.find((m) => m.id === current.model);
+  const levels = defaultEfforts(models, listed?.id);
+  // A model without effort levels (Antigravity's Orchestrator ones) offers none, and the saved one is not used on it.
+  const noEfforts = listed !== undefined && listed.efforts.length === 0;
+  const shown = noEfforts || current.effort === undefined || levels.includes(current.effort) ? levels : [...levels, current.effort];
+  const steps = effortChoices(shown).map((e) => ({ ...e, description: e.description ?? "" }));
+  const problems = agentDefaultProblems(agent, models, saved[agent]);
+  const set = async (field: "model" | "effort", value: string | undefined) => {
+    setError(undefined);
+    const r = await setAgentDefault(agent, field, value);
+    if (!r.ok) setError(r.error ?? "変えられませんでした。");
+    return r.ok;
+  };
+  const pickModel = async (model: string | undefined) => {
+    if (!(await set("model", model))) return;
+    // The saved effort level would be left out on the new model: the agent's own is taken instead. Antigravity's
+    // gasho-daemon moves it to a near one the model has (or uses none on a model without them), so it is kept.
+    const effort = current.effort;
+    if (adjustsEffort(agent) || effort === undefined || models.length === 0) return;
+    if (!defaultEfforts(models, model).includes(effort)) await set("effort", undefined);
+  };
+  const effortName = noEfforts ? "Effort なし" : (steps.find((e) => e.id === current.effort)?.name ?? own);
+  return (
+    <AccordionSection
+      icon={<Cpu className="size-4" />}
+      title={`${name} の既定のモデルと Effort`}
+      description={`新しく起動する ${name} のセッション（画面、プラグイン、gasho-daemon session launch）のモデルと Effort です。どのブラウザーでも同じです。${adjustsEffort(agent) ? `working server の ${name} に無いモデルは使わずに起動し、そのモデルに無い Effort は近いものに寄せて、` : `working server の ${name} に無いモデルや Effort は使わずに起動し、`}そのことを画面に出します。開き直し・フォークには使いません。`}
+      open={open}
+      onOpenChange={setOpen}
+      actions={<span className="text-sm">{`${listed?.name ?? current.model ?? own}・${effortName}`}</span>}
+    >
+      <label className="block max-w-sm space-y-1.5">
+        <span className="text-xs text-muted-foreground">{`${name} の既定のモデル`}</span>
+        <select value={current.model ?? ""} onChange={(e) => void pickModel(e.target.value || undefined)} className={FIELD}>
+          <option value="">{`${own}（working server の ${name} の設定のまま）`}</option>
+          {current.model !== undefined && !listed && <option value={current.model}>{`${current.model}（一覧にありません）`}</option>}
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {models.length === 0 && <p className="text-xs text-muted-foreground">{`${name} のセッションを開くと、${name} のモデルの一覧から選べます。`}</p>}
+      {steps.length > 0 && (
+        <SemiGauge
+          steps={steps}
+          value={current.effort}
+          onChange={(effort) => void set("effort", effort)}
+          label={`${name} の既定の Effort`}
+          empty={{ name: "既定", description: `${name} の設定のまま起動します` }}
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={current.effort === undefined}
+            onClick={() => current.effort !== undefined && void set("effort", undefined)}
+            className={
+              current.effort === undefined
+                ? "rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+                : "rounded-lg border border-border px-3 py-1.5 text-sm hover:border-border-hover"
+            }
+          >
+            {own}
+          </button>
+        </SemiGauge>
+      )}
+      {noEfforts && current.effort === undefined && <p className="text-xs text-muted-foreground">{`${listed.name} には Effort がありません。`}</p>}
+      {problems.map((p) => (
+        <p key={p} className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {p}
+        </p>
+      ))}
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </AccordionSection>
+  );
+}
+
+/**
+ * The kinds of notification the home lists and counts, and the bells of the sidebar and the tabs ring for. Not shown
+ * with an older Gasho server, which shows them all.
+ */
+export function HomeNotificationsSection() {
+  const { server, connected } = useAppState();
+  const [error, setError] = useState<string>();
+  const [open, setOpen] = useSettingsSectionOpen("home-notifications");
+  // The kinds last sent, shown and changed further while the Gasho server's list is still the one they were made from
+  // (as PushSettingsSection).
+  const [sent, setSent] = useState<{ from: NotificationKind[]; kinds: NotificationKind[] }>();
+  const told = server?.homeNotificationKinds;
+  if (!told) return null;
+  const kinds = sent && sent.from === told ? sent.kinds : told;
+  const toggle = async (kind: NotificationKind, on: boolean) => {
+    const changed = NOTIFICATION_KINDS.map((k) => k.kind).filter((k) => (k === kind ? on : kinds.includes(k)));
+    setSent({ from: told, kinds: changed });
+    setError(undefined);
+    const r = await setHomeNotificationKinds(changed);
+    if (!r.ok) {
+      setSent(undefined);
+      setError(r.error ?? "変えられませんでした。");
+    }
+  };
+  const shown = NOTIFICATION_KINDS.filter((k) => kinds.includes(k.kind));
+  const summary = shown.length === NOTIFICATION_KINDS.length ? "すべて" : shown.length === 0 ? "なし" : shown.map((k) => k.label).join("・");
+  return (
+    <AccordionSection
+      icon={<Home className="size-4" />}
+      title="ホームに出す通知"
+      description="ホームの通知の一覧と「ホーム」の横の数、サイドバーとタブのベルに出す種類です。どのブラウザーでも同じです。オフにした種類の通知も残り、この端末に届く通知は「この端末に通知する」で決めます。"
+      open={open}
+      onOpenChange={setOpen}
+      actions={<span className="text-sm">{summary}</span>}
+      notes={error && <p className="text-xs text-red-400">{error}</p>}
+    >
+      <ul className="divide-y divide-border rounded-xl border border-border bg-background">
+        {NOTIFICATION_KINDS.map(({ kind, label, note }) => (
+          <li key={kind}>
+            <label className="flex cursor-pointer items-center justify-between gap-3 p-3">
+              <span className="min-w-0">
+                <span className="block text-sm">{label}</span>
+                <span className="block text-xs text-muted-foreground">{note}</span>
+              </span>
+              <Switch checked={kinds.includes(kind)} disabled={!connected} onCheckedChange={(v) => void toggle(kind, v)} />
+            </label>
+          </li>
+        ))}
+      </ul>
     </AccordionSection>
   );
 }
@@ -366,3 +530,6 @@ function VersionsSection() {
     </AccordionSection>
   );
 }
+
+/** Codex's defaults (AgentDefaultsSection). */
+export const CodexDefaultsSection = () => <AgentDefaultsSection agent="codex" />;

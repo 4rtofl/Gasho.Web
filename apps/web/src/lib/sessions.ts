@@ -1,10 +1,41 @@
 // Gasho shows only the sessions it started (from its own launcher). Others running on a working server are only listed
 // above the tabs of their worktree, to be ended there and opened again from Gasho (see outside-sessions).
-import type { FolderRepo, GashoNotification, GitHubRepo, MachineInfo, RegisteredRepo, SessionInfo, SessionStatus } from "@gasho/protocol";
+import type { FolderRepo, GashoNotification, GitHubRepo, MachineInfo, NotificationKind, RegisteredRepo, SessionInfo, SessionStatus } from "@gasho/protocol";
 import { basename } from "./format.ts";
 
+/** A session's worktree that says its folder and its repository, or none. */
+function hasRepo(w: unknown): boolean {
+  if (w === undefined || w === null) return true;
+  if (typeof w !== "object") return false;
+  const { path, repo, branch } = w as Record<string, unknown>;
+  return typeof path === "string" && typeof repo === "string" && (branch === undefined || branch === null || typeof branch === "string");
+}
+
+/**
+ * A working server as the Gasho server told it, without the worktree of a session that does not say its folder and its
+ * repository (from a gasho-daemon of another version, kept by a gasho-hub that does not leave it out): the sidebar is
+ * made from every session at once (worktreesByLastUse), so that one would stop the whole screen drawing
+ * (4rtofl/Gasho.Epic#46). The session is listed by its folder, as one outside a repository is.
+ */
+export function readableWorktrees(m: MachineInfo): MachineInfo {
+  if (!Array.isArray(m.sessions) || m.sessions.every((s) => hasRepo(s.worktree))) return m;
+  const sessions = m.sessions.map((s) => {
+    if (hasRepo(s.worktree)) return s;
+    const { worktree: _broken, ...rest } = s;
+    return rest;
+  });
+  return { ...m, sessions };
+}
+
+/**
+ * A chat (SessionProfile "chat", 4rtofl/Gasho.Epic#176): a conversation that belongs to no folder. The plugin that
+ * started it shows it; the lists of worktrees and sessions (the sidebar, a worktree's tabs, the home screen) leave it out.
+ */
+export const isChatSession = (s: Pick<SessionInfo, "profile">): boolean => s.profile === "chat";
+
+/** The sessions Gasho lists: those it started, but chats. */
 export function shownSessions(m: MachineInfo): SessionInfo[] {
-  return m.sessions.filter((s) => s.managed);
+  return m.sessions.filter((s) => s.managed && !isChatSession(s));
 }
 
 /** What a dot shows: a session's state, or "none" for a worktree without sessions. */
@@ -34,9 +65,12 @@ export interface Dot {
 
 const unreadKey = (machine: string, sessionId: string) => [machine, sessionId].join("\u001f");
 
-/** The sessions that have a notification not read yet, for sessionDot and worktreeDot. */
-export function unreadSessions(notifications: GashoNotification[]): ReadonlySet<string> {
-  return new Set(notifications.flatMap((n) => (n.read ? [] : [unreadKey(n.machine, n.sessionId)])));
+/** Whether a notification is of a kind the home shows (`kinds`: ServerInfo.homeNotificationKinds; absent: all). */
+const homeKind = (n: GashoNotification, kinds: readonly NotificationKind[] | undefined) => !kinds || kinds.includes(n.kind);
+
+/** The sessions that have a notification not read yet of a kind the home shows, for sessionDot and worktreeDot. */
+export function unreadSessions(notifications: GashoNotification[], kinds: readonly NotificationKind[] | undefined): ReadonlySet<string> {
+  return new Set(notifications.flatMap((n) => (n.read || !homeKind(n, kinds) ? [] : [unreadKey(n.machine, n.sessionId)])));
 }
 
 /** The ids a session's notifications came under: its own, and those it had before /clear. */
@@ -210,7 +244,7 @@ export function worktreesByLastUse(machines: MachineInfo[], remembered: Remember
   }
   for (const machine of machines) {
     for (const s of machine.sessions) {
-      if (!s.managed && s.pid) byId.get(worktreeId(machine.id, s))?.outside.push(s);
+      if (!s.managed && s.pid && !isChatSession(s)) byId.get(worktreeId(machine.id, s))?.outside.push(s);
     }
   }
   for (const w of worktrees) {
@@ -360,8 +394,9 @@ export function unreadOfSession(notifications: GashoNotification[], machines: Ma
   return notifications.filter((n) => !n.read && n.machine === machine && ids.includes(n.sessionId));
 }
 
-/** A notification is shown unless it is about a session known to have been started elsewhere. */
-export function notificationShown(n: GashoNotification, machines: MachineInfo[]): boolean {
+/** A notification is shown on the home if it is of a kind the home shows and not about a session known to have been started elsewhere. */
+export function notificationShown(n: GashoNotification, machines: MachineInfo[], kinds: readonly NotificationKind[] | undefined): boolean {
+  if (!homeKind(n, kinds)) return false;
   const s = machines.find((m) => m.id === n.machine)?.sessions.find((x) => x.sessionId === n.sessionId);
   return !s || Boolean(s.managed);
 }

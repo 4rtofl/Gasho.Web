@@ -2,18 +2,23 @@
 // follows new entries only while the reader is at the bottom. The footer (the chat box) floats over the bottom of the
 // conversation: it stays at the bottom of the screen, and the conversation scrolls behind it, blurred.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Paperclip, Wrench } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, ArrowDown, ChevronRight, FoldVertical, Image as ImageIcon, LoaderCircle, Wrench } from "lucide-react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import { AttachmentChip, FileChip } from "@/components/attachments";
+import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
+import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
+import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
-import { transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
+import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
+import type { LoadedEntry } from "@/lib/transcript-page";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -43,6 +48,7 @@ type ToolResult = Extract<TranscriptBlock, { type: "tool_result" }>;
 interface ToolResultsOf {
   of: (id: string | undefined) => ToolResult | undefined;
   called: (id: string | undefined) => boolean;
+  state: (id: string | undefined) => ActivityStatus;
 }
 
 /**
@@ -53,20 +59,37 @@ interface ToolResultsOf {
 const ToolResults = createContext<ToolResultsOf>({
   of: () => undefined,
   called: () => false,
+  state: () => "stopped",
 });
 
-function toolResultsOf(entries: readonly TranscriptEntry[]): ToolResultsOf {
+/**
+ * …and the state of each call. One without its result is running while the session is at its work (`working`) and
+ * neither Claude nor the person wrote after it: Claude writes nothing while it waits for a result, so a call that a
+ * reply or the person's words (or the mark of an interruption) came after has stopped without one (it was interrupted,
+ * or the session ended), as all of them have once the work is over. Claude Code's notes (system entries: a notice that
+ * background work ended, a command's note) are written while a call waits too, and do not end it.
+ */
+function toolResultsOf(entries: readonly TranscriptEntry[], working = false): ToolResultsOf {
   const calls = new Set<string>();
   const results = new Map<string, ToolResult>();
+  let open = new Set<string>();
   for (const e of entries) {
+    if (!e.isSidechain && e.role !== "system" && e.blocks.some((b) => b.type === "text" || b.type === "image")) open = new Set();
     for (const b of e.blocks) {
-      if (b.type === "tool_use" && b.id) calls.add(b.id);
-      else if (b.type === "tool_result" && b.toolUseId) results.set(b.toolUseId, b);
+      if (b.type === "tool_use" && b.id) {
+        calls.add(b.id);
+        open.add(b.id);
+      } else if (b.type === "tool_result" && b.toolUseId) results.set(b.toolUseId, b);
     }
   }
   return {
     of: (id) => (id ? results.get(id) : undefined),
     called: (id) => Boolean(id && calls.has(id)),
+    state: (id) => {
+      const r = id ? results.get(id) : undefined;
+      if (r) return r.isError ? "error" : "success";
+      return working && id && open.has(id) ? "running" : "stopped";
+    },
   };
 }
 
@@ -74,27 +97,23 @@ const FOLD_BOX = "rounded-lg border border-border/60 bg-surface/60 text-xs";
 const FOLD_SUMMARY =
   "flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden";
 
-/**
- * A fold of the conversation (a tool call), closed by default. Its parts are labelled, each scrolls on its own.
- * A nested fold is a row of a group of folds (see ToolsFold), indented under the group's icon.
- */
-function Fold({
-  summary,
-  parts,
-  nested = false,
-}: {
-  summary: ReactNode;
-  parts: { label: string; text: string; tone?: "error" }[];
-  nested?: boolean;
-}) {
+/** A labelled part of a fold: a call's input, or its result. */
+interface FoldPart {
+  label: string;
+  text: string;
+  tone?: "error";
+}
+
+/** A fold of the conversation (a tool call), closed by default. Its parts are labelled, each scrolls on its own. */
+function Fold({ summary, parts }: { summary: ReactNode; parts: FoldPart[] }) {
   return (
-    <details className={cn("group", nested ? "border-t border-border/60" : FOLD_BOX)}>
-      <summary className={cn(FOLD_SUMMARY, nested && "pl-8")}>
+    <details className={cn("group", FOLD_BOX)}>
+      <summary className={FOLD_SUMMARY}>
         <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
         {summary}
       </summary>
       {parts.map((p) => (
-        <div key={p.label} className={cn("border-t border-border/60", nested && "ml-8")}>
+        <div key={p.label} className="border-t border-border/60">
           <div className={cn("px-3 pt-2 text-[length:calc(10.5px*var(--chat-scale,1))] text-muted-foreground", p.tone === "error" && "text-red-400")}>{p.label}</div>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all px-3 pt-1 pb-2 font-mono text-[length:calc(11px*var(--chat-scale,1))] leading-relaxed text-foreground/80">
             {p.text}
@@ -125,33 +144,38 @@ function ToolLabel({ call }: { call: ToolUse }) {
   );
 }
 
-/** A tool call and, once it has come, its result, in one fold. In a group, the group's icon stands for its own. */
-function ToolFold({ block, nested = false }: { block: ToolUse; nested?: boolean }) {
+/** What a call's fold shows: its input, and its result once it has come. */
+function callParts(call: ToolUse, result: ToolResult | undefined): FoldPart[] {
+  return [
+    { label: "入力", text: pretty(call.input) },
+    result
+      ? { label: resultLabel(result), text: result.content || "（出力なし）", ...(result.isError ? { tone: "error" as const } : {}) }
+      : { label: "結果", text: "（まだありません）" },
+  ];
+}
+
+/** A tool call and, once it has come, its result, in one fold. */
+function ToolFold({ block }: { block: ToolUse }) {
   const result = useContext(ToolResults).of(block.id);
   return (
     <Fold
-      nested={nested}
       summary={
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          {!nested && <Wrench className={cn("size-3.5 shrink-0", result?.isError && "text-red-400")} />}
+          <Wrench className={cn("size-3.5 shrink-0", result?.isError && "text-red-400")} />
           <ToolLabel call={block} />
           {result?.isError && <span className="ml-auto shrink-0 text-red-400">エラー</span>}
         </span>
       }
-      parts={[
-        { label: "入力", text: pretty(block.input) },
-        result
-          ? { label: resultLabel(result), text: result.content || "（出力なし）", ...(result.isError ? { tone: "error" as const } : {}) }
-          : { label: "結果", text: "（まだありません）" },
-      ]}
+      parts={callParts(block, result)}
     />
   );
 }
 
 /**
  * Tool calls that came in a row, in one fold: how many, the latest call (the one running, while the agent works)
- * and how many failed. Opened, it lists the calls, each in a fold of its own. The group is named so that its open
- * state does not reach the folds inside it, which use the plain group.
+ * and how many failed. Opened, it lists the calls on a timeline, each with an icon of its state (running, done, failed,
+ * or stopped without its result), and opened to show its input and result. The group is named so that its open state
+ * does not reach the steps inside it.
  */
 function ToolsFold({ calls }: { calls: ToolUse[] }) {
   const results = useContext(ToolResults);
@@ -172,15 +196,26 @@ function ToolsFold({ calls }: { calls: ToolUse[] }) {
           {errors > 0 && <span className="ml-auto shrink-0 text-red-400">エラー {errors} 回</span>}
         </span>
       </summary>
-      {calls.map((c, i) => (
-        <ToolFold key={c.id ?? i} block={c} nested />
-      ))}
+      <AgentActivity className="border-t border-border/60">
+        {calls.map((c, i) => (
+          <AgentActivityItem key={c.id ?? i} status={results.state(c.id)} title={<ToolLabel call={c} />}>
+            {callParts(c, results.of(c.id)).map((p) => (
+              <AgentActivityDetail key={p.label} label={p.label} tone={p.tone}>
+                {p.text}
+              </AgentActivityDetail>
+            ))}
+          </AgentActivityItem>
+        ))}
+      </AgentActivity>
     </details>
   );
 }
 
 /** A file sent from Gasho: the daemon saved it and mentioned it on a line of its own as @path. */
 const ATTACHMENT_LINE = /^@(\S*\/gasho\/attachments\/[^/\s]+\/(\S+))$/;
+
+/** The name of a file sent from Gasho, without what the daemon put before it to keep the names apart. */
+const attachmentName = (saved: string): string => saved.replace(/^\d{8}T\d{6}-\d+-/, "");
 
 /**
  * What the user typed, with the files sent from Gasho shown as chips. The rest is Markdown like Claude's text, or, with
@@ -191,7 +226,7 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
   for (const line of text.split("\n")) {
     const m = ATTACHMENT_LINE.exec(line.trim());
     const last = parts.at(-1);
-    if (m?.[1] && m[2]) parts.push({ kind: "file", path: m[1], name: m[2].replace(/^\d{8}T\d{6}-\d+-/, "") });
+    if (m?.[1] && m[2]) parts.push({ kind: "file", path: m[1], name: attachmentName(m[2]) });
     else if (last?.kind === "text") last.text += `\n${line}`;
     else parts.push({ kind: "text", text: line });
   }
@@ -199,7 +234,7 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
     <>
       {parts.map((p, i) =>
         p.kind === "file" ? (
-          <FileChip key={i} name={p.name} title={p.path} />
+          <AttachmentChip key={i} name={p.name} path={p.path} />
         ) : !p.text.trim() ? null : markdown ? (
           <UserMarkdown key={i} text={p.text} />
         ) : (
@@ -209,15 +244,6 @@ function UserText({ text, markdown }: { text: string; markdown: boolean }) {
         ),
       )}
     </>
-  );
-}
-
-function FileChip({ name, title }: { name: string; title?: string }) {
-  return (
-    <span title={title} className="mr-1.5 mb-1 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-white/[0.06] px-2 py-1 text-xs">
-      <Paperclip className="size-3.5 shrink-0" />
-      <span className="truncate">{name}</span>
-    </span>
   );
 }
 
@@ -274,8 +300,38 @@ function OrphanResult({ block }: { block: ToolResult }) {
   );
 }
 
+/**
+ * Whether an entry is what the person sent, shown in a bubble of their own: not the results of Claude's tool calls,
+ * nor what Claude told a subagent (a user's entry of its sidechain).
+ */
+function sentByPerson(entry: LoadedEntry): boolean {
+  return entry.role === "user" && !entry.isSidechain && !entry.blocks.every((b) => b.type === "tool_result");
+}
+
+/** The entry of a row that is a message the person sent (a shell command is not one: Claude does not answer it). */
+function sentEntry(item: TranscriptItem): LoadedEntry | undefined {
+  if (item.kind !== "entry") return undefined;
+  const e = item.entry;
+  return !e.unreadable && !e.interrupted && sentByPerson(e) ? e : undefined;
+}
+
+/** What the person sent, on one line: the text, with the files sent from Gasho by their names. */
+function sentLine(entry: LoadedEntry): string {
+  const parts: string[] = [];
+  for (const b of entry.blocks) {
+    if (b.type === "image") parts.push("画像");
+    if (b.type !== "text") continue;
+    for (const line of b.text.split("\n")) {
+      const m = ATTACHMENT_LINE.exec(line.trim());
+      parts.push(m?.[2] ? attachmentName(m[2]) : line);
+    }
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
 /** An entry of the conversation. Entries that would show nothing are left out beforehand (see transcriptItems). */
-function EntryView({ entry }: { entry: TranscriptEntry }) {
+function EntryView({ entry }: { entry: LoadedEntry }) {
+  if (entry.unreadable) return <RowError />;
   const time = clockTime(entry.ts);
   if (entry.interrupted) {
     return (
@@ -290,7 +346,7 @@ function EntryView({ entry }: { entry: TranscriptEntry }) {
   }
   const onlyResults = entry.blocks.every((b) => b.type === "tool_result");
   // What Claude told a subagent comes as a user's entry of its sidechain: it goes with the subagent's, labelled so.
-  if (entry.role === "user" && !onlyResults && !entry.isSidechain) {
+  if (sentByPerson(entry)) {
     return (
       <div className="flex justify-end">
         <div className="max-w-[85%] space-y-2 rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-2.5 text-sm">
@@ -424,31 +480,99 @@ function CompactionView({ item }: { item: Extract<TranscriptItem, { kind: "compa
   );
 }
 
-/** The rows of the conversation, each marked as one for keepAnchor (`data-row`). */
-function Rows({ items }: { items: TranscriptItem[] }) {
+/**
+ * A row of the conversation, marked as one for keepAnchor (`data-row`), and, when it is a message the person sent, by
+ * its key for the pill above the conversation (`data-sent`). A row that throws while drawing says so in its
+ * place, and the others are drawn. It is drawn again only when it shows something else (sameItem): a long conversation
+ * would otherwise be drawn whole, its Markdown parsed again, on every message from the Gasho server. The results of its
+ * calls come through ToolResults, which draws again the parts that read it.
+ */
+const Row = memo(
+  function Row({ item }: { item: TranscriptItem }) {
+    return (
+      <div data-row="" data-sent={sentEntry(item) ? item.key : undefined} className={item.kind === "tools" ? "space-y-2 text-sm" : undefined}>
+        <ErrorBoundary fallback={() => <RowError />}>
+          <RowView item={item} />
+        </ErrorBoundary>
+      </div>
+    );
+  },
+  (prev, next) => sameItem(prev.item, next.item),
+);
+
+/** The rows of the conversation. */
+const Rows = memo(function Rows({ items }: { items: TranscriptItem[] }) {
   return (
     <>
-      {items.map((item) =>
-        item.kind === "entry" ? (
-          <div key={item.key} data-row="">
-            <EntryView entry={item.entry} />
-          </div>
-        ) : item.kind === "shell" ? (
-          <div key={item.key} data-row="">
-            <ShellView item={item} />
-          </div>
-        ) : item.kind === "compaction" ? (
-          <div key={item.key} data-row="">
-            <CompactionView item={item} />
-          </div>
-        ) : (
-          <div key={item.key} data-row="" className="space-y-2 text-sm">
-            {item.isSidechain && <SidechainLabel />}
-            <ToolsFold calls={item.calls} />
-          </div>
-        ),
+      {items.map((item) => (
+        <Row key={item.key} item={item} />
+      ))}
+    </>
+  );
+});
+
+function RowView({ item }: { item: TranscriptItem }) {
+  if (item.kind === "entry") return <EntryView entry={item.entry} />;
+  if (item.kind === "shell") return <ShellView item={item} />;
+  if (item.kind === "compaction") return <CompactionView item={item} />;
+  return (
+    <>
+      {item.isSidechain && <SidechainLabel />}
+      <ToolsFold calls={item.calls} />
+    </>
+  );
+}
+
+/**
+ * Entries of the conversation as the conversation shows them, for the pages of the Beta feature session-paging (see
+ * SessionPages): tool calls in a row put together, a shell command with what it printed. `start`: the index of
+ * entries[0]. `working`: the session is at its work (a call without its result shows as running).
+ */
+export function TranscriptEntries({
+  entries,
+  start,
+  working = false,
+  source,
+}: {
+  entries: readonly LoadedEntry[];
+  start: number;
+  working?: boolean;
+  source?: MediaSource;
+}) {
+  const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
+  const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
+  return (
+    <SentFilesSource.Provider value={source}>
+      <ToolResults.Provider value={toolResults}>
+        <Rows items={items} />
+      </ToolResults.Provider>
+    </SentFilesSource.Provider>
+  );
+}
+
+/**
+ * The texts of one of Claude's entries, as an answer the plugins' parts can be shown by (P22). `first`: what the first
+ * text shows in place of itself (its mark line taken away).
+ */
+export function AnswerText({ entry, first }: { entry: LoadedEntry; first?: (text: string) => string }) {
+  const at = entry.blocks.findIndex((b) => b.type === "text");
+  return (
+    <>
+      {entry.blocks.map((b, i) =>
+        b.type !== "text" ? null : <BlockView key={i} block={i === at && first ? { ...b, text: first(b.text) } : b} markdown="claude" />,
       )}
     </>
+  );
+}
+
+/** What the person sent: their text, with the files sent from Gasho as chips, read from `source`'s session. */
+export function SentText({ entry, source }: { entry: LoadedEntry; source?: MediaSource }) {
+  return (
+    <SentFilesSource.Provider value={source}>
+      {entry.blocks.map((b, i) => (
+        <BlockView key={i} block={b} markdown="user" />
+      ))}
+    </SentFilesSource.Provider>
   );
 }
 
@@ -467,9 +591,25 @@ export function TranscriptSample({ entries, textSize }: { entries: readonly Tran
 
 /** Older entries are asked for while the reader is within this many screen heights of the top of what is loaded. */
 const PREFETCH_SCREENS = 2;
-/** A touch scroll is over once the conversation has not moved for this long: the finger is up and the fling has ended. */
+/**
+ * A touch scroll, or a scroll to a message picked from the list of those sent, is over once the conversation has not
+ * moved for this long: the finger is up and the fling has ended, or the scroll has got there.
+ */
 const SCROLL_IDLE_MS = 150;
+/** A message picked from the list of those sent is scrolled to this far below the top of the conversation's box. */
+const SENT_GAP_PX = 16;
+/**
+ * The answer being read is the one to the last message sent that starts above this line, this far below the top of the
+ * conversation's box (where EasyUI's Scroll Progress Navigation reads the section in a scrolling box): a message picked
+ * from the list, and put SENT_GAP_PX below the top, is the one read.
+ */
+const READING_LINE_PX = 120;
 const NO_ENTRIES: TranscriptEntry[] = [];
+
+/** The time a message was sent, drawn only while the list of those sent is open. */
+function SentTime({ ts }: { ts: string | undefined }) {
+  return clockTime(ts) || null;
+}
 
 /** A row of the conversation and where it was, from the top of the conversation (not of the screen). */
 interface Anchor {
@@ -482,13 +622,18 @@ interface Anchor {
  * loaded comes into view, and the rows on screen stay where they are when the older ones are put above them. While a
  * touch scroll goes on, a page that arrives waits for it to stop. `pending`: messages sent from here that the
  * conversation does not show yet; they come after its entries. `end`: what comes after them (the plugins' parts at the
- * end of the conversation, P13); it takes no room while it shows nothing. `onLoadOlder` asks for the page before what
- * is loaded. `source`: the session, to read the images and videos Claude sent from; while its working server is
- * offline, a conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of
- * Claude's answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read.
+ * end of the conversation, P13); it takes no room while it shows nothing. Over the top of the conversation, a pill
+ * shows the message sent that the answer being read is to, while that message is out of view, and opens the list of
+ * the messages sent that are loaded, to scroll to one. `onLoadOlder` asks for the page before what
+ * is loaded. `source`: the session, to read the files Claude sent from; while its working server is offline, a
+ * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
+ * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read. `working`:
+ * the session is at its work (Claude works, or waits for an answer); only then is a tool call without its result shown
+ * as running.
  */
 export function Transcript({
   state,
+  working = false,
   pending,
   onLoadOlder,
   footer,
@@ -497,6 +642,7 @@ export function Transcript({
   selection: shownBySelection,
 }: {
   state: TranscriptState | undefined;
+  working?: boolean;
   pending?: PendingMessage[];
   onLoadOlder: () => void;
   footer?: ReactNode;
@@ -518,13 +664,18 @@ export function Transcript({
   const anchors = useRef<Anchor[]>([]);
   const anchorFrame = useRef(0);
   // How the reader scrolls: with a finger (`touch`; then the scroll goes on as a fling after the finger is up) or not,
-  // whether a finger is down, and when the conversation last moved.
-  const scrolling = useRef({ touch: false, touching: false, at: 0 });
-  // A page asked for during a touch scroll is put on screen once the scroll has stopped: moving the scroll position
-  // under a finger or during a fling stops it, or is undone by it (iOS). Until then, the entries before the one that
-  // was first (`holdFrom`) stay off screen.
+  // whether a finger is down, whether this page scrolls to a message picked from the list of those sent (`jumping`),
+  // and when the conversation last moved.
+  const scrolling = useRef({ touch: false, touching: false, jumping: false, at: 0 });
+  // A page asked for during a touch scroll or a scroll to a message sent is put on screen once the scroll has stopped:
+  // moving the scroll position under a finger, during a fling or during a smooth scroll stops it, or is undone by it
+  // (iOS). Until then, the entries before the one that was first (`holdFrom`) stay off screen.
   const [holdFrom, setHoldFrom] = useState<string>();
   const [selection, closeSelection] = useAnswerSelection(rowsBox, shownBySelection !== undefined);
+  // The message sent that the answer being read is to (see READING_LINE_PX), and whether it is out of view, when the
+  // pill shows it.
+  const [reading, setReading] = useState<{ key: string; out: boolean }>();
+  const [sentOpen, setSentOpen] = useState(false);
 
   const all = state?.entries ?? NO_ENTRIES;
   const holdAt = holdFrom ? all.findIndex((e) => e.uuid === holdFrom) : -1;
@@ -539,13 +690,71 @@ export function Transcript({
   // The row above the entries, while there are older ones: where they are being read, or why they were not.
   const topRow = start > 0 || failed;
 
-  const toolResults = useMemo(() => toolResultsOf(entries), [entries]);
+  const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
   const [textSize] = useChatTextSize();
+  // The messages sent, newest first.
+  const sent = useMemo<NavSectionItem[]>(
+    () =>
+      items
+        .flatMap((item) => {
+          const e = sentEntry(item);
+          return e ? [{ id: item.key, label: sentLine(e), aside: <SentTime ts={e.ts} /> }] : [];
+        })
+        .reverse(),
+    [items],
+  );
+  // Shown while the list is open, too, which a scroll behind it would otherwise take away.
+  const pill = reading && (reading.out || sentOpen) ? reading.key : undefined;
+  useEffect(() => {
+    if (!reading) setSentOpen(false);
+  }, [reading]);
 
-  const touchScrolling = (): boolean => {
+  /** Whether the conversation is moving under a finger, in a fling, or to a message sent. */
+  const scrollGoesOn = (): boolean => {
     const s = scrolling.current;
-    return s.touch && (s.touching || Date.now() - s.at < SCROLL_IDLE_MS);
+    const moving = Date.now() - s.at < SCROLL_IDLE_MS;
+    if (!moving) s.jumping = false;
+    return (s.touch && s.touching) || ((s.touch || s.jumping) && moving);
+  };
+
+  /**
+   * Whether the conversation is on its way to a message picked from the list of those sent. Its first frames are still
+   * near the bottom, where an entry that comes, or a box that grows, would scroll back there and stop it.
+   */
+  const jumpGoesOn = (): boolean => scrolling.current.jumping && Date.now() - scrolling.current.at < SCROLL_IDLE_MS;
+
+  /** Finds the message sent that the answer being read is to, and whether it is out of view. */
+  const findReading = (): void => {
+    const el = scroller.current;
+    const box = rowsBox.current;
+    if (!el || !box) return;
+    const rows = box.querySelectorAll<HTMLElement>(":scope > [data-sent]");
+    const viewTop = el.getBoundingClientRect().top;
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows.item(mid).getBoundingClientRect().top <= viewTop + READING_LINE_PX) lo = mid + 1;
+      else hi = mid;
+    }
+    const row = lo > 0 ? rows.item(lo - 1) : undefined;
+    const found = row?.dataset.sent ? { key: row.dataset.sent, out: row.getBoundingClientRect().bottom < viewTop } : undefined;
+    setReading((r) => (r?.key === found?.key && r?.out === found?.out ? r : found));
+  };
+
+  /** Scrolls to a message sent, by the key of its row. */
+  const scrollToSent = (key: string): void => {
+    const el = scroller.current;
+    const row = Array.from(rowsBox.current?.querySelectorAll<HTMLElement>(":scope > [data-sent]") ?? []).find((r) => r.dataset.sent === key);
+    if (!el || !row) return;
+    const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top - SENT_GAP_PX;
+    const to = Math.min(Math.max(0, top), el.scrollHeight - el.clientHeight);
+    // On screen at the bottom already: nothing scrolls, and what comes next is followed as before.
+    if (Math.abs(to - el.scrollTop) < 1) return;
+    scrolling.current.jumping = true;
+    scrolling.current.at = Date.now();
+    el.scrollTo({ top: to, behavior: reduceMotion ? "auto" : "smooth" });
   };
 
   /**
@@ -588,7 +797,7 @@ export function Transcript({
     if (!el || !state || state.start === 0 || state.loading || state.error || holdFrom !== undefined) return;
     if (el.scrollTop > el.clientHeight * PREFETCH_SCREENS) return;
     const first = all[0]?.uuid;
-    if (first && touchScrolling()) setHoldFrom(first);
+    if (first && scrollGoesOn()) setHoldFrom(first);
     onLoadOlder();
   };
 
@@ -601,12 +810,13 @@ export function Transcript({
     if (p.count === 0 && entries.length > 0) {
       el.scrollTop = el.scrollHeight; // first load
     } else if (atBottom.current) {
-      if (changedAbove || entries.length !== p.count) el.scrollTop = el.scrollHeight; // stay at the newest entry
+      if (!jumpGoesOn() && (changedAbove || entries.length !== p.count)) el.scrollTop = el.scrollHeight; // stay at the newest entry
     } else if (changedAbove) {
       keepAnchor(el); // older entries were put above what is on screen
     }
     prev.current = { first, count: entries.length, topRow };
     if (!atBottom.current) recordAnchor();
+    findReading();
   }, [entries, topRow]);
 
   // Keep reading older pages while the loaded part does not reach far enough above the screen (a short page, a fast
@@ -619,7 +829,7 @@ export function Transcript({
   useEffect(() => {
     if (holdFrom === undefined) return;
     const timer = setInterval(() => {
-      if (!loadingNow.current && !touchScrolling()) setHoldFrom(undefined);
+      if (!loadingNow.current && !scrollGoesOn()) setHoldFrom(undefined);
     }, 100);
     return () => clearInterval(timer);
   }, [holdFrom]);
@@ -646,7 +856,8 @@ export function Transcript({
     const observer = new ResizeObserver(() => {
       boxSize.current = { width: el.clientWidth, height: el.clientHeight };
       el.style.setProperty("--transcript-height", `${el.clientHeight}px`);
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      if (atBottom.current && !jumpGoesOn()) el.scrollTop = el.scrollHeight;
+      findReading();
     });
     for (const box of [el, footerBox.current, endBox.current]) if (box) observer.observe(box);
     return () => observer.disconnect();
@@ -674,10 +885,11 @@ export function Transcript({
         const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
         if (near || !resized) atBottom.current = near;
         setFollowing(atBottom.current);
-        if (!atBottom.current && !anchorFrame.current) {
+        if (!anchorFrame.current) {
           anchorFrame.current = requestAnimationFrame(() => {
             anchorFrame.current = 0;
-            recordAnchor();
+            if (!atBottom.current) recordAnchor();
+            findReading();
           });
         }
         loadOlderIfNear();
@@ -685,6 +897,7 @@ export function Transcript({
       onTouchStart={() => {
         scrolling.current.touch = true;
         scrolling.current.touching = true;
+        scrolling.current.jumping = false;
       }}
       onTouchEnd={() => {
         scrolling.current.touching = false;
@@ -696,12 +909,39 @@ export function Transcript({
       }}
       onWheel={() => {
         scrolling.current.touch = false;
+        scrolling.current.jumping = false;
       }}
       onPointerDown={(e) => {
         if (e.pointerType !== "touch") scrolling.current.touch = false;
       }}
     >
       <div className="flex min-h-full flex-col">
+        {/* Takes no room: the pill is over the top of the conversation, which does not move for it. */}
+        <div className="pointer-events-none sticky top-0 z-20 h-0">
+          <AnimatePresence>
+            {pill && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16 }}
+                className="mx-auto flex max-w-3xl justify-center px-4 pt-1.5 md:px-6"
+                style={chatTextStyle(textSize)}
+              >
+                <ScrollProgressNav
+                  sections={sent}
+                  activeId={pill}
+                  onSectionClick={scrollToSent}
+                  open={sentOpen}
+                  onOpenChange={setSentOpen}
+                  title="送った文"
+                  // A line of the conversation's text (text-sm), at the size picked for it: the pill hides no more.
+                  className="text-[length:calc(14px*var(--chat-scale,1))] leading-[calc(20/14)]"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
         <div
           ref={rowsBox}
           className="chat-text mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-4 pb-12 md:px-6"

@@ -1,7 +1,8 @@
 // The chat box of the session screen: what it sends to gasho-daemon and how, what it says about the session, and what
 // it keeps.
 import { devices, type Locator, type Page } from "@playwright/test";
-import { commandResult, fakeSession, textEntry } from "../harness/index.ts";
+import type { AgentInfo } from "@gasho/protocol";
+import { commandResult, fakeSession, gashoVersion, runsGo, textEntry } from "../harness/index.ts";
 import { caretAt, chatBox, editorCaret, expect, test } from "./fixtures.ts";
 import {
   dataTransfer,
@@ -14,9 +15,16 @@ import {
   SESSION_ID,
   sessionPath,
 } from "./session-helpers.ts";
+import { sidebarWidth } from "./screen.ts";
 
 const conversation = (page: Page) => page.locator(".chat-text");
 const sendButton = (page: Page) => page.getByRole("button", { name: "送信", exact: true });
+
+/** gasho-hub relays the models of an agent's list (AgentInfo.models) from 1.12.0 (4rtofl/Gasho.Hub#60). */
+const relaysAgentModels = () => {
+  const [major = 0, minor = 0] = gashoVersion("hub").split(".").map(Number);
+  return runsGo("hub") && (major > 1 || (major === 1 && minor >= 12));
+};
 const attachments = (page: Page) => page.getByRole("list", { name: "添付ファイル" }).getByRole("listitem");
 const MB = 1024 * 1024;
 
@@ -377,6 +385,42 @@ test("古い gasho-daemon では、モデル・Effort・Ultracode・添付のう
   await expect(page.getByRole("menuitemcheckbox", { name: /Ultracode/ })).toHaveCount(0);
 });
 
+test("Codex のセッションでは、Codex のモデルと、そのモデルの Effort だけを選んで送る。モデルを知らせない gasho-daemon では出さない（4rtofl/Gasho.Epic#53）", async ({ page, hub }) => {
+  test.skip(!relaysAgentModels(), "Codex のモデルの一覧を画面に伝える gasho-hub（Go 版の 1.12.0 から。GASHO_E2E_HUB_BIN）が要る");
+  const codex: AgentInfo = {
+    status: "available",
+    canLaunch: true,
+    operations: ["model", "effort"],
+    models: [
+      { id: "gpt-a", name: "GPT-A", efforts: ["low", "high"], defaultEffort: "low" },
+      { id: "gpt-b", name: "GPT-B", efforts: ["medium", "ultra"], defaultEffort: "medium" },
+    ],
+  };
+  const daemon = await openSession(page, hub, {
+    session: { agent: "codex", model: "gpt-a", agentEffort: "high" },
+    daemon: { capabilities: { agents: { codex } } },
+  });
+  await page.getByRole("button", { name: /^モデル：GPT-A/ }).click();
+  const models = page.getByRole("listbox", { name: "モデル" });
+  await expect(models.getByRole("option")).toHaveText([/GPT-A.*いま/, /GPT-B/]);
+  await models.getByRole("option", { name: /GPT-B/ }).click();
+  // GPT-B has no High: its default goes with it.
+  await page.getByRole("button", { name: "Effort：Medium（送るときに切り替えます）" }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText([/Medium/, /Ultra/]);
+  await page.getByRole("menuitemradio", { name: /Ultra/ }).click();
+  await chatBox(page).fill("切り替えて続けて");
+  await sendButton(page).click();
+  const input = await daemon.waitFor("session.input");
+  expect(input).toMatchObject({ text: "切り替えて続けて", agentModel: "gpt-b", agentEffort: "ultra" });
+  expect(input).not.toHaveProperty("model");
+  daemon.updateSession(SESSION_ID, { model: "gpt-b", agentEffort: "ultra" });
+  await expect(page.getByRole("button", { name: "Effort：Ultra" })).toBeVisible();
+
+  daemon.setCapabilities({ agents: { codex: { ...codex, operations: [], models: undefined } } });
+  await expect(page.getByRole("button", { name: /^モデル：/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Effort：/ })).toHaveCount(0);
+});
+
 test("オフライン・送信待ち・Gasho で答えられない確認待ちのときは、その文を出す", async ({ page, hub }) => {
   const daemon = await openSession(page, hub, { session: { status: "waiting", waitingFor: "input needed" } });
   // A question that did not reach Gasho says why, and where to answer it.
@@ -467,6 +511,35 @@ test("日本語の変換中の Enter では送らない", async ({ page, hub, br
   expect(daemon.received.filter((m) => m.type === "session.input")).toHaveLength(1);
 });
 
+test("「:」に続けて名前を打つと絵文字の候補を出し、Enter か行を押すと「:名前」を絵文字に置き換える。変換中は出さない（4rtofl/Gasho.Epic#241）", async ({ page, hub, isMobile, browserName }) => {
+  const daemon = await openSession(page, hub);
+  const box = chatBox(page);
+  const list = page.getByRole("listbox", { name: "絵文字" });
+  await box.click();
+  await page.keyboard.type("できた :tad");
+  await expect(list.getByRole("option")).toHaveText(["🎉:tada:"]);
+  // A phone puts it by a tap on the row, and keeps its keyboard: the keys after it still go to the box.
+  if (isMobile) await list.getByRole("option").tap();
+  else await page.keyboard.press("Enter");
+  await expect(box).toHaveEditorText("できた 🎉");
+  await expect(list).toBeHidden();
+  if (browserName === "chromium") {
+    // A ":" and a name composed by an input method, and the Enter that ends the conversion.
+    const cdp = await page.context().newCDPSession(page);
+    await page.keyboard.type(" ");
+    await cdp.send("Input.imeSetComposition", { text: ":tad", selectionStart: 4, selectionEnd: 4 });
+    await expect(box).toHaveEditorText("できた 🎉 :tad");
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await cdp.send("Input.insertText", { text: "ね" });
+    // No emoji was put in. The Enter pressed through CDP also adds lines after the word, which an input method's does not.
+    await expect(box).toHaveEditorText(/^できた 🎉 ね\n*$/);
+  }
+  // With no list, the keys send as before.
+  await page.keyboard.press(isMobile ? "ControlOrMeta+Enter" : "Enter");
+  expect(await daemon.waitFor("session.input")).toMatchObject({ text: isMobile ? "できた 🎉" : "できた 🎉 ね" });
+});
+
 test("入力欄は Markdown の記号を隠して整形し、カーソルのある所だけ記号を出す。送る文は打ったまま。シェルのコマンドは整形しない（#317）", async ({ page, hub }) => {
   const daemon = await openSession(page, hub);
   const box = chatBox(page);
@@ -555,14 +628,16 @@ test("Mac 以外の PC では、チャット欄で Ctrl+B を押すとサイド�
   test.skip(isMobile, "サイドバーは 768px 以上の幅で開閉する");
   // Desktop Chrome's User-Agent is that of Windows, where Ctrl+B does nothing in a text box.
   await openSession(page, hub);
-  await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
+  // Open, and then folded into its icons (56px) and opened again.
+  await expect.poll(() => sidebarWidth(page)).toBe(248);
   const box = chatBox(page);
   await box.fill("ab");
   await box.press("Control+B");
-  await expect(page.getByRole("button", { name: "サイドバーを開く" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toHaveCount(0);
+  await expect.poll(() => sidebarWidth(page)).toBe(56);
   await box.press("Control+B");
-  await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
+  await expect.poll(() => sidebarWidth(page)).toBe(248);
+  // Not made bold, nor anything else written in the box.
+  await expect(box).toHaveEditorText("ab");
 });
 
 test.describe("Mac の Chrome", () => {
@@ -571,14 +646,13 @@ test.describe("Mac の Chrome", () => {
   test("Mac では、チャット欄で Ctrl+B を押してもサイドバーを開閉しない（#108）", async ({ page, hub, isMobile }) => {
     test.skip(isMobile, "サイドバーは 768px 以上の幅で開閉する");
     await openSession(page, hub);
-    await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
+    await expect.poll(() => sidebarWidth(page)).toBe(248);
     const box = chatBox(page);
     await box.fill("ab");
     await box.press("Control+B");
     // Typed after it: by then the screen has done what Ctrl+B does.
     await box.press("x");
     await expect(box).toHaveEditorText(/x/);
-    await expect(page.getByRole("button", { name: "サイドバーを畳む" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "サイドバーを開く" })).toHaveCount(0);
+    expect(await sidebarWidth(page)).toBe(248);
   });
 });

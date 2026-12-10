@@ -62,6 +62,7 @@ function defaultAnswer(d: FakeDaemon, msg: HubToDaemon): Answer {
   switch (msg.type) {
     case "welcome":
     case "launch.defaults":
+    case "agent.defaults":
     case "plugins":
     case "plugin.code":
       return undefined;
@@ -80,6 +81,15 @@ function defaultAnswer(d: FakeDaemon, msg: HubToDaemon): Answer {
     case "usage.get":
       // Asked only of a fake daemon whose capabilities say canReadUsage.
       return { type: "usage", error: "fake daemon: no usage" };
+    case "terminal.open":
+      // Asked only of a fake daemon whose capabilities say canTerminal.
+      return { type: "terminal.opened", terminal: msg.terminal, error: "fake daemon: no terminals" };
+    case "terminal.input":
+    case "terminal.resize":
+    case "terminal.close":
+    case "terminal.end":
+    case "terminal.redraw":
+      return undefined;
     default:
       // The commands of sessions, folders and repositories.
       return commandResult(msg);

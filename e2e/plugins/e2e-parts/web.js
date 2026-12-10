@@ -1,6 +1,6 @@
 // A plugin's web part as its build makes it, without the build: React and the SDK are read from what Gasho's screen
 // shares (globalThis.__gasho). It adds a part to each extension point, for e2e/tests/plugin-parts.spec.ts and
-// plugin-settings.spec.ts.
+// plugin-settings.spec.ts; its page opens the sessions, for a page's own window (plugin-parts.spec.ts).
 const { modules } = globalThis.__gasho;
 const React = modules.react;
 const sdk = modules["@gasho/plugin-sdk"];
@@ -17,8 +17,28 @@ function Settings() {
   return h("p", null, `出す:${shown} 色:${color} 数:${count} 見出し:${title}`);
 }
 
+/** Each session, opened by the SDK (openSession) and by a link (sessionHref): from a page's own window, in Gasho's. */
+function Sessions() {
+  const nav = sdk.useNavigation();
+  const machines = sdk.useMachines();
+  return h(
+    "ul",
+    null,
+    machines.flatMap((m) =>
+      m.sessions.map((s) =>
+        h(
+          "li",
+          { key: s.sessionId },
+          h("button", { type: "button", onClick: () => nav.openSession(m.id, s.sessionId) }, `セッション ${s.name} を開く`),
+          h("a", { href: nav.sessionHref(m.id, s.sessionId) }, `セッション ${s.name} へのリンク`),
+        ),
+      ),
+    ),
+  );
+}
+
 function NotesPage({ params }) {
-  return h(sdk.Page, { title: "E2E メモ" }, h("p", null, `ページの引数 ${params.tag ?? "なし"}`), h(Settings));
+  return h(sdk.Page, { title: "E2E メモ" }, h("p", null, `ページの引数 ${params.tag ?? "なし"}`), h(Settings), h(Sessions));
 }
 
 /** Throws until the test lets it draw (localStorage), to show the notice of an error and "もう一度". */
@@ -91,6 +111,8 @@ export default sdk.definePlugin({
     { id: "left", side: "left", component: () => h("span", null, "フッター左") },
   ],
   answerSelection: [{ id: "selection", component: ({ text, answer, start, end, session }) => h("p", null, `選んだ文 ${text} ${start}〜${end} ${answer} ${session.name}`) }],
+  // A png attached in the conversation (P23): the picture read from where Gasho says it is.
+  attachmentViewers: [{ id: "attached", extensions: ["png"], component: ({ url, name, session }) => h("img", { src: url, alt: `添付 ${name} ${session.name}` }) }],
   worktreeTabs: [
     {
       id: "tab",

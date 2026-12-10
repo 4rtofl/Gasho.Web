@@ -1,5 +1,6 @@
 // The conversation of the session screen: how its entries are drawn, how it is read (a page at a time, from the newest),
 // and where it is scrolled to.
+import { readFile } from "node:fs/promises";
 import type { SentFiles } from "@gasho/protocol";
 import { fakeSession, textEntry, transcriptPage } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
@@ -62,6 +63,36 @@ test("あなたの発言と添付の札、Claude の Markdown（生の HTML を�
   await expect(conversation.locator("pre")).toContainText("const answer = 42;");
 });
 
+test("プラグインが無くても、添付の画像の札を押すとダイアログで開き、ホイールで拡大・縮小できる。画像でない添付は押せない", async ({ page, hub }) => {
+  const dir = "/Users/e2e/.local/share/gasho/attachments/5d0c9a3e";
+  const shot = `${dir}/20261118T101010-1-shot.png`;
+  await openSession(page, hub, {
+    transcript: [entry("user", [{ type: "text", text: `見て\n\n@${shot}\n@${dir}/20261118T101010-2-spec.pdf` }])],
+    setup: (d) => d.handle("media.get", (msg) => (msg.path === shot ? mediaAnswer(msg, PNG, "image/png") : { type: "media", requestId: msg.requestId, notFound: true })),
+  });
+  const conversation = page.locator(".chat-text");
+  await expect(conversation.getByText("spec.pdf", { exact: true })).toBeVisible();
+  await expect(conversation.getByRole("button", { name: "spec.pdf" })).toHaveCount(0);
+
+  await conversation.getByRole("button", { name: "shot.png" }).click();
+  const dialog = page.getByRole("dialog", { name: "shot.png" });
+  const image = dialog.getByRole("img", { name: "shot.png" });
+  await expect.poll(() => image.evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth)).toBe(1);
+  await expect(dialog.getByText("1 × 1 px")).toBeVisible();
+  const zoom = dialog.getByTitle("倍率");
+  await expect(zoom).toHaveText("100%");
+  // No arrows and no size in bytes: an attachment has no folder, and its size is not known.
+  await expect(dialog.getByRole("button", { name: "次の画像" })).toHaveCount(0);
+  const box = (await image.locator("..").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -500);
+  await expect(zoom).toHaveText("200%");
+  await dialog.getByRole("button", { name: "全体を表示" }).click();
+  await expect(zoom).toHaveText("100%");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("ツールの呼び出しを折り畳み、続いた呼び出しを「ツール n 回」「エラー n 回」にまとめる", async ({ page, hub }) => {
   await openSession(page, hub, {
     transcript: [
@@ -91,10 +122,42 @@ test("ツールの呼び出しを折り畳み、続いた呼び出しを「ツ�
   await group.click();
   await expect(conversation.locator("summary").filter({ hasText: "npm test" })).toBeVisible();
   const failed = conversation.locator("summary").filter({ hasText: "npm run build" });
-  await expect(failed).toContainText("エラー");
+  await expect(failed.getByRole("img", { name: "エラー" })).toBeVisible();
   await failed.click();
   await expect(conversation.getByText("エラー（10 文字）")).toBeVisible();
   await expect(conversation.getByText("ビルドに失敗しました")).toBeVisible();
+});
+
+test("続いた呼び出しを開くと、実行中・成功・エラーのアイコンで並べ、動きを減らす設定では回さず、作業が止まると実行中を外す", async ({ page, hub }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const daemon = await openSession(page, hub, {
+    session: { status: "busy" },
+    transcript: [
+      textEntry("user", "テストを流して"),
+      ...toolCall("Bash", { command: "npm test" }, "テストが通りました"),
+      ...toolCall("Bash", { command: "npm run build" }, "ビルドに失敗しました", true),
+      entry("assistant", [{ type: "tool_use", id: "toolu_e2e_running", name: "Bash", input: JSON.stringify({ command: "npm run e2e" }) }]),
+    ],
+  });
+  const conversation = page.locator(".chat-text");
+  await conversation.locator("summary").filter({ hasText: "ツール 3 回" }).click();
+  const step = (text: string) => conversation.locator("details details summary").filter({ hasText: text });
+  await expect(step("npm test").getByRole("img", { name: "成功" })).toBeVisible();
+  await expect(step("npm run build").getByRole("img", { name: "エラー" })).toBeVisible();
+  const running = step("npm run e2e").getByRole("img", { name: "実行中" });
+  await expect(running).toBeVisible();
+  await expect(running.locator("svg")).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(running.locator("svg")).toHaveCSS("animation-name", "spin");
+
+  // Opened, the running call shows its input, and that its result has not come.
+  await step("npm run e2e").click();
+  await expect(conversation.getByText('"command": "npm run e2e"')).toBeVisible();
+  await expect(conversation.getByText("（まだありません）")).toBeVisible();
+
+  daemon.updateSession(SESSION_ID, { status: "idle" });
+  await expect(step("npm run e2e").getByRole("img", { name: "結果なし" })).toBeVisible();
+  await expect(conversation.getByRole("img", { name: "実行中" })).toHaveCount(0);
 });
 
 test("長い名前のツールの行は幅に収め、会話の欄は横にスクロールしない。コードブロックは中で横にスクロールする", async ({ page, hub }) => {
@@ -238,6 +301,56 @@ test("シェルのコマンド、会話の要約、割り込み、サブエー�
   await expect(viewer).toBeHidden();
 });
 
+test("Claude が送ったただのファイル（.zip・.pdf・.csv）は、名前を押すと元と同じ中身で保存され、画像はビューアーの保存で保存される", async ({ page, hub }) => {
+  // A zip of more than one part (the Gasho server reads a file 1 MiB at a time), a PDF, and a CSV with a Japanese name.
+  const zip = Buffer.from(Array.from({ length: 2 * 1024 * 1024 + 123 }, (_, i) => (i * 7) % 251));
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+  const csv = Buffer.from("名前,数\nりんご,3\n<script>alert(1)</script>,0\n");
+  const files: Record<string, Buffer> = { "/work/gasho/out/build.zip": zip, "/work/gasho/spec.pdf": pdf, "/work/gasho/表.csv": csv };
+  await openSession(page, hub, {
+    // As gasho-daemon reads them: a file that is neither an image nor a video as application/octet-stream.
+    setup: (daemon) =>
+      daemon.handle("media.get", (msg) => {
+        const bytes = files[msg.path];
+        if (bytes) return mediaAnswer(msg, bytes, "application/octet-stream");
+        if (msg.path === "/work/gasho/shot.png") return mediaAnswer(msg, PNG, "image/png");
+        return { type: "media", requestId: msg.requestId, notFound: true };
+      }),
+    transcript: [
+      entry("assistant", [
+        {
+          type: "tool_use",
+          id: "toolu_send_files",
+          name: "SendUserFile",
+          input: "{}",
+          sent: { files: [{ path: "/work/gasho/shot.png", kind: "image" }, ...Object.keys(files).map((path) => ({ path, kind: "file" as const }))] },
+        },
+      ]),
+    ],
+  });
+  const sent = page.locator(".chat-text").getByRole("group", { name: "Claude が送ったファイル" });
+  await expect(sent.getByRole("img", { name: "shot.png" })).toBeVisible();
+
+  for (const [path, bytes] of Object.entries(files)) {
+    const name = path.split("/").pop()!;
+    const link = sent.getByRole("link", { name });
+    await expect(link).toHaveAttribute("title", `${path}（押すと保存）`);
+    const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+    expect(download.suggestedFilename()).toBe(name);
+    expect((await readFile((await download.path())!)).equals(bytes), name).toBe(true);
+  }
+  // Saving does not leave the conversation (nothing is opened in the page, not even the CSV's HTML).
+  await expect(sent.getByRole("img", { name: "shot.png" })).toBeVisible();
+
+  // An image is still shown, and saved from the viewer.
+  await sent.getByRole("button", { name: "shot.png" }).click();
+  const viewer = page.getByRole("dialog", { name: "shot.png" });
+  const [download] = await Promise.all([page.waitForEvent("download"), viewer.getByRole("link", { name: "保存" }).click()]);
+  expect(download.suggestedFilename()).toBe("shot.png");
+  expect((await readFile((await download.path())!)).equals(PNG)).toBe(true);
+  await expect(viewer).toBeVisible();
+});
+
 test("会話の読み込み中・まだ会話が無い・読み込めなかったときの文を出す", async ({ page, hub }) => {
   const EMPTY = "1c9e2d3f-4a5b-4c6d-8e7f-a0b1c2d3e4f5";
   const answer = gate();
@@ -345,6 +458,85 @@ test("一番下にいないと「最新の発言へ」が出て、押すと下�
   await chatBox(page).fill("上から送る");
   await page.getByRole("button", { name: "送信" }).click();
   await expect(page.locator(".chat-text").getByText("上から送る")).toBeInViewport();
+});
+
+test("返答を読んでいて送った文が画面の外に出ると、上端のピルに出し、押すと開く送った文の一覧からその文へ移る。ピルは会話の 1 行の高さ（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
+  const answer = (n: number) => Array.from({ length: 40 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
+  const daemon = await openSession(page, hub, {
+    transcript: [textEntry("user", "最初の依頼"), textEntry("assistant", answer(1)), textEntry("user", "二つめの依頼"), textEntry("assistant", answer(2))],
+  });
+  const rows = page.locator(".chat-text");
+  const pill = page.getByRole("button", { name: /^送った文：/ });
+
+  // At the bottom, reading the end of the second answer, whose message is far above.
+  await expect(rows.getByText("返答 2 の 40 段落目。")).toBeInViewport();
+  await expect(pill).toHaveAccessibleName("送った文：二つめの依頼");
+  // As tall as a line of the conversation's text, and within the screen's width.
+  const line = await rows.getByText("返答 2 の 40 段落目。").evaluate((p) => {
+    const w = globalThis as unknown as { getComputedStyle(e: unknown): { lineHeight: string } };
+    return Number.parseFloat(w.getComputedStyle(p).lineHeight);
+  });
+  const box = await pill.boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(line + 0.5);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // Picked from the bottom as Claude goes on: an entry that comes once the scroll has set off, still near the bottom,
+  // does not take the conversation back there. (A click on the pill as it comes in can scroll the conversation:
+  // Playwright scrolls what it clicks into view while it moves.)
+  await pill.click();
+  await scrollConversation(page, "bottom");
+  const setOff = rows.evaluate((r) => new Promise<void>((done) => r.closest(".overflow-y-auto")?.addEventListener("scroll", () => done(), { once: true })));
+  await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^最初の依頼/ }).click();
+  await setOff;
+  daemon.append(SESSION_ID, [textEntry("assistant", "返答 2 の続き。")]);
+  await expect(rows.getByText("最初の依頼")).toBeInViewport();
+
+  // The second message's bubble at the top, in view: no pill. Back into the first answer: the first message.
+  await rows.getByText("二つめの依頼").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(pill).toHaveCount(0);
+  await rows.getByText("返答 1 の 20 段落目。").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(pill).toHaveAccessibleName("送った文：最初の依頼");
+
+  // The list, newest first: picking one scrolls to it, and the pill goes, its message in view.
+  await pill.click();
+  const menu = page.getByRole("menu", { name: "送った文" });
+  await expect(menu.getByRole("menuitem")).toHaveText([/^二つめの依頼/, /^最初の依頼/]);
+  await menu.getByRole("menuitem", { name: /^二つめの依頼/ }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(rows.getByText("二つめの依頼")).toBeInViewport();
+  await expect(rows.getByText("返答 1 の 20 段落目。")).not.toBeInViewport();
+  await expect(pill).toHaveCount(0);
+});
+
+test("一番下で画面に見えている送った文を一覧から選んでも、続く返答に付いていく（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
+  const answer = (n: number) => Array.from({ length: 40 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
+  const daemon = await openSession(page, hub, {
+    transcript: [textEntry("user", "最初の依頼"), textEntry("assistant", answer(1)), textEntry("user", "二つめの依頼"), textEntry("assistant", "短い返答。")],
+  });
+  const rows = page.locator(".chat-text");
+  await expect(rows.getByText("二つめの依頼")).toBeInViewport();
+  await page.getByRole("button", { name: "送った文：最初の依頼" }).click();
+  await scrollConversation(page, "bottom");
+  await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^二つめの依頼/ }).click();
+  daemon.append(SESSION_ID, [textEntry("assistant", answer(2))]);
+  await expect(rows.getByText("返答 2 の 40 段落目。")).toBeInViewport();
+});
+
+test("送った文の一覧から、読み込んだ中で一番古い文を選ぶと、前の会話が届いてもその文の位置で止まる（4rtofl/Gasho.Epic#247）", async ({ page, hub }) => {
+  const answer = (n: number) => Array.from({ length: 20 }, (_, i) => `返答 ${n} の ${i + 1} 段落目。`).join("\n\n");
+  const transcript = Array.from({ length: 60 }, (_, i) => [textEntry("user", `依頼 ${i + 1}`), textEntry("assistant", answer(i + 1))]).flat();
+  const daemon = await openSession(page, hub, { transcript });
+  const rows = page.locator(".chat-text");
+  // The newest page: the last 80 entries, from 依頼 21.
+  await expect(rows.getByText("返答 60 の 20 段落目。")).toBeInViewport();
+  await expect(rows.getByText("依頼 20", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "送った文：依頼 60" }).click();
+  await page.getByRole("menu", { name: "送った文" }).getByRole("menuitem", { name: /^依頼 21/ }).click();
+  // Near the top of what is loaded, the page before is asked for, and put above once the scroll has got there.
+  await daemon.waitFor("transcript.get", (m) => m.before !== undefined);
+  await expect(rows.getByText("依頼 20", { exact: true })).toBeAttached();
+  await expect(rows.getByText("依頼 21", { exact: true })).toBeInViewport();
 });
 
 test("設定で選んだ文字の大きさが、会話の文字に出る", async ({ page, hub }) => {

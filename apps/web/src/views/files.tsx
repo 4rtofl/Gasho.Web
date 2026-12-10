@@ -1,11 +1,12 @@
 // The files of a session's folder, as a panel of the session (see SidePanel): the entries of a folder in it, and a
-// file's text (Markdown and SVG also as what they show, images as pictures, or as a plugin shows them: P20), which can
+// file's text (Markdown and SVG also as what they show, images to be zoomed, or as a plugin shows them: P20), which can
 // be edited and saved; and new files. gasho-daemon reads and writes them on the working server, inside the session's
 // folder only.
 import { ChevronRight, Code, Eye, FileImage, FilePlus, FileQuestionMark, FileSymlink, FileText, Folder, FolderOpen, FolderSymlink, Pencil, RefreshCw, WrapText } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { DirEntry, FileContent } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/components/dialog-styles";
+import { ImagePreview } from "@/components/image-preview";
 import { MarkdownText } from "@/components/markdown";
 import { PANEL_BUTTON, SidePanel } from "@/components/side-panel";
 import { getFileDraft, isDirty, setFileDraft, useFileDraft, useFileDrafts } from "@/lib/file-drafts";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/file-text";
 import { useFlag } from "@/lib/flag";
 import { basename, relativeTime } from "@/lib/format";
+import { isPreviewedImage } from "@/lib/image-preview/images";
 import { isDesktop } from "@/lib/media";
 import { go, hrefOf, type Route } from "@/lib/route";
 import { fileKey, loadDir, loadFile, saveFile, useAppState } from "@/lib/store";
@@ -357,18 +359,20 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
   const [conflict, setConflict] = useState(false);
   const [savedAt, setSavedAt] = useState<number>();
   const eol = useMemo(() => (text === undefined ? undefined : toEditable(text).eol), [text]);
-  // A plugin's view of the file (P20) gets the entries of its folder, read afresh as the file list reads them.
+  // A plugin's view of the file (P20), and Gasho's of an image, get the entries of its folder, read afresh as the file
+  // list reads them: an image's arrows go to the other images there.
   const viewer = useFileViewer(path);
+  const withFolder = viewer !== undefined || isPreviewedImage(path);
   const folder = parentPath(path);
-  const entries = viewer ? dirs[fileKey(machine, sessionId, folder)]?.dir?.entries : undefined;
+  const entries = withFolder ? dirs[fileKey(machine, sessionId, folder)]?.dir?.entries : undefined;
   const openFile = useCallback((p: string) => go(fileRoute(machine, sessionId, p)), [machine, sessionId]);
 
   useEffect(() => {
     if (connected && m?.connected) loadFile(machine, sessionId, path);
   }, [machine, sessionId, path, connected, m?.connected]);
   useEffect(() => {
-    if (viewer && connected && m?.connected) loadDir(machine, sessionId, folder);
-  }, [machine, sessionId, folder, connected, m?.connected, viewer !== undefined]);
+    if (withFolder && connected && m?.connected) loadDir(machine, sessionId, folder);
+  }, [machine, sessionId, folder, connected, m?.connected, withFolder]);
   // Left without changes, the editor closes: coming back shows the file. Changes not saved stay for later.
   useEffect(
     () => () => {
@@ -474,6 +478,16 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
     </>
   );
 
+  // Gasho's own view of the file: an image to be zoomed (not an SVG, which is text), as the Image Preview plugin showed
+  // it before Gasho took it in (4rtofl/Gasho.Epic#222).
+  const ownView =
+    file &&
+    (isPreviewedImage(path) ? (
+      <ImagePreview key={path} path={path} file={file} entries={entries} openFile={openFile} />
+    ) : (
+      <FileView file={file} name={name} wrap={wrap} source={source} shows={shows} />
+    ));
+
   return (
     <SidePanel title={name} subtitle={`${m.name} · ${s.cwd}`} docked={docked} onClose={onClose} actions={actions}>
       <div
@@ -533,18 +547,9 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
           ) : (
             file &&
             (viewer ? (
-              <PluginFileView
-                {...viewer}
-                machine={m}
-                session={s}
-                path={path}
-                file={file}
-                entries={entries}
-                openFile={openFile}
-                fallback={<FileView file={file} name={name} wrap={wrap} source={source} shows={shows} />}
-              />
+              <PluginFileView {...viewer} machine={m} session={s} path={path} file={file} entries={entries} openFile={openFile} fallback={ownView} />
             ) : (
-              <FileView file={file} name={name} wrap={wrap} source={source} shows={shows} />
+              ownView
             ))
           )}
         </div>

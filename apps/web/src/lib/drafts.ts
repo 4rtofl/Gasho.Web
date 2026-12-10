@@ -13,6 +13,9 @@ export interface Picks {
   model?: SessionModel;
   effort?: EffortLevel;
   ultracode?: boolean;
+  /** For a session of an agent with its own models (Codex): one of them, and one of its effort levels. */
+  agentModel?: string;
+  agentEffort?: string;
 }
 
 /**

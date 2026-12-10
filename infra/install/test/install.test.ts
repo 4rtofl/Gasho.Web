@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CacheLike, type Env, handle, route } from "../src/install.ts";
+import { type CacheLike, type Env, handle, route, stableVersion } from "../src/install.ts";
 
 const RELEASES = "https://github.com/4rtofl/Gasho.Web/releases";
-const env: Env = { RELEASES };
+const STABLE = "https://raw.githubusercontent.com/4rtofl/Gasho.Epic/main/stable.json";
+const env: Env = { RELEASES, STABLE };
 const BASE = "https://gasho.4rtofl.org";
 
 /** Answers GitHub's URLs from the files given (404 for the rest), and records the URLs fetched. */
@@ -82,6 +83,14 @@ test("anything else is not routed", () => {
 		"/hub/latest.json",
 		"/hub/1.0.0/gasho-hub-linux-x64.tar.gz",
 		"/web/1.0.0/gasho-hub-linux-x64.tar.gz",
+		"/web/stable",
+		"/web/stable/",
+		"/web/stable/manifest.json",
+		"/web/stable/1.0.0/install.sh",
+		"/web/stable/gasho-web-linux-x64.tar.gz",
+		"/web/beta/latest.json",
+		"/hub/stable/latest.json",
+		"/daemon/stable/latest.json",
 	]) {
 		assert.equal(route(path, RELEASES), null, path);
 	}
@@ -202,6 +211,135 @@ test("HEAD answers like GET without the body; other methods are 405", async () =
 });
 
 test("a trailing slash on RELEASES makes no difference", async () => {
-	const res = await handle(get("/web/1.0.0/gasho-web-linux-x64.tar.gz"), { RELEASES: `${RELEASES}/` });
+	const res = await handle(get("/web/1.0.0/gasho-web-linux-x64.tar.gz"), { RELEASES: `${RELEASES}/`, STABLE });
 	assert.equal(res.headers.get("Location"), `${RELEASES}/download/web-v1.0.0/gasho-web-linux-x64.tar.gz`);
+});
+
+// ---- the Stable channel (Gasho.Epic#261) ----
+
+const INSTALL_SH = "#!/bin/sh\n# install.sh of 1.40.0\nset -eu\nVERSION=\"1.40.0\"\n";
+
+/** stable.json naming web 1.40.0, and the files of that release and of the latest (1.42.0). */
+function stableGitHub(stable: string | number = '{"epic":"abc","daemon":"1.41.0","hub":"1.39.0","web":"1.40.0"}') {
+	return github({
+		[STABLE]: stable,
+		[`${RELEASES}/download/web-v1.40.0/install.sh`]: INSTALL_SH,
+		[`${RELEASES}/download/web-v1.40.0/manifest.json`]: '{"version":"1.40.0"}',
+		[`${RELEASES}/latest/download/install.sh`]: "#!/bin/sh\necho 1.42.0\n",
+		[`${RELEASES}/latest/download/manifest.json`]: '{"version":"1.42.0"}',
+	});
+}
+
+test("the Stable paths are routed to the release stable.json names", () => {
+	assert.deepEqual(route("/web/stable/latest.json", RELEASES), { kind: "stable", file: "manifest.json", type: "application/json" });
+	assert.deepEqual(route("/web/stable/install.sh", RELEASES), { kind: "stable", file: "install.sh", type: "text/plain; charset=utf-8" });
+});
+
+test("stable.json's web is read only when it is a version", () => {
+	assert.equal(stableVersion('{"epic":"abc","daemon":"1.2.3","hub":"1.2.4","web":"1.2.5"}'), "1.2.5");
+	assert.equal(stableVersion('{"web":"1.2.5"}'), "1.2.5");
+	for (const text of ["", "not json", "null", "[]", '"1.2.3"', '{"hub":"1.2.3"}', '{"web":"v1.2.3"}', '{"web":"1.2"}', '{"web":123}']) {
+		assert.equal(stableVersion(text), null, text);
+	}
+});
+
+test("/web/stable/latest.json is the manifest.json of stable.json's version; /web/latest.json stays the latest (Beta)", async () => {
+	const gh = stableGitHub();
+	const res = await handle(get("/web/stable/latest.json"), env, { fetcher: gh.fetcher });
+	assert.equal(res.status, 200);
+	assert.equal(res.headers.get("Content-Type"), "application/json");
+	assert.equal(res.headers.get("Cache-Control"), "public, max-age=300");
+	assert.equal(await res.text(), '{"version":"1.40.0"}');
+	assert.deepEqual(gh.urls, [STABLE, `${RELEASES}/download/web-v1.40.0/manifest.json`]);
+
+	const beta = await handle(get("/web/latest.json"), env, { fetcher: gh.fetcher });
+	assert.equal(await beta.text(), '{"version":"1.42.0"}');
+	const betaSh = await handle(get("/web/install.sh"), env, { fetcher: gh.fetcher });
+	assert.equal(await betaSh.text(), "#!/bin/sh\necho 1.42.0\n");
+});
+
+test("/web/stable/install.sh is that release's install.sh, as it is", async () => {
+	const gh = stableGitHub();
+	const res = await handle(get("/web/stable/install.sh"), env, { fetcher: gh.fetcher });
+	assert.equal(res.status, 200);
+	assert.equal(res.headers.get("Content-Type"), "text/plain; charset=utf-8");
+	assert.equal(await res.text(), INSTALL_SH);
+});
+
+test("when stable.json changes, /web/stable/latest.json follows once the cache lets it", async () => {
+	const files: Record<string, string> = {
+		[STABLE]: '{"web":"1.40.0"}',
+		[`${RELEASES}/download/web-v1.40.0/manifest.json`]: '{"version":"1.40.0"}',
+		[`${RELEASES}/download/web-v1.41.0/manifest.json`]: '{"version":"1.41.0"}',
+	};
+	const fetcher = (async (url: string) => (files[url] === undefined ? new Response("", { status: 404 }) : new Response(files[url]))) as typeof fetch;
+	const c = memoryCache();
+	const deps = { fetcher, cache: c.cache, waitUntil: c.waitUntil };
+	assert.equal(await (await handle(get("/web/stable/latest.json"), env, deps)).text(), '{"version":"1.40.0"}');
+	await c.settled();
+	files[STABLE] = '{"web":"1.41.0"}';
+	// Kept in the cache for FOUND_TTL: still the version before.
+	assert.equal(await (await handle(get("/web/stable/latest.json"), env, deps)).text(), '{"version":"1.40.0"}');
+	// Once the cache has let it go: the new one.
+	assert.equal(await (await handle(get("/web/stable/latest.json"), env, { fetcher })).text(), '{"version":"1.41.0"}');
+});
+
+test("while stable.json is not there, /web/stable/* are 404 for a minute", async () => {
+	for (const path of ["/web/stable/latest.json", "/web/stable/install.sh"]) {
+		const gh = stableGitHub(404);
+		const c = memoryCache();
+		const res = await handle(get(path), env, { fetcher: gh.fetcher, cache: c.cache, waitUntil: c.waitUntil });
+		await c.settled();
+		assert.equal(res.status, 404, path);
+		assert.equal(res.headers.get("Cache-Control"), "public, max-age=60", path);
+		assert.deepEqual(gh.urls, [STABLE], path);
+		assert.equal(c.entries.size, 1);
+	}
+});
+
+test("a stable.json that cannot be read, or names no version of gasho-web, is 502 and not cached", async () => {
+	const cases: [string, (string | number)?][] = [
+		["unreadable", 503],
+		["not JSON", "<html>"],
+		["no web", '{"hub":"1.2.3"}'],
+		["not a version", '{"web":"latest"}'],
+	];
+	for (const [what, stable] of cases) {
+		const gh = stableGitHub(stable);
+		const c = memoryCache();
+		const logs: string[] = [];
+		const res = await handle(get("/web/stable/latest.json"), env, { fetcher: gh.fetcher, cache: c.cache, waitUntil: c.waitUntil }, (s) => logs.push(s));
+		await c.settled();
+		assert.equal(res.status, 502, what);
+		assert.equal(res.headers.get("Cache-Control"), "no-store", what);
+		assert.equal(c.entries.size, 0, what);
+		assert.equal(logs.length, 1, what);
+	}
+	const res = await handle(get("/web/stable/latest.json"), env, {
+		fetcher: (async () => {
+			throw new Error("network down");
+		}) as typeof fetch,
+	}, () => undefined);
+	assert.equal(res.status, 502);
+});
+
+test("stable.json naming a version without a release is 404", async () => {
+	const gh = stableGitHub('{"web":"9.9.9"}');
+	for (const path of ["/web/stable/latest.json", "/web/stable/install.sh"]) {
+		const res = await handle(get(path), env, { fetcher: gh.fetcher });
+		assert.equal(res.status, 404, path);
+	}
+});
+
+test("stable.json is read without a token", async () => {
+	let init: RequestInit | undefined;
+	await handle(get("/web/stable/latest.json"), env, {
+		fetcher: (async (url: string, i: RequestInit) => {
+			if (url === STABLE) init = i;
+			return new Response(url === STABLE ? '{"web":"1.0.0"}' : "{}");
+		}) as typeof fetch,
+	});
+	const headers = init?.headers as Record<string, string>;
+	assert.ok(headers["User-Agent"]);
+	assert.equal(headers.Authorization, undefined);
 });

@@ -1,5 +1,6 @@
 // Hash routes, so the hub can serve the app from any path without server-side routing.
 import { useSyncExternalStore } from "react";
+import { showInGasho, showsHere } from "./popout.ts";
 
 /**
  * A panel of a session: the branch graph, the files of its folder ("files": a folder in it, "file": a file), or a
@@ -77,6 +78,10 @@ export type Route =
   | { name: "settings"; plugin?: string }
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
+  /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
+  | { name: "beta" }
+  /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
+  | { name: "accounts" }
   /**
    * A page of a plugin: #/p/<plugin>/<page>?<params>. With `panel`, a panel of it beside the page (P19):
    * …/<page>/p/<panel>/<the panel's params, as a query>?<the page's params>.
@@ -96,6 +101,8 @@ export function parseHash(hash: string): Route {
   const settings = hash.match(/^#\/settings\/p\/([^/?]+)$/);
   if (settings?.[1]) return PLUGIN_ID.test(settings[1]) ? { name: "settings", plugin: settings[1] } : { name: "home" };
   if (hash === "#/plugins") return { name: "plugins" };
+  if (hash === "#/beta") return { name: "beta" };
+  if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
   // params as the query.
   const [where, query] = hash.split("?", 2) as [string, string | undefined];
@@ -178,6 +185,8 @@ export function hrefOf(r: Route): string {
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
+  if (r.name === "beta") return "#/beta";
+  if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {
     const page = `#/p/${encodeURIComponent(r.plugin)}/${encodeURIComponent(r.page)}`;
     // The panel's params are one segment: a query never holds a "/" (URLSearchParams encodes it).
@@ -226,8 +235,12 @@ export function backTo(r: Route): void {
   } else go(r, { replace: true });
 }
 
-/** `replace` swaps the current history entry, for switching tabs without filling the back button's history. */
+/**
+ * `replace` swaps the current history entry, for switching tabs without filling the back button's history. In a page's
+ * own window (lib/popout.ts), anything but that page opens in Gasho's window.
+ */
 export function go(r: Route, { replace = false } = {}): void {
+  if (!showsHere(r)) return showInGasho(hrefOf(r));
   if (replace) location.replace(hrefOf(r));
   else location.hash = hrefOf(r);
 }

@@ -2,7 +2,21 @@
 // plugin's build (gasho-plugin build) replaces `import … from "@gasho/plugin-sdk"` with what Gasho puts on globalThis,
 // so this file only describes it (GashoSdk), for TypeScript. See docs/plugins.md of Gasho.
 import type { ComponentType, ReactNode } from "react";
-import type { AgentKind, DirEntry, EffortLevel, FileContent, GitHubRepo, MachineInfo, PluginInfo, SessionInfo, SessionModel, SessionRepo, SessionStatus, SwitchField } from "@gasho/protocol";
+import type {
+  AgentKind,
+  DirEntry,
+  EffortLevel,
+  FileContent,
+  GitHubRepo,
+  MachineInfo,
+  PluginInfo,
+  SessionInfo,
+  SessionModel,
+  SessionProfile,
+  SessionRepo,
+  SessionStatus,
+  SwitchField,
+} from "@gasho/protocol";
 
 export type {
   AgentKind,
@@ -16,6 +30,7 @@ export type {
   PluginInfo,
   SessionInfo,
   SessionModel,
+  SessionProfile,
   SessionRepo,
   SessionStatus,
   SwitchField,
@@ -461,6 +476,32 @@ export interface FileViewer {
   component: ComponentType<FileViewerProps>;
 }
 
+/** A file the user attached to a message in a session's conversation, as an attachment viewer shows it (P23). Plugin API 1.25. */
+export interface AttachmentViewerProps {
+  machine: MachineInfo;
+  session: SessionInfo;
+  /**
+   * Where the browser reads the file (GET /media/…, which the Gasho server reads from the working server): for the
+   * `src` of an <img> or a <video>. It is on the Gasho server's origin, which may not be the screen's.
+   */
+  url: string;
+  /** The file's name, as it was attached ("shot.png"). */
+  name: string;
+}
+
+/**
+ * What shows the files of some extensions that the user attached in a session's conversation (P23). Their chips in the
+ * conversation can be pressed only while a plugin shows their extension; pressed, the component opens in a dialog that
+ * covers the screen, below a line with the file's name and a button that closes it. When several plugins show an
+ * extension, the first in the plugins' order does. Plugin API 1.25.
+ */
+export interface AttachmentViewer {
+  id: string;
+  /** The extensions it shows ("png", "tar.gz"), with or without the dot; upper and lower case are the same. */
+  extensions: string[];
+  component: ComponentType<AttachmentViewerProps>;
+}
+
 /**
  * Text selected in one of Claude's answers in a session's conversation (P22). The answer is its text as the
  * conversation shows it: without Markdown's marks, a newline between its paragraphs, list items and lines. Plugin API
@@ -527,6 +568,8 @@ export interface PluginDefinition {
   fileViewers?: FileViewer[];
   /** Parts shown next to text selected in Claude's answers (P22). Plugin API 1.21. */
   answerSelection?: AnswerSelectionItem[];
+  /** Views of the files attached in a session's conversation, opened from their chips (P23). Plugin API 1.25. */
+  attachmentViewers?: AttachmentViewer[];
 }
 
 /** A call of a method of the plugin's daemon part (P7). */
@@ -564,7 +607,11 @@ export interface RequestState<T> {
  */
 export type CallResult<T> = { ok: true; data: T } | { ok: false; error: string; unknown?: true };
 
-/** Moving between the plugin's pages and panels. */
+/**
+ * Moving between the plugin's pages and panels. In a page's own window (opened from the bar over the page, a Beta
+ * feature of Gasho's screen), the page, its panels and its other params show in that window; anything else (a session,
+ * a worktree's screen, another page) opens in Gasho's window.
+ */
 export interface Navigation {
   pageHref(id: string, params?: Params): string;
   openPage(id: string, params?: Params): void;
@@ -621,9 +668,55 @@ export interface SendInputResult {
   unapplied?: SwitchField[];
 }
 
+/** What useLaunchSession starts. */
+export interface LaunchSessionInput {
+  /** The working server (machine id). */
+  machine: string;
+  /** The folder the session runs in. */
+  cwd: string;
+  name?: string;
+  /** Answer "Yes, I trust this folder" when Claude Code asks whether to trust it. */
+  trust?: boolean;
+  /**
+   * Plugin API 1.16: Claude Code unless it says "codex"; the default agent of the settings is not used, because what
+   * plugins send may rely on Claude Code's skills and slash commands. Plugin API 1.26: "antigravity" (Antigravity CLI)
+   * too, on a working server whose MachineInfo.agents lists it with canLaunch; a screen older than 1.26 would start
+   * Claude Code for it, so a plugin that asks for it says api 1.26 or later. `model` and `effort` are Claude Code's:
+   * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it.
+   */
+  agent?: AgentKind;
+  /** Plugin API 1.23: the model to start with; the Gasho server's default model when absent ("default": Claude Code's own). */
+  model?: SessionModel;
+  /** Plugin API 1.23: the effort level to start with; the Gasho server's default effort level when absent. */
+  effort?: EffortLevel;
+  /**
+   * Plugin API 1.23: the kind of session to start. "chat": a conversation that belongs to no folder, with only searching
+   * and reading the Web (no files, no shell); Gasho's lists of worktrees and sessions leave it out, so the plugin shows
+   * it itself (Transcript, MessageInput). Only on a working server whose `profiles` (MachineInfo) lists it: elsewhere
+   * the launch fails, and starts nothing.
+   */
+  profile?: SessionProfile;
+}
+
 export type LaunchResult =
   | { ok: true; sessionId: string }
   | { ok: false; error: string; needsTrust?: boolean; trustWarnings?: string[] };
+
+/** A session of a working server (useResumeSession, useWakeSession). */
+export interface SessionTarget {
+  /** The working server (machine id). */
+  machine: string;
+  sessionId: string;
+}
+
+/**
+ * What opening a conversation again gave (useResumeSession, plugin API 1.24). `sessionId`: the session that goes on with
+ * it, whose id is not the one asked for. `warning`: it was opened, but something did not happen as asked.
+ */
+export type ResumeSessionResult = { ok: true; sessionId: string; warning?: string } | { ok: false; error: string };
+
+/** What asking a hibernated session to come back gave (useWakeSession, plugin API 1.24). */
+export type WakeSessionResult = { ok: true } | { ok: false; error: string };
 
 /** What removing a session gave (useRemoveSession, plugin API 1.14). */
 export type RemoveSessionResult = { ok: true } | { ok: false; error: string };
@@ -682,6 +775,37 @@ export interface SessionActivity {
   tool?: { name: string; summary?: string; startedAt: number };
 }
 
+/** What Markdown draws: GitHub's Markdown of an issue, a pull request or a comment. */
+export interface MarkdownProps {
+  text: string;
+  /**
+   * Copies of the body's images that the plugin read itself (plugin API 1.27), by their addresses in the body (the src
+   * of an <img>, or the address of a Markdown image), each a data: URL of an image (data:image/…) or a blob: URL. An
+   * image with a copy is shown from it, and as a link to its address when the copy does not load; a copy of any other
+   * kind is not used. The others load from their addresses, as before: an image GitHub shows only to people signed in
+   * (pasted in a private repository) needs a copy.
+   */
+  images?: Readonly<Record<string, string>>;
+  /**
+   * Makes the checkboxes of the text's task lists ("- [ ] …", "1. [x] …") pressable, and is called when one is pressed
+   * (plugin API 1.28). Without it they cannot be pressed. A checkbox shows what `text` says: it changes once the plugin
+   * draws the new text. Only the items GitHub makes checkboxes of are counted, in the order they are written in `text`
+   * (an item before the items nested in it): a "[ ]" in a code block, or in a line that is HTML, is not one. An item
+   * whose "[ ]" is not on the line of its bullet ("-", "1.") cannot be pressed and is not counted.
+   */
+  onTaskToggle?: (toggle: TaskToggle) => void;
+}
+
+/** A press of a checkbox of a task list in Markdown (MarkdownProps.onTaskToggle, plugin API 1.28). */
+export interface TaskToggle {
+  /** Which item: 0 for the first one in the text, as MarkdownProps.onTaskToggle counts them. */
+  index: number;
+  /** Whether it is checked now. */
+  checked: boolean;
+  /** The text with that item's "[ ]" made "[x]", or its "[x]" ("[X]") made "[ ]": nothing else in it changes. */
+  text: string;
+}
+
 /**
  * A popup that `trigger` opens, in Gasho's look (plugin API 1.4). It closes on Esc, on a press outside it, and on a
  * press of the trigger. It is not modal: the page behind it scrolls. What it shows is drawn only while it is open,
@@ -702,6 +826,74 @@ export interface PopoverProps {
   /** Open or closed, when the plugin keeps that itself (with onOpenChange). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+}
+
+/** How the terminal of a session's folder ended (TerminalProps.onExit). Plugin API 1.22. */
+export interface TerminalExit {
+  /** The shell's exit code, when it exited by itself (`exit`). */
+  code?: number;
+  /** Why it ended otherwise, for people: its working server went away, it failed. */
+  error?: string;
+}
+
+/**
+ * The terminal of a session's folder (Terminal, plugin API 1.22; needs the permission "terminal"): a login shell that
+ * gasho-daemon runs in the folder with gasho-terminal-host, one per folder (sessions of the same folder share it), with
+ * the environment the session's terminal gets (HOME, USER, PATH, LANG, …). Closing the terminal (the part going away),
+ * reloading the page and restarting gasho-daemon leave the shell running: drawn again, it shows its screen and the
+ * 1,000 lines above it. The shell ends when it exits by itself, or with useTerminalEnd.
+ */
+export interface TerminalProps {
+  /** The working server (machine id). */
+  machine: string;
+  sessionId: string;
+  /**
+   * Classes for its frame. It fills its parent's height (h-full), at least 12rem: give it a height, or put it in a
+   * parent that has one (a panel's body has).
+   */
+  className?: string;
+  /**
+   * The row of keys above it, for a phone's keyboard (Esc, Tab, Ctrl, the arrows, | ~ / - _ & >): "auto" (by default)
+   * shows it on a screen narrower than 768px, as Gasho's phone layout.
+   */
+  keys?: "auto" | "always" | "never";
+  /** Called when the shell ends while it is drawn (also when another browser ended it). */
+  onExit?: (exit: TerminalExit) => void;
+}
+
+/** A session's conversation (Transcript, plugin API 1.23). */
+export interface TranscriptProps {
+  /** The working server (machine id). */
+  machine: string;
+  /** A session Gasho started (also a chat, SessionProfile "chat"). */
+  sessionId: string;
+  /**
+   * What floats over the bottom of the conversation, as the session screen's chat box does (a MessageInput, say): the
+   * conversation scrolls behind it.
+   */
+  footer?: ReactNode;
+  /** Classes for its frame. It fills its parent's height (h-full): give it a height, or a parent that has one. */
+  className?: string;
+}
+
+/** A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). */
+export interface MessageInputProps {
+  /** The working server (machine id). */
+  machine: string;
+  sessionId: string;
+  /** What the empty box says ("メッセージを入力…" by default). */
+  placeholder?: string;
+  /** Switch the session to these before each message, as useSendInput does (SendInput). */
+  model?: SessionModel;
+  effort?: EffortLevel;
+  /**
+   * Called once a message was sent, or when the connection closed before its result came (`unknown`; it is not put
+   * back in the box then, since it may have been typed). One the session refused goes back in the box, and why shows
+   * under it.
+   */
+  onSent?: (result: CallResult<SendInputResult>) => void;
+  /** Classes for its frame. */
+  className?: string;
 }
 
 /** A session's folder, or one of the repositories gasho-daemon found inside it. */
@@ -747,10 +939,23 @@ export interface GashoSdk {
   useSendInput(): (input: SendInput) => Promise<CallResult<SendInputResult>>;
   /**
    * Starts a session in a folder of a working server (needs the permission "session.launch"), as "新しいセッション" does.
-   * Plugin API 1.1. `agent` (plugin API 1.16): Claude Code unless it says "codex"; the default agent of the settings is
-   * not used, because what plugins send may rely on Claude Code's skills and slash commands.
+   * Plugin API 1.1. See LaunchSessionInput: the agent (1.16), the model, the effort level and a chat (1.23).
    */
-  useLaunchSession(): (input: { machine: string; cwd: string; name?: string; trust?: boolean; agent?: AgentKind }) => Promise<LaunchResult>;
+  useLaunchSession(): (input: LaunchSessionInput) => Promise<LaunchResult>;
+  /**
+   * Opens a conversation of a working server again, as a new session that goes on with it (needs the permission
+   * "session.launch"), as "過去の会話" of a worktree does (session.resume): such as a chat whose session ended and that
+   * Gasho lists no more. `sessionId`: the conversation's (the ended session's id); the result gives the new session's.
+   * A chat comes back as a chat, with its limits. Plugin API 1.24.
+   */
+  useResumeSession(): (input: SessionTarget) => Promise<ResumeSessionResult>;
+  /**
+   * Asks a hibernated session (SessionInfo.hibernation) to come back without sending it anything (needs the permission
+   * "session.launch"), as "もう一度再開" of the session screen does: such as after it could not (SessionInfo.resumeError).
+   * The result comes once the working server took the request; the session's `hibernation` says how it goes. Plugin
+   * API 1.24.
+   */
+  useWakeSession(): (input: SessionTarget) => Promise<WakeSessionResult>;
   /**
    * Removes a session Gasho started (needs the permission "session.remove"), as "削除" of its menu does, without asking:
    * its Claude Code ends, also in the middle of its work, and Gasho lists it no more. Its conversation stays on the
@@ -799,13 +1004,39 @@ export interface GashoSdk {
   Tile: ComponentType<{ title?: string; icon?: ReactNode; className?: string; children?: ReactNode }>;
   /**
    * GitHub's Markdown of issues, pull requests and comments: also the HTML GitHub shows in them (<img>, <details>,
-   * <br> and the like; no scripts, event attributes or style), and images from http or https.
+   * <br> and the like; no scripts, event attributes or style), and images from http or https, or from the plugin's
+   * copies of them (MarkdownProps.images, plugin API 1.27). Its task lists' checkboxes can be pressed when the plugin
+   * says what a press does (MarkdownProps.onTaskToggle, plugin API 1.28).
    */
-  Markdown: ComponentType<{ text: string }>;
+  Markdown: ComponentType<MarkdownProps>;
   /** "3分前", with the exact time on hover. */
   RelativeTime: ComponentType<{ at: string | number; now: number }>;
   /** A popup that a button opens (plugin API 1.4). */
   Popover: ComponentType<PopoverProps>;
+  /**
+   * The terminal of a session's folder (plugin API 1.22; needs the permission "terminal"; see TerminalProps). Keys typed
+   * in it go to the shell, Esc and Ctrl with a letter too (Gasho's own shortcuts with Ctrl and the panel's Esc do not
+   * take them there). When it cannot be opened (no permission, the working server offline, a gasho-daemon too old), or
+   * once the shell ended, it says why, with "開き直す" to start it again where it can. Up to 8 per page.
+   */
+  Terminal: ComponentType<TerminalProps>;
+  /**
+   * A function that ends the shell of a session's folder ("終了"; plugin API 1.22), through a Terminal of this plugin
+   * that shows it on this page: every terminal open on that shell, in every browser, ends (onExit). Without asking:
+   * the plugin asks first, when it should. `{ ok: false, error }` when no Terminal of it is open here.
+   */
+  useTerminalEnd(): (target: { machine: string; sessionId: string }) => Promise<CallResult<undefined>>;
+  /**
+   * A session's conversation, as the session screen draws it (plugin API 1.23; see TranscriptProps): Claude's and
+   * Codex's answers, the tools they used, and the messages sent from here until the conversation shows them. It reads
+   * older pages as the reader scrolls up, and follows what comes while the reader is at the bottom.
+   */
+  Transcript: ComponentType<TranscriptProps>;
+  /**
+   * A chat box that sends text to a session (plugin API 1.23; needs the permission "session.input"; see
+   * MessageInputProps), as useSendInput does. While the session works, its send button stops it when the box is empty.
+   */
+  MessageInput: ComponentType<MessageInputProps>;
 }
 
 export declare const definePlugin: GashoSdk["definePlugin"];
@@ -820,6 +1051,8 @@ export declare const useSharedState: GashoSdk["useSharedState"];
 export declare const useNavigation: GashoSdk["useNavigation"];
 export declare const useSendInput: GashoSdk["useSendInput"];
 export declare const useLaunchSession: GashoSdk["useLaunchSession"];
+export declare const useResumeSession: GashoSdk["useResumeSession"];
+export declare const useWakeSession: GashoSdk["useWakeSession"];
 export declare const useRemoveSession: GashoSdk["useRemoveSession"];
 export declare const useRemoveWorktree: GashoSdk["useRemoveWorktree"];
 export declare const removeWorktreeProblem: GashoSdk["removeWorktreeProblem"];
@@ -838,6 +1071,10 @@ export declare const Tile: GashoSdk["Tile"];
 export declare const Markdown: GashoSdk["Markdown"];
 export declare const RelativeTime: GashoSdk["RelativeTime"];
 export declare const Popover: GashoSdk["Popover"];
+export declare const Terminal: GashoSdk["Terminal"];
+export declare const useTerminalEnd: GashoSdk["useTerminalEnd"];
+export declare const Transcript: GashoSdk["Transcript"];
+export declare const MessageInput: GashoSdk["MessageInput"];
 
 /**
  * What Gasho's screen puts on globalThis.__gasho for plugins: the version of the plugin API, and the modules plugins

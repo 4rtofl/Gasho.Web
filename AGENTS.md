@@ -1,11 +1,13 @@
 # エージェントへの決まり
 
-Gasho.Web で作業するエージェント（Claude Code・Codex など）が守ることです。`CLAUDE.md` は、このファイルを読み込むだけです。
+Gasho.Web で作業するエージェント（Claude Code・Codex など）が守ることです。`CLAUDE.md` は、このファイルを読み込むだけです。Gasho の 7 つのリポジトリで、リポジトリ名のほかは同じ文面にしています。
+
+貢献の決まりは [Gasho.Epic の CONTRIBUTING.md](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md) に、このリポジトリの必須のチェックと手元で確かめるコマンドは [CONTRIBUTING.md](CONTRIBUTING.md) にあり、エージェントもそれに従います。ここには、エージェントが作業の中で必ず守ることを抜き出します。
 
 ## Issue
 
-- 変更は、[4rtofl/Gasho.Epic](https://github.com/4rtofl/Gasho.Epic) の Issue から始めます。このリポジトリには Issue を立てません。作業は、トリアージの bot が立てた、このリポジトリの sub-issue で行い、PR はその sub-issue を閉じます
-- Issue に取りかかるときは、その Issue に自分を Assign し、Status を「In progress」にします。親の Issue（Gasho.Epic の Issue）も、まだなら同じようにします。作業を始める前に行います
+- Issue は、利用者に頼まれたときだけ、Gasho.Epic にテンプレートの形で立てます。各リポジトリには立てません。各リポジトリでの作業は、トリアージの bot が Gasho.Epic の Issue の sub-issue として立てます。作業は、その sub-issue で行います
+- 取りかかるときは、作業を始める前に、作業する sub-issue に自分を Assign し、Status を「In progress」にします。親の Issue（Gasho.Epic の Issue）も、最初の sub-issue に取りかかるときに、同じようにします
 
 ```sh
 gh issue edit <番号> -R 4rtofl/<リポジトリ> --add-assignee @me
@@ -14,4 +16,17 @@ gh api graphql \
   -f issue="$(gh issue view <番号> -R 4rtofl/<リポジトリ> --json id -q .id)"
 ```
 
-`IS_kgAE` は「In progress」の ID です（値は組織 4rtofl で共通）。決まりの元は [Gasho.Epic の README の「Issue を担当する」](https://github.com/4rtofl/Gasho.Epic#issue-を担当する) です。
+`IS_kgAE` は「In progress」の ID です（値は組織 4rtofl で共通）。
+
+## PR
+
+- ブランチは、このリポジトリに `feat/<sub-issue の番号>-<短い名前>` で作ります。不具合を直すときは `fix/<sub-issue の番号>-<短い名前>` にします。fork からは出しません
+- PR の題は、やることを日本語の「〜する」で書き、末尾に `（4rtofl/Gasho.Epic#<親の番号>）` を付けます。題の番号は、Gasho.Epic の親の Issue の番号です
+- PR の本文には、作業した sub-issue を `Closes 4rtofl/Gasho.Web#<sub-issue の番号>` と書きます。マージで sub-issue が閉じます
+- コミットには、エージェントの trailer を付けます（Claude Code なら `Co-Authored-By:` と `Claude-Session:`）
+- 自分ではマージしません。マージは、自動マージか人が行います
+
+## 貢献の流れを変えるとき
+
+- 貢献の流れ（Issue のテンプレートとトリアージ、ラベル、Status、ブランチと PR の書き方、自動マージ、Epic の PR のレビュー、リリース、ルールセットと必須のチェック、手元で確かめるコマンド）を変える作業では、Gasho.Epic の CONTRIBUTING.md も、同じ親の Issue の中で直します。直すのは、Gasho.Epic の sub-issue です。同じ親に、それを受け持つ Gasho.Epic の sub-issue が無ければ、利用者に知らせます
+- このリポジトリの必須のチェックや、手元で確かめるコマンドを変えたときは、このリポジトリの CONTRIBUTING.md を、同じ PR で直します

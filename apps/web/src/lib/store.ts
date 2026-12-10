@@ -1,7 +1,8 @@
 // Client state, kept in sync with gasho-hub over /ws/client.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   AgentKind,
+  BetaInfo,
   ClientToHub,
   CommandResult,
   DeviceInfo,
@@ -16,17 +17,21 @@ import type {
   MachineInfo,
   MachineMemory,
   MachineUsage,
+  NotificationKind,
   TokenDay,
   PluginCatalog,
   PluginCommand,
   PluginInfo,
   PushInfo,
+  ReleaseChannel,
   ServerInfo,
   SessionCommand,
+  SessionInfo,
   SessionModel,
-  TranscriptEntry,
+  TranscriptTurn,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
+import { BETA_FEATURES, betaEnabled, SESSION_PAGING } from "./beta";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageWebVersion } from "./hub-url.ts";
@@ -34,20 +39,28 @@ import { usePageVisible } from "./media";
 import { movePending } from "./pending";
 import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./protocol-range.ts";
 import { type AutoReload, onOutOfDate, outOfDate } from "./server-update";
-import { forgetStarting, movedSession, rememberStarting, unreadOfSession } from "./sessions";
+import { forgetStarting, movedSession, readableWorktrees, rememberStarting, unreadOfSession } from "./sessions";
 import { mergeTokenDays } from "./token-days.ts";
-import { sameEntry, takePage } from "./transcript-page";
+import { type LoadedEntry, readableEntries, sameEntry, takePage } from "./transcript-page";
+import { withTurn } from "./turns";
 
 /** Close code the Gasho server uses when this browser is not (or no longer) registered. */
 const CLOSE_UNAUTHORIZED = 4401;
 
 export interface TranscriptState {
-  entries: TranscriptEntry[];
+  entries: LoadedEntry[];
   /** Index of entries[0] in the whole transcript. */
   start: number;
   total: number;
   loading: boolean;
   error?: string;
+  /**
+   * All the turns of the conversation, oldest first (the Beta feature session-paging): from the latest page read with
+   * them, and each one told since (transcript.turn).
+   */
+  turns?: TranscriptTurn[];
+  /** The latest page was asked for with the turns: a conversation that comes without them has none (a Codex session's). */
+  askedTurns?: boolean;
 }
 
 /** The branch graph of a session's repository. */
@@ -94,9 +107,16 @@ export interface State {
   events: MachineHookEvent[];
   /**
    * The Gasho server's records of what it was asked to do (the events named Gasho:…), oldest first: of the last 48
-   * hours at least. Kept apart from `events`, where the hooks of tools outnumber them.
+   * hours at least, or the latest 20 from a Gasho server that tells the times of the instructions (`sent`). Kept apart
+   * from `events`, where the hooks of tools outnumber them.
    */
   operations: MachineHookEvent[];
+  /**
+   * The times of the instructions sent from Gasho (Gasho:session.input), oldest first: of the last 48 hours at least,
+   * as the Gasho server told them (sentAt) and since. Absent from an older Gasho server, which tells none: its
+   * `operations` hold them.
+   */
+  sent?: number[];
   transcripts: Record<string, TranscriptState>;
   /** Keyed by graphKey(machine, sessionId, repo). */
   graphs: Record<string, GraphState>;
@@ -125,11 +145,15 @@ export interface State {
   protocolMismatch?: ProtocolMismatch;
   /** Web Push for this browser, as the Gasho server keeps it (absent from one older than Web Push). */
   push?: PushInfo;
+  /** The Beta features, as the Gasho server tells this page of them (absent from one older than them). */
+  beta?: BetaInfo;
 }
 
 const PAGE_SIZE = 80;
+/** The most entries the Gasho server reads at a time. */
+const MAX_PAGE_SIZE = 500;
 const MAX_EVENTS = 300;
-/** As many as the Gasho server sends at most (Store.recentOperations). */
+/** As many as the Gasho server sends at most (RecentOperations, SentTimes of its store). */
 export const MAX_OPERATIONS = 2000;
 const MAX_NOTIFICATIONS = 200;
 
@@ -310,6 +334,8 @@ export function becomeUnregistered(): void {
   socket = undefined;
   ws?.close();
   endWaits();
+  for (const timer of hidden.values()) clearTimeout(timer);
+  hidden.clear();
   state = { auth: "unregistered", ...EMPTY };
   for (const l of listeners) l();
 }
@@ -334,7 +360,9 @@ async function checkProtocol(): Promise<void> {
 
 function connect(): void {
   if (socket) return; // already connecting or connected
-  const ws = new WebSocket(hubWebSocketUrl("/ws/client"));
+  // Only the latest operations: the instructions are counted from their times (sentAt). An older Gasho server sends
+  // those of 48 hours still.
+  const ws = new WebSocket(hubWebSocketUrl("/ws/client?operations=latest"));
   socket = ws;
   // Closing it ends as a dropped connection does: onclose tries again after the back-off.
   const opening = setTimeout(() => {
@@ -348,12 +376,17 @@ function connect(): void {
     update({ connected: true });
     // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
     void checkProtocol();
+    // And the Beta features this page knows, with the version of gasho-web that served it (beta follows).
+    const web = pageWebVersion();
+    send({ type: "features", features: ["machine.sessions"], ...(web ? { web } : {}), beta: [...BETA_FEATURES] });
     sendPresence();
+    // Before transcript.get: the Gasho server takes them in order, so what is added after the page read reaches it.
+    sendWatch();
     for (const l of connectedListeners) l();
     // Reload the transcripts that are on screen; appends may have been missed while offline.
-    for (const key of Object.keys(state.transcripts)) {
+    for (const key of shown.keys()) {
       const [machine, sessionId] = key.split("\u0000");
-      if (machine && sessionId) requestPage(machine, sessionId, undefined);
+      if (machine && sessionId && state.transcripts[key]) requestPage(machine, sessionId, undefined);
     }
     // Requests sent just before the connection dropped are lost; ask again.
     for (const [key, g] of Object.entries(state.graphs)) {
@@ -478,6 +511,27 @@ export function updateServer(version: string, timeoutMs = 20_000): Promise<Comma
   return askServer((id) => ({ type: "hub.update", requestId: id, version }), timeoutMs);
 }
 
+/** Turns a Beta feature On or Off for every device, or back to its default (null). */
+export function setBetaFeature(id: string, on: boolean | null, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((requestId) => ({ type: "beta.set", requestId, id, on }), timeoutMs);
+}
+
+/**
+ * Whether the Beta feature `id` (one of BETA_FEATURES) is enabled for this page, as the Gasho server decides it: on the
+ * Beta channel, On, with the parts it needs. False while it is not known (and from a Gasho server older than them).
+ */
+export function useBetaFeature(id: string): boolean {
+  return useAppSelector((s) => betaEnabled(s.beta, id));
+}
+
+/**
+ * Changes the release channel (4rtofl/Gasho.Epic#261), for every browser: the Gasho server sends the new server, the
+ * Beta features again (none enabled on Stable) and the latest versions of the channel.
+ */
+export function setReleaseChannel(channel: ReleaseChannel, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "server.channel.set", requestId: id, channel }), timeoutMs);
+}
+
 /** Changes the agent a new session starts with, for every browser. */
 export function setDefaultAgent(agent: AgentKind, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((id) => ({ type: "defaultAgent.set", requestId: id, agent }), timeoutMs);
@@ -488,15 +542,53 @@ export function setDefaultModel(model: SessionModel, timeoutMs = 20_000): Promis
   return askServer((id) => ({ type: "defaultModel.set", requestId: id, ...(model !== "default" ? { model } : {}) }), timeoutMs);
 }
 
+/** Changes the kinds of notification the home shows, for every browser. */
+export function setHomeNotificationKinds(kinds: NotificationKind[], timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "homeNotificationKinds.set", requestId: id, kinds }), timeoutMs);
+}
+
 /** Changes the effort level a new session of Claude Code starts with, for every browser (undefined: Claude Code's own default). */
 export function setDefaultEffort(effort: EffortLevel | undefined, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((id) => ({ type: "defaultEffort.set", requestId: id, ...(effort ? { effort } : {}) }), timeoutMs);
+}
+
+/**
+ * Changes the model or the effort level a new session of an agent that lists its models (Codex) starts with, for every
+ * browser (undefined: the agent's own default).
+ */
+export function setAgentDefault(agent: AgentKind, field: "model" | "effort", value: string | undefined, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "agentDefault.set", requestId: id, agent, field, ...(value !== undefined ? { value } : {}) }), timeoutMs);
 }
 
 /** Names a worktree for every browser, or takes its name away (`name` empty): it shows its branch again. */
 export function setWorktreeName(machine: string, path: string, name: string, timeoutMs = 20_000): Promise<CommandResult> {
   const given = name.trim();
   return askServer((id) => ({ type: "worktree.name", requestId: id, machine, path, ...(given ? { name: given } : {}) }), timeoutMs);
+}
+
+/** Adds a heading of 「手で決めた状態」 at the end, for every browser; the result's headingId is the new heading's. */
+export function addHeading(title: string, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.add", requestId: id, title }), timeoutMs);
+}
+
+/** Renames a heading of 「手で決めた状態」; its id stays. */
+export function renameHeading(heading: string, title: string, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.rename", requestId: id, id: heading, title }), timeoutMs);
+}
+
+/** Moves a heading of 「手で決めた状態」 one up (-1) or down (1). */
+export function moveHeading(heading: string, delta: -1 | 1, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.move", requestId: id, id: heading, delta }), timeoutMs);
+}
+
+/** Removes a heading of 「手で決めた状態」: the worktrees put under it show in 「その他」. */
+export function removeHeading(heading: string, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "heading.remove", requestId: id, id: heading }), timeoutMs);
+}
+
+/** Puts a worktree under a heading of 「手で決めた状態」, or under none (no `heading`), for every browser. */
+export function placeWorktree(machine: string, path: string, heading: string | undefined, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "worktree.place", requestId: id, machine, path, ...(heading !== undefined ? { heading } : {}) }), timeoutMs);
 }
 
 /** This page's build (vite.config.ts). */
@@ -636,6 +728,28 @@ function moveDrafts(machines: MachineInfo[]): void {
   }
 }
 
+/** The working servers asked for again (machine.get) after a machine.sessions was missed, until they come. */
+const askedAgain = new Set<string>();
+
+function askAgain(machine: string): void {
+  if (askedAgain.has(machine)) return;
+  askedAgain.add(machine);
+  send({ type: "machine.get", machine });
+}
+
+/** The machine with what machine.sessions says changed; the sessions that did not change stay the same objects. */
+function withSessions(machine: MachineInfo, m: Extract<HubToClient, { type: "machine.sessions" }>): MachineInfo | undefined {
+  const known = new Map(machine.sessions.map((s) => [s.sessionId, s]));
+  for (const s of m.sessions) known.set(s.sessionId, s);
+  const sessions: SessionInfo[] = [];
+  for (const id of m.ids) {
+    const s = known.get(id);
+    if (!s) return undefined;
+    sessions.push(s);
+  }
+  return readableWorktrees({ ...machine, sessions, sessionsSeq: m.seq });
+}
+
 function handle(m: HubToClient): void {
   for (const l of messageListeners) l(m);
   switch (m.type) {
@@ -661,35 +775,62 @@ function handle(m: HubToClient): void {
     case "push":
       update({ push: m.push });
       break;
-    case "snapshot":
+    case "beta":
+      update({ beta: m.beta });
+      break;
+    case "snapshot": {
       heartbeat = m.heartbeat === true;
-      moveDrafts(m.machines);
-      for (const x of m.machines) forgetStarting(x);
+      askedAgain.clear();
+      const machines = m.machines.map(readableWorktrees);
+      moveDrafts(machines);
+      for (const x of machines) forgetStarting(x);
       update({
         push: m.push,
-        machines: m.machines,
+        machines,
         memory: m.memory ?? {},
         usage: m.usage ?? {},
         notifications: m.notifications,
         events: m.events.slice(-MAX_EVENTS),
         operations: (m.operations ?? m.events.filter(isOperation)).slice(-MAX_OPERATIONS),
+        sent: m.sentAt?.slice(-MAX_OPERATIONS),
         plugins: m.plugins ?? [],
         catalog: m.catalog,
         latest: m.latest,
+        beta: m.beta,
         synced: true,
       });
       // After the lists: a page that reloads itself does so once it knows what it is in.
       takeServer(m.server);
       break;
+    }
     case "latest":
       update({ latest: m.latest });
       break;
     case "machine": {
-      const machines = state.machines.filter((x) => x.id !== m.machine.id);
-      machines.push(m.machine);
+      askedAgain.delete(m.machine.id);
+      const machine = readableWorktrees(m.machine);
+      const machines = state.machines.filter((x) => x.id !== machine.id);
+      machines.push(machine);
       machines.sort((a, b) => a.name.localeCompare(b.name));
-      moveDrafts([m.machine]);
-      forgetStarting(m.machine);
+      moveDrafts([machine]);
+      forgetStarting(machine);
+      update({ machines });
+      break;
+    }
+    case "machine.sessions": {
+      const i = state.machines.findIndex((x) => x.id === m.machine);
+      const before = state.machines[i];
+      // Already in it: a machine asked for again came first.
+      if (before?.sessionsSeq !== undefined && m.seq <= before.sessionsSeq) break;
+      const after = before?.sessionsSeq === m.seq - 1 ? withSessions(before, m) : undefined;
+      if (!after) {
+        askAgain(m.machine);
+        break;
+      }
+      const machines = state.machines.slice();
+      machines[i] = after;
+      moveDrafts([after]);
+      forgetStarting(after);
       update({ machines });
       break;
     }
@@ -736,18 +877,27 @@ function handle(m: HubToClient): void {
     case "transcript.page": {
       const key = transcriptKey(m.machine, m.sessionId);
       const cur = state.transcripts[key];
+      const kept = { ...((m.turns ?? cur?.turns) ? { turns: m.turns ?? cur?.turns } : {}), ...(cur?.askedTurns ? { askedTurns: true } : {}) };
       if (m.error) {
-        setTranscript(key, { entries: cur?.entries ?? [], start: cur?.start ?? 0, total: cur?.total ?? 0, loading: false, error: m.error });
+        setTranscript(key, { entries: cur?.entries ?? [], start: cur?.start ?? 0, total: cur?.total ?? 0, loading: false, error: m.error, ...kept });
         break;
       }
-      setTranscript(key, takePage(cur, m));
+      setTranscript(key, { ...takePage(cur, { ...m, entries: readableEntries(m.entries) }), ...kept });
+      break;
+    }
+    case "transcript.turn": {
+      const key = transcriptKey(m.machine, m.sessionId);
+      const cur = state.transcripts[key];
+      // Turns come with the first page read with them: one told before belongs to it.
+      if (!cur?.turns) break;
+      setTranscript(key, { ...cur, turns: withTurn(cur.turns, m.turn) });
       break;
     }
     case "transcript.append": {
       const key = transcriptKey(m.machine, m.sessionId);
       const cur = state.transcripts[key];
       if (!cur) break;
-      const add = m.entries.filter((e) => !cur.entries.some((c) => sameEntry(c, e)));
+      const add = readableEntries(m.entries).filter((e) => !cur.entries.some((c) => sameEntry(c, e)));
       if (add.length === 0) break;
       setTranscript(key, { ...cur, entries: [...cur.entries, ...add], total: cur.total + add.length });
       break;
@@ -764,6 +914,7 @@ function handle(m: HubToClient): void {
       update({
         events: [...state.events, m.event].slice(-MAX_EVENTS),
         ...(isOperation(m.event) ? { operations: [...state.operations, m.event].slice(-MAX_OPERATIONS) } : {}),
+        ...(m.event.event === "Gasho:session.input" && state.sent ? { sent: [...state.sent, m.event.at].slice(-MAX_OPERATIONS) } : {}),
       });
       break;
     case "command.result":
@@ -858,25 +1009,85 @@ export async function saveFile(
   return r;
 }
 
-function requestPage(machine: string, sessionId: string, before: number | undefined): void {
+function requestPage(machine: string, sessionId: string, before: number | undefined, limit = PAGE_SIZE): void {
   const key = transcriptKey(machine, sessionId);
   const cur = state.transcripts[key];
+  // The pages of session-paging list all the turns: the latest page brings them (older pages have them already).
+  const turns = before === undefined && betaEnabled(state.beta, SESSION_PAGING);
   setTranscript(key, {
     entries: cur?.entries ?? [],
     start: cur?.start ?? 0,
     total: cur?.total ?? 0,
     loading: true,
+    ...(cur?.turns ? { turns: cur.turns } : {}),
+    ...(turns || cur?.askedTurns ? { askedTurns: true } : {}),
   });
-  send({ type: "transcript.get", machine, sessionId, before, limit: PAGE_SIZE });
+  send({ type: "transcript.get", machine, sessionId, before, limit, ...(turns ? { turns } : {}) });
+}
+
+/**
+ * How long a conversation no longer shown is kept, in case it is opened again (the older pages read stay above the
+ * latest one, read again). The Gasho server no longer sends what is added to it meanwhile.
+ */
+export const KEEP_HIDDEN_MS = 60_000;
+/** The conversations shown now (transcriptKey): how many parts of the page show each. */
+const shown = new Map<string, number>();
+/** The conversations no longer shown, forgotten when their time comes. */
+const hidden = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Tells the Gasho server which conversations the page shows: it sends what is added to those only. */
+function sendWatch(): void {
+  const sessions = [...shown.keys()].map((key) => {
+    const [machine = "", sessionId = ""] = key.split("\u0000");
+    return { machine, sessionId };
+  });
+  send({ type: "transcript.watch", sessions });
+}
+
+/**
+ * Shows a conversation on the page until the function returned is called: the Gasho server sends what is added to it
+ * meanwhile. Call it before loading the conversation. One no longer shown is forgotten after KEEP_HIDDEN_MS.
+ */
+export function showTranscript(machine: string, sessionId: string): () => void {
+  const key = transcriptKey(machine, sessionId);
+  clearTimeout(hidden.get(key));
+  hidden.delete(key);
+  const parts = shown.get(key) ?? 0;
+  shown.set(key, parts + 1);
+  if (parts === 0) sendWatch();
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    const left = (shown.get(key) ?? 1) - 1;
+    if (left > 0) {
+      shown.set(key, left);
+      return;
+    }
+    shown.delete(key);
+    sendWatch();
+    hidden.set(
+      key,
+      setTimeout(() => {
+        hidden.delete(key);
+        const { [key]: _gone, ...transcripts } = state.transcripts;
+        if (_gone) update({ transcripts });
+      }, KEEP_HIDDEN_MS),
+    );
+  };
 }
 
 /** Loads the latest page, or the page before what is loaded when `older` is true. */
-export function loadTranscript(machine: string, sessionId: string, older = false): void {
+/**
+ * `older`: reads the page before what is loaded. `from`: with it, reads back to this entry at once (as far as the Gasho
+ * server reads at a time): a page of session-paging far back.
+ */
+export function loadTranscript(machine: string, sessionId: string, older = false, from?: number): void {
   const cur = state.transcripts[transcriptKey(machine, sessionId)];
   if (cur?.loading) return;
   if (older) {
     if (!cur || cur.start === 0) return;
-    requestPage(machine, sessionId, cur.start);
+    requestPage(machine, sessionId, cur.start, from === undefined ? PAGE_SIZE : Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, cur.start - from)));
   } else {
     requestPage(machine, sessionId, undefined);
   }
@@ -897,7 +1108,7 @@ export function markRead(ids: string[]): void {
  * and those that could not be sent while disconnected once the Gasho server's snapshot brings them back.
  */
 export function useReadWhileOpen(machine: string | undefined, sessionId: string | undefined): void {
-  const { notifications, machines } = useAppState();
+  const { notifications, machines } = useAppSelector((s) => ({ notifications: s.notifications, machines: s.machines }));
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible || !machine || !sessionId) return;
@@ -919,6 +1130,35 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+/** The whole state: the component is drawn again on every message from the Gasho server (see useAppSelector). */
 export function useAppState(): State {
   return useSyncExternalStore(subscribe, () => state);
+}
+
+/** Whether two values are the same, or objects (arrays) whose fields (items) are each the same. */
+function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  );
+}
+
+/**
+ * What `select` takes from the state: the component is drawn again only when that changes (`equal`: by default, when
+ * one of its fields is another), not on the messages that change the rest (the memory of the working servers, the
+ * hooks' events, the conversations of other sessions).
+ */
+export function useAppSelector<T>(select: (s: State) => T, equal: (a: T, b: T) => boolean = shallowEqual): T {
+  // What was taken last: an object made anew by `select` but equal to it is not another value (useSyncExternalStore
+  // draws again whenever the value it gets is another).
+  const taken = useRef<{ value: T }>(undefined);
+  return useSyncExternalStore(subscribe, () => {
+    const value = select(state);
+    if (taken.current && equal(taken.current.value, value)) return taken.current.value;
+    taken.current = { value };
+    return value;
+  });
 }
