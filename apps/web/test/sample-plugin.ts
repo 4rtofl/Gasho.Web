@@ -199,6 +199,12 @@ function Chat({ params }: { params: Record<string, string> }) {
   );
 }
 
+/** The next instructions, as the OK plugin shows them; says where it was drawn, as the SDK's session context says. */
+function Next() {
+  const ctx = sdk.useSessionContext();
+  return h("p", { "data-next": "" }, ctx?.replyCardEnd ? "次の候補（カード）" : "次の候補（末尾）");
+}
+
 export default sdk.definePlugin({
   pages: {
     list: ({ params }) => h(sdk.Page, { title: "メモの一覧" }, `ページ ${params.tag ?? ""}`),
@@ -224,7 +230,11 @@ export default sdk.definePlugin({
   attachmentViewers: [{ id: "attached", extensions: ["png"], component: Attached }],
   // Only for a word: `when` decides.
   answerSelection: [{ id: "word", when: ({ selection }) => selection.text.length <= 20, component: Word }],
+  // As the OK plugin puts its next instructions (4rtofl/Gasho.Epic#471): at the bottom of the latest reply's card
+  // (P24) when the screen has the place, otherwise at the end of the conversation (P13).
+  replyCardEnd: [{ id: "next", component: Next }],
   conversationEnd: [
+    { id: "next", when: (ctx) => !ctx.replyCardEnd, component: Next },
     {
       id: "end",
       component: ({ session }) => {
