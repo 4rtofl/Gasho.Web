@@ -99,9 +99,20 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(activity.getByText("待機中")).toBeVisible();
     await expect(note).toContainText("Web のリリース");
     await expect(note).toContainText("/cur で報告");
-    // What it wrote is there whole, as Markdown, with the activity closed.
+    // What it wrote is folded under its first line; it opens whole, as Markdown, with the activity closed, and folds again.
+    const told = note.getByRole("button", { name: "リリースを待ちます。" });
+    await expect(told).toHaveAttribute("aria-expanded", "false");
+    await expect(note.getByText("版は 1.68.0", { exact: true })).toHaveCount(0);
+    await told.click();
+    await expect(told).toHaveAttribute("aria-expanded", "true");
     await expect(note.getByText("版は 1.68.0", { exact: true })).toHaveJSProperty("tagName", "STRONG");
     await expect(note).toContainText("違う扱いにしたければ教えてください。");
+    await expect(activity.getByRole("button", { name: /Activity/ })).toHaveAttribute("aria-expanded", "false");
+    await told.press("Enter");
+    await expect(told).toHaveAttribute("aria-expanded", "false");
+    await expect(note.getByText("版は 1.68.0", { exact: true })).toHaveCount(0);
+    await told.press(" ");
+    await expect(note.getByText("版は 1.68.0", { exact: true })).toBeVisible();
     // The wait is neither a step nor counted, open or closed.
     await expect(main.getByText(/session wait/)).toHaveCount(0);
     await activity.getByRole("button", { name: /Activity/ }).click();
@@ -122,6 +133,28 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     const card = main.getByRole("article", { name: "AI の返答" });
     await expect(card.getByText("リリースが出ました。")).toBeVisible();
     await expect(main.getByRole("region", { name: "Activity" })).toHaveCount(0);
+  });
+
+  test("reduced motion の設定では、待つあいだの本文が動きなしで開閉する", async ({ page, hub, context }) => {
+    await betaFeatures(context, BOTH);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const transcript = [
+      entry("user", [{ type: "text", text: "リリースまで進めて" }]),
+      ...toolCall("Bash", { command: "gh pr merge --auto --squash" }, "ok"),
+      said("- 確かめたこと\n- " + Array.from({ length: 8 }, (_, i) => `項目 ${i + 1}`).join("\n- ")),
+      ...toolCall("Bash", { command: WAIT }, "ok"),
+    ];
+    await open(page, hub, { status: "idle", awaiting: { for: "Web のリリース", then: "/cur で報告", at: Date.now() } }, transcript);
+    const note = page.getByRole("main").getByRole("region", { name: "いまの様子" });
+    const told = note.getByRole("button", { name: "確かめたこと" });
+    await told.click();
+    // Right after the press, already at its full height: not on its way from 0.
+    const body = page.locator(`[id="${await told.getAttribute("aria-controls")}"]`);
+    const [height, full] = await body.evaluate((el) => [el.getBoundingClientRect().height, el.scrollHeight]);
+    expect(full).toBeGreaterThan(100);
+    expect(Math.abs(height - full)).toBeLessThan(1);
+    await told.click();
+    await expect(body).toHaveCount(0);
   });
 
   test("待ちの状態が載らずにターンが終わると AI Response に回答が出て、動き続けているものはそこから止められる", async ({ page, hub, context }) => {

@@ -16,6 +16,7 @@ import { AIAgentActivity, type AgentActivityItemData, type ActivityStatus as Ste
 import { ReplyImage } from "@/components/reply-image";
 import { AIResponse, AIResponseActions, AIResponseHeader, InlineImage, MarkdownBlocks } from "@/components/ui/ai-response";
 import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
+import { SmoothAccordionItem } from "@/components/ui/smooth-accordion";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { clockTime } from "@/lib/format";
@@ -26,6 +27,7 @@ import {
   activityBody,
   entriesOf,
   lastSaid,
+  firstPlainLine,
   saidAfterCalls,
   pageSteps,
   promptText,
@@ -709,8 +711,11 @@ function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; 
   const shown = useMemo(() => workingSteps(steps), [steps]);
   const activities = useMemo(() => shown.map((s) => activityOf(s, results)), [shown, results]);
   const said = awaiting ? undefined : lastSaid(shown);
-  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read.
+  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read. Folded at
+  // first, under its first line, so that what it waits for and the activity stay in sight; open or folded for the turn.
   const told = useMemo(() => (awaiting ? saidAfterCalls(shown).join("\n\n") : ""), [awaiting, shown]);
+  const toldTitle = useMemo(() => firstPlainLine(told), [told]);
+  const [toldOpen, setToldOpen] = useState(false);
   return (
     <section aria-label="作業中" data-working-activity="" className="flex flex-col gap-3">
       {(awaiting || said) && (
@@ -731,8 +736,18 @@ function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; 
                   <dd className="min-w-0 break-words text-foreground">{awaiting.then}</dd>
                 </dl>
                 {told && (
-                  <div data-awaiting-said="" {...{ [ANSWER_ATTR]: "" }} className="mt-2 border-t border-border/60 pt-2">
-                    <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
+                  <div data-awaiting-said="" className="mt-2 border-t border-border/60 pt-1.5">
+                    <SmoothAccordionItem
+                      bare
+                      title={toldTitle || "書いた文"}
+                      open={toldOpen}
+                      onOpenChange={setToldOpen}
+                      titleClassName="text-[length:calc(14px*var(--chat-scale,1))] font-normal leading-relaxed"
+                    >
+                      <div {...{ [ANSWER_ATTR]: "" }}>
+                        <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
+                      </div>
+                    </SmoothAccordionItem>
                   </div>
                 )}
               </>

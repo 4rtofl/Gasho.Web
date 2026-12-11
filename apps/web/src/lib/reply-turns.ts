@@ -190,6 +190,31 @@ export function saidAfterCalls(steps: readonly ReplyStep[]): string[] {
   return texts;
 }
 
+/**
+ * The first line of a Markdown text as words, for a fold's heading (「いまの様子」's text while the agent waits): its first
+ * line that says something, without the marks of a heading, a list, a quote, emphasis, code or a link. Fences and rules
+ * are skipped. Empty when there is none.
+ */
+export function firstPlainLine(text: string): string {
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || /^(`{3,}|~{3,})/.test(line) || /^([-*_])(\s*\1){2,}$/.test(line)) continue;
+    const plain = line
+      .replace(/^(>\s*)+/, "")
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/(`+)(.+?)\1/g, "$2")
+      .replace(/(\*\*|__)(.+?)\1/g, "$2")
+      .replace(/(?<![\w*])\*(?!\s)(.+?)\*(?![\w*])/g, "$1")
+      .replace(/(?<!\w)_(?!\s)(.+?)_(?!\w)/g, "$1")
+      .replace(/~~(.+?)~~/g, "$1")
+      .trim();
+    if (plain) return plain;
+  }
+  return "";
+}
+
 /** What the agent said last in the steps (the activity's 「いまの様子」 while it works): undefined when it said nothing. */
 export function lastSaid(steps: readonly ReplyStep[]): string | undefined {
   for (let i = steps.length - 1; i >= 0; i--) {
