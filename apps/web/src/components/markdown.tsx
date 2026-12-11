@@ -2,7 +2,8 @@
 // A single newline is a line break, as in chat apps and GitHub comments; Claude often writes one item per line.
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
 // opening a conversation never loads anything from other servers, but for Claude's with the Beta feature reply-images
-// (ReplyImage).
+// (ReplyImage). A fenced code block goes through FenceView: in Claude's replies (ReplyVisuals, components/transcript.tsx),
+// a gasho-ui block is a figure with the Beta feature reply-visuals; everywhere else it is code.
 // GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
 // plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
 import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
@@ -10,7 +11,8 @@ import Markdown, { type Components, type ExtraProps, type Options } from "react-
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { ReplyImage } from "@/components/reply-image";
-import { CodeBlock, safeHref } from "@/components/ui/ai-response";
+import { FenceView } from "@/components/reply-visuals/fence-view";
+import { safeHref } from "@/components/ui/ai-response";
 import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
 import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
 import { rehypeTaskItems, withTask } from "@/lib/task-list";
@@ -20,7 +22,7 @@ function Pre({ children }: { children?: ReactNode }) {
   if (isValidElement<{ className?: string; children?: ReactNode }>(child)) {
     const lang = /language-([\w+#.-]+)/.exec(child.props.className ?? "")?.[1] ?? "text";
     const code = String(child.props.children ?? "").replace(/\n$/, "");
-    return <CodeBlock language={lang} code={code} className="my-3" />;
+    return <FenceView language={lang} code={code} />;
   }
   return <pre className="my-3 overflow-x-auto">{children}</pre>;
 }
