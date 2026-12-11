@@ -1,6 +1,6 @@
 import { ArrowLeft, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
+import type { AgentModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
@@ -54,6 +54,7 @@ import {
   useAppSelector,
   useBetaFeature,
 } from "@/lib/store";
+import { currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, PluginReplyCardEnd, useAnswerSelectionParts, useComposerFooterParts, useReplyCardEndParts } from "@/plugins/parts";
@@ -374,11 +375,6 @@ export function SessionState({ machine, session }: { machine: MachineInfo; sessi
 }
 
 /**
- * The first option when the session's model is not one of the picker's: a model the picker does not list by that
- * name (say "Opus 4.6"). Picking it switches nothing.
- */
-const KEEP_MODEL = "keep";
-/**
  * How long after the working server read the picker the name of the model that the default stands for is shown
  * ("既定（Sonnet 5.5）"): the default can move to another model, the other names hardly change. After an hour, the
  * option says when it was read.
@@ -386,14 +382,6 @@ const KEEP_MODEL = "keep";
 const DEFAULT_NAME_MAX_AGE_MS = 24 * 3600_000;
 const DEFAULT_NAME_AGE_NOTE_MS = 3600_000;
 
-/**
- * What a gasho-daemon that does not list its features (older than 0.6.0) can do with an input: 0.5 switches the model
- * and carries files; older ones only type the text.
- */
-function legacyFeatures(daemonVersion: string | undefined): InputFeature[] {
-  const [major = 0, minor = 0] = (daemonVersion ?? "").split(".").map((n) => Number.parseInt(n, 10) || 0);
-  return major > 0 || minor >= 5 ? ["model", "files"] : [];
-}
 
 /**
  * The picker's options with the names the working server read ("既定（Sonnet 5.5）", "Opus 5.5"). The session's
@@ -433,17 +421,6 @@ function modelOptions(
   }
   return options;
 }
-/**
- * The picker's options for a session of an agent with its own models (Codex's, Antigravity's), with their names. The session's model
- * comes first when the list does not have it.
- */
-function ownModelOptions(models: readonly AgentModel[], current: string | undefined): PromptModel[] {
-  const options: PromptModel[] = models.map((m) => ({ id: m.id, name: m.name, ...(m.id === current ? { badge: "いま" } : {}) }));
-  if (current && !models.some((m) => m.id === current)) {
-    options.unshift({ id: current, name: current, description: "このセッションがいま使っているモデル", badge: "いま" });
-  }
-  return options;
-}
 /** Files sent with one input, in all (the Gasho server checks it too). */
 const MAX_FILES_BYTES = 10 * 1024 * 1024;
 /**
@@ -456,22 +433,6 @@ const UNKNOWN_SENT = `${UNKNOWN_SENT_HEAD}出なければ、入力欄に戻し�
 /** When the page read again less of the conversation than came after the message was sent: it may show in the rest. */
 const UNKNOWN_SENT_UNREAD = `${UNKNOWN_SENT_HEAD}切れているあいだに進んだ会話は、上に遡ると読み込みます。そこにも出ていなければ、入力欄に戻して、もう一度送ってください。`;
 
-/**
- * Which of the picker's models the session uses, from Claude Code's name for it: "Sonnet 5.5 (default)" (its name
- * after picking the default) is the default, and other names must equal a name the picker gives ("Opus 5.5"). A
- * session on a model the picker does not list ("Opus 4.6") is KEEP_MODEL. Without the picker's names, the family
- * ("opus") is the best guess. Undefined while not known: gasho-daemon reads it from Claude Code's welcome banner
- * soon after the session starts, so this is brief; the default is shown meanwhile.
- */
-function currentModel(machine: MachineInfo, label: string | undefined): SessionModel | typeof KEEP_MODEL | undefined {
-  if (!label) return undefined;
-  if (/\(default\)/i.test(label)) return "default";
-  const name = label.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
-  if (machine.models) {
-    return machine.models.find((m) => m.id !== "default" && m.name.toLowerCase() === name)?.id ?? KEEP_MODEL;
-  }
-  return (/^(opus|fable|sonnet|haiku)\b/.exec(name)?.[1] as SessionModel | undefined) ?? KEEP_MODEL;
-}
 
 function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -548,7 +509,7 @@ function Composer({
   const reportedModel = currentModel(machine, s.model);
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
   const ultracode = Boolean(s.ultracode);
-  const features = (machine.features ?? legacyFeatures(machine.daemonVersion)).filter((f) => canDo(machine, s, f));
+  const features = inputFeatures(machine).filter((f) => canDo(machine, s, f));
   // A session of Codex or Antigravity switches among its agent's own models and their effort levels, in place of Claude
   // Code's.
   const own = ownModels(machine, s);
