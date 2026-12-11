@@ -1,8 +1,9 @@
 // Controls next to the model picker of the chat box (PromptInput's `actions`) of a session started from Gasho: the
 // effort level, with ultracode in the same menu, and the button that shows or hides the list of the work running in
-// the background. What is picked in the menu is switched (for this session only) when the next message is sent.
+// the background. What is picked in the menu is switched (for this session only) when the next message is sent. The
+// SDK's MessageInput picks the effort level on a slider instead (EffortSlider).
 import { Check, ChevronDown, Gauge, LoaderCircle, Workflow } from "lucide-react";
-import { DropdownMenu } from "radix-ui";
+import { DropdownMenu, Popover, Slider } from "radix-ui";
 import { useId, useRef, useState } from "react";
 import type { EffortLevel, SessionModel } from "@gasho/protocol";
 import { cn } from "@/lib/utils";
@@ -177,6 +178,115 @@ export function EffortPicker({
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/**
+ * The effort level, picked on a slider that opens over the button (the SDK's MessageInput, 4rtofl/Gasho.Epic#649):
+ * `levels` lowest first, from left to right, with a short word of the one picked under them. The slider takes the
+ * keyboard as a slider does (←→↑↓, Home, End) and a tap on a level's name.
+ */
+export function EffortSlider({
+  value,
+  current,
+  onChange,
+  levels = EFFORTS,
+  disabled,
+}: {
+  value: string | undefined;
+  current: string | undefined;
+  onChange: (effort: string) => void;
+  levels?: readonly EffortChoice[];
+  disabled?: boolean;
+}) {
+  const at = levels.findIndex((e) => e.id === value);
+  const selected = levels[at];
+  const pending = value !== undefined && value !== current;
+  const titleId = useId();
+  const thumb = useRef<HTMLSpanElement>(null);
+  const label = `Effort：${selected?.name ?? "不明"}${pending ? "（送るときに切り替えます）" : ""}`;
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={label}
+          title={pending ? "送るときに切り替えます" : "Effort"}
+          className={cn(BUTTON, "data-[state=open]:bg-white/[0.07] data-[state=open]:text-neutral-100")}
+        >
+          <Gauge className="size-4 shrink-0" />
+          <span>{selected?.name ?? "Effort"}</span>
+          <ChevronDown className="hidden size-3.5 shrink-0 sm:block" />
+          {pending && <PendingDot />}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          align="start"
+          sideOffset={8}
+          collisionPadding={12}
+          aria-labelledby={titleId}
+          // The slider takes the keyboard at once.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            thumb.current?.focus();
+          }}
+          className="z-[100] w-72 rounded-2xl bg-popover p-3 text-sm shadow-xl ring-1 ring-white/[0.1] outline-none"
+        >
+          <div className="flex items-baseline justify-between px-0.5">
+            <span id={titleId} className="text-xs text-neutral-500">
+              Effort
+            </span>
+            <span className="flex items-center gap-2">
+              {selected && selected.id === current && <NowBadge />}
+              <span className="font-medium text-neutral-100">{selected?.name ?? "不明"}</span>
+            </span>
+          </div>
+          <Slider.Root
+            min={0}
+            max={Math.max(0, levels.length - 1)}
+            step={1}
+            value={[Math.max(0, at)]}
+            onValueChange={([i]) => {
+              const level = levels[i];
+              if (level && level.id !== value) onChange(level.id);
+            }}
+            disabled={levels.length < 2}
+            className="relative mt-3 flex h-5 w-full touch-none items-center select-none"
+          >
+            <Slider.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-white/[0.1]">
+              <Slider.Range className="absolute h-full rounded-full bg-neutral-300" />
+            </Slider.Track>
+            <Slider.Thumb
+              ref={thumb}
+              aria-labelledby={titleId}
+              aria-valuetext={selected?.name ?? "不明"}
+              className="block size-4 rounded-full bg-white shadow-md ring-1 ring-black/20 outline-none focus-visible:ring-4 focus-visible:ring-white/40"
+            />
+          </Slider.Root>
+          <div className="mt-1.5 flex justify-between">
+            {levels.map((e, i) => (
+              <button
+                key={e.id}
+                type="button"
+                // The slider is the one to reach by keyboard; these are for the pointer.
+                tabIndex={-1}
+                onClick={() => e.id !== value && onChange(e.id)}
+                className={cn(
+                  "rounded-md px-1 py-0.5 text-[11px] transition-colors duration-100 hover:text-neutral-100",
+                  i === at ? "font-medium text-neutral-100" : "text-neutral-500",
+                )}
+              >
+                {e.name}
+              </button>
+            ))}
+          </div>
+          {selected?.description && <p className="mt-2 px-0.5 text-[12px] text-neutral-400">{selected.description}</p>}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

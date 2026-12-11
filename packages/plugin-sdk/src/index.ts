@@ -685,9 +685,17 @@ export interface SendInput {
   machine: string;
   sessionId: string;
   text: string;
+  /** Claude Code's model and effort level: for a session of Claude Code. */
   model?: SessionModel;
   effort?: EffortLevel;
   ultracode?: boolean;
+  /**
+   * Plugin API 1.30: for a session of an agent that lists its own models (Codex, Antigravity; AgentInfo.models), one of
+   * them (AgentModel.id) and one of its effort levels (AgentModel.efforts), in place of `model` and `effort`. A screen
+   * older than 1.30 does not send them.
+   */
+  agentModel?: string;
+  agentEffort?: string;
 }
 
 /** What useSendInput did besides sending (plugin API 1.12): what it could not switch, and why, for people. */
@@ -907,6 +915,18 @@ export interface TranscriptProps {
   className?: string;
 }
 
+/**
+ * What MessageInput's buttons have picked to switch to when the next message is sent (plugin API 1.30): `model` and
+ * `effort` for a session of Claude Code, `agentModel` and `agentEffort` for one of Codex or Antigravity. A field is
+ * absent while the session's own is shown.
+ */
+export interface MessagePicks {
+  model?: SessionModel;
+  effort?: EffortLevel;
+  agentModel?: string;
+  agentEffort?: string;
+}
+
 /** A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). */
 export interface MessageInputProps {
   /** The working server (machine id). */
@@ -914,9 +934,31 @@ export interface MessageInputProps {
   sessionId: string;
   /** What the empty box says ("メッセージを入力…" by default). */
   placeholder?: string;
-  /** Switch the session to these before each message, as useSendInput does (SendInput). */
+  /**
+   * Plugin API 1.30: buttons of the model and the effort level left of the send button, as the session screen's chat box
+   * has (the effort level on a slider). They show only where Gasho has its Beta feature "just-chat-pickers" on, and only
+   * what the session's working server can switch (MachineInfo.features); elsewhere the box looks and works as without.
+   * The models are those its agent offers: for Claude Code those the working server read from /model
+   * (MachineInfo.models; Opus, Fable, Sonnet and Haiku when it has none), never its default ("既定（おすすめ）"); for
+   * Codex and Antigravity AgentInfo.models, and their effort levels those of the model picked (AgentModel.efforts).
+   * What is picked is kept by the box, for each session while Gasho is open (shared with the session screen's chat box);
+   * the buttons show it, or what the session uses (SessionInfo.model, effort, agentEffort). Something picked that the
+   * session does not use yet marks its button, the line under the box says "送るときに <モデル>・<effort>
+   * に切り替えます", and the next message switches to it (for this session only).
+   */
+  pickers?: boolean;
+  /**
+   * Switch the session to these before each message, as useSendInput does (SendInput). With `pickers`, what the buttons
+   * start with instead, until someone picks another: sent only when the session does not use it already. `model` and
+   * `effort` are for a session of Claude Code; `agentModel` and `agentEffort` (plugin API 1.30) for one of Codex or
+   * Antigravity.
+   */
   model?: SessionModel;
   effort?: EffortLevel;
+  agentModel?: string;
+  agentEffort?: string;
+  /** Plugin API 1.30, with `pickers`: called when someone picks a model or an effort level, with what is picked now. */
+  onPicksChange?: (picks: MessagePicks) => void;
   /**
    * Called once a message was sent, or when the connection closed before its result came (`unknown`; it is not put
    * back in the box then, since it may have been typed). One the session refused goes back in the box, and why shows

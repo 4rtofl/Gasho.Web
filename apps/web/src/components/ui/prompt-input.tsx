@@ -135,6 +135,8 @@ export interface PromptInputProps {
   model?: string;
   defaultModel?: string;
   onModelChange?: (id: string) => void;
+  /** The model picked differs from what is in use, and is switched to when sending: the picker shows a dot. */
+  modelPending?: boolean;
 
   placeholder?: string;
   maxLength?: number;
@@ -275,11 +277,13 @@ function ModelPicker({
   value,
   onChange,
   disabled,
+  pending = false,
 }: {
   models: PromptModel[];
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
+  pending?: boolean;
 }) {
   const reduce = useReducedMotion();
   const uid = useId();
@@ -387,7 +391,8 @@ function ModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${uid}-list`}
-        aria-label={`モデル：${current?.name}（選び直す）`}
+        aria-label={`モデル：${current?.name}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
+        title={pending ? "送るときに切り替えます" : undefined}
         onClick={() => (open ? hide(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -395,10 +400,11 @@ function ModelPicker({
             show();
           }
         }}
-        className={`inline-flex h-10 items-center gap-1.5 rounded-xl pl-3 pr-2 text-[13px] font-medium sm:h-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
+        className={`relative inline-flex h-10 items-center gap-1.5 rounded-xl pl-3 pr-2 text-[13px] font-medium sm:h-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
       >
         <span className="max-w-[7rem] truncate sm:max-w-[9.5rem]">{current?.name}</span>
         <Ico d={P.chevron} className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} sw={2} />
+        {pending && <span aria-hidden className="absolute top-1.5 right-1 size-1.5 rounded-full bg-amber-400" />}
       </button>
 
       {typeof document !== "undefined" &&
@@ -612,6 +618,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     model,
     defaultModel,
     onModelChange,
+    modelPending = false,
     placeholder = "メッセージを入力…",
     maxLength = 8000,
     maxHeight = 224,
@@ -1386,6 +1393,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
                 models={models}
                 value={activeModelId}
                 disabled={disabled}
+                pending={modelPending}
                 onChange={(id) => {
                   setModelId(id);
                   onModelChange?.(id);

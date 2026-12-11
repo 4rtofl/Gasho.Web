@@ -1,6 +1,7 @@
 // A plugin's web part for the tests of the plugins' parts, written as a plugin's build turns one into: React and the
 // SDK come from what Gasho's screen shares (globalThis.__gasho, sdk.tsx). The screen loads it as it loads any (registry.ts).
-import type { AnswerSelectionProps, AttachmentViewerProps, FileViewerProps, GashoSdk } from "@gasho/plugin-sdk";
+import type { AnswerSelectionProps, AttachmentViewerProps, FileViewerProps, GashoSdk, MessagePicks } from "@gasho/plugin-sdk";
+import type { SessionModel } from "@gasho/protocol";
 import type * as ReactType from "react";
 
 const { modules } = (globalThis as unknown as { __gasho: { modules: { react: typeof ReactType; "@gasho/plugin-sdk": GashoSdk } } }).__gasho;
@@ -194,7 +195,15 @@ function Chat({ params }: { params: Record<string, string> }) {
       h(sdk.Transcript, {
         machine,
         sessionId: params.session,
-        footer: h(sdk.MessageInput, { machine, sessionId: params.session, placeholder: "チャットに入力", onSent: (r) => setSaid(r.ok ? "送りました" : r.error) }),
+        // Plugin API 1.30: the buttons of the model and the effort level, with `pickers=1`.
+        footer: h(sdk.MessageInput, {
+          machine,
+          sessionId: params.session,
+          placeholder: "チャットに入力",
+          onSent: (r) => setSaid(r.ok ? "送りました" : r.error),
+          ...(params.pickers ? { pickers: true, onPicksChange: (p: MessagePicks) => setSaid(`選びました ${JSON.stringify(p)}`) } : {}),
+          ...(params.model ? { model: params.model as SessionModel } : {}),
+        }),
       }),
   );
 }
