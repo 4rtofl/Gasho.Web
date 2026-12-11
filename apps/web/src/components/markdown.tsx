@@ -1,13 +1,15 @@
 // Renders Claude's Markdown, and the user's: CommonMark + GitHub extensions (tables, task lists, strikethrough, autolinks).
 // A single newline is a line break, as in chat apps and GitHub comments; Claude often writes one item per line.
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
-// opening a conversation never loads anything from other servers.
+// opening a conversation never loads anything from other servers, but for Claude's with the Beta feature reply-images
+// (ReplyImage).
 // GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
 // plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
 import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { ReplyImage } from "@/components/reply-image";
 import { CodeBlock, safeHref } from "@/components/ui/ai-response";
 import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
 import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
@@ -142,6 +144,13 @@ const components: Components = {
   ),
 };
 
+/** An image of Claude's Markdown: a picture with the Beta feature reply-images, else a link to it. */
+function ClaudeImage({ src, alt }: ComponentProps<"img">) {
+  return <ReplyImage src={typeof src === "string" ? src : undefined} alt={alt} fallback={<ImageLink src={src} alt={alt} />} />;
+}
+
+const claudeComponents: Components = { ...components, img: ClaudeImage };
+
 const githubComponents: Components = {
   ...components,
   img: WebImage,
@@ -155,11 +164,14 @@ const githubComponents: Components = {
 
 const BODY = "min-w-0 break-words text-sm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
 
-/** Parsed again only when its text changes: react-markdown parses it on every draw. */
-export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
+/**
+ * Parsed again only when its text changes: react-markdown parses it on every draw. `claude`: Claude's text in the
+ * conversation, whose images show as pictures with the Beta feature reply-images.
+ */
+export const MarkdownText = memo(function MarkdownText({ text, claude = false }: { text: string; claude?: boolean }) {
   return (
     <div className={BODY}>
-      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components} skipHtml>
+      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} components={claude ? claudeComponents : components} skipHtml>
         {text}
       </Markdown>
     </div>

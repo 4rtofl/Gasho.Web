@@ -113,7 +113,16 @@ export interface PageParts {
   tools: number;
   /** The tool call made last, while the turn is at work. */
   lastTool?: Extract<TranscriptBlock, { type: "tool_use" }>;
+  /**
+   * The files Claude sent in the turn (its calls of SendUserFile, not a subagent's), shown with the answer as the
+   * conversation shows them: `sent` those sent before the answer, `sentAfter` those sent with it or after it.
+   */
+  sent: SentCall[];
+  sentAfter: SentCall[];
 }
+
+/** A call of SendUserFile, with the files it sent. */
+export type SentCall = Extract<TranscriptBlock, { type: "tool_use" }> & { sent: NonNullable<Extract<TranscriptBlock, { type: "tool_use" }>["sent"]> };
 
 /** `typed`: the turn began with a skill typed after "/" (typedSkill), whose note is its instruction. */
 export function pageParts(entries: readonly LoadedEntry[], uuid: string, typed = false): PageParts {
@@ -147,7 +156,15 @@ export function pageParts(entries: readonly LoadedEntry[], uuid: string, typed =
       }
     }
   }
-  return { prompt, added, stops, answer, steps, said, tools, lastTool };
+  const sent: SentCall[] = [];
+  const sentAfter: SentCall[] = [];
+  let past = false;
+  for (const e of entries) {
+    if (e === answer) past = true;
+    if (!own(e) || e.role !== "assistant") continue;
+    for (const b of e.blocks) if (b.type === "tool_use" && b.sent) (past ? sentAfter : sent).push(b as SentCall);
+  }
+  return { prompt, added, stops, answer, steps, said, tools, lastTool, sent, sentAfter };
 }
 
 /** The tool Claude Code runs a skill with: its input is { skill, args }, its result "Launching skill: <name>". */

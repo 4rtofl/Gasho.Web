@@ -440,6 +440,18 @@ function Link({ href, children }: { href: string | undefined; children: React.Re
   );
 }
 
+/**
+ * How the page draws an image of the Markdown (Gasho: the Beta feature reply-images): given the link it is without it,
+ * as `fallback`. Without one, an image is a link to it, so that opening a conversation loads nothing from other servers.
+ */
+export const InlineImage = createContext<React.ComponentType<{ src?: string; alt: string; fallback: React.ReactNode }> | null>(null);
+
+function MarkdownImage({ src, alt }: { src: string | undefined; alt: string }) {
+  const Draw = useContext(InlineImage);
+  const link = <Link href={src}>画像：{alt || safeHref(src) || ""}</Link>;
+  return Draw ? <Draw src={src} alt={alt} fallback={link} /> : link;
+}
+
 function renderInline(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   let last = 0;
@@ -462,14 +474,10 @@ function renderInline(text: string): React.ReactNode[] {
         </code>,
       );
     } else if (t.startsWith("![")) {
-      // An image is a link to it: opening a conversation loads nothing from other servers.
+      // An image is a link to it, unless the page draws it (InlineImage).
       const parts = linkParts(t);
       const alt = parts?.[1] ?? "";
-      nodes.push(
-        <Link key={k} href={parts?.[2]}>
-          画像：{alt || safeHref(parts?.[2]) || ""}
-        </Link>,
-      );
+      nodes.push(<MarkdownImage key={k} src={parts?.[2]} alt={alt} />);
     } else if (t.startsWith("[")) {
       const parts = linkParts(t);
       if (parts) nodes.push(<Link key={k} href={parts[2]}>{renderInline(parts[1])}</Link>);

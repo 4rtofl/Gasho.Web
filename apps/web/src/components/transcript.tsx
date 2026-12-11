@@ -13,7 +13,8 @@ import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
 import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
 import { AIAgentActivity, type AgentActivityItemData, type ActivityStatus as StepStatus } from "@/components/ui/ai-agent-activity";
-import { AIResponse, AIResponseActions, AIResponseHeader, MarkdownBlocks } from "@/components/ui/ai-response";
+import { ReplyImage } from "@/components/reply-image";
+import { AIResponse, AIResponseActions, AIResponseHeader, InlineImage, MarkdownBlocks } from "@/components/ui/ai-response";
 import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
@@ -315,7 +316,15 @@ function BlockView({ block, markdown = false }: { block: TranscriptBlock; markdo
   switch (block.type) {
     case "text":
       return markdown === "claude" ? (
-        <div {...{ [ANSWER_ATTR]: "" }}>{inCard ? <MarkdownBlocks text={block.text} /> : <MarkdownText text={block.text} />}</div>
+        <div {...{ [ANSWER_ATTR]: "" }}>
+          {inCard ? (
+            <InlineImage.Provider value={ReplyImage}>
+              <MarkdownBlocks text={block.text} />
+            </InlineImage.Provider>
+          ) : (
+            <MarkdownText text={block.text} claude />
+          )}
+        </div>
       ) : (
         <UserText text={block.text} markdown={markdown === "user"} />
       );
@@ -335,7 +344,7 @@ function BlockView({ block, markdown = false }: { block: TranscriptBlock; markdo
 }
 
 /** Files Claude sent (a call of SendUserFile), with why the call failed, when it did (its result says so). */
-function SentFilesView({ block }: { block: ToolUse }) {
+export function SentFilesView({ block }: { block: ToolUse }) {
   const result = useContext(ToolResults).of(block.id);
   if (!block.sent) return null;
   return <SentFiles sent={block.sent} error={result?.isError ? result.content || "（理由は記録されていません）" : undefined} />;
