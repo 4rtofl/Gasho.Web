@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import {
   activityBody,
+  firstPlainLine,
   isWaitCall,
   lastSaid,
   modelLabel,
@@ -188,4 +189,16 @@ test("while Claude works, its activity leaves out its waits, says what it said l
   const withImage = replySegments(itemsOf([said("user", "描いて"), entry("assistant", [{ type: "text", text: "どうぞ" }, { type: "image" }])])).at(-1);
   assert.ok(withImage?.kind === "turn");
   assert.equal(workingBody(withImage.items).length, 1);
+});
+
+test("the heading of what the agent wrote while it waits is its first line that says something, as words", () => {
+  assert.equal(firstPlainLine("リリースを待ちます。\n\n決めたこと：**版は 1.68.0**"), "リリースを待ちます。");
+  assert.equal(firstPlainLine("\n\n  ## **確認**したこと  \n- a"), "確認したこと");
+  assert.equal(firstPlainLine("- [x] `npm test` が通る"), "npm test が通る");
+  assert.equal(firstPlainLine("1. [PR #12](https://github.com/o/r/pull/12) を _見て_ ~~いない~~"), "PR #12 を 見て いない");
+  assert.equal(firstPlainLine("> 引用の *文*"), "引用の 文");
+  // Fences and rules are skipped; a word with underscores keeps them.
+  assert.equal(firstPlainLine("```sh\nsnake_case_name\n```"), "snake_case_name");
+  assert.equal(firstPlainLine("---\n* * *\n本文"), "本文");
+  assert.equal(firstPlainLine(" \n```\n```"), "");
 });

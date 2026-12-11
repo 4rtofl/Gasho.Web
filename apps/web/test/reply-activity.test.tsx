@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import type { BetaFeature, PluginInfo, SessionInfo, TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { type ReplyCards, Transcript } from "@/components/transcript";
+import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
 import { clockTime } from "@/lib/format";
 import type { TranscriptState } from "@/lib/store";
@@ -275,4 +275,46 @@ test("on the pages with the cards, the part shows once, at the bottom of the lat
     await userEvent.setup().click(screen.getByRole("button", { name: "前のやりとり" }));
   });
   expect(screen.queryByText(/次の候補/)).toBeNull();
+});
+
+test("while the agent waits, what it wrote is folded under its first line in 「いまの様子」, and stays open for the turn", async () => {
+  const user = userEvent.setup();
+  const live = (awaiting?: LiveTurnInfo["awaiting"]): LiveTurnInfo => ({ machineId: "m", connected: true, sessionId: "s", awaiting, background: [] });
+  const waiting = { for: "Web のリリース", then: "/cur で報告", at: 1 };
+  const wait = (id: string) => entry("assistant", [bash(id, "gasho-daemon session wait --for 'Web のリリース' --then '/cur で報告'")]);
+  const turn = [
+    said("user", "リリースまで進めて"),
+    entry("assistant", [bash("m1", "gh pr merge --auto")]),
+    result("m1", "ok"),
+    said("assistant", "## **リリース**を待ちます\n\n- 版は 1.68.0\n- 違う扱いにしたければ教えてください。"),
+    wait("w1"),
+    result("w1", "ok"),
+  ];
+  const view = (entries: TranscriptEntry[], info: LiveTurnInfo, working = false) => (
+    <LiveTurn.Provider value={info}>
+      <Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={{ ...cardsValue, activity: true }} working={working} />
+    </LiveTurn.Provider>
+  );
+  const { rerender } = render(view(turn, live(waiting)));
+  const note = screen.getByRole("region", { name: "いまの様子" });
+  // What it waits for and what it does then are not folded.
+  expect(note.textContent).toContain("Web のリリース");
+  expect(note.textContent).toContain("/cur で報告");
+  const fold = within(note).getByRole("button", { name: "リリースを待ちます" });
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+  expect(within(note).queryByText("版は 1.68.0")).toBeNull();
+
+  await user.click(fold);
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+  expect(within(note).getByText("版は 1.68.0")).toBeTruthy();
+  expect(note.querySelector("[data-answer]")?.textContent).toContain("違う扱いにしたければ教えてください。");
+
+  // It goes on, then waits again in the same turn: still open.
+  const more = [...turn, entry("assistant", [bash("c1", "gh run watch")]), result("c1", "ok"), said("assistant", "CI が通りました。リリースを待ちます。"), wait("w2")];
+  rerender(view(more, live(undefined), true));
+  rerender(view(more, live(waiting)));
+  const again = within(screen.getByRole("region", { name: "いまの様子" })).getByRole("button", { name: "CI が通りました。リリースを待ちます。" });
+  expect(again.getAttribute("aria-expanded")).toBe("true");
+  await user.click(again);
+  expect(again.getAttribute("aria-expanded")).toBe("false");
 });
