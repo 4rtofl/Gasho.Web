@@ -44,7 +44,7 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 
 | パス | 答え |
 |---|---|
-| `/web/config.json` | `{"hub":"<gasho-hub の URL>","version":"<gasho-web の版>"}`。画面がつなぐ先 |
+| `/web/config.json` | `{"hub":"<gasho-hub の URL>","version":"<gasho-web の版>"}`。画面がつなぐ先。`GASHO_STAGING=1` のときだけ `"staging":{"pr":"<PR の番号>"}` が付く |
 | `/.well-known/gasho-hub` | `{"hub":"<gasho-hub の URL>"}`。gasho-daemon・Mobile・GPUI が、覚えた 7740 から gasho-hub を見つけ直すのに使う |
 | `/api/`・`/ws`・`/plugins/`・`/media/` | 404 の `{"error":"this is gasho-web","hub":"<gasho-hub の URL>"}`。gasho-hub の口なので、画面は gasho-hub へ直接取りに行く |
 | `/web/update` | gasho-web の更新（下の「更新」）。gasho-hub に登録したブラウザーだけ |
@@ -60,6 +60,8 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 | `GASHO_WEB_DIST` | gasho-web の隣の `web/`（リリースの形） |
 | `GASHO_HUB_URL` | 画面を開いたホスト名のまま、ポートを 7742 にした所（`http://`） |
 | `GASHO_ALLOW_NETS` | gasho-hub と同じ（LAN だけ。`lan`・`tailscale`・CIDR をカンマで並べる） |
+| `GASHO_STAGING` | 無し。`1` で、PR の検証ステージ（4rtofl/Gasho.Epic#614）として動く。`/web/config.json` に `staging` が付き、画面は接続が切れてもつなぎ直さずに「休止中」を出す（「再開する」でページを読み込み直す） |
+| `GASHO_STAGING_PR` | 無し。検証ステージの PR の番号。画面の端に、検証ステージの印と並べて出す |
 
 #### 入れ方と常駐
 

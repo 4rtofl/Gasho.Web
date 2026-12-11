@@ -1,7 +1,8 @@
 // Package serve is gasho-web's `start`: it listens on GASHO_WEB_PORT and serves, to the networks GASHO_ALLOW_NETS
 // allows,
 //
-//	/web/config.json        where the screen connects (the Gasho server, gasho-hub) and the version of gasho-web
+//	/web/config.json        where the screen connects (the Gasho server, gasho-hub), the version of gasho-web, and
+//	                        whether it runs on the staging of a pull request (GASHO_STAGING)
 //	/.well-known/gasho-hub  where the Gasho server is, for gasho-daemon, Mobile and GPUI that knew gasho-hub on this
 //	                        port (4rtofl/Gasho.Epic#4)
 //	/api/, /ws, /plugins/,  404 with where the Gasho server is: they are gasho-hub's, and the screen asks gasho-hub
@@ -63,10 +64,7 @@ func Handler(cfg config.Config, u Updater, h Hub) http.Handler {
 			if !readOnly(w, r) {
 				return
 			}
-			JSON(w, http.StatusOK, struct {
-				Hub     string `json:"hub"`
-				Version string `json:"version"`
-			}{hub, version.Version})
+			JSON(w, http.StatusOK, WebConfig{Hub: hub, Version: version.Version, Staging: StagingOf(cfg)})
 		case path == WellKnownPath:
 			if !readOnly(w, r) {
 				return
@@ -92,6 +90,29 @@ func Handler(cfg config.Config, u Updater, h Hub) http.Handler {
 			screen.ServeHTTP(w, r)
 		}
 	})
+}
+
+// WebConfig is what /web/config.json holds (apps/web/src/lib/hub-url.ts reads it).
+type WebConfig struct {
+	Hub     string `json:"hub"`
+	Version string `json:"version"`
+	// Staging is there only on the staging of a pull request (GASHO_STAGING=1).
+	Staging *Staging `json:"staging,omitempty"`
+}
+
+// Staging tells the screen it runs on the staging of a pull request: it does not connect again by itself, and shows the
+// number of the pull request.
+type Staging struct {
+	// PR is GASHO_STAGING_PR; absent when it is not set.
+	PR string `json:"pr,omitempty"`
+}
+
+// StagingOf is what /web/config.json says of the staging: nil when it is none.
+func StagingOf(cfg config.Config) *Staging {
+	if !cfg.Staging {
+		return nil
+	}
+	return &Staging{PR: cfg.StagingPR}
 }
 
 // HubPath says whether path is one of gasho-hub's: /api/, the WebSocket relay (/ws), the installed plugins' files and

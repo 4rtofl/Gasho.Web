@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary, ScreenError } from "./components/error-boundary";
+import { StagingLayer } from "./components/staging";
 import { startPush } from "./lib/push";
 import { start } from "./lib/store";
 import "./plugins/theme";
@@ -15,5 +16,6 @@ createRoot(document.getElementById("root") as HTMLElement).render(
     <ErrorBoundary fallback={(error) => <ScreenError error={error} />}>
       <App />
     </ErrorBoundary>
+    <StagingLayer />
   </StrictMode>,
 );
