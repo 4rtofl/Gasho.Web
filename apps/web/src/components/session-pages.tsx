@@ -9,9 +9,9 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef, u
 import { createPortal } from "react-dom";
 import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from "@gasho/protocol";
 import type { CardKeys } from "@/components/permission-card";
-import type { MediaSource } from "@/components/sent-files";
+import { type MediaSource, SentFilesSource } from "@/components/sent-files";
 import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/skill-tags";
-import { AnswerText, PageReplyCard, type ReplyCards, SentText, toolSummary, TranscriptEntries, useAwaiting } from "@/components/transcript";
+import { AnswerText, PageReplyCard, type ReplyCards, SentFilesView, SentText, toolSummary, TranscriptEntries, useAwaiting } from "@/components/transcript";
 import { canDo } from "@/lib/agents";
 import { promptText, replyStatus } from "@/lib/reply-turns";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
@@ -464,7 +464,7 @@ function PageView({
             {state === "wait" ? (
               <WaitingView session={s} />
             ) : (
-              !live && <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
+              !live && <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} source={source} />
             )}
           </PageReplyCard>
           {uses.length > 0 && !live && !awaiting && <UsedSkills uses={uses} />}
@@ -508,7 +508,7 @@ function PageView({
                 )}
                 {headingOf(turn)}
               </h1>
-              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} />
+              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} source={source} />
               {uses.length > 0 && <UsedSkills uses={uses} />}
               {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
             </>
@@ -538,12 +538,13 @@ function PageView({
 }
 
 /**
- * A page's answers, whole: Claude's answer before each place a Stop hook kept it going, then its last. `first`: what
- * the last answer's first text shows in place of itself (the title was taken from that answer).
+ * A page's answers, whole: Claude's answer before each place a Stop hook kept it going, then its last, with the files
+ * Claude sent in the turn before it and after it (as the conversation shows them, read from `source`'s session).
+ * `first`: what the last answer's first text shows in place of itself (the title was taken from that answer).
  */
-function PageAnswers({ parts, first }: { parts: PageParts; first?: (text: string) => string }) {
+function PageAnswers({ parts, first, source }: { parts: PageParts; first?: (text: string) => string; source: MediaSource }) {
   return (
-    <>
+    <SentFilesSource.Provider value={source}>
       {parts.stops.map((stop, k) => (
         <Fragment key={k}>
           {stop.answer && (
@@ -554,12 +555,22 @@ function PageAnswers({ parts, first }: { parts: PageParts; first?: (text: string
           <p className="my-4 text-xs text-muted-foreground">Stop の hook で続けました</p>
         </Fragment>
       ))}
+      {parts.sent.map((call, k) => (
+        <div key={`sent${k}`} className="my-3">
+          <SentFilesView block={call} />
+        </div>
+      ))}
       {parts.answer && (
         <div className="space-y-2 text-sm">
           <AnswerText entry={parts.answer} first={first} />
         </div>
       )}
-    </>
+      {parts.sentAfter.map((call, k) => (
+        <div key={`after${k}`} className="my-3">
+          <SentFilesView block={call} />
+        </div>
+      ))}
+    </SentFilesSource.Provider>
   );
 }
 

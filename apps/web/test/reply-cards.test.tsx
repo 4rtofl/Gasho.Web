@@ -211,3 +211,57 @@ test("on the pages of session-paging, the answer is in a card that says the page
   expect(within(earlier).getByText("読みました。")).toBeTruthy();
   expect(within(earlier).queryByRole("button", { name: "返答を作り直す" })).toBeNull();
 });
+
+// Claude Code's SendUserFile, as gasho-daemon gives it: the call with the files it sent (`sent`), and its result.
+const sendFile = (id: string, path: string, caption?: string): TranscriptBlock => ({
+  type: "tool_use",
+  id,
+  name: "SendUserFile",
+  input: JSON.stringify({ files: [path], caption, status: "normal", display: "render" }),
+  sent: { files: [{ path, kind: "image" }], ...(caption ? { caption } : {}) },
+});
+
+test("the files Claude sent in a turn are in its card on the pages of session-paging, before and after the answer", async () => {
+  location.hash = "#/s/m1/s1";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", model: "Opus 5.5" })])] });
+  await hub.say({ type: "beta", beta: { channel: "beta", features: [feature(SESSION_PAGING), feature(AI_RESPONSE_CARDS)], concluded: [] } });
+  render(<App />);
+  const entries = [
+    said("user", "スクリーンショットを送って", { uuid: "p1" }),
+    entry("assistant", [call("t1", "screenshot")]),
+    result("t1", "ok"),
+    entry("assistant", [sendFile("f1", "/tmp/shot.png", "画面です")]),
+    result("f1", "sent"),
+    said("assistant", "送りました。"),
+    entry("assistant", [sendFile("f2", "/tmp/after.png")]),
+    result("f2", "sent"),
+  ];
+  const turns: TranscriptTurn[] = [{ index: 0, uuid: "p1", prompt: "スクリーンショットを送って", title: { text: "送った", state: "done", by: "mark" } }];
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length, turns });
+  const card = await screen.findByRole("article", { name: "AI の返答" });
+  const sent = within(card).getAllByRole("group", { name: "Claude が送ったファイル" });
+  expect(sent).toHaveLength(2);
+  const [before, after] = sent.map((g) => within(g).getByRole("img"));
+  expect(before!.getAttribute("src")).toContain(`path=${encodeURIComponent("/tmp/shot.png")}`);
+  expect(after!.getAttribute("src")).toContain(`path=${encodeURIComponent("/tmp/after.png")}`);
+  expect(within(card).getByText("画面です")).toBeTruthy();
+  // In the order Claude sent them, around its answer.
+  const answer = within(card).getByText("送りました。");
+  expect(sent[0]!.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(answer.compareDocumentPosition(sent[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Not among the tool calls of its activity.
+  expect(within(card).getByRole("button", { name: /作業の流れ/ }).textContent).toContain("1 件中 1 件完了");
+});
+
+test("the files Claude sent in a turn are in its card in the conversation", async () => {
+  const entries = [
+    said("user", "スクリーンショットを送って"),
+    entry("assistant", [sendFile("f1", "/tmp/shot.png")]),
+    result("f1", "sent"),
+    said("assistant", "送りました。"),
+  ];
+  render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsOf()} source={{ machine: "m1", sessionId: "s1", online: true }} />);
+  const [card] = cards();
+  const img = within(card!).getByRole("img");
+  expect(img.getAttribute("src")).toContain(`path=${encodeURIComponent("/tmp/shot.png")}`);
+});

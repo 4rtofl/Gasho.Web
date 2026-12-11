@@ -335,7 +335,7 @@ function BlockView({ block, markdown = false }: { block: TranscriptBlock; markdo
 }
 
 /** Files Claude sent (a call of SendUserFile), with why the call failed, when it did (its result says so). */
-function SentFilesView({ block }: { block: ToolUse }) {
+export function SentFilesView({ block }: { block: ToolUse }) {
   const result = useContext(ToolResults).of(block.id);
   if (!block.sent) return null;
   return <SentFiles sent={block.sent} error={result?.isError ? result.content || "（理由は記録されていません）" : undefined} />;
