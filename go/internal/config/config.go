@@ -8,6 +8,9 @@
 //	GASHO_HUB_URL   the Gasho server (gasho-hub) the screen connects to; by default, the host name the screen was
 //	                opened with and the port 7742
 //	GASHO_WEB_ENV   another file to read in place of web.env; "off" reads none
+//	GASHO_STAGING   1: it runs on the staging of a pull request (4rtofl/Gasho.Epic#614), and the screen behaves so:
+//	                it does not connect again by itself once the connection drops (the staging is put to rest)
+//	GASHO_STAGING_PR the number of the pull request of the staging, which the screen shows (with GASHO_STAGING=1)
 package config
 
 import (
@@ -45,6 +48,10 @@ type Config struct {
 	AllowNets string
 	// HubURL is GASHO_HUB_URL without a trailing slash; "" when it is not set (HubURLFor makes it from the request).
 	HubURL string
+	// Staging is GASHO_STAGING=1: gasho-web runs on the staging of a pull request.
+	Staging bool
+	// StagingPR is GASHO_STAGING_PR when Staging and it is a number; "" otherwise.
+	StagingPR string
 }
 
 // FromEnv reads the settings from the environment. It fails when GASHO_WEB_PORT is not a port, or GASHO_HUB_URL not an
@@ -66,7 +73,21 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Host: host, Port: port, AllowNets: os.Getenv("GASHO_ALLOW_NETS"), WebDist: WebDist(), HubURL: hub}, nil
+	staging, pr := Staging(os.Getenv("GASHO_STAGING"), os.Getenv("GASHO_STAGING_PR"))
+	return Config{Host: host, Port: port, AllowNets: os.Getenv("GASHO_ALLOW_NETS"), WebDist: WebDist(), HubURL: hub, Staging: staging, StagingPR: pr}, nil
+}
+
+// Staging reads GASHO_STAGING and GASHO_STAGING_PR: whether it runs on a staging ("1" only), and the number of its pull
+// request ("" when it is none, or not a number).
+func Staging(staging, pr string) (bool, string) {
+	if strings.TrimSpace(staging) != "1" {
+		return false, ""
+	}
+	pr = strings.TrimSpace(pr)
+	if pr == "" || len(pr) > 10 || strings.TrimLeft(pr, "0123456789") != "" {
+		return true, ""
+	}
+	return true, pr
 }
 
 // HubURL checks GASHO_HUB_URL: "" (not set), or an http(s) URL with a host and no more than a path, given back

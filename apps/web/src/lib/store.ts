@@ -35,7 +35,7 @@ import { fetchMe } from "./api";
 import { BETA_FEATURES, betaEnabled, SESSION_PAGING } from "./beta";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
-import { hubUrl, hubWebSocketUrl, loadHubConfig, pageWebVersion } from "./hub-url.ts";
+import { hubUrl, hubWebSocketUrl, loadHubConfig, pageStaging, pageWebVersion } from "./hub-url.ts";
 import { usePageVisible } from "./media";
 import { movePending } from "./pending";
 import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./protocol-range.ts";
@@ -95,6 +95,11 @@ export interface State {
   auth: AuthState;
   me?: DeviceInfo;
   connected: boolean;
+  /**
+   * On the staging of a pull request (lib/hub-url.ts pageStaging): the connection dropped, or the Gasho server could not
+   * be reached, and the page does not try again by itself (the staging is at rest). Reloading the page wakes it.
+   */
+  paused: boolean;
   machines: MachineInfo[];
   /** The latest memory of the working servers that tell it, by machine id. */
   memory: Record<string, MachineMemory>;
@@ -176,6 +181,7 @@ export const fileKey = (machine: string, sessionId: string, path: string): strin
 
 const EMPTY: Omit<State, "auth"> = {
   connected: false,
+  paused: false,
   machines: [],
   memory: {},
   usage: {},
@@ -242,7 +248,7 @@ function cancelRetry(): void {
  * A phone suspends a web app in the background, so its connection is often gone by the time it is opened again.
  */
 function retryNow(): void {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible" || state.paused) return;
   // A connection that seems open may be dead: the phone dropped it while the app was in the background.
   if (!retry) {
     checkAlive();
@@ -313,8 +319,25 @@ function dropped(ws: WebSocket): void {
   heard();
   endWaits();
   update({ connected: false });
+  if (pause()) return;
   backoff = 1000;
   connect();
+}
+
+/**
+ * On the staging of a pull request, the page stops where it is instead of trying again (and says it pauses): whether it
+ * does. The staging is put to rest when no one touches it, and a page that connected again by itself would wake it.
+ */
+function pause(): boolean {
+  if (!pageStaging()) return false;
+  cancelRetry();
+  update({ paused: true });
+  return true;
+}
+
+/** Resumes a paused staging: the page is loaded again, which wakes it (its entrance does). */
+export function resumeStaging(): void {
+  location.reload();
 }
 
 /** Checks the registration of this browser and connects when it is registered. */
@@ -333,6 +356,7 @@ export async function start(): Promise<void> {
     if (!socket) connect();
   } catch {
     update({ auth: "unreachable" });
+    if (pause()) return;
     retryLater(() => void start(), 5000);
   }
 }
@@ -432,6 +456,7 @@ function connect(): void {
       return;
     }
     update({ connected: false });
+    if (pause()) return;
     retryLater(connect, backoff);
     backoff = Math.min(backoff * 2, 15_000);
   };
