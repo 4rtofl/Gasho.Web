@@ -606,12 +606,13 @@ function RowView({ item }: { item: TranscriptItem }) {
 /**
  * Claude's replies as cards, a turn to a card (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361). `model`: the
  * session's model, named in the cards' headers. `speaker`: who answers ("Claude"). `onRegenerate`: sends a message
- * again to the session, resolving to why it could not be sent; without it, no card offers to regenerate.
+ * again to the session, resolving to why it could not be sent (`page`: it begins a turn the pages show at once, see
+ * lib/pending's PendingMessage.page); without it, no card offers to regenerate.
  */
 export interface ReplyCards {
   model?: string;
   speaker: string;
-  onRegenerate?: (text: string) => Promise<string | undefined>;
+  onRegenerate?: (text: string, page?: boolean) => Promise<string | undefined>;
   /** The agent that answers: the icon in the cards' headers, with `activity`. */
   agent?: AgentKind;
   /**

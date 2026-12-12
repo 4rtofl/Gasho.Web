@@ -44,6 +44,18 @@ export function turnState(turn: TranscriptTurn, latest: boolean, status: Session
   return turn.title?.state ?? "none";
 }
 
+/**
+ * Slash commands that begin no turn when sent alone: gasho-daemon begins the next instruction's turn at the notes of
+ * /model and /effort (Gasho.Daemon's turns.rs) and shows nothing of /rename and /name (transcript.rs); /clear goes on
+ * in a new conversation.
+ */
+const NO_TURN = new Set(["/model", "/effort", "/rename", "/name", "/clear"]);
+
+/** Whether a message sent to a stopped session begins a turn of its own. */
+export function beginsTurn(text: string): boolean {
+  return !NO_TURN.has(text.trim().split(/\s+/, 1)[0] ?? "");
+}
+
 /** What a turn is called in the ticks and the list: its title, else the first sentence of its reply, else its instruction. */
 export function headingOf(turn: TranscriptTurn): string {
   return turn.title?.text ?? turn.answer ?? turn.prompt;

@@ -204,11 +204,14 @@ test("on the pages of session-paging, the answer is in a card that says the page
   expect(within(card).getByRole("button", { name: /作業の流れ/ }).textContent).toContain("1 件中 1 件完了");
   await user.click(within(card).getByRole("button", { name: "返答を作り直す" }));
   expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "s1", text: "PR を作って" });
+  // The message sent again begins a turn: its page is the newest at once.
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(screen.getByText("送っています…")).toBeTruthy();
 
   // An earlier page does not regenerate.
   await user.click(screen.getByRole("button", { name: "前のやりとり" }));
   const earlier = await screen.findByRole("article", { name: "AI の返答" });
-  expect(within(earlier).getByText("読みました。")).toBeTruthy();
+  expect(within(earlier).getByText("作りますか？")).toBeTruthy();
   expect(within(earlier).queryByRole("button", { name: "返答を作り直す" })).toBeNull();
 });
 

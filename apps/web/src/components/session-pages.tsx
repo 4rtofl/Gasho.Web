@@ -3,9 +3,10 @@
 // hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through
 // the turns (the newest on the right), and a list looks one up.
 // The pages follow the turns gasho-daemon lists (lib/turns.ts); a page whose entries are not loaded loads older pages.
+// An instruction sent while Claude is stopped is the newest page at once, until its turn comes (lib/pending's sentPage).
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, List, LoaderCircle } from "lucide-react";
-import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from "@gasho/protocol";
 import type { CardKeys } from "@/components/permission-card";
@@ -21,6 +22,8 @@ import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { promptDraft } from "@/lib/drafts";
 import { clockTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
+import { type PendingMessage, sentPage, usePending } from "@/lib/pending";
+import { isShellInput } from "@/lib/shell";
 import { loadSkills, useSkills } from "@/lib/skills";
 import { loadTranscript, type TranscriptState, transcriptKey, useAppSelector, useBetaFeature } from "@/lib/store";
 import {
@@ -60,6 +63,8 @@ export interface Paging {
   keys: CardKeys;
   /** The number the next instruction of its own gets. */
   nextNumber: number;
+  /** Claude is stopped: an instruction sent now begins a turn, shown at once as the newest page (PendingMessage.page). */
+  newPage: boolean;
   /** An instruction was sent: the latest page is shown. */
   onSent: () => void;
 }
@@ -120,16 +125,28 @@ export function SessionPages({
   const desktop = useMediaQuery(DESKTOP);
   const reduce = useReducedMotion();
   const [textSize] = useChatTextSize();
-  const turns = state?.turns;
+  const listedTurns = state?.turns;
+  const sent = usePending(key);
+  const page = listedTurns ? sentPage(sent, listedTurns) : undefined;
+  const turns = useMemo(() => (listedTurns && page ? [...listedTurns, sentTurn(page)] : listedTurns), [listedTurns, page]);
   const last = (turns?.length ?? 0) - 1;
   // The page shown: undefined follows the latest turn.
   const [at, setAt] = useState<number>();
-  const cur = at === undefined || at > last ? last : Math.max(0, at);
-  const latest = cur === last;
   const [dir, setDir] = useState(0);
   const [listOpen, setListOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
   const moved = useRef(0);
+  // An instruction just sent as a page of its own: that page is shown, as the next page is, from its top.
+  const [shownSent, setShownSent] = useState<string>();
+  if (page && page.id !== shownSent) {
+    setShownSent(page.id);
+    setAt(undefined);
+    setDir(1);
+    setStepsOpen(false);
+    setListOpen(false);
+  }
+  const cur = at === undefined || at > last ? last : Math.max(0, at);
+  const latest = cur === last;
   // The latest turn and what it was when the person left it: the pill says when it has ended since.
   const [away, setAway] = useState<{ uuid: string; state: TurnState }>();
   const article = useRef<HTMLDivElement>(null);
@@ -137,7 +154,22 @@ export function SessionPages({
   const root = useRef<HTMLDivElement>(null);
   const [selection, closeSelection] = useAnswerSelection(article, shownBySelection !== undefined);
 
-  const states = useMemo(() => (turns ?? []).map((t, i) => turnState(t, i === last, s.status)), [turns, last, s.status]);
+  // The page of an instruction just sent is at work from the start.
+  const paged = page !== undefined;
+  const states = useMemo(
+    () => (turns ?? []).map((t, i): TurnState => (paged && i === last ? "work" : turnState(t, i === last, s.status))),
+    [turns, last, s.status, paged],
+  );
+  useLayoutEffect(() => {
+    if (!shownSent) return;
+    moved.current = Date.now();
+    article.current?.scrollTo({ top: 0 });
+  }, [shownSent]);
+  // On the pages, a reply is regenerated from the latest page once its turn is over: the message begins a turn.
+  const pageCards = useMemo<ReplyCards | undefined>(() => {
+    const regenerate = cards?.onRegenerate;
+    return cards && regenerate ? { ...cards, onRegenerate: (text) => regenerate(text, true) } : cards;
+  }, [cards]);
   // The skills' tags show with both Beta features; the skills are read as the pages open and as a turn begins.
   const pagesOn = useBetaFeature(SESSION_PAGING);
   const tagsOn = useBetaFeature(SKILL_TAGS);
@@ -251,6 +283,7 @@ export function SessionPages({
     prefix: latest || !turns ? "" : `${total} 件目 · `,
     keys,
     nextNumber: total + 1,
+    newPage: turns !== undefined && !working,
     onSent: () => go(Number.MAX_SAFE_INTEGER),
   };
   const pill = !latest && turns ? pillLabel(turns, last, liveState, away) : undefined;
@@ -283,33 +316,38 @@ export function SessionPages({
           ) : !turn ? (
             <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>
           ) : (
+            // By its place, not its turn: the page of an instruction just sent turns into its turn's without moving.
             <motion.article
-              key={turn.uuid}
+              key={cur}
               initial={reduce || dir === 0 ? false : { opacity: 0, x: dir * 24 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
             >
               {/* The figures of its replies (reply-visuals): those of a turn seen at its work come in with motion. */}
               <VisualTurnOf generating={states[cur] === "work" || states[cur] === "wait"}>
-                <PageView
-                  machine={machine}
-                  session={s}
-                  turns={turns!}
-                  i={cur}
-                  state={states[cur]!}
-                  entries={entries}
-                  start={turn.index}
-                  source={source}
-                  operations={operations}
-                  stepsOpen={stepsOpen}
-                  onSteps={setStepsOpen}
-                  onGo={go}
-                  tags={tags}
-                  skills={skills}
-                  cards={cards}
-                  latest={latest}
-                  cardEnd={latest && cards ? cardEnd : undefined}
-                />
+                {page && latest ? (
+                  <SentPage n={cur + 1} turn={turn} message={page} />
+                ) : (
+                  <PageView
+                    machine={machine}
+                    session={s}
+                    turns={turns!}
+                    i={cur}
+                    state={states[cur]!}
+                    entries={entries}
+                    start={turn.index}
+                    source={source}
+                    operations={operations}
+                    stepsOpen={stepsOpen}
+                    onSteps={setStepsOpen}
+                    onGo={go}
+                    tags={tags}
+                    skills={skills}
+                    cards={pageCards}
+                    latest={latest}
+                    cardEnd={latest && cards ? cardEnd : undefined}
+                  />
+                )}
               </VisualTurnOf>
               {latest && end}
             </motion.article>
@@ -332,6 +370,32 @@ export function SessionPages({
           {composer(paging)}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** An instruction just sent, as the turn it begins: the ticks and the list show it with the turns. */
+function sentTurn(p: PendingMessage): TranscriptTurn {
+  return { index: p.after, uuid: p.id, ts: new Date(p.at).toISOString(), prompt: p.text || p.files.join("、") };
+}
+
+/** The page of an instruction just sent, until its turn comes and takes its place. */
+function SentPage({ n, turn, message: p }: { n: number; turn: TranscriptTurn; message: PendingMessage }) {
+  return (
+    <div className="text-[length:calc(16px*var(--chat-scale,1))] leading-[1.8] text-foreground/90">
+      <div className="mb-1 flex flex-wrap items-center gap-2.5">
+        <span className="text-[13px] text-muted-foreground">
+          {n} 件目 · あなた · {clockTime(turn.ts)}
+        </span>
+      </div>
+      <div className="mb-6 text-[15px] text-foreground/70">
+        {p.text && <p className="whitespace-pre-wrap">{p.text}</p>}
+        {p.files.length > 0 && <p className="text-[13px] text-muted-foreground">{p.files.join("、")}</p>}
+      </div>
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
+        {p.state === "sending" ? "送っています…" : isShellInput(p.text) ? "実行中…" : "作業を始めています…"}
+      </p>
     </div>
   );
 }
