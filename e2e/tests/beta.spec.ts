@@ -2,6 +2,8 @@
 // 「Beta 機能」, whose screen lists the features under 「機能」 (and says when there are none), each card turning one On or
 // Off for every browser; a feature whose parts are missing says which; on Stable none of it shows, and back on Beta the
 // On/Off chosen before holds. With the Go gasho-hub that has them (4rtofl/Gasho.Hub#118: the snapshot tells beta).
+// With the Beta feature beta-screen-columns (4rtofl/Gasho.Epic#659) the screen is a list beside the detail of the one
+// picked, or, on a phone, the list and then the detail.
 //
 // gasho-hub gives users no feature made for the tests, and refuses beta.set for an id not on its list. So the test
 // makes its own features (BetaTrial): it puts them, in place of the list of gasho-hub, into what each page is told
@@ -234,5 +236,53 @@ test("Stable チャネルにすると「Beta 機能」と機能が消え、Beta 
     channel("beta");
     await expectBetaInSidebar(page, true);
     await expect(theSwitch(page)).not.toBeChecked();
+  });
+});
+
+const COLUMNS: TrialFeature = { id: "beta-screen-columns", name: "一覧と詳細に分けた Beta 機能の画面", default: true };
+
+test("beta-screen-columns では機能が 1 行ずつ並び、行を押すと詳細が出て、スイッチと既定に戻すが効き、スマホでは一覧に戻れ、横にはみ出さない", async ({ page }) => {
+  const old: TrialFeature = { id: "e2e-old", name: "E2E の古い機能", default: true, missing: [{ part: "web", need: "1.43.0", reason: "version", have: "1.42.0" }] };
+  const b = await new BetaTrial([COLUMNS, SAMPLE, old]).open(page);
+  await needsBeta(b);
+  const main = page.getByRole("main");
+  const list = main.getByRole("list", { name: "機能" });
+  const fits = () => main.evaluate((el) => el.scrollWidth <= el.clientWidth);
+
+  await test.step("1 行ずつ並び、部品が足りない機能だけに印が付く", async () => {
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expect(list.getByRole("img", { name: "部品が足りない" })).toHaveCount(1);
+    await expect(list).not.toContainText("有効");
+    expect(await fits()).toBe(true);
+  });
+
+  const detail = main.getByRole("region", { name: SAMPLE.name });
+  await test.step("行を押すと詳細が出て、詳細のスイッチで Off にし、既定に戻すと On に戻る", async () => {
+    await list.getByRole("button", { name: SAMPLE.name, exact: true }).click();
+    await expect(page).toHaveURL(/#\/beta\/e2e-sample$/);
+    await expect(detail).toContainText("有効");
+    await expect(detail).toContainText(`${SAMPLE.name}の説明です。`);
+    expect(await fits()).toBe(true);
+    await detail.getByRole("switch", { name: `${SAMPLE.name} を On にする` }).click();
+    await expect(detail.getByRole("switch")).not.toBeChecked();
+    await detail.getByRole("button", { name: "既定（On）に戻す" }).click();
+    await expect(detail.getByRole("button", { name: "既定（On）に戻す" })).toBeHidden();
+    await expect(detail.getByRole("switch")).toBeChecked();
+  });
+
+  if (onPhone(page)) {
+    await test.step("スマホでは「Beta 機能」で一覧に戻る", async () => {
+      await main.getByRole("button", { name: "Beta 機能" }).click();
+      await expect(page).toHaveURL(/#\/beta$/);
+      await expect(list).toBeVisible();
+    });
+    return;
+  }
+  await test.step("行のスイッチで変えると、その機能の詳細が出る", async () => {
+    await list.getByRole("switch", { name: `${old.name} を On にする` }).click();
+    await expect(page).toHaveURL(/#\/beta\/e2e-old$/);
+    const lacking = main.getByRole("region", { name: old.name });
+    await expect(lacking).toContainText("Off");
+    await expect(lacking.getByRole("list", { name: "足りない部品" })).toHaveText("gasho-web の更新が要ります（1.43.0 以上。今は 1.42.0）。");
   });
 });

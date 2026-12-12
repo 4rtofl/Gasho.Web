@@ -81,8 +81,11 @@ export type Route =
   | { name: "settings"; plugin?: string; category?: string }
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
-  /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
-  | { name: "beta" }
+  /**
+   * The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. `feature`: the one whose detail
+   * is shown, on the screen of the Beta feature beta-screen-columns (#/beta/<feature>).
+   */
+  | { name: "beta"; feature?: string }
   /** The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. */
   | { name: "automations" }
   /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
@@ -109,6 +112,8 @@ export function parseHash(hash: string): Route {
   if (category?.[1]) return { name: "settings", category: category[1] };
   if (hash === "#/plugins") return { name: "plugins" };
   if (hash === "#/beta") return { name: "beta" };
+  const feature = hash.match(/^#\/beta\/([a-z][a-z0-9-]*)$/);
+  if (feature?.[1]) return { name: "beta", feature: feature[1] };
   if (hash === "#/automations") return { name: "automations" };
   if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
@@ -193,7 +198,7 @@ export function hrefOf(r: Route): string {
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
-  if (r.name === "beta") return "#/beta";
+  if (r.name === "beta") return r.feature ? `#/beta/${r.feature}` : "#/beta";
   if (r.name === "automations") return "#/automations";
   if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {

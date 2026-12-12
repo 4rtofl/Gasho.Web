@@ -13,6 +13,7 @@ test("routes survive a round trip through the URL, including a session's panel a
     { name: "settings", category: "claude" },
     { name: "accounts" },
     { name: "beta" },
+    { name: "beta", feature: "session-paging" },
     { name: "automations" },
     { name: "session", machine: "m1", sessionId: "s/1" },
     { name: "session", machine: "m1", sessionId: "s1", panel: { kind: "graph" } },
@@ -25,6 +26,7 @@ test("routes survive a round trip through the URL, including a session's panel a
   assert.deepEqual(parseHash("#/s/m/s/wiki"), { name: "home" });
   assert.deepEqual(parseHash("#/settings/p/Bad_ID"), { name: "home" });
   assert.deepEqual(parseHash("#/settings/Bad"), { name: "home" });
+  assert.deepEqual(parseHash("#/beta/Bad"), { name: "home" });
 });
 
 test("plugins' pages, panels and worktree screens keep their params in the query, sorted, and a bad plugin id goes home", () => {
