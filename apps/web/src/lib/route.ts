@@ -81,8 +81,11 @@ export type Route =
   | { name: "settings"; plugin?: string; category?: string }
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
-  /** The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. */
-  | { name: "beta" }
+  /**
+   * The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. `feature`: the one whose detail
+   * is shown, on the screen of the Beta feature beta-screen-columns (#/beta/<feature>).
+   */
+  | { name: "beta"; feature?: string }
   /** The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. */
   | { name: "automations" }
   /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
@@ -109,6 +112,8 @@ export function parseHash(hash: string): Route {
   if (category?.[1]) return { name: "settings", category: category[1] };
   if (hash === "#/plugins") return { name: "plugins" };
   if (hash === "#/beta") return { name: "beta" };
+  const feature = hash.match(/^#\/beta\/([a-z][a-z0-9-]*)$/);
+  if (feature?.[1]) return { name: "beta", feature: feature[1] };
   if (hash === "#/automations") return { name: "automations" };
   if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
@@ -193,7 +198,7 @@ export function hrefOf(r: Route): string {
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
-  if (r.name === "beta") return "#/beta";
+  if (r.name === "beta") return r.feature ? `#/beta/${r.feature}` : "#/beta";
   if (r.name === "automations") return "#/automations";
   if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {
@@ -221,9 +226,13 @@ export function hrefOf(r: Route): string {
   return `${base}/graph${r.panel.repo ? `/${encodeURIComponent(r.panel.repo)}` : ""}`;
 }
 
-/** The page `r` shows, apart from the panel beside it and the section scrolled to: another page starts at its top. */
+/**
+ * The page `r` shows, apart from the panel beside it, the section scrolled to and the Beta feature whose detail is shown
+ * beside the list: another page starts at its top.
+ */
 export function pageOf(r: Route): string {
   if (r.name === "devices") return hrefOf({ name: "devices" });
+  if (r.name === "beta") return hrefOf({ name: "beta" });
   if (r.name === "plugin") return hrefOf({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });
   if (r.name === "session") return hrefOf({ name: "session", machine: r.machine, sessionId: r.sessionId });
   return hrefOf(r);

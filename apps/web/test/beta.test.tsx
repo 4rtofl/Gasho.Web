@@ -1,11 +1,12 @@
-// The Beta features (4rtofl/Gasho.Epic#262): what the page says of itself, the 「Beta 機能」 screen, the sidebar's item
-// on the Beta channel only, and useBetaFeature.
+// The Beta features (4rtofl/Gasho.Epic#262): what the page says of itself, the 「Beta 機能」 screen (its cards, and its
+// list and detail of beta-screen-columns, 4rtofl/Gasho.Epic#659), the sidebar's item on the Beta channel only, and
+// useBetaFeature.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BetaFeature, BetaInfo } from "@gasho/protocol";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { BETA_FEATURES, issueUrl, missingText } from "@/lib/beta";
+import { BETA_FEATURES, BETA_SCREEN_COLUMNS, findFeatures, issueUrl, missingText } from "@/lib/beta";
 import { useBetaFeature } from "@/lib/store";
 import { BetaView } from "@/views/beta";
 import { connectHub } from "./hub";
@@ -134,4 +135,152 @@ test("the words for a missing part and the links of Issues", () => {
   expect(missingText({ part: "daemon", need: "1.30.0", reason: "version", machine: "m1" })).toBe("m1 の gasho-daemon の更新が要ります（1.30.0 以上。版が分かりません）。");
   expect(issueUrl("4rtofl/Gasho.Epic#262")).toBe("https://github.com/4rtofl/Gasho.Epic/issues/262");
   expect(issueUrl("not an issue")).toBeUndefined();
+});
+
+// ---- the list and the detail (beta-screen-columns) ----
+
+const columns = sample({ id: BETA_SCREEN_COLUMNS, name: "一覧と詳細に分けた Beta 機能の画面", epic: "4rtofl/Gasho.Epic#659", requires: { web: "1.80.0" } });
+const later = sample({ id: "later", name: "後の機能", status: "iterate", judge: "4rtofl/Gasho.Epic#700", on: false, chosen: true, enabled: false });
+const lacking = sample({
+  id: "lacking",
+  name: "部品の要る機能",
+  enabled: false,
+  requires: { web: "1.43.0", daemon: "1.30.0" },
+  missing: [{ part: "daemon", need: "1.30.0", reason: "version", have: "1.29.1", machine: "m1", name: "mac" }],
+});
+const phone = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+const list = () => screen.getByRole("list", { name: "機能" });
+/** A row's button, whose name may begin with its mark (部品が足りない) and end with 改善中. */
+const row = (name: string) => within(list()).getByRole("button", { name: new RegExp(name) });
+const detail = (name: string) => screen.getByRole("region", { name });
+
+test("with beta-screen-columns a row each, marked only when improved or lacking a part, beside the detail of the first", async () => {
+  location.hash = "#/beta";
+  await connectHub({ beta: info([columns, sample(), later, lacking]) });
+  render(<BetaView />);
+  expect(within(list()).getAllByRole("listitem")).toHaveLength(4);
+  expect(list().textContent).not.toContain("試用中");
+  expect(list().textContent).not.toContain("有効");
+  expect(within(list()).getAllByText("改善中")).toHaveLength(1);
+  expect(within(row("部品の要る機能")).getByRole("img", { name: "部品が足りない" })).toBeTruthy();
+  expect(within(list()).getAllByRole("img", { name: "部品が足りない" })).toHaveLength(1);
+  expect(screen.getByText("4 件のうち 2 件が有効")).toBeTruthy();
+  expect(row("一覧と詳細に分けた Beta 機能の画面").getAttribute("aria-current")).toBe("true");
+  expect(detail("一覧と詳細に分けた Beta 機能の画面")).toBeTruthy();
+  expect(screen.queryByRole("listitem", { name: "試験の機能" })).toBeNull();
+
+  await userEvent.setup().click(row("試験の機能"));
+  expect(location.hash).toBe("#/beta/sample");
+  const shown = detail("試験の機能");
+  expect(row("試験の機能").getAttribute("aria-current")).toBe("true");
+  expect(shown.textContent).toContain("有効");
+  expect(shown.textContent).toContain("試験のための機能です。");
+  expect(within(shown).getByText("ID").closest("dl")?.textContent).toBe("IDsample要る部品gasho-web 1.43.0 以上既定On元の Issue4rtofl/Gasho.Epic#262判定の Issueまだありません");
+  expect(within(shown).getByRole("link", { name: "4rtofl/Gasho.Epic#262" }).getAttribute("href")).toBe("https://github.com/4rtofl/Gasho.Epic/issues/262");
+  expect(within(shown).queryByRole("button", { name: /既定/ })).toBeNull();
+
+  await userEvent.setup().click(row("部品の要る機能"));
+  const lack = detail("部品の要る機能");
+  expect(lack.textContent).toContain("部品が足りないので、有効になっていません");
+  expect(within(lack).getByRole("list", { name: "足りない部品" }).textContent).toBe("mac の gasho-daemon の更新が要ります（1.30.0 以上。今は 1.29.1）。");
+
+  await userEvent.setup().click(row("後の機能"));
+  const improved = detail("後の機能");
+  expect(improved.textContent).toContain("Off");
+  expect(improved.textContent).toContain("改善中");
+  expect(within(improved).getByRole("link", { name: "4rtofl/Gasho.Epic#700" }).getAttribute("href")).toBe("https://github.com/4rtofl/Gasho.Epic/issues/700");
+});
+
+test("a row's switch and the detail's change the feature with beta.set, 既定に戻す sends null, and what could not change shows under its state", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/beta/sample";
+  const hub = await connectHub({ beta: info([columns, sample(), later]) });
+  render(<BetaView />);
+  await user.click(within(detail("試験の機能")).getByRole("switch", { name: "試験の機能 を On にする" }));
+  expect(hub.sent.at(-1)).toMatchObject({ type: "beta.set", id: "sample", on: false });
+  await hub.answer({ ok: false, error: "この Beta 機能は、この Gasho サーバーの一覧にありません。" });
+  expect(within(detail("試験の機能")).getByRole("alert").textContent).toBe("この Beta 機能は、この Gasho サーバーの一覧にありません。");
+
+  // Another row's switch shows that feature's detail, where what it answers goes.
+  await user.click(within(list()).getByRole("switch", { name: "後の機能 を On にする" }));
+  expect(hub.sent.at(-1)).toMatchObject({ type: "beta.set", id: "later", on: true });
+  expect(location.hash).toBe("#/beta/later");
+  await hub.answer({ ok: true });
+  await hub.say({ type: "beta", beta: info([columns, sample(), { ...later, on: true, enabled: true }]) });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(within(detail("後の機能")).getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(within(list()).getByRole("switch", { name: "後の機能 を On にする" }).getAttribute("aria-checked")).toBe("true");
+
+  await user.click(within(detail("後の機能")).getByRole("button", { name: "既定（On）に戻す" }));
+  expect(hub.sent.at(-1)).toMatchObject({ type: "beta.set", id: "later", on: null });
+});
+
+test("the search finds features by name or id, and takes the detail away with the feature it leaves out", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/beta/sample";
+  await connectHub({ beta: info([columns, sample(), later, lacking]) });
+  render(<BetaView />);
+  const search = screen.getByRole("searchbox", { name: "名前や ID で探す" });
+  await user.type(search, "LACK");
+  expect(within(list()).getAllByRole("listitem")).toHaveLength(1);
+  expect(row("部品の要る機能")).toBeTruthy();
+  expect(screen.queryByRole("region")).toBeNull();
+  await user.clear(search);
+  await user.type(search, "後の");
+  expect(within(list()).getAllByRole("listitem")).toHaveLength(1);
+  await user.type(search, "zzz");
+  expect(screen.getByText("当てはまる機能はありません。")).toBeTruthy();
+  await user.clear(search);
+  expect(detail("試験の機能")).toBeTruthy();
+  expect(findFeatures([sample(), lacking], " Sample ")).toEqual([sample()]);
+});
+
+test("while the Gasho server is not connected, the switches and 既定に戻す cannot be pressed", async () => {
+  location.hash = "#/beta/later";
+  const hub = await connectHub({ beta: info([columns, later]) });
+  render(<BetaView />);
+  hub.drop();
+  for (const s of screen.getAllByRole("switch")) expect((s as HTMLButtonElement).disabled).toBe(true);
+  expect((within(detail("後の機能")).getByRole("button", { name: "既定（On）に戻す" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("on a phone the list comes first, a row opens its detail and 「Beta 機能」 goes back, and a row says what could not change", async () => {
+  phone();
+  const user = userEvent.setup();
+  location.hash = "#/beta";
+  const hub = await connectHub({ beta: info([columns, sample(), later]) });
+  // The page scrolls in `main`, which App keeps where it is between the list and a detail (pageOf).
+  const main = document.body.appendChild(document.createElement("main"));
+  render(<BetaView />, { container: main });
+  expect(screen.queryByRole("region")).toBeNull();
+  expect(row("試験の機能").getAttribute("aria-current")).toBeNull();
+
+  main.scrollTop = 300;
+  await user.click(row("試験の機能"));
+  expect(location.hash).toBe("#/beta/sample");
+  expect(detail("試験の機能")).toBeTruthy();
+  expect(main.scrollTop).toBe(0);
+  expect(screen.queryByRole("list", { name: "機能" })).toBeNull();
+  expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  main.scrollTop = 300;
+  await user.click(screen.getByRole("button", { name: "Beta 機能" }));
+  expect(location.hash).toBe("#/beta");
+  expect(main.scrollTop).toBe(0);
+
+  await user.click(within(list()).getByRole("switch", { name: "後の機能 を On にする" }));
+  expect(location.hash).toBe("#/beta");
+  await hub.answer({ ok: false, error: "変えられませんでした。" });
+  expect(row("後の機能").textContent).toContain("変えられませんでした。");
+});
+
+test("the list shows its shape while the page does not know the features, and the cards are back with beta-screen-columns Off", async () => {
+  location.hash = "#/beta";
+  render(<BetaView />);
+  expect(screen.getByRole("status", { name: "読み込み中" })).toBeTruthy();
+  const hub = await connectHub({ beta: info([columns, sample()]) });
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(list()).toBeTruthy();
+  await hub.say({ type: "beta", beta: info([{ ...columns, on: false, chosen: true, enabled: false }, sample()]) });
+  expect(screen.getByRole("listitem", { name: "試験の機能" })).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "機能" })).toBeNull();
 });

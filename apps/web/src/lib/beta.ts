@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers", "beta-screen-columns"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -82,6 +82,12 @@ export const REPLY_VISUALS = "reply-visuals";
  */
 export const JUST_CHAT_PICKERS = "just-chat-pickers";
 
+/**
+ * The 「Beta 機能」 screen as a list of the features, a row each with its switch, beside the detail of the one picked
+ * (4rtofl/Gasho.Epic#659, views/beta-columns.tsx).
+ */
+export const BETA_SCREEN_COLUMNS = "beta-screen-columns";
+
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
 
@@ -111,6 +117,12 @@ export function missingText(m: BetaMissing): string {
     case "offline":
       return `${part}（${m.need} 以上）がつながっていません。`;
   }
+}
+
+/** The features whose name or id holds what is searched for, case ignored; all of them while nothing is. */
+export function findFeatures(features: readonly BetaFeature[], query: string): BetaFeature[] {
+  const q = query.trim().toLowerCase();
+  return q ? features.filter((f) => f.name.toLowerCase().includes(q) || f.id.includes(q)) : [...features];
 }
 
 /** The URL of an Issue named as "owner/repo#123"; undefined when it is not one. */

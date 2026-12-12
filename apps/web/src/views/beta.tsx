@@ -1,14 +1,17 @@
 // The 「Beta 機能」 screen (4rtofl/Gasho.Epic#262, #307), opened from the sidebar on the Beta channel: a card for each Beta
 // feature (what it is, its state, a switch to turn it On or Off for every device, the parts it needs and those that are
 // not there, its Issues). The Gasho server keeps the list and the On/Off, and decides whether each is enabled
-// (docs/beta-features.md of 4rtofl/Gasho.Hub). The features whose trial is over (concluded) are not shown.
+// (docs/beta-features.md of 4rtofl/Gasho.Hub). The features whose trial is over (concluded) are not shown. With the
+// Beta feature beta-screen-columns, the screen is a list beside the detail of the one picked (views/beta-columns.tsx);
+// so it is too while the page does not know the features yet, to show their shape.
 import { FlaskConical, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { BetaFeature } from "@gasho/protocol";
 import { Switch } from "@/components/ui/switch";
-import { issueUrl, missingText, requiresText, STATUS_NAMES } from "@/lib/beta";
-import { setBetaFeature, useAppSelector } from "@/lib/store";
+import { BETA_SCREEN_COLUMNS, issueUrl, missingText, requiresText, STATUS_NAMES } from "@/lib/beta";
+import { setBetaFeature, useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { BetaColumnsView } from "@/views/beta-columns";
 
 const CARD = "space-y-2 rounded-2xl border border-border bg-surface/40 p-4 break-words";
 const NOTE = "rounded-2xl border border-border bg-surface/40 p-4 text-sm text-muted-foreground";
@@ -17,13 +20,17 @@ const BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-border
 const LINK = "underline underline-offset-2 hover:text-foreground";
 
 export function BetaView() {
-  const { beta, synced, connected } = useAppSelector((s) => ({ beta: s.beta, synced: s.synced, connected: s.connected }));
+  const synced = useAppSelector((s) => s.synced);
+  const columns = useBetaFeature(BETA_SCREEN_COLUMNS);
+  return !synced || columns ? <BetaColumnsView /> : <BetaCardsView />;
+}
+
+function BetaCardsView() {
+  const { beta, connected } = useAppSelector((s) => ({ beta: s.beta, connected: s.connected }));
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 md:p-6">
       <h1 className="text-xl font-semibold tracking-tight">Beta 機能</h1>
-      {!synced ? (
-        <p className={NOTE}>読み込み中…</p>
-      ) : !beta ? (
+      {!beta ? (
         <p className={NOTE}>この Gasho サーバーは、Beta 機能に対応していません。Gasho サーバーを更新してください。</p>
       ) : beta.channel !== "beta" ? (
         <p className={NOTE}>Stable チャネルでは、Beta 機能はすべて Off です。</p>
