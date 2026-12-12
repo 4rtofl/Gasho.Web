@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -73,6 +74,27 @@ func TestTheScreenIsToldWhereTheGashoServerIsAndTheVersion(t *testing.T) {
 	}
 	if w := do(h, "POST", ConfigPath, "gasho.local:7740"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: %d", w.Code)
+	}
+}
+
+func TestTheScreenIsToldItRunsOnAStagingOnlyWithGashoStaging(t *testing.T) {
+	read := func(cfg config.Config) map[string]any {
+		t.Helper()
+		var v map[string]any
+		w := do(handler(cfg), "GET", ConfigPath, "gasho.local:7740")
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+			t.Fatalf("%q: %v", w.Body.String(), err)
+		}
+		return v
+	}
+	if v := read(config.Config{WebDist: webDist(t)}); v["staging"] != nil {
+		t.Errorf("not a staging: %v", v)
+	}
+	if v := read(config.Config{WebDist: webDist(t), Staging: true, StagingPR: "204"}); fmt.Sprint(v["staging"]) != "map[pr:204]" {
+		t.Errorf("staging: %v", v)
+	}
+	if v := read(config.Config{WebDist: webDist(t), Staging: true}); fmt.Sprint(v["staging"]) != "map[]" {
+		t.Errorf("staging without its number: %v", v)
 	}
 }
 

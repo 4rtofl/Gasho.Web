@@ -14,8 +14,11 @@ import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-
 import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
 import { AIAgentActivity, type AgentActivityItemData, type ActivityStatus as StepStatus } from "@/components/ui/ai-agent-activity";
 import { ReplyImage } from "@/components/reply-image";
+import { PAST_TURN, VisualTurn } from "@/components/reply-visuals/env";
+import { ReplyVisuals, useVisualTurn, VisualTurnOf } from "@/components/reply-visuals/turn";
 import { AIResponse, AIResponseActions, AIResponseHeader, InlineImage, MarkdownBlocks } from "@/components/ui/ai-response";
 import { type NavSectionItem, ScrollProgressNav } from "@/components/ui/scroll-progress-nav";
+import { SmoothAccordionItem } from "@/components/ui/smooth-accordion";
 import { ANSWER_ATTR, useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { clockTime } from "@/lib/format";
@@ -26,6 +29,7 @@ import {
   activityBody,
   entriesOf,
   lastSaid,
+  firstPlainLine,
   saidAfterCalls,
   pageSteps,
   promptText,
@@ -317,13 +321,15 @@ function BlockView({ block, markdown = false }: { block: TranscriptBlock; markdo
     case "text":
       return markdown === "claude" ? (
         <div {...{ [ANSWER_ATTR]: "" }}>
-          {inCard ? (
-            <InlineImage.Provider value={ReplyImage}>
-              <MarkdownBlocks text={block.text} />
-            </InlineImage.Provider>
-          ) : (
-            <MarkdownText text={block.text} claude />
-          )}
+          <ReplyVisuals>
+            {inCard ? (
+              <InlineImage.Provider value={ReplyImage}>
+                <MarkdownBlocks text={block.text} />
+              </InlineImage.Provider>
+            ) : (
+              <MarkdownText text={block.text} claude />
+            )}
+          </ReplyVisuals>
         </div>
       ) : (
         <UserText text={block.text} markdown={markdown === "user"} />
@@ -570,15 +576,19 @@ const Row = memo(
   (prev, next) => sameItem(prev.item, next.item),
 );
 
-/** The rows of the conversation. */
-const Rows = memo(function Rows({ items }: { items: TranscriptItem[] }) {
-  return (
-    <>
-      {items.map((item) => (
-        <Row key={item.key} item={item} />
-      ))}
-    </>
-  );
+/**
+ * The rows of the conversation. `liveFrom`: where the latest turn starts, when the rows are not in turns' cards: its
+ * replies are being written while `generating`, and their figures (reply-visuals) come in with motion once it has been
+ * seen at its work. The other turns' are drawn as they are.
+ */
+const Rows = memo(function Rows({ items, liveFrom, generating = false }: { items: TranscriptItem[]; liveFrom?: number; generating?: boolean }) {
+  const live = useVisualTurn(generating);
+  if (liveFrom === undefined) return items.map((item) => <Row key={item.key} item={item} />);
+  return items.map((item, i) => (
+    <VisualTurn.Provider key={item.key} value={i >= liveFrom ? live : PAST_TURN}>
+      <Row item={item} />
+    </VisualTurn.Provider>
+  ));
 });
 
 function RowView({ item }: { item: TranscriptItem }) {
@@ -710,8 +720,11 @@ function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; 
   const shown = useMemo(() => workingSteps(steps), [steps]);
   const activities = useMemo(() => shown.map((s) => activityOf(s, results)), [shown, results]);
   const said = awaiting ? undefined : lastSaid(shown);
-  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read.
+  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read. Folded at
+  // first, under its first line, so that what it waits for and the activity stay in sight; open or folded for the turn.
   const told = useMemo(() => (awaiting ? saidAfterCalls(shown).join("\n\n") : ""), [awaiting, shown]);
+  const toldTitle = useMemo(() => firstPlainLine(told), [told]);
+  const [toldOpen, setToldOpen] = useState(false);
   return (
     <section aria-label="作業中" data-working-activity="" className="flex flex-col gap-3">
       {(awaiting || said) && (
@@ -732,8 +745,20 @@ function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; 
                   <dd className="min-w-0 break-words text-foreground">{awaiting.then}</dd>
                 </dl>
                 {told && (
-                  <div data-awaiting-said="" {...{ [ANSWER_ATTR]: "" }} className="mt-2 border-t border-border/60 pt-2">
-                    <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
+                  <div data-awaiting-said="" className="mt-2 border-t border-border/60 pt-1.5">
+                    <SmoothAccordionItem
+                      bare
+                      title={toldTitle || "書いた文"}
+                      open={toldOpen}
+                      onOpenChange={setToldOpen}
+                      titleClassName="text-[length:calc(14px*var(--chat-scale,1))] font-normal leading-relaxed"
+                    >
+                      <div {...{ [ANSWER_ATTR]: "" }}>
+                        <ReplyVisuals>
+                          <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
+                        </ReplyVisuals>
+                      </div>
+                    </SmoothAccordionItem>
                   </div>
                 )}
               </>
@@ -899,16 +924,18 @@ export function PageReplyCard({
   const copyText = useCallback(() => replyMarkdown(entries), [entries]);
   return (
     <ToolResults.Provider value={toolResults}>
-      {working ? (
-        // While Claude works, `children` is what it waits on (a permission); once it is over, its answer, not shown.
-        <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} end={end}>
-          {generating && children}
-        </WorkingTurn>
-      ) : (
-        <ReplyCard cards={cards} status={status} latest={latest} statusLabel={statusLabel} timestamp={timestamp} heading={heading} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-          {children}
-        </ReplyCard>
-      )}
+      <VisualTurnOf generating={generating}>
+        {working ? (
+          // While Claude works, `children` is what it waits on (a permission); once it is over, its answer, not shown.
+          <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} end={end}>
+            {generating && children}
+          </WorkingTurn>
+        ) : (
+          <ReplyCard cards={cards} status={status} latest={latest} statusLabel={statusLabel} timestamp={timestamp} heading={heading} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+            {children}
+          </ReplyCard>
+        )}
+      </VisualTurnOf>
     </ToolResults.Provider>
   );
 }
@@ -934,15 +961,17 @@ const TurnCard = memo(
     const prompt = latest && status !== "generating" ? promptText(turn.prompt) : undefined;
     return (
       <ErrorBoundary fallback={() => <RowError />}>
-        {working ? (
-          <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} end={end}>
-            {body.length > 0 && <Rows items={body} />}
-          </WorkingTurn>
-        ) : (
-          <ReplyCard cards={cards} status={status} latest={latest} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-            {body.length > 0 && <Rows items={body} />}
-          </ReplyCard>
-        )}
+        <VisualTurnOf generating={status === "generating"}>
+          {working ? (
+            <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} end={end}>
+              {body.length > 0 && <Rows items={body} />}
+            </WorkingTurn>
+          ) : (
+            <ReplyCard cards={cards} status={status} latest={latest} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+              {body.length > 0 && <Rows items={body} />}
+            </ReplyCard>
+          )}
+        </VisualTurnOf>
       </ErrorBoundary>
     );
   },
@@ -1177,6 +1206,8 @@ export function Transcript({
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
   // With the cards, the rows in turns; the plugins' parts of the latest card go in it when there is one.
   const segments = useMemo(() => (cards ? replySegments(items) : undefined), [cards, items]);
+  // Without the cards, where the latest turn starts: at the last message the person sent.
+  const latestTurnFrom = useMemo(() => items.findLastIndex((item) => sentEntry(item) !== undefined) + 1, [items]);
   const cardInLatest = segments !== undefined && latestCardShown(segments, working);
   const [textSize] = useChatTextSize();
   // The messages sent, newest first.
@@ -1482,7 +1513,7 @@ export function Transcript({
           ) : (
             <SentFilesSource.Provider value={source}>
               <ToolResults.Provider value={toolResults}>
-                {cards && segments ? <TurnRows segments={segments} cards={cards} working={working} end={cardInLatest ? cardEnd : undefined} /> : <Rows items={items} />}
+                {cards && segments ? <TurnRows segments={segments} cards={cards} working={working} end={cardInLatest ? cardEnd : undefined} /> : <Rows items={items} liveFrom={latestTurnFrom} generating={working} />}
               </ToolResults.Provider>
             </SentFilesSource.Provider>
           )}

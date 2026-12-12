@@ -10,6 +10,23 @@ export interface WebConfig {
   hub: string;
   /** gasho-web's version. */
   version?: string;
+  /** Only on the staging of a pull request (gasho-web started with GASHO_STAGING=1). */
+  staging?: Staging;
+}
+
+/** The staging of a pull request (4rtofl/Gasho.Epic#614) this page runs on. */
+export interface Staging {
+  /** The number of its pull request (GASHO_STAGING_PR), when gasho-web was told it. */
+  pr?: string;
+}
+
+/** What /web/config.json (`data`, parsed) says of the staging: undefined when the page does not run on one. */
+export function stagingFromConfig(data: unknown): Staging | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const staging = (data as { staging?: unknown }).staging;
+  if (typeof staging !== "object" || staging === null) return undefined;
+  const pr = (staging as { pr?: unknown }).pr;
+  return typeof pr === "string" && /^\d+$/.test(pr) ? { pr } : {};
 }
 
 /**
@@ -52,6 +69,8 @@ export function crossOrigin(url: string, pageHref: string): boolean {
 let hub: string | undefined;
 /** The version of gasho-web that served this page, as its /web/config.json said. */
 let webVersion: string | undefined;
+/** The staging this page runs on, as its /web/config.json said. */
+let staging: Staging | undefined;
 let loading: Promise<void> | undefined;
 
 /**
@@ -67,6 +86,7 @@ export function loadHubConfig(): Promise<void> {
       hub = hubFromConfig(data);
       const v = hub ? (data as { version?: unknown }).version : undefined;
       if (typeof v === "string" && v) webVersion = v;
+      staging = stagingFromConfig(data);
     } catch {
       // not there (gasho-hub answers with the page), or not read: gasho-hub is where the page came from
     }
@@ -92,4 +112,12 @@ export function hubOrigin(): string {
 /** The version of gasho-web that served this page (undefined: gasho-hub served it, or it did not say). */
 export function pageWebVersion(): string | undefined {
   return webVersion;
+}
+
+/**
+ * The staging of a pull request this page runs on (undefined: it runs on none). There the page does not connect again by
+ * itself once the connection drops: the staging was put to rest, and a page that connected again would wake it.
+ */
+export function pageStaging(): Staging | undefined {
+  return staging;
 }

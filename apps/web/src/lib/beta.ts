@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -69,6 +69,18 @@ export const ACTIVITY_WHILE_WORKING = "activity-while-working";
  * the web, and those on the working server read from the session (4rtofl/Gasho.Epic#576, components/reply-image.tsx).
  */
 export const REPLY_IMAGES = "reply-images";
+
+/**
+ * The gasho-ui blocks of an agent's replies (```gasho-ui, JSON) drawn as figures with EasyUI's charts and cards, not as
+ * code (4rtofl/Gasho.Epic#647, components/reply-visuals).
+ */
+export const REPLY_VISUALS = "reply-visuals";
+
+/**
+ * The SDK's MessageInput with the buttons of the model and the effort level (a slider) that a plugin asks for with
+ * `pickers` (4rtofl/Gasho.Epic#649, plugin API 1.30).
+ */
+export const JUST_CHAT_PICKERS = "just-chat-pickers";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

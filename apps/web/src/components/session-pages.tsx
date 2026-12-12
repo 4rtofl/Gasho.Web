@@ -12,6 +12,7 @@ import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from 
 import type { CardKeys } from "@/components/permission-card";
 import { type MediaSource, SentFilesSource } from "@/components/sent-files";
 import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/skill-tags";
+import { VisualTurnOf } from "@/components/reply-visuals/turn";
 import { AnswerText, PageReplyCard, type ReplyCards, SentFilesView, SentText, toolSummary, TranscriptEntries, useAwaiting } from "@/components/transcript";
 import { canDo } from "@/lib/agents";
 import { promptText, replyStatus } from "@/lib/reply-turns";
@@ -322,29 +323,32 @@ export function SessionPages({
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
             >
-              {page && latest ? (
-                <SentPage n={cur + 1} turn={turn} message={page} />
-              ) : (
-                <PageView
-                  machine={machine}
-                  session={s}
-                  turns={turns!}
-                  i={cur}
-                  state={states[cur]!}
-                  entries={entries}
-                  start={turn.index}
-                  source={source}
-                  operations={operations}
-                  stepsOpen={stepsOpen}
-                  onSteps={setStepsOpen}
-                  onGo={go}
-                  tags={tags}
-                  skills={skills}
-                  cards={pageCards}
-                  latest={latest}
-                  cardEnd={latest && cards ? cardEnd : undefined}
-                />
-              )}
+              {/* The figures of its replies (reply-visuals): those of a turn seen at its work come in with motion. */}
+              <VisualTurnOf generating={states[cur] === "work" || states[cur] === "wait"}>
+                {page && latest ? (
+                  <SentPage n={cur + 1} turn={turn} message={page} />
+                ) : (
+                  <PageView
+                    machine={machine}
+                    session={s}
+                    turns={turns!}
+                    i={cur}
+                    state={states[cur]!}
+                    entries={entries}
+                    start={turn.index}
+                    source={source}
+                    operations={operations}
+                    stepsOpen={stepsOpen}
+                    onSteps={setStepsOpen}
+                    onGo={go}
+                    tags={tags}
+                    skills={skills}
+                    cards={pageCards}
+                    latest={latest}
+                    cardEnd={latest && cards ? cardEnd : undefined}
+                  />
+                )}
+              </VisualTurnOf>
               {latest && end}
             </motion.article>
           )}

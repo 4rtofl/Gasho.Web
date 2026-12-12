@@ -15,6 +15,8 @@ import React, {
   useState,
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+// Gasho: a fenced code block goes through FenceView, which draws a gasho-ui block of a reply as a figure (reply-visuals).
+import { FenceView } from "@/components/reply-visuals/fence-view";
 
 /* -------------------------------------------------------------------------- */
 /*  AIResponse — a streaming-ready AI message: markdown, code, sources, tools, */
@@ -216,7 +218,8 @@ interface ListItem {
 type Block =
   | { type: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
   | { type: "paragraph"; lines: string[] }
-  | { type: "code"; lang: string; code: string }
+  /** `open`: its closing fence is not there (yet): the text ended inside it. */
+  | { type: "code"; lang: string; code: string; open: boolean }
   | { type: "list"; ordered: boolean; start?: number; items: ListItem[] }
   | { type: "quote"; blocks: Block[] }
   | { type: "table"; headers: string[]; aligns: Align[]; rows: string[][] }
@@ -288,8 +291,9 @@ function parseLines(lines: string[]): Block[] {
         const l = lines[i++];
         code.push(l.slice(Math.min(indent, indentOf(l))));
       }
+      const open = i >= lines.length;
       i++;
-      out.push({ type: "code", lang: fence[2] || "text", code: code.join("\n") });
+      out.push({ type: "code", lang: fence[2] || "text", code: code.join("\n"), open });
       continue;
     }
 
@@ -557,7 +561,7 @@ function Blocks({ blocks, tight = false, caret }: { blocks: Block[]; tight?: boo
               </p>
             );
           case "code":
-            return <CodeBlock key={key} language={b.lang} code={b.code} className="my-3" />;
+            return <FenceView key={key} language={b.lang} code={b.code} open={b.open} />;
           case "list": {
             const Tag = b.ordered ? "ol" : "ul";
             const tasks = !b.ordered && b.items.some((it) => it.checked !== undefined);

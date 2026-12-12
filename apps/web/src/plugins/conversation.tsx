@@ -10,9 +10,11 @@ import { Transcript as TranscriptView } from "@/components/transcript";
 import { PromptInput } from "@/components/ui/prompt-input";
 import { promptDraft } from "@/lib/drafts";
 import { addPending, noneWaiting, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
-import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector } from "@/lib/store";
+import { JUST_CHAT_PICKERS } from "@/lib/beta";
+import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+import { useMessagePickers } from "./message-pickers";
 import { usePluginInfo } from "./sdk";
 
 const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。`;
@@ -22,7 +24,7 @@ const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッシ�
  * once (lib/pending), and the operations log says which plugin sent it (`via`).
  */
 export async function sendFromPlugin(info: PluginInfo, input: SendInput): Promise<CallResult<SendInputResult>> {
-  const { machine, sessionId, text, model, effort, ultracode } = input;
+  const { machine, sessionId, text, model, effort, ultracode, agentModel, agentEffort } = input;
   if (!info.manifest.permissions?.includes("session.input")) return { ok: false, error: noInput(info) };
   const key = transcriptKey(machine, sessionId);
   const pending = addPending(key, { text: text.trim(), files: [], after: getAppState().transcripts[key]?.total ?? 0 });
@@ -35,6 +37,8 @@ export async function sendFromPlugin(info: PluginInfo, input: SendInput): Promis
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(ultracode !== undefined ? { ultracode } : {}),
+      ...(agentModel ? { agentModel } : {}),
+      ...(agentEffort ? { agentEffort } : {}),
       via: info.id,
     },
     // A little longer than the Gasho server waits for the working server.
@@ -99,9 +103,22 @@ export function Transcript({ machine, sessionId, footer, className }: Transcript
 /**
  * A chat box for a session (MessageInput; needs the permission "session.input"): text only, sent as useSendInput sends
  * it. While the session works, its send button stops it when the box is empty (and Esc does). What is typed is kept per
- * session, as in the session screen's chat box.
+ * session, as in the session screen's chat box. With `pickers` (plugin API 1.30) and the Beta feature just-chat-pickers,
+ * the buttons of the model and the effort level (plugins/message-pickers.tsx).
  */
-export function MessageInput({ machine, sessionId, placeholder, model, effort, onSent, className }: MessageInputProps) {
+export function MessageInput({
+  machine,
+  sessionId,
+  placeholder,
+  pickers,
+  model,
+  effort,
+  agentModel,
+  agentEffort,
+  onPicksChange,
+  onSent,
+  className,
+}: MessageInputProps) {
   const info = usePluginInfo();
   const { m, s } = useAppSelector((st) => {
     const m = st.machines.find((x) => x.id === machine);
@@ -124,6 +141,17 @@ export function MessageInput({ machine, sessionId, placeholder, model, effort, o
   const busy = s?.status === "busy";
   const status = problem ?? (offline ? "working server がオフラインです。" : s?.pendingInputs ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。` : undefined);
 
+  const pickersOn = useBetaFeature(JUST_CHAT_PICKERS) && pickers === true;
+  const picked = useMessagePickers(
+    pickersOn,
+    key,
+    m,
+    s,
+    { model, effort, agentModel, agentEffort },
+    onPicksChange,
+    problem !== undefined || offline,
+  );
+
   const stop = async () => {
     const r = await sendCommand(machine, { type: "session.interrupt", sessionId }, 70_000);
     if (!r.ok) setSaid({ text: r.error ?? "止められませんでした。", error: true });
@@ -136,7 +164,11 @@ export function MessageInput({ machine, sessionId, placeholder, model, effort, o
       <PromptInput
         onSend={async ({ text }) => {
           setSaid(undefined);
-          const r = await sendFromPlugin(info, { machine, sessionId, text, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+          // With the buttons, what they picked and the session does not use yet; without, what the plugin gave.
+          const switchTo = picked
+            ? picked.switch
+            : { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(agentModel ? { agentModel } : {}), ...(agentEffort ? { agentEffort } : {}) };
+          const r = await sendFromPlugin(info, { machine, sessionId, text, ...switchTo });
           if (!r.ok && !r.unknown) {
             setSaid({ text: r.error, error: true });
             // Back in the box, to be sent again.
@@ -144,19 +176,23 @@ export function MessageInput({ machine, sessionId, placeholder, model, effort, o
           }
           if (!r.ok) setSaid({ text: `送れたかが分かりません：${r.error}`, error: true });
           else if (r.data.warning) setSaid({ text: r.data.warning, error: false });
+          if (r.ok && r.data.unapplied?.length) picked?.unapplied(r.data.unapplied, switchTo);
           onSent?.(r);
         }}
         streaming={busy}
         onStop={() => void stop()}
         disabled={problem !== undefined || offline}
-        models={[]}
+        models={picked?.models ?? []}
+        {...(picked ? { model: picked.model, onModelChange: picked.onModelChange, modelPending: picked.modelPending, actions: picked.actions } : {})}
         draft={promptDraft(key)}
         maxLength={20_000}
         placeholder={placeholder ?? "メッセージを入力…"}
         hint={false}
       />
-      {(said || status) && (
-        <p className={cn("mt-1.5 px-3 text-xs", said?.error ? "text-red-400" : said ? "text-amber-400" : "text-muted-foreground")}>{said?.text ?? status}</p>
+      {(said || status || picked?.note) && (
+        <p className={cn("mt-1.5 px-3 text-xs", said?.error ? "text-red-400" : said ? "text-amber-400" : "text-muted-foreground")}>
+          {said?.text ?? status ?? picked?.note}
+        </p>
       )}
     </div>
   );

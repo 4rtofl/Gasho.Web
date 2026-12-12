@@ -61,7 +61,7 @@ func TestWebEnvIsFoundAndAValueSetInTheShellWins(t *testing.T) {
 }
 
 func TestDefaultsAndBadSettings(t *testing.T) {
-	for _, k := range []string{"GASHO_WEB_PORT", "GASHO_WEB_HOST", "GASHO_HUB_URL", "GASHO_ALLOW_NETS"} {
+	for _, k := range []string{"GASHO_WEB_PORT", "GASHO_WEB_HOST", "GASHO_HUB_URL", "GASHO_ALLOW_NETS", "GASHO_STAGING", "GASHO_STAGING_PR"} {
 		t.Setenv(k, "")
 		os.Unsetenv(k)
 	}
@@ -83,6 +83,34 @@ func TestDefaultsAndBadSettings(t *testing.T) {
 		if _, err := FromEnv(); err == nil {
 			t.Errorf("GASHO_HUB_URL %q was taken", bad)
 		}
+	}
+}
+
+func TestStagingIsGashoStagingOneWithTheNumberOfItsPullRequest(t *testing.T) {
+	for _, c := range []struct {
+		staging, pr string
+		on          bool
+		want        string
+	}{
+		{"1", "204", true, "204"},
+		{" 1 ", " 204 ", true, "204"},
+		{"1", "", true, ""},
+		{"1", "#204", true, ""},
+		{"1", "12345678901", true, ""},
+		{"", "204", false, ""},
+		{"0", "204", false, ""},
+		{"true", "204", false, ""},
+	} {
+		if on, pr := Staging(c.staging, c.pr); on != c.on || pr != c.want {
+			t.Errorf("Staging(%q, %q) = %v, %q", c.staging, c.pr, on, pr)
+		}
+	}
+	t.Setenv("GASHO_WEB_DIST", "/dist")
+	t.Setenv("GASHO_STAGING", "1")
+	t.Setenv("GASHO_STAGING_PR", "204")
+	cfg, err := FromEnv()
+	if err != nil || !cfg.Staging || cfg.StagingPR != "204" {
+		t.Errorf("%+v %v", cfg, err)
 	}
 }
 
