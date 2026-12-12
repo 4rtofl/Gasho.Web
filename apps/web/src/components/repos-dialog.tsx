@@ -125,7 +125,9 @@ function MachineRepos({ machine }: { machine: MachineInfo }) {
           {repos.length === 0 ? (
             <p className="text-xs text-muted-foreground">登録したリポジトリはありません。</p>
           ) : (
-            <ul className="divide-y divide-border rounded-xl border border-border">
+            // Capped so that the field below stays in view however many are registered; the cap cuts through a row, so that
+            // it shows there are more.
+            <ul className="max-h-[11.5rem] divide-y divide-border overflow-y-auto overscroll-contain rounded-xl border border-border">
               {repos.map((r) => (
                 <li key={r.path} className="flex items-center gap-3 px-3 py-2">
                   <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
