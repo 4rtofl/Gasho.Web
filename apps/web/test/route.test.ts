@@ -99,7 +99,7 @@ test("the files panel keeps a folder's or a file's path in the URL, slashes and 
   assert.deepEqual(parseHash("#/s/m/s/file/src%2Fapp.ts"), { name: "session", machine: "m", sessionId: "s", panel: { kind: "file", path: "src/app.ts" } });
 });
 
-test("a panel opened or closed, or a section scrolled to, stays on the page; another session or plugin page is another page", () => {
+test("a panel opened or closed, a section scrolled to, or a Beta feature's detail stays on the page; another session or plugin page is another page", () => {
   const session: Route = { name: "session", machine: "m", sessionId: "s" };
   assert.equal(pageOf({ ...session, panel: { kind: "files", path: "src" } }), pageOf(session));
   assert.notEqual(pageOf({ ...session, sessionId: "t" }), pageOf(session));
@@ -107,6 +107,7 @@ test("a panel opened or closed, or a section scrolled to, stays on the page; ano
   assert.equal(pageOf({ ...page, panel: { id: "card", params: { n: "1" } } }), pageOf(page));
   assert.notEqual(pageOf({ ...page, params: { repo: "b" } }), pageOf(page));
   assert.equal(pageOf({ name: "devices", section: "updates" }), pageOf({ name: "devices" }));
+  assert.equal(pageOf({ name: "beta", feature: "session-paging" }), pageOf({ name: "beta" }));
   assert.notEqual(pageOf({ name: "settings" }), pageOf({ name: "plugins" }));
   assert.notEqual(pageOf({ name: "settings", category: "notify" }), pageOf({ name: "settings", category: "display" }));
 });

@@ -7,7 +7,7 @@
 // says when the Gasho server has no Beta features, is on Stable, or lists none.
 import { motion } from "framer-motion";
 import { ChevronLeft, FlaskConical, RotateCcw, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { BetaFeature } from "@gasho/protocol";
 import { Badge } from "@/components/ui/badge";
 import { IOSSearchBar } from "@/components/ui/ios-search-bar";
@@ -47,6 +47,15 @@ export function BetaColumnsView() {
   // A feature searched out of the list takes its detail with it.
   const shown = picked && found.includes(picked) ? picked : undefined;
   const phoneDetail = !desktop && picked !== undefined;
+
+  // The list and a detail are one page (pageOf), so a row picked on a computer leaves the list where it was scrolled. On
+  // a phone they are two screens, each starting at its top.
+  const root = useRef<HTMLDivElement>(null);
+  const phoneScreen = desktop ? undefined : phoneDetail ? picked.id : "";
+  useLayoutEffect(() => {
+    const main = root.current?.closest("main");
+    if (main && phoneScreen !== undefined) main.scrollTop = 0;
+  }, [phoneScreen]);
 
   const set = async (id: string, on: boolean | null) => {
     setBusy((b) => new Set(b).add(id));
@@ -98,7 +107,7 @@ export function BetaColumnsView() {
   }
 
   return (
-    <div className={cn("mx-auto flex max-w-[1120px] flex-col gap-3.5 px-4 pb-6 md:px-6 md:pt-7 md:pb-10", phoneDetail ? "pt-1" : "pt-4")}>
+    <div ref={root} className={cn("mx-auto flex max-w-[1120px] flex-col gap-3.5 px-4 pb-6 md:px-6 md:pt-7 md:pb-10", phoneDetail ? "pt-1" : "pt-4")}>
       {!phoneDetail && (
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-semibold tracking-tight">Beta 機能</h1>

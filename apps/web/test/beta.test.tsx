@@ -249,17 +249,23 @@ test("on a phone the list comes first, a row opens its detail and 「Beta 機能
   const user = userEvent.setup();
   location.hash = "#/beta";
   const hub = await connectHub({ beta: info([columns, sample(), later]) });
-  render(<BetaView />);
+  // The page scrolls in `main`, which App keeps where it is between the list and a detail (pageOf).
+  const main = document.body.appendChild(document.createElement("main"));
+  render(<BetaView />, { container: main });
   expect(screen.queryByRole("region")).toBeNull();
   expect(row("試験の機能").getAttribute("aria-current")).toBeNull();
 
+  main.scrollTop = 300;
   await user.click(row("試験の機能"));
   expect(location.hash).toBe("#/beta/sample");
   expect(detail("試験の機能")).toBeTruthy();
+  expect(main.scrollTop).toBe(0);
   expect(screen.queryByRole("list", { name: "機能" })).toBeNull();
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  main.scrollTop = 300;
   await user.click(screen.getByRole("button", { name: "Beta 機能" }));
   expect(location.hash).toBe("#/beta");
+  expect(main.scrollTop).toBe(0);
 
   await user.click(within(list()).getByRole("switch", { name: "後の機能 を On にする" }));
   expect(location.hash).toBe("#/beta");

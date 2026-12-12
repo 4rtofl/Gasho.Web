@@ -226,9 +226,13 @@ export function hrefOf(r: Route): string {
   return `${base}/graph${r.panel.repo ? `/${encodeURIComponent(r.panel.repo)}` : ""}`;
 }
 
-/** The page `r` shows, apart from the panel beside it and the section scrolled to: another page starts at its top. */
+/**
+ * The page `r` shows, apart from the panel beside it, the section scrolled to and the Beta feature whose detail is shown
+ * beside the list: another page starts at its top.
+ */
 export function pageOf(r: Route): string {
   if (r.name === "devices") return hrefOf({ name: "devices" });
+  if (r.name === "beta") return hrefOf({ name: "beta" });
   if (r.name === "plugin") return hrefOf({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });
   if (r.name === "session") return hrefOf({ name: "session", machine: r.machine, sessionId: r.sessionId });
   return hrefOf(r);
