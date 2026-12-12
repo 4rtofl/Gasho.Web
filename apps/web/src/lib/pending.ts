@@ -3,7 +3,7 @@
 // /model), or be busy (the message then waits on the working server). Meanwhile, the conversation shows the message at
 // its end, from here, as being sent; the entry Claude Code records takes its place.
 import { useCallback, useSyncExternalStore } from "react";
-import type { TranscriptEntry } from "@gasho/protocol";
+import type { TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { isShellInput, shellCommand } from "./shell.ts";
 
 export interface PendingMessage {
@@ -24,6 +24,11 @@ export interface PendingMessage {
    * only then. It stays shown while the session works (see sessionWorking).
    */
   whileWorking?: boolean;
+  /**
+   * Sent from the pages (the Beta feature session-paging) while the session was stopped: it begins a turn, and the pages
+   * show it as the newest page until that turn comes (see sentPage).
+   */
+  page?: boolean;
   /** When the state last changed (ms, this browser's clock). */
   at: number;
 }
@@ -159,6 +164,14 @@ export function pendingShown(
   return true;
 }
 
+/**
+ * The message the pages show as the newest page (see PendingMessage.page): one not over yet, while no turn has begun
+ * after the entries the conversation had when it was sent. Once one has, the turn's own page takes its place.
+ */
+export function sentPage(list: readonly PendingMessage[], turns: readonly TranscriptTurn[]): PendingMessage | undefined {
+  return list.find((p) => p.page && p.state !== "queued" && !turns.some((t) => t.index >= p.after));
+}
+
 // ---- the messages of each session, keyed by transcriptKey(machine, sessionId) ----
 
 const lists = new Map<string, PendingMessage[]>();
@@ -185,7 +198,7 @@ function holder(key: string, id: string): string | undefined {
 }
 
 /** Shows a message just sent from here. Returns its id. */
-export function addPending(key: string, message: { text: string; files: string[]; after: number }): string {
+export function addPending(key: string, message: { text: string; files: string[]; after: number; page?: boolean }): string {
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   set(key, [...(lists.get(key) ?? []), { id, ...message, state: "sending", at: Date.now() }]);
   return id;
@@ -213,9 +226,10 @@ export function settlePending(key: string, id: string, state: "queued" | "sent",
   if (!at) return;
   const list = lists.get(at) ?? [];
   // A shell command runs, and any other message typed while the session works waits in Claude Code, as long as the
-  // session works (see sessionWorking).
-  const shell = isShellInput(list.find((p) => p.id === id)?.text ?? "");
-  const whileWorking = state === "sent" && !shell && !afterWork && working.get(at) === true;
+  // session works (see sessionWorking). One sent while it was stopped is what it works on, should it work already.
+  const message = list.find((p) => p.id === id);
+  const shell = isShellInput(message?.text ?? "");
+  const whileWorking = state === "sent" && !shell && !afterWork && !message?.page && working.get(at) === true;
   set(at, list.map((p) => (p.id === id ? { ...p, state, at: Date.now(), ...(whileWorking ? { whileWorking } : {}) } : p)));
   if (state === "sent") {
     clearTimeout(timers.get(id));

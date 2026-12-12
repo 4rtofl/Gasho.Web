@@ -42,6 +42,7 @@ import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-he
 import { useAccountPicking } from "@/lib/session-launch";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
+import { beginsTurn } from "@/lib/turns";
 import { ACTIVITY_WHILE_WORKING, AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
 import { modelLabel } from "@/lib/reply-turns";
 import {
@@ -127,7 +128,7 @@ export function SessionView({
         ? {
             model,
             speaker: AGENT_SPEAKER[agent],
-            onRegenerate: connected ? (text) => resend(machine, sessionId, key, text, totalNow.current) : undefined,
+            onRegenerate: connected ? (text, page) => resend(machine, sessionId, key, text, totalNow.current, page) : undefined,
             agent,
             activity: activityOn,
           }
@@ -340,10 +341,10 @@ export function SessionView({
 /**
  * Sends `text` to the session again, as the chat box sends a message (it shows at the end of the conversation at once,
  * see lib/pending), with the model and the like as the session has them. Resolves to why it could not be sent.
- * `entries`: how many entries the conversation has.
+ * `entries`: how many entries the conversation has. `page`: it begins a turn, shown at once as the newest page.
  */
-async function resend(machine: string, sessionId: string, key: string, text: string, entries: number): Promise<string | undefined> {
-  const pending = addPending(key, { text, files: [], after: entries });
+async function resend(machine: string, sessionId: string, key: string, text: string, entries: number, page?: boolean): Promise<string | undefined> {
+  const pending = addPending(key, { text, files: [], after: entries, page });
   let r: SentResult;
   try {
     r = await sendCommand(machine, { type: "session.input", sessionId, text }, 160_000);
@@ -693,10 +694,12 @@ function Composer({
           const switchTo = picked && picked !== current ? picked : undefined;
           const effort = pickedEffort && pickedEffort !== s.effort ? pickedEffort : undefined;
           const ultra = pickedUltracode !== undefined && pickedUltracode !== ultracode ? pickedUltracode : undefined;
-          // Shown at the end of the conversation at once: Claude Code records the message only once it is typed into
-          // the session, after switching the model (/model) and the like.
+          // Shown at the end of the conversation at once (on the pages, as the newest page when it begins a turn):
+          // Claude Code records the message only once it is typed into the session, after switching the model (/model)
+          // and the like.
           const sentAt = Date.now();
-          const pending = addPending(key, { text, files: files.map((f) => f.name), after: entries });
+          const page = paging?.newPage === true && beginsTurn(text);
+          const pending = addPending(key, { text, files: files.map((f) => f.name), after: entries, page });
           let r: SentResult;
           try {
             const encoded = await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) })));
@@ -732,7 +735,8 @@ function Composer({
             fail(r.error ?? "送れませんでした。");
           }
           settlePending(key, pending, r.queued ? "queued" : "sent");
-          paging?.onSent();
+          // Its page was shown as it was sent.
+          if (!page) paging?.onSent();
           if (r.warning) setWarning(r.warning);
           // What could not be switched stays as the session has it: drop the pick, so the control shows that again.
           // A pick changed while this was being sent is for the next message, and stays.
@@ -872,10 +876,11 @@ function WaitingInputs({
 }) {
   const [cancelling, setCancelling] = useState<string>();
   const queued = s.queuedInputs;
-  // A gasho-daemon that does not list them: the ones sent from here that wait on it, as they were sent.
+  // A gasho-daemon that does not list them: the ones sent from here that wait on it, as they were sent. One sent while
+  // Claude was stopped shows as a page while it is sent (see SessionPages).
   const rows: { key: string; text: string; files?: readonly string[]; note: string; id?: string }[] = [
     ...pending
-      .filter((p) => (p.state === "sent" && p.whileWorking) || p.state === "sending" || (p.state === "queued" && !queued))
+      .filter((p) => (p.state === "sent" && p.whileWorking) || (p.state === "sending" && !p.page) || (p.state === "queued" && !queued))
       .map((p) => ({
         key: p.id,
         text: p.text,

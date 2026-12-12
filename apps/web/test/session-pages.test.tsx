@@ -3,11 +3,14 @@
 // place of the box, answered with keys; what was sent and waits can be taken back.
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { EditorView } from "@codemirror/view";
 import type { BetaFeature, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { ATTACHMENT_THUMBNAILS, SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
 import { clockTime } from "@/lib/format";
+import { pendingOf, removePending } from "@/lib/pending";
+import { transcriptKey } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
 
 const paging: BetaFeature = {
@@ -35,6 +38,9 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  // What one test sent would be the next one's newest page.
+  const key = transcriptKey("m1", "s1");
+  for (const p of pendingOf(key)) removePending(key, p.id);
 });
 
 const said = (uuid: string, role: TranscriptEntry["role"], text: string): TranscriptEntry => ({ uuid, role, blocks: [{ type: "text", text }] });
@@ -185,6 +191,63 @@ test("what was sent and waits on the working server is listed in the box and can
   expect(screen.getByText("作業が終わったら送ります · 4 件目になります")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "取り消す" }));
   expect(hub.commands().at(-1)).toMatchObject({ type: "session.cancelInput", sessionId: "s1", inputId: "in-2" });
+});
+
+const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: "メッセージ" }))!;
+async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
+  act(() => editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: text } }));
+  await user.click(screen.getByRole("button", { name: "送信" }));
+}
+const ticks = () => screen.getAllByRole("button", { name: /^\d+ 件目: / });
+const input = (hub: Awaited<ReturnType<typeof open>>) => hub.commands().findLast((c) => c.type === "session.input");
+
+test("an instruction sent while Claude is stopped is the newest page at once; its turn takes that page's place, with no tick more", async () => {
+  const user = userEvent.setup();
+  const hub = await open();
+  await user.click(screen.getByRole("button", { name: "1 件目: README を読んだ" }));
+  await send(user, "続けて");
+  expect(input(hub)).toMatchObject({ text: "続けて" });
+  expect(screen.getByText("4 / 4")).toBeTruthy();
+  expect(ticks()).toHaveLength(4);
+  expect(screen.getByText("続けて")).toBeTruthy();
+  expect(screen.getByText("送っています…")).toBeTruthy();
+  // Not listed above the box as well.
+  expect(screen.queryByText(/送った指示/)).toBeNull();
+
+  await hub.answer({ ok: true }, input(hub));
+  expect(screen.getByText("作業を始めています…")).toBeTruthy();
+  // The entry comes before its turn: the page stays until the turn does.
+  await hub.say({ type: "transcript.append", machine: "m1", sessionId: "s1", entries: [said("p4", "user", "続けて")] });
+  expect(screen.getByText("4 / 4")).toBeTruthy();
+  await hub.say({ type: "transcript.turn", machine: "m1", sessionId: "s1", turn: { index: 7, uuid: "p4", prompt: "続けて", ts: new Date().toISOString() } });
+  expect(screen.getByText("4 / 4")).toBeTruthy();
+  expect(ticks()).toHaveLength(4);
+  expect(screen.queryByText("作業を始めています…")).toBeNull();
+  expect(screen.getByText(/^4 件目 · あなた/)).toBeTruthy();
+});
+
+test("an instruction not sent takes its page away and is back in the box; one that begins no turn, or sent while Claude works, adds no page", async () => {
+  const user = userEvent.setup();
+  const hub = await open();
+  await send(user, "続けて");
+  expect(screen.getByText("4 / 4")).toBeTruthy();
+  await hub.answer({ ok: false, error: "セッションが見つかりません" }, input(hub));
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(ticks()).toHaveLength(3);
+  expect(editor().state.doc.toString()).toBe("続けて");
+
+  // /model alone begins the next instruction's turn (gasho-daemon), not one of its own.
+  await send(user, "/model sonnet");
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(screen.getByText("送った指示 1 件")).toBeTruthy();
+  await hub.answer({ ok: true }, input(hub));
+  expect(screen.queryByText("送った指示 1 件")).toBeNull();
+
+  await hub.say({ type: "machine", machine: machine("m1", [session("s1", { name: "作業", status: "busy" })]) });
+  await send(user, "PR の本文も");
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(screen.getByText("送った指示 1 件")).toBeTruthy();
+  expect(screen.getByText("送っています…")).toBeTruthy();
 });
 
 test("a question takes Esc with its option focused: it stops without answering", async () => {
