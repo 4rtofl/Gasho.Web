@@ -8,11 +8,12 @@
 // what came out) that scroll in boxes of their own and are drawn only while the step is open; a long timeline shows its
 // latest steps (`limit`) with a button for the ones before; the boxes are smaller, to sit in a card; and the running icon
 // stops turning under prefers-reduced-motion. No accent color. With `bare` (the Beta feature activity-while-working,
-// 4rtofl/Gasho.Epic#548) it has no frame, to sit in the conversation itself, and `peek` steps show while it is closed.
+// 4rtofl/Gasho.Epic#548) it has no frame, to sit in the conversation itself; with `peek` it does not open, and shows its
+// latest `peek` steps, the ones before above them on a press (4rtofl/Gasho.Epic#655).
 
 import React, { createContext, useContext, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Check, ChevronDown, CircleAlert, Pause, RotateCw } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, Pause, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // =============================================================================
@@ -127,54 +128,66 @@ export interface AgentActivityHeaderProps {
   title?: string;
   agentName?: string;
   showControls?: boolean;
+  /** Gasho: whether its title opens and closes the timeline; without it, the header only says how it goes. */
+  toggles?: boolean;
   className?: string;
 }
 
 /** Gasho: its title opens and closes the timeline; while it is closed, it says what is running or how it went. */
-export const AgentActivityHeader: React.FC<AgentActivityHeaderProps> = ({ title = "作業の流れ", agentName, showControls = true, className }) => {
+export const AgentActivityHeader: React.FC<AgentActivityHeaderProps> = ({ title = "作業の流れ", agentName, showControls = true, toggles = true, className }) => {
   const { activities, isRunning, expandAll, collapseAll, open, setOpen, statusLabel } = useAgentActivity();
   const reduce = useReducedMotion();
   const completedCount = activities.filter((a) => a.status === "success").length;
   const errorCount = activities.filter((a) => a.status === "error").length;
 
+  const label = (
+    <>
+      <span className="truncate text-[length:calc(13px*var(--chat-scale,1))] font-medium tracking-tight text-foreground">{title}</span>
+      {agentName && <span className="truncate text-xs font-normal text-muted-foreground">— {agentName}</span>}
+      <span aria-hidden className="hidden size-1 shrink-0 rounded-full bg-border sm:inline-block" />
+      <span className="flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground tabular-nums">
+        {isRunning ? (
+          <span className="flex items-center gap-1.5 text-foreground">
+            <span className="size-1.5 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" />
+            実行中
+          </span>
+        ) : statusLabel ? (
+          <span className="flex items-center gap-1.5 text-foreground">
+            <span className="size-1.5 rounded-full bg-sky-400" />
+            {statusLabel}
+          </span>
+        ) : (
+          <span>
+            {activities.length} 件中 {completedCount} 件完了
+          </span>
+        )}
+        {errorCount > 0 && <span className="text-red-400">エラー {errorCount} 件</span>}
+      </span>
+    </>
+  );
+
   return (
     <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 select-none", open && "border-b border-border/60", className)}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground hover:text-foreground"
-      >
-        <motion.span
-          aria-hidden
-          animate={{ rotate: open ? 0 : -90 }}
-          transition={reduce ? { duration: 0 } : SPRING_PHYSICS}
-          className="shrink-0 text-muted-foreground/70"
+      {toggles ? (
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground hover:text-foreground"
         >
-          <ChevronDown className="size-3.5" />
-        </motion.span>
-        <span className="truncate text-[length:calc(13px*var(--chat-scale,1))] font-medium tracking-tight text-foreground">{title}</span>
-        {agentName && <span className="truncate text-xs font-normal text-muted-foreground">— {agentName}</span>}
-        <span aria-hidden className="hidden size-1 shrink-0 rounded-full bg-border sm:inline-block" />
-        <span className="flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground tabular-nums">
-          {isRunning ? (
-            <span className="flex items-center gap-1.5 text-foreground">
-              <span className="size-1.5 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" />
-              実行中
-            </span>
-          ) : statusLabel ? (
-            <span className="flex items-center gap-1.5 text-foreground">
-              <span className="size-1.5 rounded-full bg-sky-400" />
-              {statusLabel}
-            </span>
-          ) : (
-            <span>
-              {activities.length} 件中 {completedCount} 件完了
-            </span>
-          )}
-          {errorCount > 0 && <span className="text-red-400">エラー {errorCount} 件</span>}
-        </span>
-      </button>
+          <motion.span
+            aria-hidden
+            animate={{ rotate: open ? 0 : -90 }}
+            transition={reduce ? { duration: 0 } : SPRING_PHYSICS}
+            className="shrink-0 text-muted-foreground/70"
+          >
+            <ChevronDown className="size-3.5" />
+          </motion.span>
+          {label}
+        </button>
+      ) : (
+        <div className="flex min-h-8 min-w-0 flex-1 items-center gap-2">{label}</div>
+      )}
 
       {showControls && open && (
         <div className="ml-auto flex shrink-0 items-center gap-2.5 text-xs font-normal text-muted-foreground">
@@ -321,14 +334,14 @@ export interface AgentActivityTimelineProps {
   /** Gasho: how many of the latest steps show at first; the ones before show on a press. All of them without it. */
   limit?: number;
   /**
-   * Gasho: the timeline of a closed activity (AIAgentActivity's `peek`): only its latest `peek` steps, the ones before
-   * them in a line 「ほか N 件の作業」 that opens it.
+   * Gasho: the timeline of an activity that does not open (AIAgentActivity's `peek`): its latest `peek` steps, under a
+   * line 「ほか N 件の作業」 that puts the ones before above them and turns into 「たたむ」, which takes them away again.
    */
   peek?: number;
 }
 
 export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ className, limit, peek }) => {
-  const { activities, setOpen } = useAgentActivity();
+  const { activities } = useAgentActivity();
   const [all, setAll] = useState(false);
 
   if (activities.length === 0) {
@@ -337,19 +350,25 @@ export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ cl
 
   if (peek !== undefined) {
     const before = Math.max(0, activities.length - peek);
-    const latest = activities.slice(before);
+    // The line stays over the steps, open or not: 「たたむ」 is where 「ほか N 件の作業」 was pressed.
+    const shown = all ? activities : activities.slice(before);
     return (
       <div className={cn("space-y-1 px-3 pt-3 pb-1", className)}>
         {before > 0 && (
-          <button type="button" onClick={() => setOpen(true)} className="mb-1 flex min-h-8 items-center gap-2.5 text-left text-xs text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={() => setAll(!all)}
+            aria-expanded={all}
+            className="mb-1 flex min-h-8 items-center gap-2.5 text-left text-xs text-muted-foreground hover:text-foreground"
+          >
             <span aria-hidden className="flex w-5 shrink-0 justify-center tracking-[2px]">
-              ⋮
+              {all ? <ChevronUp className="size-3.5" /> : "⋮"}
             </span>
-            ほか {before} 件の作業
+            {all ? "たたむ" : `ほか ${before} 件の作業`}
           </button>
         )}
-        {latest.map((activity, index) => (
-          <AgentActivityItem key={activity.id} activity={activity} isLast={index === latest.length - 1} />
+        {shown.map((activity, index) => (
+          <AgentActivityItem key={activity.id} activity={activity} isLast={index === shown.length - 1} />
         ))}
       </div>
     );
@@ -387,7 +406,10 @@ export interface AIAgentActivityProps {
   onOpenChange?: (open: boolean) => void;
   /** Gasho: see AgentActivityTimeline. */
   limit?: number;
-  /** Gasho: how many of the latest steps show while it is closed (none without it); see AgentActivityTimeline. */
+  /**
+   * Gasho: how many of the latest steps show, in an activity that does not open (its header only says how it goes, and
+   * open, defaultOpen and onOpenChange do nothing); see AgentActivityTimeline.
+   */
   peek?: number;
   /** Gasho: no frame and no padding at its sides, to sit in the conversation itself. */
   bare?: boolean;
@@ -415,7 +437,7 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
 }) => {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(defaultExpandedIds));
   const [openOwn, setOpenOwn] = useState(defaultOpen);
-  const open = openProp ?? openOwn;
+  const open = peek === undefined && (openProp ?? openOwn);
   const reduce = useReducedMotion();
 
   const toggleExpand = (id: string) => {
@@ -463,21 +485,24 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
       >
         {children || (
           <>
-            <AgentActivityHeader title={title} agentName={agentName} className={cn(bare && "border-b-0 px-0")} />
-            {!open && peek !== undefined && <AgentActivityTimeline peek={peek} className={cn("pt-1", bare && "px-0")} />}
-            <AnimatePresence initial={false}>
-              {open && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={reduce ? { duration: 0 } : SPRING_PHYSICS}
-                  className="overflow-hidden"
-                >
-                  <AgentActivityTimeline limit={limit} className={cn(bare && "px-0 pt-1")} />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <AgentActivityHeader title={title} agentName={agentName} toggles={peek === undefined} className={cn(bare && "border-b-0 px-0")} />
+            {peek !== undefined ? (
+              <AgentActivityTimeline peek={peek} className={cn("pt-1", bare && "px-0")} />
+            ) : (
+              <AnimatePresence initial={false}>
+                {open && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={reduce ? { duration: 0 } : SPRING_PHYSICS}
+                    className="overflow-hidden"
+                  >
+                    <AgentActivityTimeline limit={limit} className={cn(bare && "px-0 pt-1")} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
           </>
         )}
       </section>

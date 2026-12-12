@@ -46,7 +46,7 @@ const said = (text: string) => entry("assistant", [{ type: "text", text }]);
 const WAIT = "gasho-daemon session wait --for 'Web のリリース' --then '/cur で報告'";
 
 test.describe("作業中は Activity、完了したら AI Response", () => {
-  test("ツールを使っている間は Activity だけが出て、閉じていても実行中と 1 つ前の作業が見え、開くとすべてが見える", async ({ page, hub, context }) => {
+  test("ツールを使っている間は Activity だけが出て、実行中と 1 つ前の作業が見え、「ほか N 件の作業」でその前が出て「たたむ」で戻る", async ({ page, hub, context }) => {
     await betaFeatures(context, BOTH);
     const transcript = [
       entry("user", [{ type: "text", text: "テストを流して" }]),
@@ -62,21 +62,31 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
 
     await expect(activity).toBeVisible();
     await expect(main.getByRole("article", { name: "AI の返答" })).toHaveCount(0);
-    // The header is 「Activity」, not 「作業の流れ」, and the activity has no card around it.
-    await expect(activity.getByRole("button", { name: /Activity/ })).toHaveAttribute("aria-expanded", "false");
+    // The header is 「Activity」, not 「作業の流れ」, only says how it goes, and the activity has no card around it.
+    await expect(activity.getByText("Activity", { exact: true })).toBeVisible();
+    await expect(activity.getByRole("button", { name: /Activity/ })).toHaveCount(0);
     await expect(main.getByText("作業の流れ")).toHaveCount(0);
     // What it said last is 「いまの様子」.
     await expect(main.getByRole("region", { name: "いまの様子" })).toContainText("テストを流します。");
 
-    // Closed: the step running and the one before it; the rest in a line.
-    await expect(activity.getByText("npm test")).toBeVisible();
-    await expect(activity.getByText("テストを流します。")).toBeVisible();
-    await expect(activity.getByText("npm ci")).toHaveCount(0);
-    await activity.getByRole("button", { name: "ほか 3 件の作業" }).click();
+    // The step running and the one before it; the rest in a line. Pressing the header changes nothing.
+    const steps = activity.locator("[data-activity-status]");
+    const latest = [/テストを流します。/, /npm test/];
+    await expect(steps).toHaveText(latest);
+    await activity.getByText("Activity", { exact: true }).click();
+    await expect(steps).toHaveText(latest);
 
-    // Open: all of them.
-    for (const c of ["npm ci", "npm run typecheck", "npm run lint", "npm test"]) await expect(activity.getByText(c, { exact: true })).toBeVisible();
+    // The line puts the ones before over the latest two and turns into 「たたむ」, still over the steps.
+    const more = activity.getByRole("button", { name: "ほか 3 件の作業" });
+    await more.click();
+    const fold = activity.getByRole("button", { name: "たたむ" });
+    await expect(steps).toHaveText([/npm ci/, /npm run typecheck/, /npm run lint/, ...latest]);
+    expect((await fold.boundingBox())!.y).toBeLessThan((await steps.first().boundingBox())!.y);
     await expect(activity.getByRole("button", { name: /ほか/ })).toHaveCount(0);
+
+    await fold.click();
+    await expect(steps).toHaveText(latest);
+    await expect(more).toBeVisible();
   });
 
   test("待ちの状態が載ると、ターンが終わっても AI Response は出ず、いまの様子に待っている内容と書いた文が出て、wait の呼び出しは出ない", async ({ page, hub, context }) => {
@@ -107,16 +117,14 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(told).toHaveAttribute("aria-expanded", "true");
     await expect(note.getByText("版は 1.68.0", { exact: true })).toHaveJSProperty("tagName", "STRONG");
     await expect(note).toContainText("違う扱いにしたければ教えてください。");
-    await expect(activity.getByRole("button", { name: /Activity/ })).toHaveAttribute("aria-expanded", "false");
     await told.press("Enter");
     await expect(told).toHaveAttribute("aria-expanded", "false");
     await expect(note.getByText("版は 1.68.0", { exact: true })).toHaveCount(0);
     await told.press(" ");
     await expect(note.getByText("版は 1.68.0", { exact: true })).toBeVisible();
-    // The wait is neither a step nor counted, open or closed.
-    await expect(main.getByText(/session wait/)).toHaveCount(0);
-    await activity.getByRole("button", { name: /Activity/ }).click();
-    await expect(activity.getByText("gh pr merge --auto --squash")).toBeVisible();
+    // The wait is neither a step nor counted: the two steps before it show, with no line for more.
+    await expect(activity.locator("[data-activity-status]")).toHaveText([/gh pr merge --auto --squash/, /リリースを待ちます。/]);
+    await expect(activity.getByRole("button", { name: /ほか|たたむ/ })).toHaveCount(0);
     await expect(main.getByText(/session wait/)).toHaveCount(0);
 
     // The work in the background is in the activity, and stopped from there.

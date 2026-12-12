@@ -709,14 +709,13 @@ function TurnActivity({ steps, generating }: { steps: ReplyStep[]; generating: b
 /**
  * What the agent does in a turn while it works on it (the Beta feature activity-while-working, 4rtofl/Gasho.Epic#548),
  * in the conversation itself, with no card: 「いまの様子」 (what it waits for, or what it said last), the steps on easyui's
- * AI Agent Activity with no frame (closed, the one running and the one before it; open, all of them), and the work it
- * runs in the background, each with its stop button. Its calls of `gasho-daemon session wait` are neither shown nor
- * counted.
+ * AI Agent Activity with no frame (the one running and the one before it, the ones before above them on a press of
+ * 「ほか N 件の作業」; its header does not open it), and the work it runs in the background, each with its stop button. Its
+ * calls of `gasho-daemon session wait` are neither shown nor counted.
  */
 function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; generating: boolean; awaiting?: SessionAwaiting }) {
   const results = useContext(ToolResults);
   const live = useContext(LiveTurn);
-  const [open, setOpen] = useState(false);
   const shown = useMemo(() => workingSteps(steps), [steps]);
   const activities = useMemo(() => shown.map((s) => activityOf(s, results)), [shown, results]);
   const said = awaiting ? undefined : lastSaid(shown);
@@ -768,7 +767,7 @@ function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; 
           </div>
         </section>
       )}
-      <AIAgentActivity bare title="Activity" activities={activities} isRunning={generating} statusLabel={awaiting ? "待機中" : undefined} open={open} onOpenChange={setOpen} peek={2} />
+      <AIAgentActivity bare title="Activity" activities={activities} isRunning={generating} statusLabel={awaiting ? "待機中" : undefined} peek={2} />
       {live && (
         <BackgroundList machineId={live.machineId} connected={live.connected} sessionId={live.sessionId} tasks={live.background} title="バックグラウンドで実行中" />
       )}

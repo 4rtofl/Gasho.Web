@@ -318,3 +318,49 @@ test("while the agent waits, what it wrote is folded under its first line in 「
   await user.click(again);
   expect(again.getAttribute("aria-expanded")).toBe("false");
 });
+
+test("while the agent works, the activity's header only says how it goes, and 「ほか N 件の作業」 puts the steps before over the latest two, then 「たたむ」 takes them away", async () => {
+  const user = userEvent.setup();
+  const live: LiveTurnInfo = { machineId: "m", connected: true, sessionId: "s", background: [] };
+  const turn = (count: number) => {
+    const entries = [said("user", "テストを流して")];
+    for (let i = 0; i < count; i++) entries.push(entry("assistant", [bash(`p${i}`, `step ${i}`)]), result(`p${i}`, "ok"));
+    return entries;
+  };
+  const view = (entries: TranscriptEntry[]) => (
+    <LiveTurn.Provider value={live}>
+      <Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={{ ...cardsValue, activity: true }} working />
+    </LiveTurn.Provider>
+  );
+  const { rerender } = render(view(turn(5)));
+  const activity = screen.getByRole("region", { name: "Activity" });
+  const shown = () => steps(activity).map((s) => s.textContent?.match(/step \d/)?.[0]);
+
+  // The header is no button and has no ▸; pressing it changes nothing.
+  const header = within(activity).getByText("Activity");
+  expect(within(activity).queryByRole("button", { name: /Activity/ })).toBeNull();
+  expect(header.parentElement?.querySelector("svg")).toBeNull();
+  await user.click(header);
+  expect(shown()).toEqual(["step 3", "step 4"]);
+
+  const latest = steps(activity);
+  await user.click(within(activity).getByRole("button", { name: "ほか 3 件の作業" }));
+  const fold = within(activity).getByRole("button", { name: "たたむ" });
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+  expect(shown()).toEqual(["step 0", "step 1", "step 2", "step 3", "step 4"]);
+  // The latest two are the same rows, still last; the line stays over the steps.
+  const [, , , ...last] = steps(activity);
+  expect(last).toHaveLength(2);
+  last.forEach((s, i) => expect(s).toBe(latest[i]));
+  expect(fold.compareDocumentPosition(steps(activity)[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  await user.click(fold);
+  expect(shown()).toEqual(["step 3", "step 4"]);
+  expect(within(activity).getByRole("button", { name: "ほか 3 件の作業" }).getAttribute("aria-expanded")).toBe("false");
+
+  // Two steps or fewer: neither line.
+  rerender(view(turn(2)));
+  const few = screen.getByRole("region", { name: "Activity" });
+  expect(steps(few).map((s) => s.textContent?.match(/step \d/)?.[0])).toEqual(["step 0", "step 1"]);
+  expect(within(few).queryByRole("button", { name: /ほか|たたむ/ })).toBeNull();
+});
