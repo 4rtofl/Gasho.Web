@@ -568,25 +568,27 @@ export function Earnings({
         </div>
       )}
 
-      <table className="sr-only">
-        <caption>{`${title}, ${period.label}`}</caption>
-        <thead>
-          <tr>
-            <th scope="col">出どころ</th>
-            <th scope="col">金額</th>
-            <th scope="col">割合</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sources.map((s) => (
-            <tr key={s.id}>
-              <th scope="row">{s.label}</th>
-              <td>{moneyExact(s.amount)}</td>
-              <td>{pct(sum ? (s.amount / sum) * 100 : 0)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{`${title}, ${period.label}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">出どころ</th>
+              <th scope="col">金額</th>
+              <th scope="col">割合</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {sources.map((s) => (
+              <tr key={s.id}>
+                <th scope="row">{s.label}</th>
+                <td>{moneyExact(s.amount)}</td>
+                <td>{pct(sum ? (s.amount / sum) * 100 : 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

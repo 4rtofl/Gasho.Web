@@ -313,27 +313,29 @@ export function BarChart({
         </div>
       )}
 
-      <table className="sr-only">
-        <caption>{ariaLabel ?? "グラフのデータ"}</caption>
-        <thead>
-          <tr>
-            <th scope="col">項目</th>
-            {series.map((s) => (
-              <th key={s.key} scope="col">{s.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((d, i) => (
-            <tr key={i}>
-              <th scope="row">{d.label}</th>
+      <div className="sr-only">
+        <table>
+          <caption>{ariaLabel ?? "グラフのデータ"}</caption>
+          <thead>
+            <tr>
+              <th scope="col">項目</th>
               {series.map((s) => (
-                <td key={s.key}>{formatValue(val(d, s.key))}</td>
+                <th key={s.key} scope="col">{s.label}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.map((d, i) => (
+              <tr key={i}>
+                <th scope="row">{d.label}</th>
+                {series.map((s) => (
+                  <td key={s.key}>{formatValue(val(d, s.key))}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
