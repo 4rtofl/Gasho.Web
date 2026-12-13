@@ -40,6 +40,7 @@ export interface InteractiveAreaChartProps {
 const N = 72; // every dataset is resampled to N points so ranges can morph 1:1
 const PAD = { t: 48, r: 12, b: 28, l: 48 };
 const TIP_W = 124;
+const FIRST_ROOM = 48; // px from the first point's month to the next month's tick
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 
@@ -141,6 +142,41 @@ const axisFmt = (len: number, isNarrow = false) =>
           ? { month: "short", day: "numeric", timeZone: "UTC" }
           : { month: "short", timeZone: "UTC" },
   );
+
+/**
+ * The ticks under the chart, for points on these days and an axis `width` px wide: never two with the same text
+ * (4rtofl/Gasho.Web#231). Written by month, a tick is at the first day of each month, thinned to fit, and at the first
+ * point too when the next tick is not too near and there is room for one more; otherwise the ticks are spread evenly,
+ * and a tick that would repeat the text of one before it is left out.
+ */
+export function axisTicks(dates: readonly number[], width: number): { idx: number; text: string }[] {
+  const len = dates.length;
+  if (!len) return [];
+  const isNarrow = width > 0 && width < 380;
+  const axis = axisFmt(len, isNarrow);
+  const count = isNarrow ? 3 : width < 520 ? 4 : 5;
+  const last = len - 1;
+  let idxs: number[];
+  if (len > 60 && !isNarrow) {
+    const starts = dates.flatMap((d, i) => (i > 0 && new Date(d).getUTCMonth() !== new Date(dates[i - 1]).getUTCMonth() ? [i] : []));
+    const every = Math.max(1, Math.ceil(starts.length / count));
+    idxs = starts.filter((_, k) => k % every === 0);
+    // The first point's month, when there is room for it before the next tick.
+    const room = idxs.length ? (idxs[0] / last) * Math.max(0, width - PAD.l - PAD.r) : Infinity;
+    if (room >= FIRST_ROOM && idxs.length < count) idxs.unshift(0);
+  } else {
+    idxs = [...new Set(Array.from({ length: Math.min(count, len) }, (_, j) => (count > 1 ? Math.round((j / (count - 1)) * last) : 0)))];
+  }
+  const seen = new Set<string>();
+  const out: { idx: number; text: string }[] = [];
+  for (const idx of idxs) {
+    const text = axis.format(dates[idx]);
+    if (seen.has(text)) continue;
+    seen.add(text);
+    out.push({ idx, text });
+  }
+  return out;
+}
 
 /* -------------------------------- Component -------------------------------- */
 
@@ -291,12 +327,7 @@ export function InteractiveAreaChart({
   const shown = m.pts[hover ?? len - 1];
   const tipPt = m.pts[Math.min(lastHover.current, len - 1)];
   const delta = (shown.value - m.pts[0].value) / m.pts[0].value;
-  const isNarrow = width > 0 && width < 380;
-  const axis = axisFmt(len, isNarrow);
-  const labelCount = isNarrow ? 3 : width < 520 ? 4 : 5;
-  const xLabels = [...new Set(
-    Array.from({ length: labelCount }, (_, j) => Math.round((j / (labelCount - 1)) * (len - 1)))
-  )];
+  const xLabels = useMemo(() => axisTicks(m.pts.map((p) => p.date), width), [m.pts, width]);
 
   return (
     <div className={`w-full ${className}`}>
@@ -411,15 +442,15 @@ export function InteractiveAreaChart({
                       </g>
                     );
                   })}
-                  {xLabels.map((idx, j) => (
+                  {xLabels.map(({ idx, text }) => (
                     <text
                       key={idx}
-                      x={PAD.l + (idx / (len - 1)) * (width - PAD.l - PAD.r)}
+                      x={PAD.l + (len > 1 ? idx / (len - 1) : 0.5) * (width - PAD.l - PAD.r)}
                       y={height - 6}
-                      textAnchor={j === 0 ? "start" : j === xLabels.length - 1 ? "end" : "middle"}
+                      textAnchor={idx === 0 ? "start" : idx === len - 1 ? "end" : "middle"}
                       className="fill-neutral-500 text-[11px]"
                     >
-                      {axis.format(m.pts[idx].date)}
+                      {text}
                     </text>
                   ))}
                 </motion.g>

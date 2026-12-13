@@ -45,14 +45,21 @@ test("the summary, the labels and the tooltip are in Japanese, with numbers in t
   expect(screen.getByRole("status").textContent).toBe("2026年11月18日(水)：7.6万 トークン");
 });
 
-test("a narrow tile leaves out the oldest weeks and keeps today", () => {
+test("a narrow tile draws all the weeks and scrolls through them, and counts them as a wide one does", () => {
+  const data = [
+    { date: "2025-11-20", value: 3 },
+    { date: "2026-11-18", value: 5 },
+  ];
   measure(300);
-  const { container } = render(<ActivityHeatmap data={[{ date: "2026-11-18", value: 5 }]} endDate="2026-11-18" unit="トークン" animated={false} />);
-  const cells = [...container.querySelectorAll("rect[data-level]")];
-  const right = Math.max(...cells.map((r) => Number(r.getAttribute("x")) + Number(r.getAttribute("width"))));
-  expect(right).toBeLessThanOrEqual(300);
-  expect(cells.length).toBeLessThan(53 * 7);
-  expect(cells.filter((r) => r.getAttribute("data-level") !== "0")).toHaveLength(1);
+  const narrow = render(<ActivityHeatmap data={data} endDate="2026-11-18" unit="トークン" animated={false} />);
+  expect(narrow.container.querySelectorAll("rect[data-level]")).toHaveLength(52 * 7 + 4);
+  expect(narrow.container.querySelector("[data-heatmap-scroll]")).toBeTruthy();
+  expect(screen.getByText("過去1年で 8 トークン")).toBeTruthy();
+  narrow.unmount();
+  measure(1600);
+  const wide = render(<ActivityHeatmap data={data} endDate="2026-11-18" unit="トークン" animated={false} />);
+  expect(wide.container.querySelector("[data-heatmap-scroll]")).toBeNull();
+  expect(screen.getByText("過去1年で 8 トークン")).toBeTruthy();
 });
 
 test("without animation the cells are not animated", () => {
