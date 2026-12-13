@@ -497,40 +497,42 @@ export function TrafficCard({
           : ""}
       </p>
 
-      <table className="sr-only">
-        <caption>{`${title}（出どころ別、${range?.label ?? ""}・${range?.caption ?? ""}）`}</caption>
-        <thead>
-          <tr>
-            <th scope="col">区間</th>
-            {channels.map((channel) => (
-              <th key={channel.id} scope="col">
-                {channel.label}
-              </th>
-            ))}
-            <th scope="col">合計</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point, i) => (
-            <tr key={i}>
-              <th scope="row">{point.label}</th>
+      <div className="sr-only">
+        <table>
+          <caption>{`${title}（出どころ別、${range?.label ?? ""}・${range?.caption ?? ""}）`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">区間</th>
               {channels.map((channel) => (
-                <td key={channel.id}>{format(valueOf(point, channel))}</td>
+                <th key={channel.id} scope="col">
+                  {channel.label}
+                </th>
               ))}
-              <td>{format(columnTotals[i])}</td>
+              <th scope="col">合計</th>
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">すべて</th>
-            {channels.map((channel) => (
-              <td key={channel.id}>{format(points.reduce((sum, p) => sum + valueOf(p, channel), 0))}</td>
+          </thead>
+          <tbody>
+            {points.map((point, i) => (
+              <tr key={i}>
+                <th scope="row">{point.label}</th>
+                {channels.map((channel) => (
+                  <td key={channel.id}>{format(valueOf(point, channel))}</td>
+                ))}
+                <td>{format(columnTotals[i])}</td>
+              </tr>
             ))}
-            <td>{format(total)}</td>
-          </tr>
-        </tfoot>
-      </table>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">すべて</th>
+              {channels.map((channel) => (
+                <td key={channel.id}>{format(points.reduce((sum, p) => sum + valueOf(p, channel), 0))}</td>
+              ))}
+              <td>{format(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </section>
   );
 }

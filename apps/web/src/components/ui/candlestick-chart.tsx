@@ -1391,34 +1391,36 @@ export function CandlestickChart({
 
       {/* Screen-reader table for the most recent sessions */}
       {prepared.length > 0 && (
-        <table className="sr-only">
-          <caption>{`${symbol} recent OHLCV data`}</caption>
-          <thead>
-            <tr>
-              <th scope="col">日付</th>
-              <th scope="col">始値</th>
-              <th scope="col">高値</th>
-              <th scope="col">安値</th>
-              <th scope="col">終値</th>
-              <th scope="col">出来高</th>
-            </tr>
-          </thead>
-          <tbody>
-            {prepared
-              .slice(-24)
-              .reverse()
-              .map((bar) => (
-                <tr key={String(bar.time)}>
-                  <th scope="row">{shortDateFormatter.format(new Date(bar.timeMs))}</th>
-                  <td>{priceFormatter(bar.open)}</td>
-                  <td>{priceFormatter(bar.high)}</td>
-                  <td>{priceFormatter(bar.low)}</td>
-                  <td>{priceFormatter(bar.close)}</td>
-                  <td>{volumeFormatter(bar.volume)}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+        <div className="sr-only">
+          <table>
+            <caption>{`${symbol} recent OHLCV data`}</caption>
+            <thead>
+              <tr>
+                <th scope="col">日付</th>
+                <th scope="col">始値</th>
+                <th scope="col">高値</th>
+                <th scope="col">安値</th>
+                <th scope="col">終値</th>
+                <th scope="col">出来高</th>
+              </tr>
+            </thead>
+            <tbody>
+              {prepared
+                .slice(-24)
+                .reverse()
+                .map((bar) => (
+                  <tr key={String(bar.time)}>
+                    <th scope="row">{shortDateFormatter.format(new Date(bar.timeMs))}</th>
+                    <td>{priceFormatter(bar.open)}</td>
+                    <td>{priceFormatter(bar.high)}</td>
+                    <td>{priceFormatter(bar.low)}</td>
+                    <td>{priceFormatter(bar.close)}</td>
+                    <td>{volumeFormatter(bar.volume)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

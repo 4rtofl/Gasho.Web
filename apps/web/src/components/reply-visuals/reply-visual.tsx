@@ -86,7 +86,7 @@ function VisualFrame({ spec, animate }: { spec: VisualSpec; animate: boolean }) 
     }
   };
   return (
-    <figure data-reply-visual={spec.component} className="my-4 min-w-0" aria-label={spec.title ?? COMPONENT_NAMES[spec.component]}>
+    <figure data-reply-visual={spec.component} className="relative my-4 min-w-0" aria-label={spec.title ?? COMPONENT_NAMES[spec.component]}>
       {layout.surface ? (
         <div className={cn(TILE, "p-4 sm:p-5")} style={{ boxShadow: TILE_SHADOW }}>
           {header}
@@ -319,7 +319,7 @@ function VisualError({ code, errors, component }: { code: string; errors: Issue[
     }
   }, [code]);
   return (
-    <div data-reply-visual-error="" className="my-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5 text-[12.5px]" role="note">
+    <div data-reply-visual-error="" className="relative my-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5 text-[12.5px]" role="note">
       <p className="flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300">
         <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
         図を描けませんでした{component ? `（${component}）` : ""}

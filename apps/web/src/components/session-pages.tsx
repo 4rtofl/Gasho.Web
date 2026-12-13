@@ -299,7 +299,10 @@ export function SessionPages({
     <div ref={root} className="flex h-full min-h-0 flex-col">
       <div
         ref={article}
-        className="min-h-0 flex-1 overflow-y-auto"
+        // relative: an absolutely placed element with no placed parent of its own (a figure's sr-only table, a plugin's
+        // sr-only status line) is placed in here. Otherwise it is placed in the screen's main box, where the page would
+        // be unscrolled, and makes that box scroll below the conversation.
+        className="relative min-h-0 flex-1 overflow-y-auto"
         onTouchStart={(e) => {
           const t = e.touches[0];
           touch.current = t ? { x: t.clientX, y: t.clientY } : undefined;

@@ -243,25 +243,27 @@ export function FunnelChart({
         </Tooltip>
       </div>
 
-      <table className="sr-only">
-        <caption>{ariaLabel ?? "ファネルのデータ"}</caption>
-        <thead>
-          <tr>
-            <th scope="col">段階</th>
-            <th scope="col">数</th>
-            <th scope="col">最初の段階に対する割合</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stages.map((s, i) => (
-            <tr key={i}>
-              <th scope="row">{s.label}</th>
-              <td>{formatValue(s.value)}</td>
-              <td>{pctText(pct(i))}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{ariaLabel ?? "ファネルのデータ"}</caption>
+          <thead>
+            <tr>
+              <th scope="col">段階</th>
+              <th scope="col">数</th>
+              <th scope="col">最初の段階に対する割合</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {stages.map((s, i) => (
+              <tr key={i}>
+                <th scope="row">{s.label}</th>
+                <td>{formatValue(s.value)}</td>
+                <td>{pctText(pct(i))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
