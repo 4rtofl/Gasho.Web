@@ -21,8 +21,8 @@ export interface WorkStep extends PlanStep {
 }
 
 /**
- * The name the agents' records give set_steps: Claude Code's and Codex's mcp__gasho__set_steps; Antigravity's is not
- * known yet, so any name that ends in set_steps after a mark (or is set_steps itself), as gasho/set_steps would.
+ * The name the agents' records give set_steps: Claude Code's and Codex's mcp__gasho__set_steps; Antigravity's is likely
+ * mcp_gasho_set_steps (not seen yet), so any name that ends in set_steps after a mark, or is set_steps itself.
  */
 const SET_STEPS = /(^|[^A-Za-z0-9])set_steps$/;
 

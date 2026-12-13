@@ -12,7 +12,7 @@ const never = () => false;
 const titles = (steps: ReturnType<typeof workSteps>) => steps?.map((s) => [s.title, s.status, s.calls.map((c) => c.id)]);
 
 test("set_steps is told by its name, whichever agent's record it is in", () => {
-  for (const name of ["mcp__gasho__set_steps", "set_steps", "gasho/set_steps", "gasho_set_steps"]) assert.equal(isSetStepsCall(setSteps("a", [], name)), true);
+  for (const name of ["mcp__gasho__set_steps", "mcp_gasho_set_steps", "set_steps", "gasho/set_steps"]) assert.equal(isSetStepsCall(setSteps("a", [], name)), true);
   for (const name of ["Bash", "reset_steps", "mcp__gasho__set_steps_old"]) assert.equal(isSetStepsCall(setSteps("a", [], name)), false);
 });
 
