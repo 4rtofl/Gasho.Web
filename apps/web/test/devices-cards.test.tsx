@@ -7,7 +7,10 @@ import { expect, test, vi } from "vitest";
 import { DEVICES_CARDS } from "@/lib/beta";
 import { machinePart, markOf, summarize, type Part } from "@/lib/devices-cards";
 import { DevicesView } from "@/views/devices";
+import { copyToClipboard } from "@/lib/utils";
 import { connectHub, machine, type Hub } from "./hub";
+
+vi.mock("@/lib/utils", async (actual) => ({ ...(await actual<typeof import("@/lib/utils")>()), copyToClipboard: vi.fn(async () => true) }));
 
 const feature = (enabled: boolean): BetaFeature => ({
   id: DEVICES_CARDS,
@@ -215,6 +218,31 @@ test("the 「＋」 by a section opens the registration code, on the tab of what
   await within(dialog).findByText("K7QM2XPD");
   expect(within(dialog).getByRole("tab", { name: "ブラウザ" }).getAttribute("aria-selected")).toBe("true");
   expect(within(dialog).getByText("新しい端末で Gasho を開き、このコードを入力します。")).toBeTruthy();
+});
+
+test("the button by the registration code copies it, and shows a check and says so for a while", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [linux()], latest, server }, pageFetch());
+  await cardsOn(hub);
+  render(<DevicesView />);
+  await user.click(screen.getByRole("button", { name: "ブラウザを登録" }));
+  const dialog = screen.getByRole("dialog", { name: "端末を登録" });
+  await within(dialog).findByText("K7QM2XPD");
+  const copy = within(dialog).getByRole("button", { name: "登録コードをコピー" });
+  const status = within(dialog).getByRole("status");
+  expect(status.textContent).toBe("");
+  vi.mocked(copyToClipboard).mockClear();
+
+  await user.click(copy);
+  expect(copyToClipboard).toHaveBeenCalledWith("K7QM2XPD");
+  expect(status.textContent).toBe("コピーしました");
+  expect(copy.querySelector(".lucide-check")).toBeTruthy();
+  await waitFor(() => expect(status.textContent).toBe(""), { timeout: 3000 });
+  expect(copy.querySelector(".lucide-copy")).toBeTruthy();
+
+  // The code itself still copies with a click.
+  await user.click(within(dialog).getByRole("button", { name: "K7QM2XPD" }));
+  expect(copyToClipboard).toHaveBeenLastCalledWith("K7QM2XPD");
 });
 
 test("without the Gasho server, and without a working server, the screen says so in its sections", async () => {
