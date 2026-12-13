@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers", "beta-screen-columns", "work-steps", "api-accounts"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers", "beta-screen-columns", "work-steps", "api-accounts", "review-request-automations"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -99,6 +99,13 @@ export const WORK_STEPS = "work-steps";
  * (AgentAccount.api), picked like the others, and shown apart on the accounts screen (4rtofl/Gasho.Epic#715).
  */
 export const API_ACCOUNTS = "api-accounts";
+
+/**
+ * With GITHUB_AUTOMATIONS: the automations that start on a review requested of someone, and those whose sessions start
+ * with Claude in Chrome (4rtofl/Gasho.Epic#730). gasho-daemon runs them while it is enabled; the 「自動処理」 screen lists
+ * them either way, and says on those of a review requested that they start nothing while it is not.
+ */
+export const REVIEW_REQUEST_AUTOMATIONS = "review-request-automations";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
