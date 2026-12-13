@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Check,
   CircleX,
+  Copy,
   Ellipsis,
   ExternalLink,
   Globe,
@@ -680,20 +681,38 @@ function RegisterDialog({ initial, onClose }: { initial: "browser" | "machine"; 
   );
 }
 
+/** How long the copy button shows its check after a copy. */
+const COPIED_MS = 2000;
+
 /** The code and the time it has left, counted down every second (apart, so that the dialog is not drawn every second). */
 function CodeLine({ code, onAgain }: { code: PairingCode; onAgain: () => void }) {
   const now = useNow(1000);
   const left = Math.max(0, Math.round((code.expiresAt - now) / 1000));
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () => void copyToClipboard(code.code).then((ok) => ok && setCopied(true));
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <button
-        type="button"
-        title="コピー"
-        onClick={() => void copyToClipboard(code.code)}
-        className="font-mono text-3xl tracking-[0.2em] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        {code.code}
-      </button>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <span className="flex items-center gap-1">
+        <button
+          type="button"
+          title="コピー"
+          onClick={copy}
+          className="font-mono text-3xl tracking-[0.2em] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          {code.code}
+        </button>
+        <button type="button" aria-label="登録コードをコピー" title="登録コードをコピー" className={ICON_BUTTON} onClick={copy}>
+          {copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+        </button>
+        <span role="status" className="sr-only">
+          {copied ? "コピーしました" : ""}
+        </span>
+      </span>
       {left > 0 ? (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           あと {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
