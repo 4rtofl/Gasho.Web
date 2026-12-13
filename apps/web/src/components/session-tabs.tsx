@@ -30,6 +30,7 @@ import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } f
 import { useSortable } from "@/lib/sortable";
 import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useWheelScroll } from "@/lib/wheel-scroll";
 import { PluginWorktreeTabs } from "@/plugins/parts";
 import { useSessionListMode } from "@/plugins/session-list";
 import type { LaunchInitial } from "@/views/launch";
@@ -97,6 +98,9 @@ export function SessionTabs({
 }) {
   const { machine, sessions } = worktree;
   const active = useRef<HTMLDivElement>(null);
+  // A mouse's wheel scrolls the tabs across, when more of them than fit (lib/wheel-scroll).
+  const row = useRef<HTMLElement>(null);
+  useWheelScroll(row);
   // With more tabs than fit, the open one is scrolled into view.
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -131,6 +135,7 @@ export function SessionTabs({
         {/* relative: the tabs' places are read from it, as scrolled (lib/sortable). layoutScroll: the tabs slide to new
             places inside it, also while it scrolls. */}
         <motion.nav
+          ref={row}
           layoutScroll
           aria-label={hidden ? "この worktree" : "この worktree のセッション"}
           className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:px-4 [&::-webkit-scrollbar]:hidden"
