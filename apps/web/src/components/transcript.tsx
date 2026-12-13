@@ -12,7 +12,8 @@ import { ErrorBoundary, RowError } from "@/components/error-boundary";
 import { MarkdownText, UserMarkdown } from "@/components/markdown";
 import { type MediaSource, SentFiles, SentFilesSource } from "@/components/sent-files";
 import { type ActivityStatus, AgentActivity, AgentActivityDetail, AgentActivityItem } from "@/components/ui/agent-activity";
-import { AIAgentActivity, type AgentActivityItemData, type ActivityStatus as StepStatus } from "@/components/ui/ai-agent-activity";
+import { AIAgentActivity, type AgentActivityItemData, type ActivityStatus as StepStatus, getActivityIcon } from "@/components/ui/ai-agent-activity";
+import { ProgressRing, Stepper, type StepperStep } from "@/components/ui/stepper";
 import { ReplyImage } from "@/components/reply-image";
 import { PAST_TURN, VisualTurn } from "@/components/reply-visuals/env";
 import { ReplyVisuals, useVisualTurn, VisualTurnOf } from "@/components/reply-visuals/turn";
@@ -33,6 +34,8 @@ import {
   saidAfterCalls,
   pageSteps,
   promptText,
+  callsOf,
+  replyCalls,
   replyMarkdown,
   type ReplySegment,
   replySegments,
@@ -46,6 +49,7 @@ import {
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { SKILL_TOOL, skillCall, skillLine, skillResultText } from "@/lib/turns";
+import { carriedInto, isSetStepsCall, refusedIn, type TurnCalls, type WorkStep, workSteps } from "@/lib/work-steps";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -621,6 +625,11 @@ export interface ReplyCards {
    * only the card of its answer, with the work that runs on.
    */
   activity?: boolean;
+  /**
+   * With `activity`, the Beta feature work-steps (4rtofl/Gasho.Epic#702): while the agent works on a turn in which it
+   * wrote its steps with set_steps, the activity is those steps on easyui's Stepper.
+   */
+  steps?: boolean;
 }
 
 /**
@@ -707,67 +716,218 @@ function TurnActivity({ steps, generating }: { steps: ReplyStep[]; generating: b
 }
 
 /**
+ * 「いまの様子」 of the activity while the agent works: what it waits for and what it does then (with what it wrote after
+ * its last call, folded under its first line), or what it said last.
+ */
+function NowNote({
+  generating,
+  awaiting,
+  said,
+  shown,
+  toldOpen,
+  setToldOpen,
+}: {
+  generating: boolean;
+  awaiting?: SessionAwaiting;
+  said?: string;
+  shown: readonly ReplyStep[];
+  toldOpen: boolean;
+  setToldOpen: (open: boolean) => void;
+}) {
+  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read. Folded at
+  // first, under its first line, so that what it waits for and the activity stay in sight; open or folded for the turn
+  // (`toldOpen`, kept by the activity).
+  const told = useMemo(() => (awaiting ? saidAfterCalls(shown).join("\n\n") : ""), [awaiting, shown]);
+  const toldTitle = useMemo(() => firstPlainLine(told), [told]);
+  return (
+    <section aria-label="いまの様子" className="flex min-w-0 items-start gap-2.5 rounded-xl bg-foreground/[0.04] px-3.5 py-3">
+      {generating ? (
+        <LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-sky-400 motion-reduce:animate-none" />
+      ) : (
+        <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-sky-400" />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[11px] font-medium tracking-wide text-muted-foreground">いまの様子</span>
+        {awaiting ? (
+          <>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[length:calc(14px*var(--chat-scale,1))] leading-relaxed">
+              <dt className="text-muted-foreground">待っているもの</dt>
+              <dd className="min-w-0 break-words text-foreground">{awaiting.for}</dd>
+              <dt className="text-muted-foreground">終わったら</dt>
+              <dd className="min-w-0 break-words text-foreground">{awaiting.then}</dd>
+            </dl>
+            {told && (
+              <div data-awaiting-said="" className="mt-2 border-t border-border/60 pt-1.5">
+                <SmoothAccordionItem
+                  bare
+                  title={toldTitle || "書いた文"}
+                  open={toldOpen}
+                  onOpenChange={setToldOpen}
+                  titleClassName="text-[length:calc(14px*var(--chat-scale,1))] font-normal leading-relaxed"
+                >
+                  <div {...{ [ANSWER_ATTR]: "" }}>
+                    <ReplyVisuals>
+                      <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
+                    </ReplyVisuals>
+                  </div>
+                </SmoothAccordionItem>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="line-clamp-4 text-[length:calc(14px*var(--chat-scale,1))] leading-relaxed break-words whitespace-pre-wrap text-foreground">{said}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** A step's calls as its row says them: 「ツール 3 件」, and 「 · エラー 1 件」 in red when some failed. */
+function StepCount({ calls, errors }: { calls: number; errors: number }) {
+  return (
+    <span className="text-xs leading-relaxed text-muted-foreground tabular-nums">
+      ツール {calls} 件{errors > 0 && <span className="text-red-600 dark:text-red-400"> · エラー {errors} 件</span>}
+    </span>
+  );
+}
+
+/** What a call worked on, for its row in a step: a skill's name, else the call's summary. */
+function callTarget(call: ToolUse): { tool: string; target: string } {
+  const skill = call.name === SKILL_TOOL ? skillLine(call) : undefined;
+  return skill ? { tool: "スキル", target: skill } : { tool: call.name, target: call.summary ?? toolSummary(call.input) };
+}
+
+/**
+ * A call in a step's list: its state's icon and its ring (in the middle of the line), then the tool and what it worked
+ * on (monospaced), on the line their letters sit on.
+ */
+function WorkCallRow({ call, status }: { call: ToolUse; status: StepStatus }) {
+  const { tool, target } = callTarget(call);
+  return (
+    <li data-work-call={status} className={cn("flex min-w-0 items-baseline gap-2 px-2.5 py-1.5 text-[length:calc(13px*var(--chat-scale,1))] leading-[18px]", status === "running" ? "text-foreground" : "text-muted-foreground")}>
+      <span
+        role="img"
+        aria-label={STEP_STATUS_WORDS[status]}
+        title={STEP_STATUS_WORDS[status]}
+        className={cn(
+          "grid size-[18px] shrink-0 place-items-center self-center rounded-full",
+          status === "running" ? "border border-border ring-2 ring-emerald-500/20" : status === "success" ? "bg-emerald-500/15" : status === "error" ? "bg-red-500/20" : "border border-border/80",
+        )}
+      >
+        {getActivityIcon("tool_execution", status)}
+      </span>
+      <span className="max-w-[45%] shrink-0 truncate">{tool}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(12px*var(--chat-scale,1))]">{target}</span>
+    </li>
+  );
+}
+
+const STEP_STATUS_WORDS: Record<StepStatus, string> = { pending: "待機中", running: "実行中", success: "成功", error: "エラー", cancelled: "止まりました" };
+
+/**
+ * The steps the agent wrote with set_steps, on easyui's Stepper (the Beta feature work-steps, 4rtofl/Gasho.Epic#702):
+ * 「作業の工程」 and how many are done (and how many calls failed, in red), then the steps. Each step's calls are closed at
+ * first and open on a press of its row, and stay as they are once it is done; the step now says, while closed, the ring
+ * (while a call runs), how many calls it made and the latest of them.
+ */
+function WorkStepsView({ steps }: { steps: readonly WorkStep[] }) {
+  const results = useContext(ToolResults);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const done = steps.filter((s) => s.status === "completed").length;
+  const errors = steps.reduce((n, s) => n + s.calls.filter((c) => results.state(c.id) === "error").length, 0);
+  const items = steps.map((s, i): StepperStep => {
+    const key = `${i}:${s.title}`;
+    const isOpen = open[key] === true;
+    const state = s.status === "completed" ? "complete" : s.status === "in_progress" ? "current" : "upcoming";
+    const stateOf = (c: ToolUse) => STEP_STATUS[results.state(c.id)];
+    const failed = s.calls.filter((c) => results.state(c.id) === "error").length;
+    const latest = s.calls.at(-1);
+    let description: ReactNode;
+    if (state === "complete") description = <StepCount calls={s.calls.length} errors={failed} />;
+    else if (state === "current" && latest && !isOpen) {
+      const { tool, target } = callTarget(latest);
+      description = (
+        <span data-step-now="" className="mt-1.5 flex min-w-0 items-baseline gap-1.5 text-xs leading-relaxed text-muted-foreground">
+          {stateOf(latest) === "running" && <ProgressRing className="self-center" />}
+          <span className="shrink-0 tabular-nums">ツール {s.calls.length} 件 ·</span>
+          <span className="max-w-[40%] shrink-0 truncate">{tool}</span>
+          <span className="min-w-0 truncate font-mono">{target}</span>
+        </span>
+      );
+    }
+    return {
+      key,
+      title: s.title,
+      state,
+      description,
+      content:
+        s.calls.length > 0 ? (
+          <ol aria-label={`${s.title}のツール`} className="flex flex-col rounded-[10px] border border-border bg-surface py-1.5">
+            {s.calls.map((c, j) => (
+              <WorkCallRow key={c.id ?? j} call={c} status={stateOf(c)} />
+            ))}
+          </ol>
+        ) : undefined,
+      open: isOpen,
+      onOpenChange: (o) => setOpen((was) => ({ ...was, [key]: o })),
+    };
+  });
+  return (
+    <section aria-label="作業の工程" data-work-steps="" className="flex flex-col gap-3.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-0.5">
+        <span className="text-[length:calc(13px*var(--chat-scale,1))] font-medium text-foreground">作業の工程</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {steps.length} 件中 {done} 件完了
+        </span>
+        {errors > 0 && <span className="text-xs text-red-600 dark:text-red-400">エラー {errors} 件</span>}
+      </div>
+      <Stepper steps={items} label="作業の工程" className="px-0.5" />
+    </section>
+  );
+}
+
+/**
  * What the agent does in a turn while it works on it (the Beta feature activity-while-working, 4rtofl/Gasho.Epic#548),
  * in the conversation itself, with no card: 「いまの様子」 (what it waits for, or what it said last), the steps on easyui's
  * AI Agent Activity with no frame (the one running and the one before it, the ones before above them on a press of
  * 「ほか N 件の作業」; its header does not open it), and the work it runs in the background, each with its stop button. Its
- * calls of `gasho-daemon session wait` are neither shown nor counted.
+ * calls of `gasho-daemon session wait` are neither shown nor counted. With `stepsOn` (the Beta feature work-steps), a
+ * turn in which the agent wrote its steps with set_steps (or that goes on with `carried`, those of the turn before)
+ * shows them on the Stepper in place of the activity, and 「いまの様子」 only while the agent waits; its calls of set_steps
+ * are neither shown nor counted.
  */
-function WorkingActivity({ steps, generating, awaiting }: { steps: ReplyStep[]; generating: boolean; awaiting?: SessionAwaiting }) {
+function WorkingActivity({
+  steps,
+  generating,
+  awaiting,
+  stepsOn = false,
+  carried,
+}: {
+  steps: ReplyStep[];
+  generating: boolean;
+  awaiting?: SessionAwaiting;
+  stepsOn?: boolean;
+  carried?: readonly WorkStep[];
+}) {
   const results = useContext(ToolResults);
   const live = useContext(LiveTurn);
-  const shown = useMemo(() => workingSteps(steps), [steps]);
-  const activities = useMemo(() => shown.map((s) => activityOf(s, results)), [shown, results]);
-  const said = awaiting ? undefined : lastSaid(shown);
-  // While it waits, what it wrote after its last call, whole: it may be what it wants the person to read. Folded at
-  // first, under its first line, so that what it waits for and the activity stay in sight; open or folded for the turn.
-  const told = useMemo(() => (awaiting ? saidAfterCalls(shown).join("\n\n") : ""), [awaiting, shown]);
-  const toldTitle = useMemo(() => firstPlainLine(told), [told]);
+  const shown = useMemo(() => workingSteps(steps).filter((s) => !stepsOn || s.kind !== "call" || !isSetStepsCall(s.call)), [steps, stepsOn]);
+  const plan = useMemo(() => {
+    if (!stepsOn) return undefined;
+    const calls = workingSteps(steps).flatMap((s) => (s.kind === "call" ? [s.call] : []));
+    return workSteps(calls, (c) => results.state(c.id) === "error", carried);
+  }, [stepsOn, steps, results, carried]);
+  const activities = useMemo(() => (plan ? [] : shown.map((s) => activityOf(s, results))), [plan, shown, results]);
+  const said = awaiting || plan ? undefined : lastSaid(shown);
   const [toldOpen, setToldOpen] = useState(false);
   return (
     <section aria-label="作業中" data-working-activity="" className="flex flex-col gap-3">
-      {(awaiting || said) && (
-        <section aria-label="いまの様子" className="flex min-w-0 items-start gap-2.5 rounded-xl bg-foreground/[0.04] px-3.5 py-3">
-          {generating ? (
-            <LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-sky-400 motion-reduce:animate-none" />
-          ) : (
-            <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-sky-400" />
-          )}
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[11px] font-medium tracking-wide text-muted-foreground">いまの様子</span>
-            {awaiting ? (
-              <>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[length:calc(14px*var(--chat-scale,1))] leading-relaxed">
-                  <dt className="text-muted-foreground">待っているもの</dt>
-                  <dd className="min-w-0 break-words text-foreground">{awaiting.for}</dd>
-                  <dt className="text-muted-foreground">終わったら</dt>
-                  <dd className="min-w-0 break-words text-foreground">{awaiting.then}</dd>
-                </dl>
-                {told && (
-                  <div data-awaiting-said="" className="mt-2 border-t border-border/60 pt-1.5">
-                    <SmoothAccordionItem
-                      bare
-                      title={toldTitle || "書いた文"}
-                      open={toldOpen}
-                      onOpenChange={setToldOpen}
-                      titleClassName="text-[length:calc(14px*var(--chat-scale,1))] font-normal leading-relaxed"
-                    >
-                      <div {...{ [ANSWER_ATTR]: "" }}>
-                        <ReplyVisuals>
-                          <MarkdownBlocks text={told} className="text-[length:calc(14px*var(--chat-scale,1))] text-foreground" />
-                        </ReplyVisuals>
-                      </div>
-                    </SmoothAccordionItem>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="line-clamp-4 text-[length:calc(14px*var(--chat-scale,1))] leading-relaxed break-words whitespace-pre-wrap text-foreground">{said}</p>
-            )}
-          </div>
-        </section>
+      {(awaiting || said) && <NowNote generating={generating} awaiting={awaiting} said={said} shown={shown} toldOpen={toldOpen} setToldOpen={setToldOpen} />}
+      {plan ? (
+        <WorkStepsView steps={plan} />
+      ) : (
+        <AIAgentActivity bare title="Activity" activities={activities} isRunning={generating} statusLabel={awaiting ? "待機中" : undefined} peek={2} />
       )}
-      <AIAgentActivity bare title="Activity" activities={activities} isRunning={generating} statusLabel={awaiting ? "待機中" : undefined} peek={2} />
       {live && (
         <BackgroundList machineId={live.machineId} connected={live.connected} sessionId={live.sessionId} tasks={live.background} title="バックグラウンドで実行中" />
       )}
@@ -783,18 +943,23 @@ function WorkingTurn({
   steps,
   generating,
   awaiting,
+  stepsOn,
+  carried,
   end,
   children,
 }: {
   steps: ReplyStep[];
   generating: boolean;
   awaiting?: SessionAwaiting;
+  /** The Beta feature work-steps (ReplyCards' `steps`), and the steps of the turn before this one goes on with. */
+  stepsOn?: boolean;
+  carried?: readonly WorkStep[];
   end?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <WorkingActivity steps={steps} generating={generating} awaiting={awaiting} />
+      <WorkingActivity steps={steps} generating={generating} awaiting={awaiting} stepsOn={stepsOn} carried={carried} />
       {children}
       {end !== undefined && (
         <div data-reply-card-end="" className="flex flex-col gap-3 empty:hidden">
@@ -897,11 +1062,17 @@ export function PageReplyCard({
   prompt,
   end,
   latest = false,
+  before,
   children,
 }: {
   cards: ReplyCards;
   entries: readonly LoadedEntry[];
   answers?: readonly LoadedEntry[];
+  /**
+   * With `steps` (ReplyCards), the entries of the pages before, oldest first, as far as they are loaded: the latest
+   * page goes on with the steps of the one before when it waited with steps not done.
+   */
+  before?: readonly (readonly LoadedEntry[])[];
   /** The latest page's card: see ReplyCard. */
   latest?: boolean;
   status: ReplyStatus;
@@ -921,12 +1092,17 @@ export function PageReplyCard({
     [entries, answers, generating, working],
   );
   const copyText = useCallback(() => replyMarkdown(entries), [entries]);
+  const stepsOn = cards.activity === true && cards.steps === true;
+  const carried = useMemo(
+    () => (stepsOn && working && before ? carriedInto(before.map((es): TurnCalls => ({ calls: callsOf(es), refused: refusedIn(es) }))) : undefined),
+    [stepsOn, working, before],
+  );
   return (
     <ToolResults.Provider value={toolResults}>
       <VisualTurnOf generating={generating}>
         {working ? (
           // While Claude works, `children` is what it waits on (a permission); once it is over, its answer, not shown.
-          <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} end={end}>
+          <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} stepsOn={stepsOn} carried={carried} end={end}>
             {generating && children}
           </WorkingTurn>
         ) : (
@@ -950,7 +1126,21 @@ function sameTurn(a: Extract<ReplySegment, { kind: "turn" }>, b: Extract<ReplySe
  * (Row). Its activity reads ToolResults, as the folds do. `end`: the plugins' parts at its bottom (the latest card's).
  */
 const TurnCard = memo(
-  function TurnCard({ turn, status, cards, latest, end }: { turn: Extract<ReplySegment, { kind: "turn" }>; status: ReplyStatus; cards: ReplyCards; latest: boolean; end?: ReactNode }) {
+  function TurnCard({
+    turn,
+    status,
+    cards,
+    latest,
+    carried,
+    end,
+  }: {
+    turn: Extract<ReplySegment, { kind: "turn" }>;
+    status: ReplyStatus;
+    cards: ReplyCards;
+    latest: boolean;
+    carried?: readonly WorkStep[];
+    end?: ReactNode;
+  }) {
     const awaiting = useAwaiting(cards, latest);
     const working = showsWorking(cards, status, awaiting);
     const body = useMemo(() => (working ? workingBody(turn.items) : activityBody(turn.items)), [turn.items, working]);
@@ -962,7 +1152,7 @@ const TurnCard = memo(
       <ErrorBoundary fallback={() => <RowError />}>
         <VisualTurnOf generating={status === "generating"}>
           {working ? (
-            <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} end={end}>
+            <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} stepsOn={cards.activity === true && cards.steps === true} carried={carried} end={end}>
               {body.length > 0 && <Rows items={body} />}
             </WorkingTurn>
           ) : (
@@ -975,7 +1165,12 @@ const TurnCard = memo(
     );
   },
   (prev, next) =>
-    prev.status === next.status && prev.cards === next.cards && prev.latest === next.latest && prev.end === next.end && sameTurn(prev.turn, next.turn),
+    prev.status === next.status &&
+    prev.cards === next.cards &&
+    prev.latest === next.latest &&
+    prev.end === next.end &&
+    prev.carried === next.carried &&
+    sameTurn(prev.turn, next.turn),
 );
 
 /** Whether the latest of the segments shows as a card: a turn with rows, or one Claude works on. */
@@ -990,17 +1185,49 @@ export function latestCardShown(segments: readonly ReplySegment[], working: bool
  */
 const TurnRows = memo(function TurnRows({ segments, cards, working, end }: { segments: ReplySegment[]; cards: ReplyCards; working: boolean; end?: ReactNode }) {
   const lastAt = segments.length - 1;
+  const carried = useCarried(segments, cards);
   return (
     <>
       {segments.map((seg, i) => {
         if (seg.kind === "row") return <Row key={seg.item.key} item={seg.item} />;
         const latest = i === lastAt;
         if (seg.items.length === 0 && !(latest && working)) return null;
-        return <TurnCardOf key={seg.key} turn={seg} cards={cards} latest={latest} generating={latest && working} end={latest ? end : undefined} />;
+        return (
+          <TurnCardOf
+            key={seg.key}
+            turn={seg}
+            cards={cards}
+            latest={latest}
+            generating={latest && working}
+            carried={latest ? carried : undefined}
+            end={latest ? end : undefined}
+          />
+        );
       })}
     </>
   );
 });
+
+/** How many turns before the latest one its steps are carried from, at most (a chain of waits). */
+const CARRIED_TURNS = 8;
+
+/**
+ * The steps the latest turn goes on with (the Beta feature work-steps): those of the turns before it, when the one just
+ * before waited with steps not done. The same object while the turns before do not change.
+ */
+function useCarried(segments: readonly ReplySegment[], cards: ReplyCards): readonly WorkStep[] | undefined {
+  const on = cards.activity === true && cards.steps === true;
+  const turns = useMemo(() => {
+    if (!on || segments.at(-1)?.kind !== "turn") return [];
+    return segments
+      .slice(0, -1)
+      .filter((s): s is Extract<ReplySegment, { kind: "turn" }> => s.kind === "turn")
+      .slice(-CARRIED_TURNS);
+  }, [on, segments]);
+  const key = turns.map((t) => `${t.key}:${t.items.length}`).join(",");
+  // By the turns before (`key`): not put together again on every row of the latest turn.
+  return useMemo(() => carriedInto(turns.map((t): TurnCalls => ({ calls: replyCalls(t.items), refused: refusedIn(entriesOf(t.items)) }))), [key]);
+}
 
 /** A turn's card, with its state read from its entries. */
 function TurnCardOf({
@@ -1008,16 +1235,18 @@ function TurnCardOf({
   cards,
   latest,
   generating,
+  carried,
   end,
 }: {
   turn: Extract<ReplySegment, { kind: "turn" }>;
   cards: ReplyCards;
   latest: boolean;
   generating: boolean;
+  carried?: readonly WorkStep[];
   end?: ReactNode;
 }) {
   const status = useMemo(() => replyStatus(entriesOf(turn.items), generating), [turn.items, generating]);
-  return <TurnCard turn={turn} status={status} cards={cards} latest={latest} end={end} />;
+  return <TurnCard turn={turn} status={status} cards={cards} latest={latest} carried={carried} end={end} />;
 }
 
 /**

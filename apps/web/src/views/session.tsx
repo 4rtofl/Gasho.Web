@@ -43,7 +43,7 @@ import { useAccountPicking } from "@/lib/session-launch";
 import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
-import { ACTIVITY_WHILE_WORKING, AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
+import { ACTIVITY_WHILE_WORKING, AI_RESPONSE_CARDS, SESSION_PAGING, WORK_STEPS } from "@/lib/beta";
 import { modelLabel } from "@/lib/reply-turns";
 import {
   loadTranscript,
@@ -113,6 +113,7 @@ export function SessionView({
   const paging = useBetaFeature(SESSION_PAGING);
   const cardsOn = useBetaFeature(AI_RESPONSE_CARDS);
   const activityOn = useBetaFeature(ACTIVITY_WHILE_WORKING);
+  const stepsOn = useBetaFeature(WORK_STEPS);
   const picking = useAccountPicking();
   const key = transcriptKey(machine, sessionId);
   const total = t?.total ?? 0;
@@ -132,9 +133,10 @@ export function SessionView({
             onRegenerate: connected ? (text, page) => resend(machine, sessionId, key, text, totalNow.current, page) : undefined,
             agent,
             activity: activityOn,
+            steps: activityOn && stepsOn,
           }
         : undefined,
-    [cardsOn, activityOn, model, agent, connected, machine, sessionId, key],
+    [cardsOn, activityOn, stepsOn, model, agent, connected, machine, sessionId, key],
   );
   // What the latest turn shows of the session with the Beta feature activity-while-working: the same object while none
   // of it changes, so that the cards are not drawn again on every message from the Gasho server.
