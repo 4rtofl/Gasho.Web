@@ -2,8 +2,9 @@
 // day, keyboard navigation and a tooltip. Taken with the Tooltip of its chart-primitives, and changed for Gasho: only
 // the calendar mode, the texts are Japanese, numbers go through `format`, the levels are a blue ramp for each theme
 // (color-mix with transparent could not be told apart on the light surface), and the keyframes are a plain style
-// element. Hand-written SVG; measures its own width, and leaves out the oldest weeks when they do not fit.
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+// element. Hand-written SVG; measures its own width, and always draws all the weeks asked for: when they do not fit at
+// the smallest cell, the weeks scroll sideways, starting at the latest (4rtofl/Gasho.Web#231). The days' names stay put.
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion, useSpring } from "framer-motion";
 import { useDismissOutside, useElementWidth } from "@/components/ui/stat-card";
 
@@ -17,12 +18,12 @@ export interface ActivityHeatmapProps {
   data: HeatDay[];
   /** The last day shown (YYYY-MM-DD). */
   endDate: string;
-  /** The most weeks shown; a narrow tile shows fewer. */
+  /** The weeks drawn (and counted); a narrow tile scrolls through them. */
   weeks?: number;
   /** What is counted, in the summary and the tooltip ("トークン"). */
   unit: string;
   format?: (n: number) => string;
-  /** The smallest cell, in px, before the oldest weeks are left out. */
+  /** The smallest cell, in px, before the weeks scroll. */
   minCell?: number;
   animated?: boolean;
   className?: string;
@@ -106,8 +107,13 @@ export function ActivityHeatmap({ data, endDate, weeks = 53, unit, format = (n) 
   useDismissOutside(wrapRef, active !== null, useCallback(() => setActive(null), []));
 
   const innerW = Math.max(40, width - LABEL_WIDTH);
-  const cols = clamp(Math.min(weeks, Math.floor((innerW + GAP) / (minCell + GAP))), 4, weeks);
-  const cell = Math.min((innerW - (cols - 1) * GAP) / cols, 16);
+  const cols = Math.max(1, Math.round(weeks));
+  const cell = clamp((innerW - 2 - (cols - 1) * GAP) / cols, minCell, 16);
+  const gridW = cols * cell + (cols - 1) * GAP;
+  // One px on each side for the ring around the picked day.
+  const scrolls = gridW + 2 > innerW + 0.5;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollX, setScrollX] = useState(0);
 
   const model = useMemo(() => {
     const values = new Map<number, number>();
@@ -134,7 +140,8 @@ export function ActivityHeatmap({ data, endDate, weeks = 53, unit, format = (n) 
   }, [data, endDate, cols]);
 
   const byKey = useMemo(() => new Map(model.cells.map((x) => [`${x.c}:${x.r}`, x])), [model.cells]);
-  const gx = (c: number) => LABEL_WIDTH + c * (cell + GAP);
+  /** Within the grid, which scrolls when the weeks do not fit. */
+  const gx = (c: number) => 1 + c * (cell + GAP);
   const gy = (r: number) => TOP + r * (cell + GAP);
   const svgH = TOP + 7 * cell + 6 * GAP + 2;
 
@@ -179,6 +186,25 @@ export function ActivityHeatmap({ data, endDate, weeks = 53, unit, format = (n) 
     });
   };
 
+  // Start at the latest week, and again when the width changes; a day picked by the keys is brought into view.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollLeft = scrolls ? el.scrollWidth : 0;
+    setScrollX(el.scrollLeft);
+  }, [scrolls, gridW, innerW]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !scrolls || !active) return;
+    const left = gx(active.c);
+    if (left < el.scrollLeft) el.scrollLeft = left;
+    else if (left + cell > el.scrollLeft + el.clientWidth) el.scrollLeft = left + cell + 2 - el.clientWidth;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, scrolls]);
+  // A soft edge on the side that has more weeks to scroll to.
+  const more = { left: scrollX > 1, right: scrollX < gridW + 2 - innerW - 1 };
+  const edgeMask = `linear-gradient(to right, ${more.left ? "transparent" : "#000"}, #000 16px, #000 calc(100% - 16px), ${more.right ? "transparent" : "#000"})`;
+
   const cur = active ? byKey.get(`${active.c}:${active.r}`) : undefined;
   const span = cols >= 52 ? "過去1年" : cols >= 8 ? `過去 ${Math.round(cols / 4.345)} か月` : `過去 ${cols} 週間`;
   const summary = `${span}で ${format(model.total)} ${unit}`;
@@ -200,22 +226,8 @@ export function ActivityHeatmap({ data, endDate, weeks = 53, unit, format = (n) 
         )}
       </div>
 
-      <div ref={wrapRef} className="relative" style={{ height: svgH }}>
-        <svg
-          width={width}
-          height={svgH}
-          role="img"
-          aria-label={`日ごとの${unit}のヒートマップ。${summary}`}
-          tabIndex={0}
-          onKeyDown={onKey}
-          onBlur={() => setActive(null)}
-          className="block touch-pan-y overflow-visible rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:focus-visible:ring-white/30"
-        >
-          {months.map((l) => (
-            <text key={l.c} x={gx(l.c)} y={11} className="fill-neutral-500 text-[11px]">
-              {l.text}
-            </text>
-          ))}
+      <div ref={wrapRef} className="relative flex items-start">
+        <svg width={LABEL_WIDTH} height={svgH} aria-hidden className="block shrink-0">
           {[
             [1, "月"],
             [3, "水"],
@@ -225,42 +237,78 @@ export function ActivityHeatmap({ data, endDate, weeks = 53, unit, format = (n) 
               {text}
             </text>
           ))}
-          {model.cells.map((x) => (
-            <rect
-              key={x.day}
-              x={gx(x.c)}
-              y={gy(x.r)}
-              width={cell}
-              height={cell}
-              rx={Math.min(3, cell / 4)}
-              data-level={model.level(x.v)}
-              className={cx(anim && "heat-cell", LEVEL_FILLS[model.level(x.v)])}
-              style={anim ? ({ "--d": `${(x.c * 0.012 + x.r * 0.02).toFixed(3)}s` } as CSSProperties) : undefined}
-            />
-          ))}
-          <motion.rect
-            width={cell + 2}
-            height={cell + 2}
-            rx={Math.min(4, cell / 3)}
-            fill="none"
-            strokeWidth={1.5}
-            className="stroke-neutral-900 dark:stroke-white"
-            initial={false}
-            animate={{ x: gx(active?.c ?? 0) - 1, y: gy(active?.r ?? 0) - 1, opacity: active ? 1 : 0 }}
-            transition={{ duration: reduce ? 0 : 0.12 }}
-          />
-          <rect
-            x={LABEL_WIDTH}
-            y={TOP}
-            width={cols * (cell + GAP)}
-            height={7 * (cell + GAP)}
-            fill="transparent"
-            onPointerMove={locate}
-            onPointerDown={locate}
-            onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
-          />
         </svg>
-        <Tooltip pos={active ? { x: gx(active.c) + cell / 2, y: gy(active.r) } : null} boundsWidth={width}>
+        <div
+          ref={scrollRef}
+          data-heatmap-scroll={scrolls ? "" : undefined}
+          className={cx("min-w-0 flex-1", scrolls && "overflow-x-auto overflow-y-hidden overscroll-x-contain")}
+          style={scrolls ? { maskImage: edgeMask, WebkitMaskImage: edgeMask } : undefined}
+          onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}
+        >
+          <svg
+            width={gridW + 2}
+            height={svgH}
+            role="img"
+            aria-label={`日ごとの${unit}のヒートマップ。${summary}`}
+            tabIndex={0}
+            onKeyDown={onKey}
+            onBlur={() => setActive(null)}
+            onFocus={() => {
+              // The browser scrolls a focused grid wider than its view to its start (the oldest week): keep the view.
+              const el = scrollRef.current;
+              if (!el || !scrolls) return;
+              const keep = el.scrollLeft;
+              requestAnimationFrame(() => {
+                el.scrollLeft = keep;
+              });
+            }}
+            className={cx(
+              "block overflow-visible rounded-md outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:focus-visible:ring-white/30",
+              scrolls ? "touch-pan-x touch-pan-y" : "touch-pan-y",
+            )}
+          >
+            {months.map((l) => (
+              <text key={l.c} x={gx(l.c)} y={11} className="fill-neutral-500 text-[11px]">
+                {l.text}
+              </text>
+            ))}
+            {model.cells.map((x) => (
+              <rect
+                key={x.day}
+                x={gx(x.c)}
+                y={gy(x.r)}
+                width={cell}
+                height={cell}
+                rx={Math.min(3, cell / 4)}
+                data-level={model.level(x.v)}
+                className={cx(anim && "heat-cell", LEVEL_FILLS[model.level(x.v)])}
+                style={anim ? ({ "--d": `${(x.c * 0.012 + x.r * 0.02).toFixed(3)}s` } as CSSProperties) : undefined}
+              />
+            ))}
+            <motion.rect
+              width={cell + 2}
+              height={cell + 2}
+              rx={Math.min(4, cell / 3)}
+              fill="none"
+              strokeWidth={1.5}
+              className="stroke-neutral-900 dark:stroke-white"
+              initial={false}
+              animate={{ x: gx(active?.c ?? 0) - 1, y: gy(active?.r ?? 0) - 1, opacity: active ? 1 : 0 }}
+              transition={{ duration: reduce ? 0 : 0.12 }}
+            />
+            <rect
+              x={1}
+              y={TOP}
+              width={cols * (cell + GAP)}
+              height={7 * (cell + GAP)}
+              fill="transparent"
+              onPointerMove={locate}
+              onPointerDown={locate}
+              onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
+            />
+          </svg>
+        </div>
+        <Tooltip pos={active ? { x: LABEL_WIDTH + gx(active.c) - scrollX + cell / 2, y: gy(active.r) } : null} boundsWidth={width}>
           {cur && (
             <>
               <p className="font-medium tabular-nums text-neutral-900 dark:text-neutral-100">
