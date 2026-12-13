@@ -15,6 +15,7 @@ import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/s
 import { VisualTurnOf } from "@/components/reply-visuals/turn";
 import { AnswerText, PageReplyCard, type ReplyCards, SentFilesView, SentText, toolSummary, TranscriptEntries, useAwaiting } from "@/components/transcript";
 import { canDo } from "@/lib/agents";
+import type { LoadedEntry } from "@/lib/transcript-page";
 import { promptText, replyStatus } from "@/lib/reply-turns";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
 import { SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
@@ -202,6 +203,12 @@ export function SessionPages({
     if (state && !state.loading && !state.askedTurns && machine.connected) loadTranscript(machine.id, s.sessionId);
   }, [state, machine.connected, machine.id, s.sessionId]);
   const entries = turns && turns.length > 0 ? turnEntries(turns, cur, state?.entries ?? [], state?.start ?? 0) : [];
+  // The latest page goes on with the steps of the pages before (the Beta feature work-steps): their entries, as far as
+  // they are loaded.
+  const stepsOn = cards?.activity === true && cards.steps === true;
+  const loadedEntries = state?.entries;
+  const loadedStart = state?.start ?? 0;
+  const earlier = useMemo(() => (stepsOn && latest && turns ? pagesBefore(turns, cur, loadedEntries ?? [], loadedStart) : undefined), [stepsOn, latest, turns, cur, loadedEntries, loadedStart]);
   // The page's entries are older than what is loaded: the pages before are read, back to them.
   const from = entries === undefined ? turns?.[cur]?.index : undefined;
   useEffect(() => {
@@ -345,6 +352,7 @@ export function SessionPages({
                     skills={skills}
                     cards={pageCards}
                     latest={latest}
+                    earlier={earlier}
                     cardEnd={latest && cards ? cardEnd : undefined}
                   />
                 )}
@@ -411,6 +419,20 @@ function pillLabel(turns: readonly TranscriptTurn[], last: number, state: TurnSt
   return `最新（${n} 件目）に戻る`;
 }
 
+/** How many pages before the latest one its steps are carried from, at most (a chain of waits). */
+const CARRIED_PAGES = 8;
+
+/** The entries of the pages before the page `i`, oldest first: those loaded, back to the first that is not. */
+function pagesBefore(turns: readonly TranscriptTurn[], i: number, entries: readonly LoadedEntry[], start: number): LoadedEntry[][] {
+  const out: LoadedEntry[][] = [];
+  for (let k = i - 1; k >= 0 && k >= i - CARRIED_PAGES; k--) {
+    const page = turnEntries(turns, k, entries, start);
+    if (!page) break;
+    out.unshift(page);
+  }
+  return out;
+}
+
 /** One turn's page. */
 function PageView({
   machine,
@@ -429,6 +451,7 @@ function PageView({
   skills,
   cards,
   latest,
+  earlier,
   cardEnd,
 }: {
   machine: MachineInfo;
@@ -451,6 +474,8 @@ function PageView({
   cards?: ReplyCards;
   /** The page is the latest turn's: its card offers to regenerate. */
   latest: boolean;
+  /** The entries of the pages before, oldest first, whose steps the latest page goes on with (PageReplyCard). */
+  earlier?: readonly (readonly LoadedEntry[])[];
   /** At the bottom of the page's card; at the bottom of the page when it has none. */
   cardEnd?: ReactNode;
 }) {
@@ -528,6 +553,7 @@ function PageView({
             prompt={latest && !live && parts.prompt?.role === "user" ? promptText(parts.prompt) : undefined}
             end={cardEnd}
             latest={latest}
+            before={earlier}
           >
             {state === "wait" ? (
               <WaitingView session={s} />
