@@ -117,11 +117,14 @@ const unitOfItem = (item: TranscriptItem): Unit =>
 
 const unitOfEntry = (e: LoadedEntry, i: number): Unit => ({ key: e.uuid || `i${i}`, blocks: e.blocks, isSidechain: e.isSidechain === true, own: ownEntry(e) });
 
-/** Where the last own tool call is: the unit's index and the block's index in it. */
-function lastCallOf(units: readonly Unit[]): { unit: number; block: number } | undefined {
+/** Where the last own tool call is (but for those `skipped`): the unit's index and the block's index in it. */
+function lastCallOf(units: readonly Unit[], skipped?: (call: ToolUse) => boolean): { unit: number; block: number } | undefined {
   for (let i = units.length - 1; i >= 0; i--) {
     const u = units[i]!;
-    for (let j = u.blocks.length - 1; j >= 0; j--) if (ownCall(u.blocks[j]!, u)) return { unit: i, block: j };
+    for (let j = u.blocks.length - 1; j >= 0; j--) {
+      const b = u.blocks[j]!;
+      if (ownCall(b, u) && !skipped?.(b)) return { unit: i, block: j };
+    }
   }
   return undefined;
 }
@@ -235,11 +238,12 @@ export function pageSteps(entries: readonly LoadedEntry[], trailing = false): Re
 /**
  * The rows a card shows in its body under the activity (4rtofl/Gasho.Epic#471): those of replyBody, but for Claude's
  * own entries whose texts all come before its last tool call (the activity shows them as steps). What else an entry
- * holds (an image, files sent) keeps it in the body.
+ * holds (an image, files sent) keeps it in the body. `waited`: the turn ended waiting to go on, and what it wrote before
+ * its calls of `gasho-daemon session wait` (the last calls of a turn, as the agents are told) is its answer.
  */
-export function activityBody(items: readonly TranscriptItem[]): TranscriptItem[] {
+export function activityBody(items: readonly TranscriptItem[], waited = false): TranscriptItem[] {
   const units = items.map(unitOfItem);
-  const last = lastCallOf(units);
+  const last = lastCallOf(units, waited ? isWaitCall : undefined);
   const body = replyBody(items);
   if (!last) return body;
   const at = new Map(items.map((item, i) => [item, i]));

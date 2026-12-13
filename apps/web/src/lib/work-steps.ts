@@ -151,3 +151,25 @@ export function carriedInto(turns: readonly TurnCalls[]): WorkStep[] | undefined
   }
   return carry;
 }
+
+/**
+ * The steps a turn's card shows beside it once the turn is over while the agent waits to go on (4rtofl/Gasho.Epic#734):
+ * those of its own calls (`calls`, its calls of `gasho-daemon session wait` among them, left out here) over `carried`,
+ * put together as workSteps does, when some are not done; undefined otherwise, and the turn shows as it did before.
+ */
+export function waitingSteps(calls: readonly ToolUse[], refused: (call: ToolUse) => boolean, carried?: readonly WorkStep[]): WorkStep[] | undefined {
+  const steps = workSteps(
+    calls.filter((c) => !isWaitCall(c)),
+    refused,
+    carried,
+  );
+  return steps?.some((s) => s.status !== "completed") ? steps : undefined;
+}
+
+/** How far the steps are, as their heading says it: the step now (else the first not done) of all, 「4 / 6」. */
+export function stepsProgress(steps: readonly PlanStep[]): { at: number; of: number } {
+  const now = steps.findIndex((s) => s.status === "in_progress");
+  const next = steps.findIndex((s) => s.status !== "completed");
+  const at = now >= 0 ? now : next >= 0 ? next : steps.length - 1;
+  return { at: at + 1, of: steps.length };
+}

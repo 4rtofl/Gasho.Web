@@ -302,7 +302,9 @@ export function SessionPages({
         // relative: an absolutely placed element with no placed parent of its own (a figure's sr-only table, a plugin's
         // sr-only status line) is placed in here. Otherwise it is placed in the screen's main box, where the page would
         // be unscrolled, and makes that box scroll below the conversation.
-        className="relative min-h-0 flex-1 overflow-y-auto"
+        // @container/chat: the steps beside the reply's card take the room at the right of the column when there is
+        // enough (components/waiting-steps.tsx).
+        className="@container/chat relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
         onTouchStart={(e) => {
           const t = e.touches[0];
           touch.current = t ? { x: t.clientX, y: t.clientY } : undefined;

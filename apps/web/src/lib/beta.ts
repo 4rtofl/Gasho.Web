@@ -90,7 +90,9 @@ export const BETA_SCREEN_COLUMNS = "beta-screen-columns";
 
 /**
  * With ACTIVITY_WHILE_WORKING: while the agent works on a turn in which it wrote its steps with Gasho's tool set_steps,
- * the activity is those steps on easyui's Stepper (4rtofl/Gasho.Epic#702, lib/work-steps.ts).
+ * the activity is those steps on easyui's Stepper (4rtofl/Gasho.Epic#702, lib/work-steps.ts). Once the turn is over
+ * while the agent waits to go on with steps not done, its card shows with the steps beside it (4rtofl/Gasho.Epic#734,
+ * components/waiting-steps.tsx).
  */
 export const WORK_STEPS = "work-steps";
 

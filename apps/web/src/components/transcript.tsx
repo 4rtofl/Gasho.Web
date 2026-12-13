@@ -49,7 +49,8 @@ import {
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { SKILL_TOOL, skillCall, skillLine, skillResultText } from "@/lib/turns";
-import { carriedInto, isSetStepsCall, refusedIn, type TurnCalls, type WorkStep, workSteps } from "@/lib/work-steps";
+import { carriedInto, isSetStepsCall, refusedIn, type TurnCalls, type WorkStep, waitingSteps, workSteps } from "@/lib/work-steps";
+import { CardWithSteps, waitingLabel } from "@/components/waiting-steps";
 import { cn } from "@/lib/utils";
 
 export function toolSummary(input: string): string {
@@ -659,6 +660,14 @@ export function useAwaiting(cards: ReplyCards | undefined, latest: boolean): Ses
 export const showsWorking = (cards: ReplyCards, status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean =>
   cards.activity === true && (status === "generating" || (awaiting !== undefined && status === "complete"));
 
+/**
+ * Whether a turn's card may show the steps beside it (with `steps`, the Beta feature work-steps, 4rtofl/Gasho.Epic#734):
+ * once the turn is over while the agent waits to go on. Those steps (waitingSteps: those it wrote with set_steps, over
+ * the ones carried from the turns before, when not all are done) then show beside its card, not its activity.
+ */
+const waitsWithSteps = (cards: ReplyCards, status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean =>
+  cards.activity === true && cards.steps === true && awaiting !== undefined && status === "complete";
+
 /** How many of a turn's latest steps its activity shows at first: a long turn's earlier steps show on a press. */
 const STEPS_SHOWN = 40;
 
@@ -1085,17 +1094,39 @@ export function PageReplyCard({
 }) {
   const generating = status === "generating";
   const awaiting = useAwaiting(cards, latest);
-  const working = showsWorking(cards, status, awaiting);
+  const stepsOn = cards.activity === true && cards.steps === true;
+  const waitOn = waitsWithSteps(cards, status, awaiting);
+  const carried = useMemo(
+    () =>
+      // While it works, and once it is over while it waits (waitsWithSteps): both go on with the steps before.
+      stepsOn && showsWorking(cards, status, awaiting) && before
+        ? carriedInto(before.map((es): TurnCalls => ({ calls: callsOf(es), refused: refusedIn(es) })))
+        : undefined,
+    [stepsOn, cards, status, awaiting, before],
+  );
+  const waiting = useMemo(() => (waitOn ? waitingSteps(callsOf(entries), refusedIn(entries), carried) : undefined), [waitOn, entries, carried]);
+  const working = showsWorking(cards, status, awaiting) && !waiting;
   const toolResults = useMemo(() => toolResultsOf(entries, generating), [entries, generating]);
   const steps = useMemo(
     () => pageSteps(answers?.length && !working ? entries.filter((e) => !answers.includes(e)) : entries, generating || working),
     [entries, answers, generating, working],
   );
   const copyText = useCallback(() => replyMarkdown(entries), [entries]);
-  const stepsOn = cards.activity === true && cards.steps === true;
-  const carried = useMemo(
-    () => (stepsOn && working && before ? carriedInto(before.map((es): TurnCalls => ({ calls: callsOf(es), refused: refusedIn(es) }))) : undefined),
-    [stepsOn, working, before],
+  const card = (
+    <ReplyCard
+      cards={cards}
+      status={status}
+      latest={latest}
+      statusLabel={waiting && awaiting ? waitingLabel(awaiting) : statusLabel}
+      timestamp={waiting ? undefined : timestamp}
+      heading={heading}
+      steps={steps}
+      copyText={copyText}
+      prompt={prompt}
+      end={end}
+    >
+      {children}
+    </ReplyCard>
   );
   return (
     <ToolResults.Provider value={toolResults}>
@@ -1105,10 +1136,12 @@ export function PageReplyCard({
           <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} stepsOn={stepsOn} carried={carried} end={end}>
             {generating && children}
           </WorkingTurn>
+        ) : waiting && awaiting ? (
+          <CardWithSteps steps={waiting} awaiting={awaiting}>
+            {card}
+          </CardWithSteps>
         ) : (
-          <ReplyCard cards={cards} status={status} latest={latest} statusLabel={statusLabel} timestamp={timestamp} heading={heading} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-            {children}
-          </ReplyCard>
+          card
         )}
       </VisualTurnOf>
     </ToolResults.Provider>
@@ -1142,8 +1175,13 @@ const TurnCard = memo(
     end?: ReactNode;
   }) {
     const awaiting = useAwaiting(cards, latest);
-    const working = showsWorking(cards, status, awaiting);
-    const body = useMemo(() => (working ? workingBody(turn.items) : activityBody(turn.items)), [turn.items, working]);
+    const waitOn = waitsWithSteps(cards, status, awaiting);
+    const waiting = useMemo(
+      () => (waitOn ? waitingSteps(replyCalls(turn.items), refusedIn(entriesOf(turn.items)), carried) : undefined),
+      [waitOn, turn.items, carried],
+    );
+    const working = showsWorking(cards, status, awaiting) && !waiting;
+    const body = useMemo(() => (working ? workingBody(turn.items) : activityBody(turn.items, waiting !== undefined)), [turn.items, working, waiting]);
     const steps = useMemo(() => replySteps(turn.items, working), [turn.items, working]);
     const copyText = useCallback(() => replyMarkdown(entriesOf(turn.items)), [turn.items]);
     // Only the latest turn regenerates, and not while Claude works on it.
@@ -1155,6 +1193,12 @@ const TurnCard = memo(
             <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} stepsOn={cards.activity === true && cards.steps === true} carried={carried} end={end}>
               {body.length > 0 && <Rows items={body} />}
             </WorkingTurn>
+          ) : waiting && awaiting ? (
+            <CardWithSteps steps={waiting} awaiting={awaiting}>
+              <ReplyCard cards={cards} status={status} latest={latest} statusLabel={waitingLabel(awaiting)} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+                {body.length > 0 && <Rows items={body} />}
+              </ReplyCard>
+            </CardWithSteps>
           ) : (
             <ReplyCard cards={cards} status={status} latest={latest} steps={steps} copyText={copyText} prompt={prompt} end={end}>
               {body.length > 0 && <Rows items={body} />}
@@ -1616,7 +1660,9 @@ export function Transcript({
       // the conversation would be unscrolled, and makes that box scroll below the conversation.
       // overflow-x-hidden: a row wider than the box (a long word, a tool's long name) is not to scroll the whole
       // conversation sideways; what scrolls sideways (a code block, a table) does so in a box of its own.
-      className="relative h-full overflow-x-hidden overflow-y-auto"
+      // @container/chat: the steps beside a reply's card take the room at the right of the column when there is enough
+      // (components/waiting-steps.tsx).
+      className="@container/chat relative h-full overflow-x-hidden overflow-y-auto"
       // The rows on screen are kept in place here (keepAnchor); the browser's own anchoring would move them twice.
       style={{ overflowAnchor: "none" }}
       onScroll={(e) => {
