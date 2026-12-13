@@ -1,6 +1,7 @@
 // Registering a browser on the screen: the registration screen of a browser not registered, its code and name, the codes
 // the Gasho server refuses and how often it lets one try, the name it starts with, and a Gasho server that is down.
 import { DatabaseSync } from "node:sqlite";
+import type { Page } from "@playwright/test";
 import path from "node:path";
 import { fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
@@ -8,6 +9,37 @@ import { expectConnection } from "./screen.ts";
 
 const SESSION = "5d2a7c1e-3b4f-4e8a-9c6d-1f0e2b3a4c5d";
 const WRONG_CODE = "コードが正しくないか、使用済みか、期限が切れています。";
+
+/** The 8 boxes of the registration code. */
+const codeBoxes = (page: Page) => page.getByRole("group", { name: "登録コード" }).getByRole("textbox");
+
+/** Types a code into the boxes from the first, as it is typed by hand (the "-" is skipped). */
+async function typeCode(page: Page, code: string): Promise<void> {
+  await codeBoxes(page).first().click();
+  await page.keyboard.type(code);
+}
+
+/** Pastes a code into the boxes, as from the clipboard. */
+async function pasteCode(page: Page, code: string): Promise<void> {
+  await codeBoxes(page).first().focus();
+  await codeBoxes(page)
+    .first()
+    .evaluate((el, text) => {
+      // The e2e project has no DOM types: the page's constructors, typed as far as used.
+      const page = globalThis as unknown as {
+        DataTransfer: new () => { setData(type: string, data: string): void };
+        ClipboardEvent: new (type: string, init: object) => object;
+      };
+      const data = new page.DataTransfer();
+      data.setData("text/plain", text);
+      (el as unknown as { dispatchEvent(e: object): boolean }).dispatchEvent(new page.ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, code);
+}
+
+/** What the boxes hold, "_" for an empty one. */
+async function shownCode(page: Page): Promise<string> {
+  return (await codeBoxes(page).evaluateAll((els) => els.map((el) => (el as unknown as { value: string }).value || "_"))).join("");
+}
 
 /** Uses up a code, as another browser that registered with it. */
 async function useCode(hub: GashoHub, code: string): Promise<void> {
@@ -35,7 +67,10 @@ test("登録していないブラウザーで開くと登録の画面が出て�
   await page.goto("/");
   await expect(page.getByText("このブラウザを登録する")).toBeVisible();
 
-  await page.getByLabel("登録コード").fill(await hub.pairingCode());
+  await typeCode(page, await hub.pairingCode());
+  // The 8 characters in, the name's box has the focus; the code is not sent yet.
+  await expect(page.getByLabel("この端末の名前")).toBeFocused();
+  await expect(page.getByText("このブラウザを登録する")).toBeVisible();
   await page.getByLabel("この端末の名前").fill("e2e-new");
   await page.getByRole("button", { name: "登録する" }).click();
   await expect(page.getByRole("heading", { name: "ホーム" })).toBeVisible();
@@ -50,14 +85,30 @@ test("登録していないブラウザーで開くと登録の画面が出て�
   await expect(page.getByRole("heading", { name: "ホーム" })).toBeVisible();
 });
 
-test("コードは大文字になり、コードか名前が空のあいだは「登録する」を押せず、名前は 60 文字まで", async ({ page }) => {
+test("コードは 4・「-」・4 の 8 マスで、貼ると大文字で埋まり、打てない文字は入らず、8 文字そろうまでと名前が空のあいだは「登録する」を押せず、名前は 60 文字まで", async ({ page }) => {
   await page.goto("/");
-  const code = page.getByLabel("登録コード");
+  const boxes = codeBoxes(page);
   const name = page.getByLabel("この端末の名前");
   const submit = page.getByRole("button", { name: "登録する" });
 
-  await code.pressSequentially("abcd-2345");
-  await expect(code).toHaveValue("ABCD-2345");
+  await expect(boxes).toHaveCount(8);
+  await expect(page.getByRole("group", { name: "登録コード" })).toHaveText("-");
+  await expect(boxes.nth(4)).toHaveAccessibleName("8 文字中 5 文字め");
+
+  // I, L, O, 0, 1 and marks do not go in.
+  await typeCode(page, "a!IbL-O0c1");
+  expect(await shownCode(page)).toBe("ABC_____");
+  await expect(submit).toBeDisabled();
+
+  // Backspace empties the box, and in an empty one goes back and empties the one before.
+  await page.keyboard.press("Backspace");
+  expect(await shownCode(page)).toBe("AB______");
+  await expect(boxes.nth(2)).toBeFocused();
+
+  await pasteCode(page, "  abcd-ef23 ");
+  expect(await shownCode(page)).toBe("ABCDEF23");
+  await expect(name).toBeFocused();
+  await expect(submit).toBeEnabled();
 
   await name.fill("");
   await expect(submit).toBeDisabled();
@@ -65,7 +116,9 @@ test("コードは大文字になり、コードか名前が空のあいだは�
   await expect(submit).toBeDisabled();
   await name.fill("e2e");
   await expect(submit).toBeEnabled();
-  await code.fill("");
+  await boxes.last().click();
+  await page.keyboard.press("Backspace");
+  expect(await shownCode(page)).toBe("ABCDEF2_");
   await expect(submit).toBeDisabled();
 
   await name.fill("");
@@ -75,17 +128,16 @@ test("コードは大文字になり、コードか名前が空のあいだは�
 
 test("誤ったコード・使用済みのコード・期限の切れたコードで「コードが正しくないか…」が出る", async ({ page, hub }) => {
   await page.goto("/");
-  const code = page.getByLabel("登録コード");
   const submit = page.getByRole("button", { name: "登録する" });
   const error = page.getByText(WRONG_CODE);
 
-  await code.fill("ZZZZ-9999");
+  await pasteCode(page, "ZZZZ-9999");
   await submit.click();
   await expect(error).toBeVisible();
 
   const used = await hub.pairingCode();
   await useCode(hub, used);
-  await code.fill(used);
+  await pasteCode(page, used);
   await submit.click();
   // The same text as before: it shows again once the answer came (the button says 登録しています… meanwhile).
   await expect(submit).toBeEnabled();
@@ -93,7 +145,7 @@ test("誤ったコード・使用済みのコード・期限の切れたコー�
 
   const expired = await hub.pairingCode();
   expireCodes(hub);
-  await code.fill(expired);
+  await pasteCode(page, expired);
   await submit.click();
   await expect(submit).toBeEnabled();
   await expect(error).toBeVisible();
@@ -107,14 +159,13 @@ test("10 分に 11 回目の試行で「試行が多すぎます」が出て、�
     expect(res.status).toBe(400);
   }
   await page.goto("/");
-  const code = page.getByLabel("登録コード");
   const submit = page.getByRole("button", { name: "登録する" });
 
-  await code.fill("ZZZZ-9999");
+  await pasteCode(page, "ZZZZ-9999");
   await submit.click();
   await expect(page.getByText(WRONG_CODE)).toBeVisible();
 
-  await code.fill(await hub.pairingCode());
+  await pasteCode(page, await hub.pairingCode());
   await submit.click();
   await expect(page.getByText("試行が多すぎます。数分待ってから、もう一度入力してください。")).toBeVisible();
   await expect(page.getByText("このブラウザを登録する")).toBeVisible();

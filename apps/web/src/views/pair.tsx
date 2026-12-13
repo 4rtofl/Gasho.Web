@@ -1,11 +1,14 @@
 import { KeyRound } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { OtpInput } from "@/components/ui/otp-input";
 import { errorText, guessDeviceName, pairBrowser } from "@/lib/api";
 import { start } from "@/lib/store";
 
 /** Shown to browsers that are not registered yet. */
 export function PairView() {
+  /** The 8 characters of the code, without the "-". */
   const [code, setCode] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(guessDeviceName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -15,7 +18,7 @@ export function PairView() {
     setBusy(true);
     setError(undefined);
     try {
-      await pairBrowser(code, name.trim());
+      await pairBrowser(`${code.slice(0, 4)}-${code.slice(4)}`, name.trim());
       await start();
     } catch (err) {
       setError(errorText(err));
@@ -34,22 +37,16 @@ export function PairView() {
           </div>
           <p className="text-sm text-muted-foreground">Gasho を使うには、登録コードでこのブラウザを登録します。</p>
         </div>
-        <label className="block space-y-1.5">
-          <span className="text-xs text-muted-foreground">登録コード</span>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="ABCD-2345"
-            autoComplete="one-time-code"
-            autoCapitalize="characters"
-            spellCheck={false}
-            required
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-lg tracking-widest outline-none focus:border-border-hover"
-          />
-        </label>
+        <div className="space-y-1.5">
+          <span id="pair-code-label" className="block text-xs text-muted-foreground">
+            登録コード
+          </span>
+          <OtpInput value={code} onChange={setCode} onComplete={() => nameRef.current?.focus()} aria-labelledby="pair-code-label" />
+        </div>
         <label className="block space-y-1.5">
           <span className="text-xs text-muted-foreground">この端末の名前</span>
           <input
+            ref={nameRef}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={60}
@@ -60,7 +57,7 @@ export function PairView() {
         {error && <p className="text-sm text-red-400">{error}</p>}
         <button
           type="submit"
-          disabled={busy || !code.trim() || !name.trim()}
+          disabled={busy || code.length !== 8 || !name.trim()}
           className="w-full rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
         >
           {busy ? "登録しています…" : "登録する"}
