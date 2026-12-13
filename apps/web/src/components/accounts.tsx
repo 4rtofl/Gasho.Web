@@ -4,8 +4,10 @@
 // (gasho-daemon names them, CommandResult.inUse). One part, AccountsPanel, for the sidebar's アカウント popover (a
 // computer) and the #/accounts screen (a phone). A gasho-daemon that does not keep accounts says only whether its agents
 // are logged in, and what to run there to log in. With the Beta feature account-usage, where gasho-daemon reads them, each
-// logged-in account shows its plan's usage, read when the accounts open (4rtofl/Gasho.Epic#500).
-import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, X } from "lucide-react";
+// logged-in account shows its plan's usage, read when the accounts open (4rtofl/Gasho.Epic#500). With the Beta feature
+// api-accounts, Claude Code's API connections show apart, by their names and models: they are added and removed on the
+// working server, and are neither logged out, made the default, nor read the usage of here (4rtofl/Gasho.Epic#715).
+import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, Plug, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AccountLogin, AgentAccount, MachineInfo, UsageAgent } from "@gasho/protocol";
@@ -32,6 +34,7 @@ import { accountUsageLine, accountUsageOf, readsAccountUsage, useAccountUsageRea
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL } from "@/lib/agents";
 import { ACCOUNT_USAGE } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
+import { useAccountPicking } from "@/lib/session-launch";
 import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
@@ -111,7 +114,10 @@ type Asking =
   | { kind: "default"; account: AgentAccount; turns: number };
 
 function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
-  const { accounts, login: told } = agentAccounts(m, agent);
+  const { accounts: all, login: told } = agentAccounts(m, agent);
+  // The API connections are not logged in or out: what is done with the accounts is done with the others.
+  const accounts = all.filter((a) => !a.api);
+  const apis = useAccountPicking().api ? all.filter((a) => a.api) : [];
   // The login this screen started, until gasho-daemon's capabilities tell it, or it ends here, or the accounts listed
   // change without it (Codex's login is done once one more is listed).
   const [started, setStarted] = useState<{ login: AccountLogin; listed: string }>();
@@ -240,6 +246,19 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
           />
         ))}
       </ul>
+      {apis.length > 0 && (
+        <div role="group" aria-label="API 接続" className="mt-2">
+          <p className="text-[11px] text-muted-foreground">API 接続</p>
+          <ul className="mt-1 space-y-1">
+            {apis.map((a) => (
+              <ApiRow key={a.id} account={a} />
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            API 接続の登録と削除は、working server で <code className="font-mono">gasho-daemon account</code> のコマンドで行います。
+          </p>
+        </div>
+      )}
       {login && (
         <LoginSteps
           agent={agent}
@@ -341,6 +360,20 @@ function AccountRow({
           ログアウト
         </button>
       )}
+    </li>
+  );
+}
+
+/** An API connection: its name and model. */
+function ApiRow({ account: a }: { account: AgentAccount }) {
+  const name = accountName(a);
+  return (
+    <li aria-label={name} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-surface-raised">
+      <Plug className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm">{name}</span>
+        <span className="block truncate text-[11px] text-muted-foreground">{a.api?.model}</span>
+      </span>
     </li>
   );
 }

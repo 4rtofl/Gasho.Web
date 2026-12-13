@@ -8,7 +8,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { AgentKind } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
-import { accountField, accountName, pickableAccounts } from "@/lib/accounts";
+import { accountChoiceName, accountField, pickableAccounts } from "@/lib/accounts";
 import { accountUsageLine, accountUsageOf, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { ACCOUNT_USAGE } from "@/lib/beta";
 import { AGENT_NAME, agentProblem, agentUsable, launchAgentFor, offersChoice, otherAgentsOffered } from "@/lib/agents";
@@ -382,7 +382,7 @@ function LaunchForm({
                   const usage = usageLine(a.id);
                   return (
                     <option key={a.id} value={a.id}>
-                      {a.default ? `${accountName(a)}（既定）` : accountName(a)}
+                      {a.default ? `${accountChoiceName(a)}（既定）` : accountChoiceName(a)}
                       {usage && ` · ${usage}`}
                     </option>
                   );

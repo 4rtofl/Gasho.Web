@@ -40,6 +40,14 @@ export function currentModel(machine: MachineInfo, label: string | undefined): S
 }
 
 /**
+ * The picker's only option for a session of an API connection (AgentAccount.api): its model, which Claude Code's
+ * models cannot replace. Picking it switches nothing.
+ */
+export const apiModelOptions = (model: string): PromptModel[] => [
+  { id: KEEP_MODEL, name: model, description: "API 接続のモデル（切り替えられません）", badge: "いま" },
+];
+
+/**
  * The picker's options for a session of an agent with its own models (Codex's, Antigravity's), with their names. The session's model
  * comes first when the list does not have it.
  */

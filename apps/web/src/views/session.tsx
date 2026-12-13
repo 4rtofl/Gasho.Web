@@ -55,7 +55,7 @@ import {
   useAppSelector,
   useBetaFeature,
 } from "@/lib/store";
-import { currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
+import { apiModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, PluginReplyCardEnd, useAnswerSelectionParts, useComposerFooterParts, useReplyCardEndParts } from "@/plugins/parts";
@@ -215,7 +215,10 @@ export function SessionView({
                   {m.name} · {s.cwd}
                 </span>
                 {account && (
-                  <span className="flex min-w-0 shrink-0 items-center gap-1" title="このセッションのアカウント（既定でないもの）">
+                  <span
+                    className="flex min-w-0 shrink-0 items-center gap-1"
+                    title={account.api ? `このセッションの API 接続（${account.api.model}）` : "このセッションのアカウント（既定でないもの）"}
+                  >
                     <CircleUserRound className="size-3 shrink-0" />
                     <span className="max-w-56 truncate">{accountName(account)}</span>
                   </span>
@@ -508,7 +511,10 @@ function Composer({
   const [picks, setPicks] = usePicks(key);
   const { model: pickedModel, effort: pickedEffort, ultracode: pickedUltracode, agentModel: pickedAgentModel, agentEffort: pickedAgentEffort } = picks;
   const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
-  const picked = !canPickFable && pickedModel === "fable" ? undefined : pickedModel;
+  // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
+  const picking = useAccountPicking();
+  const api = otherAccount(machine, s, picking)?.api;
+  const picked = api || (!canPickFable && pickedModel === "fable") ? undefined : pickedModel;
   const reportedModel = currentModel(machine, s.model);
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
   const ultracode = Boolean(s.ultracode);
@@ -714,7 +720,9 @@ function Composer({
         onStop={() => void stop()}
         disabled={offline}
         models={
-          !features.includes("model")
+          api
+            ? apiModelOptions(api.model)
+            : !features.includes("model")
             ? []
             : own
               ? ownModelOptions(own, s.model)
@@ -722,7 +730,7 @@ function Composer({
                 ? modelOptions(machine, current, s.model, canPickFable, picked)
                 : []
         }
-        model={next ? (next.model ?? "") : (picked ?? current ?? "default")}
+        model={api ? KEEP_MODEL : next ? (next.model ?? "") : (picked ?? current ?? "default")}
         onModelChange={(id) =>
           setPicks((p) =>
             own ? { ...p, agentModel: id === s.model ? undefined : id } : { ...p, model: id === KEEP_MODEL ? undefined : (id as SessionModel) },

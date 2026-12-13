@@ -759,6 +759,13 @@ export interface AgentAccount {
   plan?: string;
   /** The account that sessions started from now on use (one per agent). */
   default: boolean;
+  /**
+   * An API connection's (4rtofl/Gasho.Epic#715): what it is called (1 to 64 characters) and the model it runs (1 to 200),
+   * neither with control characters, as it was added on the working server (`gasho-daemon account add-api`). Only such
+   * an account of Claude Code has it, while the Beta feature api-accounts is enabled: its status is "available", it has
+   * no email nor plan, and it is never the default. Its URL and API key stay on the working server.
+   */
+  api?: { name: string; model: string };
 }
 
 /** A login under way (account.login.start), until it is done, fails or is cancelled. */

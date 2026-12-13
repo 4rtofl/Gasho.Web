@@ -8,7 +8,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers", "beta-screen-columns", "work-steps"];
+export const BETA_FEATURES: readonly string[] = ["session-paging", "plugin-page-popout", "skill-tags", "attachment-thumbnails", "github-automations", "settings-sidebar", "plugins-card-grid", "clone-palette", "ai-response-cards", "notification-read-all", "devices-cards", "session-accounts", "codex-account-servers", "account-usage", "activity-while-working", "reply-images", "reply-visuals", "just-chat-pickers", "beta-screen-columns", "work-steps", "api-accounts"];
 
 /** The session screen that shows a conversation a turn at a time (4rtofl/Gasho.Epic#312). */
 export const SESSION_PAGING = "session-paging";
@@ -93,6 +93,12 @@ export const BETA_SCREEN_COLUMNS = "beta-screen-columns";
  * the activity is those steps on easyui's Stepper (4rtofl/Gasho.Epic#702, lib/work-steps.ts).
  */
 export const WORK_STEPS = "work-steps";
+
+/**
+ * With SESSION_ACCOUNTS: the API connections added on a working server as accounts of Claude Code
+ * (AgentAccount.api), picked like the others, and shown apart on the accounts screen (4rtofl/Gasho.Epic#715).
+ */
+export const API_ACCOUNTS = "api-accounts";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
