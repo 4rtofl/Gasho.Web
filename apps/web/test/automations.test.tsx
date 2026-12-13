@@ -8,8 +8,8 @@ import { App } from "@/App";
 import { AutomationsView } from "@/views/automations";
 import { connectHub, machine, session } from "./hub";
 
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "github-automations",
+const feature = (enabled: boolean, id = "github-automations"): BetaFeature => ({
+  id,
   name: "GitHub の出来事で起動する自動処理",
   description: "",
   epic: "4rtofl/Gasho.Epic#251",
@@ -21,7 +21,7 @@ const feature = (enabled: boolean): BetaFeature => ({
   enabled,
   missing: [],
 });
-const beta = (enabled = true): BetaInfo => ({ channel: "beta", features: [feature(enabled)], concluded: [] });
+const beta = (enabled = true, requests = true): BetaInfo => ({ channel: "beta", features: [feature(enabled), feature(requests, "review-request-automations")], concluded: [] });
 
 const triage: Automation = {
   id: "a1",
@@ -42,6 +42,18 @@ const morning: Automation = {
   enabled: false,
   createdAt: 1,
   activeSince: 1,
+};
+
+const epicReview: Automation = {
+  id: "a3",
+  name: "epic-review",
+  trigger: { type: "reviewRequest", repo: "4rtofl/Gasho.Epic", reviewer: "@me", author: "gasho-bot" },
+  folder: { type: "path", path: "/w/epic" },
+  prompt: "/epic-review {number}",
+  enabled: true,
+  createdAt: 1,
+  activeSince: 1,
+  chrome: true,
 };
 
 const run = (extra: Partial<AutomationRun>): AutomationRun => ({
@@ -136,4 +148,53 @@ test("without the Beta feature the screen says so, and with no automations how t
   await hub.say({ type: "beta", beta: beta() });
   await hub.say({ type: "machine", machine: machine("m1", [], { canAutomations: true, automations: [] }) });
   expect(screen.getByText(/自動処理はありません。/)).toBeTruthy();
+});
+
+test("an automation of a review requested shows its event and conditions, and one with Chrome its mark", async () => {
+  const hub = await connectHub({
+    beta: beta(),
+    machines: [
+      machine("m1", [], {
+        canAutomations: true,
+        automations: [epicReview, { ...epicReview, id: "a4", name: "alice", trigger: { type: "reviewRequest", repo: "4rtofl/Gasho.Web", reviewer: "alice" }, chrome: undefined }, triage],
+      }),
+    ],
+  });
+  render(<AutomationsView />);
+  const card = screen.getByRole("listitem", { name: "epic-review" });
+  expect(card.textContent).toContain("4rtofl/Gasho.Epic の PR にレビューの依頼が来たとき");
+  expect(card.textContent).toContain("条件：自分への依頼、gasho-bot の PR");
+  expect(card.textContent).toContain("Chrome つき");
+  expect(card.textContent).not.toContain("有効でないので");
+  const other = screen.getByRole("listitem", { name: "alice" });
+  expect(other.textContent).toContain("4rtofl/Gasho.Web の PR にレビューの依頼が来たとき");
+  expect(other.textContent).toContain("条件：alice への依頼");
+  expect(other.textContent).not.toContain("Chrome つき");
+  expect(screen.getByRole("listitem", { name: "triage" }).textContent).not.toContain("Chrome つき");
+
+  // Listed either way; without the Beta feature it says it starts nothing.
+  await hub.say({ type: "beta", beta: beta(true, false) });
+  expect(card.textContent).toContain("Beta 機能「レビューの依頼で起動する自動処理」が有効でないので、起動しません。");
+  expect(screen.getByRole("listitem", { name: "triage" }).textContent).not.toContain("有効でないので");
+});
+
+test("a run of a review requested says of whom it was requested, on whose pull request", async () => {
+  const hub = await connectHub({ beta: beta(), machines: [machine("m1", [], { canAutomations: true, automations: [epicReview] })] });
+  render(<AutomationsView />);
+  const asked = hub.commands().find((c) => c.type === "automation.runs");
+  await hub.answer(
+    {
+      ok: true,
+      automationRuns: [
+        run({
+          automationId: "a3",
+          name: "epic-review",
+          event: { kind: "reviewRequest", at: 1, repo: "4rtofl/Gasho.Epic", number: 731, title: "Epic", url: "https://github.com/4rtofl/Gasho.Epic/pull/731", author: "gasho-bot", reviewer: "alice" },
+        }),
+      ],
+    },
+    asked,
+  );
+  const table = screen.getByRole("region", { name: "記録" });
+  expect(within(table).getAllByRole("link", { name: "レビューの依頼 #731 Epic（alice への依頼・gasho-bot の PR）" })[0]?.getAttribute("href")).toBe("https://github.com/4rtofl/Gasho.Epic/pull/731");
 });

@@ -918,7 +918,13 @@ export type AutomationTrigger =
   /** A comment on an issue or a pull request (its conversation, not a review's). `on`: on these only. */
   | { type: "comment"; repo: string; on?: AutomationCommentOn; author?: string; body?: string }
   /** Every day at `at` ("HH:MM", the working server's local time), or on the days `days` only. */
-  | { type: "schedule"; at: string; days?: AutomationDay[] };
+  | { type: "schedule"; at: string; days?: AutomationDay[] }
+  /**
+   * A review requested of a person on a pull request, and each request made again (Beta feature
+   * review-request-automations): not one of a team. `reviewer`: of this login only, or "@me" (the login `gh` is signed in
+   * as, kept as written). `author`: on the pull requests of this login only.
+   */
+  | { type: "reviewRequest"; repo: string; reviewer?: string; author?: string };
 
 export type AutomationReviewState = "approved" | "changes_requested" | "commented";
 export type AutomationChecksConclusion = "success" | "failure";
@@ -949,9 +955,11 @@ export interface Automation {
   lastRunAt?: number;
   /** Why GitHub could not be read for it the last time; absent once it is read. */
   error?: string;
+  /** Its sessions start with Claude in Chrome. Only true is told: absent for one without it. */
+  chrome?: boolean;
 }
 
-export type AutomationEventKind = "review" | "checks" | "comment" | "schedule";
+export type AutomationEventKind = "review" | "checks" | "comment" | "schedule" | "reviewRequest";
 
 /** The event that ran an automation. */
 export interface AutomationEvent {
@@ -964,8 +972,10 @@ export interface AutomationEvent {
   title?: string;
   /** The review's, comment's or pull request's page on GitHub. */
   url?: string;
-  /** Who reviewed or commented. */
+  /** Who reviewed or commented; for a reviewRequest, who opened the pull request. */
   author?: string;
+  /** For a reviewRequest: the login of whom the review was requested (the login itself, never "@me"). */
+  reviewer?: string;
   /** A review's verdict (AutomationReviewState), or how the checks ended (AutomationChecksConclusion). */
   state?: string;
   /** The pull request's branch. */

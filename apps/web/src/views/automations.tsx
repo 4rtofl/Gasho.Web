@@ -2,14 +2,14 @@
 // enabled: the automations of each working server (made in a conversation with `gasho-daemon automation`), a switch to
 // pause or resume each, and what they started or let pass. gasho-daemon keeps them and runs them (docs/automations.md of
 // 4rtofl/Gasho.Hub); this screen only shows them and pauses them.
-import { Bot } from "lucide-react";
+import { Bot, Globe } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Automation, AutomationRun, MachineInfo } from "@gasho/protocol";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { conditionTexts, eventText, folderText, skipText, triggerText } from "@/lib/automations";
-import { betaEnabled, GITHUB_AUTOMATIONS } from "@/lib/beta";
+import { betaEnabled, GITHUB_AUTOMATIONS, REVIEW_REQUEST_AUTOMATIONS } from "@/lib/beta";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
 import { sendCommand, useAppSelector } from "@/lib/store";
@@ -24,7 +24,12 @@ const RUNS = 100;
 const withAutomations = (machines: MachineInfo[]) => machines.filter((m): m is MachineInfo & { automations: Automation[] } => m.automations !== undefined);
 
 export function AutomationsView() {
-  const { enabled, synced, all } = useAppSelector((s) => ({ enabled: betaEnabled(s.beta, GITHUB_AUTOMATIONS), synced: s.synced, all: s.machines }));
+  const { enabled, requests, synced, all } = useAppSelector((s) => ({
+    enabled: betaEnabled(s.beta, GITHUB_AUTOMATIONS),
+    requests: betaEnabled(s.beta, REVIEW_REQUEST_AUTOMATIONS),
+    synced: s.synced,
+    all: s.machines,
+  }));
   const machines = useMemo(() => withAutomations(all), [all]);
   const many = machines.length > 1;
   return (
@@ -44,7 +49,7 @@ export function AutomationsView() {
               <p className={NOTE}>自動処理はありません。セッションで「PR にレビューが付いたら /auto-review-triage を流して」のように頼むと作られます。</p>
             ) : (
               <ul className="space-y-3">
-                {machines.flatMap((m) => m.automations.map((a) => <AutomationCard key={`${m.id}/${a.id}`} machine={m} automation={a} showServer={many} />))}
+                {machines.flatMap((m) => m.automations.map((a) => <AutomationCard key={`${m.id}/${a.id}`} machine={m} automation={a} showServer={many} requests={requests} />))}
               </ul>
             )}
           </section>
@@ -55,7 +60,8 @@ export function AutomationsView() {
   );
 }
 
-function AutomationCard({ machine: m, automation: a, showServer }: { machine: MachineInfo; automation: Automation; showServer: boolean }) {
+/** `requests`: whether the Beta feature review-request-automations is enabled, without which one of a review requested starts nothing. */
+function AutomationCard({ machine: m, automation: a, showServer, requests }: { machine: MachineInfo; automation: Automation; showServer: boolean; requests: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const set = async (enabled: boolean) => {
@@ -76,6 +82,12 @@ function AutomationCard({ machine: m, automation: a, showServer }: { machine: Ma
             <Badge tone={a.enabled ? "success" : "neutral"} dot>
               {a.enabled ? "有効" : "停止中"}
             </Badge>
+            {a.chrome && (
+              <Badge tone="neutral" variant="outline" title="起動するセッションに Claude in Chrome が付きます">
+                <Globe className="size-3" aria-hidden />
+                Chrome つき
+              </Badge>
+            )}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">{triggerText(a.trigger)}</p>
           {conditions.length > 0 && <p className="text-xs text-muted-foreground">条件：{conditions.join("、")}</p>}
@@ -104,6 +116,9 @@ function AutomationCard({ machine: m, automation: a, showServer }: { machine: Ma
         <dt className="text-muted-foreground">最後に動いた</dt>
         <dd>{a.lastRunAt ? relativeTime(a.lastRunAt) : "まだありません"}</dd>
       </dl>
+      {a.trigger.type === "reviewRequest" && !requests && (
+        <p className="text-xs text-amber-400">Beta 機能「レビューの依頼で起動する自動処理」が有効でないので、起動しません。</p>
+      )}
       {a.error && <p className="text-xs text-amber-400">{a.error}</p>}
       {error && <p className="text-xs text-red-400">{error}</p>}
     </li>
