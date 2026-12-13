@@ -92,6 +92,10 @@ test("an API connection is picked, and named, only with api-accounts as well, by
   // The home login and one API connection: two to pick from.
   assert.deepEqual(pickableAccounts(machine, "claude", { claude: true, api: true }).map((a) => a.id), ["home", "p1"]);
   assert.deepEqual(pickableAccounts(machine, "claude", { claude: true }), []);
+  // Also as the only one usable, without a login.
+  const alone = m({ canPickAccount: true, accounts: { claude: { accounts: [{ id: "home", status: "loginRequired", default: true }, api] } } });
+  assert.deepEqual(pickableAccounts(alone, "claude", { claude: true, api: true }).map((a) => a.id), ["p1"]);
+  assert.deepEqual(pickableAccounts(alone, "claude", { claude: true }), []);
   assert.equal(otherAccount(machine, s("1", { account: "p1" }), { claude: true, api: true }), api);
   assert.equal(otherAccount(machine, s("1", { account: "p1" }), { claude: true }), undefined);
 });

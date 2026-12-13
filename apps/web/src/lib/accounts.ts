@@ -69,13 +69,14 @@ const isAccountAgent = (agent: AgentKind): agent is AccountAgent => (ACCOUNT_AGE
 
 /**
  * The accounts a session of `agent` can be started with on a working server, the default first: its logged-in ones,
- * when there are two or more, gasho-daemon can start the agent with one of them and the screen lets the person pick.
+ * when there are two or more or an API connection (never the default, so also the only usable one is picked),
+ * gasho-daemon can start the agent with one of them and the screen lets the person pick.
  * None otherwise, and the session runs with the agent's default account, as it always did.
  */
 export function pickableAccounts(m: MachineInfo, agent: AgentKind, picking: AccountPicking): AgentAccount[] {
   if (!isAccountAgent(agent) || !picking[agent] || !picksAccount(m, agent)) return [];
   const usable = sortedAccounts(agentAccounts(m, agent).accounts).filter((a) => a.status === "available" && accountShown(a, picking));
-  return usable.length > 1 ? usable : [];
+  return usable.length > 1 || usable.some((a) => a.api) ? usable : [];
 }
 
 /** The account to send for the one picked (`account`): none when it is the one the session would run with anyway. */
