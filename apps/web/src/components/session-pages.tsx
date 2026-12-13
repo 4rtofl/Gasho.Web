@@ -372,7 +372,7 @@ export function SessionPages({
             <button
               type="button"
               onClick={() => go(Number.MAX_SAFE_INTEGER)}
-              className="mb-2 inline-flex min-h-9 items-center gap-1.5 self-center rounded-full border border-border bg-surface-raised px-3.5 text-[13px] text-foreground/85 hover:text-foreground"
+              className="absolute bottom-full left-1/2 z-10 mb-2 inline-flex min-h-9 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface-raised px-3.5 text-[13px] text-foreground/85 shadow-lg hover:text-foreground"
             >
               {pill}
               <ChevronRight className="size-3.5" />

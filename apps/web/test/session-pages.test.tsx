@@ -144,7 +144,13 @@ test("the list narrows the turns by what is typed and opens the one picked; Esc 
   // The list's row, not the tick.
   await user.click(screen.getAllByRole("button", { name: /README を読んだ/ }).find((b) => !b.hasAttribute("aria-label"))!);
   expect(screen.getByText("1 / 3")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "最新（3 件目）に戻る" })).toBeTruthy();
+  const pill = screen.getByRole("button", { name: "最新（3 件目）に戻る" });
+  // It floats over the turns, so the scroll area keeps its height when it comes and goes.
+  expect(pill.classList.contains("absolute")).toBe(true);
+  expect(pill.classList.contains("bottom-full")).toBe(true);
+  await user.click(pill);
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "最新（3 件目）に戻る" })).toBeNull();
 });
 
 test("what Claude asks takes the place of the box and is answered with keys; on an earlier page, Esc goes to the latest before it refuses", async () => {
