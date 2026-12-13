@@ -5,7 +5,7 @@ import type { AgentKind, MachineInfo } from "@gasho/protocol";
 import { ContextMenu } from "radix-ui";
 import type { ReactElement } from "react";
 import { MENU, MENU_ITEM } from "@/components/dialog-styles";
-import { accountName, pickableAccounts } from "@/lib/accounts";
+import { accountChoiceName, pickableAccounts } from "@/lib/accounts";
 import { AGENT_NAME, agentProblem, agentUsable, otherAgentsOffered } from "@/lib/agents";
 import { useAccountPicking } from "@/lib/session-launch";
 
@@ -32,7 +32,7 @@ export function LaunchMenu({
       <ContextMenu.Item key={`${agent}/${a.id}`} onSelect={() => onPick(agent, a.id)} className={MENU_ITEM}>
         <span className="min-w-0 truncate">
           {AGENT_NAME[agent]}
-          <span className="text-muted-foreground"> · {accountName(a)}</span>
+          <span className="text-muted-foreground"> · {accountChoiceName(a)}</span>
         </span>
       </ContextMenu.Item>
     ));

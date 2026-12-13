@@ -84,11 +84,11 @@ export interface UsageTarget {
   account: string;
 }
 
-/** The logged-in accounts of the agent on a working server whose usage the page reads, as readsAccountUsage says. */
+/** The logged-in accounts of the agent on a working server whose usage the page reads, as readsAccountUsage says: no API connection, which has no plan. */
 export function usageTargets(m: MachineInfo, agent: UsageAgent, enabled: boolean): UsageTarget[] {
   if (!m.connected || !readsAccountUsage(m, enabled)) return [];
   return agentAccounts(m, agent)
-    .accounts.filter((a) => a.status === "available")
+    .accounts.filter((a) => a.status === "available" && !a.api)
     .map((a) => ({ machine: m.id, agent, account: a.id }));
 }
 

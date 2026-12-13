@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentKind, PastConversation } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BUTTON_PRIMARY } from "@/components/dialog-styles";
-import { accountName, pickableAccounts } from "@/lib/accounts";
+import { accountChoiceName, pickableAccounts } from "@/lib/accounts";
 import { AGENT_NAME, sessionAgent, showsAgents } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
@@ -152,7 +152,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
                     <option value="">会話のときのアカウント</option>
                     {choices.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {accountName(a)}
+                        {accountChoiceName(a)}
                       </option>
                     ))}
                   </select>

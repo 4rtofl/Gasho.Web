@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
 import type { AccountPicking } from "./accounts.ts";
 import { launchAgentField } from "./agents.ts";
-import { CODEX_ACCOUNT_SERVERS, SESSION_ACCOUNTS } from "./beta.ts";
+import { API_ACCOUNTS, CODEX_ACCOUNT_SERVERS, SESSION_ACCOUNTS } from "./beta.ts";
 import { sendCommand, useBetaFeature } from "./store.ts";
 
 /** How long to wait for a new session, a little longer than the Gasho server does. */
@@ -61,5 +61,6 @@ export const useSessionLauncher = () => launchSession;
 export function useAccountPicking(): AccountPicking {
   const claude = useBetaFeature(SESSION_ACCOUNTS);
   const codex = useBetaFeature(CODEX_ACCOUNT_SERVERS);
-  return useMemo(() => ({ claude, codex }), [claude, codex]);
+  const api = useBetaFeature(API_ACCOUNTS) && claude;
+  return useMemo(() => ({ claude, codex, api }), [claude, codex, api]);
 }

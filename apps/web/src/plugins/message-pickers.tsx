@@ -8,9 +8,11 @@ import type { MessagePicks } from "@gasho/plugin-sdk";
 import type { EffortLevel, MachineInfo, SessionInfo, SessionModel, SwitchField } from "@gasho/protocol";
 import { EFFORTS, EffortSlider, effortChoices } from "@/components/session-controls";
 import type { PromptModel } from "@/components/ui/prompt-input";
+import { otherAccount } from "@/lib/accounts";
 import { adjustsEffort, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent } from "@/lib/agents";
 import { usePicks } from "@/lib/drafts";
-import { claudeModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
+import { useAccountPicking } from "@/lib/session-launch";
+import { apiModelOptions, claudeModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 
 /** What the session is switched to with the next message (session.input's fields). */
 export interface PickedSwitch {
@@ -61,7 +63,10 @@ export function useMessagePickers(
   const current = !canPickFable && reported === "fable" ? KEEP_MODEL : reported;
   const own = machine && session ? ownModels(machine, session) : undefined;
   const claude = !own && agent === "claude";
-  const pickedModel = ((m) => (m === "default" || (m === "fable" && !canPickFable) ? undefined : m))(pick("model"));
+  // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
+  const picking = useAccountPicking();
+  const api = machine && session ? otherAccount(machine, session, picking)?.api : undefined;
+  const pickedModel = ((m) => (api || m === "default" || (m === "fable" && !canPickFable) ? undefined : m))(pick("model"));
   const pickedEffort = pick("effort");
   const next = own && session ? nextModel(own, session, { agentModel: pick("agentModel"), agentEffort: pick("agentEffort") }, adjustsEffort(agent)) : undefined;
 
@@ -139,8 +144,12 @@ export function useMessagePickers(
   }
 
   if (!claude) return undefined;
-  const models = features.includes("model") ? claudeModelOptions(machine, current, session.model, canPickFable, pickedModel) : [];
-  const shownModel = pickedModel ?? (models.some((m) => m.id === current) ? current : KEEP_MODEL);
+  const models = api
+    ? apiModelOptions(api.model)
+    : features.includes("model")
+      ? claudeModelOptions(machine, current, session.model, canPickFable, pickedModel)
+      : [];
+  const shownModel = api ? KEEP_MODEL : (pickedModel ?? (models.some((m) => m.id === current) ? current : KEEP_MODEL));
   const effort = pickedEffort ?? session.effort;
   const model = pickedModel && pickedModel !== current ? pickedModel : undefined;
   const effortTo = pickedEffort && pickedEffort !== session.effort ? pickedEffort : undefined;

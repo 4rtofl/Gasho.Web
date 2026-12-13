@@ -19,9 +19,11 @@ import { Popover } from "radix-ui";
 import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, SessionInfo } from "@gasho/protocol";
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
 import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, sessionAccount } from "@/lib/account-usage";
+import { otherAccount } from "@/lib/accounts";
 import { ACCOUNT_USAGE } from "@/lib/beta";
 import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
+import { useAccountPicking } from "@/lib/session-launch";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
 import {
   clampPercent,
@@ -83,7 +85,9 @@ function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean, nam
 const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
 
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  const claude = sessionAgent(session) === "claude";
+  // A session of an API connection (the Beta feature api-accounts) has no Claude.ai plan to show the limits of.
+  const api = otherAccount(machine, session, useAccountPicking())?.api !== undefined;
+  const claude = sessionAgent(session) === "claude" && !api;
   // The limits of the session's own account, where they are read per account; else the working server's, as before.
   const accountUsage = useBetaFeature(ACCOUNT_USAGE);
   const perAccount = claude && readsAccountUsage(machine, accountUsage);
@@ -228,6 +232,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
               view={view}
               known={known}
               named={named}
+              api={api}
               {...(phone ? { phone: { connected, deviceName: me?.name, memory: mem } } : {})}
             />
           </div>
@@ -396,6 +401,7 @@ export function UsageDetails({
   view,
   known,
   named,
+  api,
   phone,
 }: {
   machine: MachineInfo;
@@ -404,6 +410,8 @@ export function UsageDetails({
   known: MachineUsage | undefined;
   /** The account of Claude Code the limits are read with, when it is not the default. */
   named?: string;
+  /** The session runs with an API connection: no plan's limits. */
+  api?: boolean;
   /** On a phone, what its footer shows only by a dot or a share: the connection, this browser's name and the memory. */
   phone?: { connected: boolean; deviceName?: string; memory?: MachineMemory };
 }) {
@@ -436,7 +444,7 @@ export function UsageDetails({
         : modelsNote;
   const context = session.context;
   const offline = !machine.connected && <p className="text-xs text-muted-foreground">working server がオフラインです。最後に受け取った値を出しています。</p>;
-  if (sessionAgent(session) !== "claude") {
+  if (sessionAgent(session) !== "claude" || api) {
     const limits = codexLimitsOf(session);
     const rows = codexLimitRows(limits);
     const plan = codexPlanName(limits?.plan);

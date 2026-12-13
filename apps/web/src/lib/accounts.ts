@@ -17,11 +17,15 @@ export const DEFAULT_SET_WAIT_MS = 75_000;
 /** account.logout, account.login.cancel. */
 export const ACCOUNT_WAIT_MS = 30_000;
 
-/** What an account is called: its address, or for one that does not tell it, where it is. */
+/** What an account is called: an API connection's name, its address, or for one that does not tell it, where it is. */
 export function accountName(a: AgentAccount): string {
+  if (a.api) return a.api.name;
   if (a.email) return a.email;
   return a.id === "home" ? "この機械の既存のログイン" : "アドレスの分からないアカウント";
 }
+
+/** What an account is called among those to pick from: an API connection, also by its model. */
+export const accountChoiceName = (a: AgentAccount): string => (a.api ? `${a.api.name} · ${a.api.model}` : accountName(a));
 
 /** A plan as Claude Code (subscriptionType) and Codex (planType) name it, as people call it. */
 export function planLabel(plan: string | undefined): string | undefined {
@@ -49,9 +53,12 @@ export const agentAccounts = (m: MachineInfo, agent: AccountAgent): AgentAccount
 /**
  * The agents whose accounts the screen lets the person pick for a session (session.launch, session.fork and
  * session.resume's `account`), as the Beta features say: session-accounts for Claude Code's, codex-account-servers for
- * Codex's.
+ * Codex's. `api`: with them, the API connections too (api-accounts).
  */
-export type AccountPicking = Partial<Record<AccountAgent, boolean>>;
+export type AccountPicking = Partial<Record<AccountAgent, boolean>> & { api?: boolean };
+
+/** Whether the screen shows an account: an API connection only with the Beta feature api-accounts. */
+export const accountShown = (a: AgentAccount, picking: AccountPicking): boolean => !a.api || picking.api === true;
 
 /** gasho-daemon starts a session of the agent with an account other than the default (as its capabilities say). */
 function picksAccount(m: MachineInfo, agent: AccountAgent): boolean {
@@ -67,7 +74,7 @@ const isAccountAgent = (agent: AgentKind): agent is AccountAgent => (ACCOUNT_AGE
  */
 export function pickableAccounts(m: MachineInfo, agent: AgentKind, picking: AccountPicking): AgentAccount[] {
   if (!isAccountAgent(agent) || !picking[agent] || !picksAccount(m, agent)) return [];
-  const usable = sortedAccounts(agentAccounts(m, agent).accounts).filter((a) => a.status === "available");
+  const usable = sortedAccounts(agentAccounts(m, agent).accounts).filter((a) => a.status === "available" && accountShown(a, picking));
   return usable.length > 1 ? usable : [];
 }
 
@@ -83,7 +90,7 @@ export function otherAccount(m: MachineInfo, s: SessionInfo, picking: AccountPic
   const agent = s.agent ?? "claude";
   if (!s.account || !isAccountAgent(agent) || !picking[agent]) return undefined;
   const a = agentAccounts(m, agent).accounts.find((x) => x.id === s.account);
-  return a && !a.default ? a : undefined;
+  return a && !a.default && accountShown(a, picking) ? a : undefined;
 }
 
 /**

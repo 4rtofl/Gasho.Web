@@ -194,6 +194,29 @@ test("the plugin's model is what the buttons start with, and is switched to whil
   expect(await send(user, hub, "もう一度")).not.toHaveProperty("model");
 });
 
+test("a chat of an API connection (api-accounts) shows its model only, and switches to none of Claude Code's", async () => {
+  const user = userEvent.setup();
+  const m = claudeMachine([claudeChat({ model: "qwen3-coder", account: "p1" })], {
+    canPickAccount: true,
+    accounts: {
+      claude: {
+        accounts: [
+          { id: "home", status: "available", default: true },
+          { id: "p1", status: "available", default: false, api: { name: "手元の Qwen", model: "qwen3-coder" } },
+        ],
+      },
+    },
+  });
+  const hub = await open(m, { pickers: "1", model: "haiku" }, false);
+  await hub.say({
+    type: "beta",
+    beta: { channel: "beta", features: [JUST_CHAT_PICKERS, "session-accounts", "api-accounts"].map(feature), concluded: [] },
+  });
+  await user.click(screen.getByRole("button", { name: "モデル：qwen3-coder（選び直す）" }));
+  expect(within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option")).toHaveLength(1);
+  expect(await send(user, hub, "やあ")).not.toHaveProperty("model");
+});
+
 test("a Codex chat offers its agent's models and their effort levels, and switches with agentModel and agentEffort", async () => {
   const user = userEvent.setup();
   const s = chatSession({ agent: "codex", model: "gpt-6", agentEffort: "high" });

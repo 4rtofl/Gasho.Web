@@ -7,7 +7,7 @@ import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
-import { accountField, accountName, pickableAccounts } from "@/lib/accounts";
+import { accountChoiceName, accountField, pickableAccounts } from "@/lib/accounts";
 import { canDo, sessionAgent } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
@@ -297,7 +297,7 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.id === own ? `${accountName(a)}（元のセッションと同じ）` : accountName(a)}
+                        {a.id === own ? `${accountChoiceName(a)}（元のセッションと同じ）` : accountChoiceName(a)}
                       </option>
                     ))}
                   </select>

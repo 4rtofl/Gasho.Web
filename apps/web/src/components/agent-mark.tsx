@@ -49,7 +49,7 @@ export function AgentMark({ agent, className }: { agent: AgentKind; className?: 
 
 /** The account a session runs with, when it is not its agent's default (otherAccount): named on hover. */
 export function AccountMark({ account }: { account: AgentAccount }) {
-  const label = `アカウント：${accountName(account)}`;
+  const label = `${account.api ? "API 接続" : "アカウント"}：${accountName(account)}`;
   return (
     <CircleUserRound role="img" aria-label={label} className="size-3.5 shrink-0 text-muted-foreground">
       <title>{label}</title>
