@@ -123,8 +123,16 @@ test("the ring shows only while a call runs", () => {
   expect(within(now).queryByRole("img", { name: "実行中" })).toBeNull();
 });
 
-test("while the agent waits, 「いまの様子」 shows over the Stepper", () => {
-  const waiting = [...working, result("c3"), call(bash("w1", "gasho-daemon session wait --for 'CI' --then '報告'")), result("w1")];
+test("while the agent waits with every step done, 「いまの様子」 shows over the Stepper", () => {
+  // With a step not done, the card shows with the steps beside it (waiting-steps.test.tsx).
+  const waiting = [
+    ...working,
+    result("c3"),
+    setSteps("s3", ["読む", "completed"], ["書く", "completed"], ["確かめる", "completed"]),
+    result("s3"),
+    call(bash("w1", "gasho-daemon session wait --for 'CI' --then '報告'")),
+    result("w1"),
+  ];
   render(view(waiting, on, live({ for: "CI", then: "報告", at: 1 }), false));
   const note = screen.getByRole("region", { name: "いまの様子" });
   expect(note.textContent).toContain("CI");

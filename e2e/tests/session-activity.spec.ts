@@ -218,3 +218,93 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(page.getByRole("main").getByRole("region", { name: "いまの様子" })).toHaveCount(0);
   });
 });
+
+// With work-steps (4rtofl/Gasho.Epic#734): once the turn is over while the agent waits with steps of set_steps not
+// done, the card of its answer shows, with the steps beside it.
+test.describe("待つあいだは AI Response と作業工程", () => {
+  const steps = (...list: [string, "pending" | "in_progress" | "completed"][]) =>
+    toolCall("mcp__gasho__set_steps", { steps: list.map(([title, status]) => ({ title, status })) }, "ok");
+  const transcript = () => [
+    entry("user", [{ type: "text", text: "Issue を立てて実装を任せて" }]),
+    ...steps(["親の Issue を起票", "completed"], ["sub-issue を立てる", "completed"], ["実装のセッションを起動", "completed"], ["sub PR と必須のチェック", "in_progress"], ["自動マージ", "pending"], ["/cur で報告", "pending"]),
+    ...toolCall("Bash", { command: "gasho-daemon session launch --name 219-pair-otp-input" }, "ok"),
+    said("起票を済ませ、実装は別のセッションに任せました。\n\n- **親の Issue**：4rtofl/Gasho.Epic#700\n- **sub-issue**：4rtofl/Gasho.Web#219"),
+    ...toolCall("Bash", { command: "gasho-daemon session wait --for 'sub PR のチェック' --then '自動マージを見届ける'" }, "ok"),
+  ];
+  const at = new Date(2026, 11, 14, 18, 44).getTime();
+
+  test("工程が残っていれば、カードが「作業中 · HH:MM から」で出て、幅が広ければ右に、狭ければ上に畳んで工程が出る", async ({ page, hub, context }, info) => {
+    await betaFeatures(context, [...BOTH, "work-steps"]);
+    const wide = info.project.name === "chromium";
+    if (wide) await page.setViewportSize({ width: 1600, height: 900 });
+    const d = await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, transcript());
+    const main = page.getByRole("main");
+    const card = main.getByRole("article", { name: "AI の返答" });
+
+    await expect(card.getByText("起票を済ませ、実装は別のセッションに任せました。")).toBeVisible();
+    await expect(card.getByRole("status")).toHaveText("作業中 · 18:44 から");
+    await expect(main.getByRole("region", { name: "Activity" })).toHaveCount(0);
+    await expect(main.getByText(/session wait|set_steps/)).toHaveCount(0);
+
+    const aside = main.getByRole("complementary", { name: "作業工程" });
+    const line = main.getByRole("region", { name: "作業工程" });
+    if (wide) {
+      await expect(aside).toBeVisible();
+      await expect(line).toBeHidden();
+      await expect(aside).toContainText("4 / 6");
+      const now = aside.locator('[aria-current="step"]');
+      await expect(now).toContainText("sub PR と必須のチェック");
+      await expect(now).toContainText("待っているもの");
+      await expect(now).toContainText("sub PR のチェック");
+      await expect(now).toContainText("自動マージを見届ける");
+      // At the right of the card, its heading level with the card's header, and inside the screen.
+      const [c, a, h, s] = await Promise.all([card.boundingBox(), aside.boundingBox(), card.locator("header").boundingBox(), aside.getByRole("heading").boundingBox()]);
+      expect(a!.x).toBeGreaterThan(c!.x + c!.width);
+      expect(Math.abs(h!.y + h!.height / 2 - (s!.y + s!.height / 2))).toBeLessThan(6);
+      expect(a!.x + a!.width).toBeLessThanOrEqual(1600);
+      for (const dark of [true, false]) {
+        await page.locator("html").evaluate((el, on) => el.classList.toggle("dark", on), dark);
+        await page.screenshot({ path: info.outputPath(`waiting-steps-${dark ? "dark" : "light"}.png`) });
+      }
+      await page.locator("html").evaluate((el) => el.classList.add("dark"));
+      // Narrower: the line over the card in its place.
+      await page.setViewportSize({ width: 900, height: 900 });
+    }
+    await expect(aside).toBeHidden();
+    const button = line.getByRole("button", { name: /作業工程 4 \/ 6/ });
+    await expect(button).toContainText("sub PR と必須のチェック");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    const [l, c] = await Promise.all([line.boundingBox(), card.boundingBox()]);
+    expect(l!.y + l!.height).toBeLessThanOrEqual(c!.y);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(line.getByRole("list", { name: "作業工程" })).toContainText("自動マージを見届ける");
+    await page.screenshot({ path: info.outputPath("waiting-steps-narrow.png") });
+    await button.click();
+    await expect(line.getByRole("list")).toHaveCount(0);
+
+    // The next turn begins: the activity again, with no card.
+    d.updateSession(SESSION_ID, { status: "busy", awaiting: undefined });
+    d.append(SESSION_ID, [entry("user", [{ type: "text", text: "チェックが通りました" }]), entry("assistant", [{ type: "tool_use", id: "toolu_next", name: "Bash", input: JSON.stringify({ command: "gh pr view" }) }])]);
+    await expect(main.getByRole("region", { name: "作業中" })).toBeVisible();
+    await expect(aside).toHaveCount(0);
+  });
+
+  test("reduced motion の設定では、いまの工程の輪が点滅しない", async ({ page, hub, context }) => {
+    await betaFeatures(context, [...BOTH, "work-steps"]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, transcript());
+    const pulses = page.getByRole("main").locator("[data-step-pulse]");
+    await expect(pulses.first()).toBeAttached();
+    for (const p of await pulses.all()) await expect(p).toHaveCSS("display", "none");
+  });
+
+  test("work-steps が Off なら、待つあいだは今までどおり Activity が出る", async ({ page, hub, context }) => {
+    await betaFeatures(context, BOTH);
+    await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, transcript());
+    const main = page.getByRole("main");
+    await expect(main.getByRole("region", { name: "いまの様子" })).toContainText("sub PR のチェック");
+    await expect(main.getByRole("article", { name: "AI の返答" })).toHaveCount(0);
+    await expect(main.locator("[data-waiting-steps]")).toHaveCount(0);
+  });
+});

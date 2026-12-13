@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TranscriptEntry } from "@gasho/protocol";
 import type { ToolUse } from "../src/lib/transcript-items.ts";
-import { carriedInto, isSetStepsCall, planOf, refusedIn, workSteps, type PlanStep } from "../src/lib/work-steps.ts";
+import { carriedInto, isSetStepsCall, planOf, refusedIn, stepsProgress, waitingSteps, workSteps, type PlanStep } from "../src/lib/work-steps.ts";
 
 const setSteps = (id: string, steps: PlanStep[], name = "mcp__gasho__set_steps"): ToolUse => ({ type: "tool_use", id, name, input: JSON.stringify({ steps }) });
 const bash = (id: string, command: string): ToolUse => ({ type: "tool_use", id, name: "Bash", input: JSON.stringify({ command }) });
@@ -105,4 +105,32 @@ test("a call is refused when its result is an error", () => {
   const refused = refusedIn(entries);
   assert.equal(refused(setSteps("s1", [])), true);
   assert.equal(refused(setSteps("s2", [])), false);
+});
+
+test("the steps beside a card while the agent waits: only with a step not done, its calls of wait left out, over those carried", () => {
+  const wait = (id: string): ToolUse => ({ type: "tool_use", id, name: "Bash", input: JSON.stringify({ command: "gasho-daemon session wait --for CI --then 報告" }) });
+  const plan = setSteps("s", [
+    { title: "PR を出す", status: "completed" },
+    { title: "CI を待つ", status: "in_progress" },
+    { title: "報告する", status: "pending" },
+  ]);
+  assert.deepEqual(titles(waitingSteps([plan, bash("a", "gh pr create"), wait("w")], never)), [
+    ["PR を出す", "completed", []],
+    ["CI を待つ", "in_progress", ["a"]],
+    ["報告する", "pending", []],
+  ]);
+  // Every step done, no list, or a refused one: none.
+  assert.equal(waitingSteps([setSteps("s", [{ title: "PR を出す", status: "completed" }]), wait("w")], never), undefined);
+  assert.equal(waitingSteps([bash("a", "ls"), wait("w")], never), undefined);
+  assert.equal(waitingSteps([plan, wait("w")], (c) => c.id === "s"), undefined);
+  // A turn with no list of its own goes on with those carried.
+  const carried = workSteps([plan], never)!;
+  assert.deepEqual(titles(waitingSteps([bash("b", "gh run view"), wait("w")], never, carried))?.[1], ["CI を待つ", "in_progress", ["b"]]);
+});
+
+test("how far the steps are: the step now of all, else the first not done, else the last", () => {
+  const s = (...statuses: PlanStep["status"][]): PlanStep[] => statuses.map((status, i) => ({ title: `${i}`, status }));
+  assert.deepEqual(stepsProgress(s("completed", "completed", "in_progress", "pending")), { at: 3, of: 4 });
+  assert.deepEqual(stepsProgress(s("completed", "pending", "pending")), { at: 2, of: 3 });
+  assert.deepEqual(stepsProgress(s("completed", "completed")), { at: 2, of: 2 });
 });

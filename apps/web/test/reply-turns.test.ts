@@ -202,3 +202,15 @@ test("the heading of what the agent wrote while it waits is its first line that 
   assert.equal(firstPlainLine("---\n* * *\n本文"), "本文");
   assert.equal(firstPlainLine(" \n```\n```"), "");
 });
+
+test("a turn that ended waiting to go on keeps in its body what it wrote before its calls of `gasho-daemon session wait`", () => {
+  const wait = (id: string): TranscriptBlock => ({ type: "tool_use", id, name: "Bash", input: JSON.stringify({ command: "gasho-daemon session wait --for CI --then 報告" }) });
+  const entries = [said("assistant", "見ます。"), entry("assistant", [call("a")]), result("a"), said("assistant", "任せました。"), entry("assistant", [wait("w")]), result("w")];
+  const texts = (items: ReturnType<typeof itemsOf>) => items.flatMap((i) => (i.kind === "entry" ? i.entry.blocks.flatMap((b) => (b.type === "text" ? [b.text] : [])) : []));
+  // As before, the call of wait is the last call: what came before it is steps.
+  assert.deepEqual(texts(activityBody(itemsOf(entries))), []);
+  // Waited: the answer is what it wrote after its other calls; the call of wait is not in the body.
+  const body = activityBody(itemsOf(entries), true);
+  assert.deepEqual(texts(body), ["任せました。"]);
+  assert.equal(body.some((i) => i.kind === "tools" || (i.kind === "entry" && i.entry.blocks.some((b) => b.type === "tool_use"))), false);
+});
