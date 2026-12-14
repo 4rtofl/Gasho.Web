@@ -120,7 +120,7 @@ export function ComboboxList({
         />
       </div>
 
-      <div ref={scrollRef} className="max-h-64 overflow-y-auto overscroll-contain">
+      <div ref={scrollRef} className="max-h-48 overflow-y-auto overscroll-contain">
         <div id={id} role="listbox" aria-label={ariaLabel} className="relative p-1">
           {box && items.length > 0 && (
             <motion.div
