@@ -1,11 +1,8 @@
 // Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋", a category's "＋" and
 // a plugin's useLaunchSession; and opening a conversation again, from "過去の会話" and a plugin's useResumeSession.
-import { useMemo } from "react";
 import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
-import type { AccountPicking } from "./accounts.ts";
 import { launchAgentField } from "./agents.ts";
-import { API_ACCOUNTS, CODEX_ACCOUNT_SERVERS, SESSION_ACCOUNTS } from "./beta.ts";
-import { sendCommand, useBetaFeature } from "./store.ts";
+import { sendCommand } from "./store.ts";
 
 /** How long to wait for a new session, a little longer than the Gasho server does. */
 const LAUNCH_WAIT_MS = 60_000;
@@ -56,11 +53,3 @@ export function resumeSession(machine: string, sessionId: string, account?: stri
 
 /** The one way the screen starts a session. */
 export const useSessionLauncher = () => launchSession;
-
-/** The agents whose accounts the person picks for a session here, as the Beta features say. */
-export function useAccountPicking(): AccountPicking {
-  const claude = useBetaFeature(SESSION_ACCOUNTS);
-  const codex = useBetaFeature(CODEX_ACCOUNT_SERVERS);
-  const api = useBetaFeature(API_ACCOUNTS) && claude;
-  return useMemo(() => ({ claude, codex, api }), [claude, codex, api]);
-}

@@ -1,14 +1,12 @@
-// An image of Claude's Markdown in the conversation (`![説明](…)`), shown as a picture with the Beta feature reply-images
-// (4rtofl/Gasho.Epic#576): one on the web as GitHubMarkdown's WebImage loads it (webImageSrc, no referrer), one on the
-// working server read from the session (lib/reply-images.ts). Without the feature, or when it cannot be read or is not
-// an image, it is what the conversation showed before: a link to it (`fallback`).
+// An image of Claude's Markdown in the conversation (`![説明](…)`), shown as a picture (4rtofl/Gasho.Epic#576): one on
+// the web as GitHubMarkdown's WebImage loads it (webImageSrc, no referrer), one on the working server read from the
+// session (lib/reply-images.ts). When it cannot be read or is not an image, it is a link to it (`fallback`).
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { SentFilesSource } from "@/components/sent-files";
-import { REPLY_IMAGES } from "@/lib/beta";
 import { webImageSrc } from "@/lib/github-html";
 import { isSvgName, localImage } from "@/lib/reply-images";
 import { mediaUrl } from "@/lib/sent-files";
-import { fileKey, loadFile, useAppSelector, useBetaFeature } from "@/lib/store";
+import { fileKey, loadFile, useAppSelector } from "@/lib/store";
 
 export interface ReplyImageProps {
   src?: string;
@@ -20,8 +18,7 @@ export interface ReplyImageProps {
 const IMG = "inline-block h-auto max-h-[70vh] max-w-full rounded-md align-middle";
 
 export function ReplyImage({ src, alt, fallback }: ReplyImageProps) {
-  const on = useBetaFeature(REPLY_IMAGES);
-  if (!on || !src) return <>{fallback}</>;
+  if (!src) return <>{fallback}</>;
   const web = webImageSrc(src);
   if (web) return <Picture url={web} alt={alt} fallback={fallback} />;
   return <SessionImage src={src} alt={alt} fallback={fallback} />;

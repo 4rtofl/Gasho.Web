@@ -1,6 +1,6 @@
-// easyui.site's AI Response as Gasho shows Claude's replies in it (the Beta feature ai-response-cards,
-// 4rtofl/Gasho.Epic#361): its parser draws what react-markdown with GitHub's extensions drew, links stay safe, images
-// are links, raw HTML is text; the header names the model and the state; the buttons are in Japanese, without ratings.
+// easyui.site's AI Response as Gasho shows Claude's replies in it (4rtofl/Gasho.Epic#361): its parser draws what
+// react-markdown with GitHub's extensions drew, links stay safe, images are links, raw HTML is text; the header names
+// the model and the state; the buttons are in Japanese, without ratings.
 import { render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { AIResponse, AIResponseActions, AIResponseHeader, AIResponseToolsSummary, MarkdownBlocks } from "@/components/ui/ai-response";

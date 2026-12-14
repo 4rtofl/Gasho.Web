@@ -1,40 +1,11 @@
-// The session screen with the Beta feature activity-while-working (4rtofl/Gasho.Epic#548), over ai-response-cards: while
+// The session screen while the agent works (4rtofl/Gasho.Epic#548), with the replies in cards (#361): while
 // the agent works on a turn, or has said it waits to go on (SessionInfo.awaiting), only its activity shows, with no card;
 // once the turn is done, only the card of its answer, with the work that runs on.
-import type { BrowserContext, Page } from "@playwright/test";
-import type { BetaFeature, SessionInfo, TranscriptEntry } from "@gasho/protocol";
+import type { Page } from "@playwright/test";
+import type { SessionInfo, TranscriptEntry } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, type GashoHub } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
-import { CLIENT_SOCKET } from "./screen.ts";
 import { entry, openSession, SESSION_ID, toolCall } from "./session-helpers.ts";
-
-/** Tells every page of the context that the Beta features `ids` are enabled, in place of what gasho-hub tells. */
-async function betaFeatures(context: BrowserContext, ids: string[]): Promise<void> {
-  const features: BetaFeature[] = ids.map((id) => ({
-    id,
-    name: id,
-    description: "",
-    epic: "4rtofl/Gasho.Epic#548",
-    status: "trial",
-    default: true,
-    requires: {},
-    on: true,
-    chosen: false,
-    enabled: true,
-    missing: [],
-  }));
-  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
-    const server = ws.connectToServer();
-    server.onMessage((text) => {
-      if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features, concluded: [] } }));
-    });
-  });
-}
-
-const BOTH = ["ai-response-cards", "activity-while-working"];
 
 async function open(page: Page, hub: GashoHub, session: Partial<SessionInfo>, transcript: TranscriptEntry[]): Promise<FakeDaemon> {
   const d = await openSession(page, hub, { session: { worktree: { path: "/work/gasho", repo: "/work/gasho", branch: "main" }, ...session }, transcript });
@@ -46,8 +17,7 @@ const said = (text: string) => entry("assistant", [{ type: "text", text }]);
 const WAIT = "gasho-daemon session wait --for 'Web のリリース' --then '/cur で報告'";
 
 test.describe("作業中は Activity、完了したら AI Response", () => {
-  test("ツールを使っている間は Activity だけが出て、実行中と 1 つ前の作業が見え、「ほか N 件の作業」でその前が出て「たたむ」で戻る", async ({ page, hub, context }) => {
-    await betaFeatures(context, BOTH);
+  test("ツールを使っている間は Activity だけが出て、実行中と 1 つ前の作業が見え、「ほか N 件の作業」でその前が出て「たたむ」で戻る", async ({ page, hub }) => {
     const transcript = [
       entry("user", [{ type: "text", text: "テストを流して" }]),
       ...toolCall("Bash", { command: "npm ci" }, "ok"),
@@ -89,8 +59,7 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(more).toBeVisible();
   });
 
-  test("待ちの状態が載ると、ターンが終わっても AI Response は出ず、いまの様子に待っている内容と書いた文が出て、wait の呼び出しは出ない", async ({ page, hub, context }) => {
-    await betaFeatures(context, BOTH);
+  test("待ちの状態が載ると、ターンが終わっても AI Response は出ず、いまの様子に待っている内容と書いた文が出て、wait の呼び出しは出ない", async ({ page, hub }) => {
     const now = Date.now();
     const transcript = [
       entry("user", [{ type: "text", text: "リリースまで進めて" }]),
@@ -143,8 +112,7 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(main.getByRole("region", { name: "Activity" })).toHaveCount(0);
   });
 
-  test("reduced motion の設定では、待つあいだの本文が動きなしで開閉する", async ({ page, hub, context }) => {
-    await betaFeatures(context, BOTH);
+  test("reduced motion の設定では、待つあいだの本文が動きなしで開閉する", async ({ page, hub }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const transcript = [
       entry("user", [{ type: "text", text: "リリースまで進めて" }]),
@@ -165,8 +133,7 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(body).toHaveCount(0);
   });
 
-  test("待ちの状態が載らずにターンが終わると AI Response に回答が出て、動き続けているものはそこから止められる", async ({ page, hub, context }) => {
-    await betaFeatures(context, BOTH);
+  test("待ちの状態が載らずにターンが終わると AI Response に回答が出て、動き続けているものはそこから止められる", async ({ page, hub }) => {
     const transcript = [
       entry("user", [{ type: "text", text: "サーバーを立ち上げて" }]),
       ...toolCall("Bash", { command: "npm run dev", run_in_background: true }, "started"),
@@ -201,25 +168,16 @@ test.describe("作業中は Activity、完了したら AI Response", () => {
     await expect(page.getByRole("region", { name: "バックグラウンドで実行中" })).toBeVisible();
   });
 
-  test("Antigravity のセッションでは、AI Response のアイコンが Antigravity のものになる", async ({ page, hub, context }) => {
-    await betaFeatures(context, BOTH);
+  test("Antigravity のセッションでは、AI Response のアイコンが Antigravity のものになる", async ({ page, hub }) => {
     await open(page, hub, { agent: "antigravity", status: "idle" }, [entry("user", [{ type: "text", text: "こんにちは" }]), said("はい、どうぞ。")]);
     const card = page.getByRole("main").getByRole("article", { name: "AI の返答" });
     await expect(card.getByText("はい、どうぞ。")).toBeVisible();
     await expect(card.getByRole("img", { name: "Antigravity" })).toBeVisible();
   });
 
-  test("activity-while-working が Off なら、作業中も AI Response のカードの中に「作業の流れ」が出る", async ({ page, hub, context }) => {
-    await betaFeatures(context, ["ai-response-cards"]);
-    const transcript = [entry("user", [{ type: "text", text: "テストを流して" }]), entry("assistant", [{ type: "tool_use", id: "toolu_t", name: "Bash", input: JSON.stringify({ command: "npm test" }) }])];
-    await open(page, hub, { status: "busy", awaiting: { for: "x", then: "y", at: Date.now() } }, transcript);
-    const card = page.getByRole("main").getByRole("article", { name: "AI の返答" });
-    await expect(card.getByRole("region", { name: "作業の流れ" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("region", { name: "いまの様子" })).toHaveCount(0);
-  });
 });
 
-// With work-steps (4rtofl/Gasho.Epic#734): once the turn is over while the agent waits with steps of set_steps not
+// The steps beside the card (4rtofl/Gasho.Epic#734): once the turn is over while the agent waits with steps of set_steps not
 // done, the card of its answer shows, with the steps beside it.
 test.describe("待つあいだは AI Response と作業工程", () => {
   const steps = (...list: [string, "pending" | "in_progress" | "completed"][]) =>
@@ -233,8 +191,7 @@ test.describe("待つあいだは AI Response と作業工程", () => {
   ];
   const at = new Date(2026, 11, 14, 18, 44).getTime();
 
-  test("工程が残っていれば、カードが「作業中 · HH:MM から」で出て、幅が広ければ右に、狭ければ上に畳んで工程が出る", async ({ page, hub, context }, info) => {
-    await betaFeatures(context, [...BOTH, "work-steps"]);
+  test("工程が残っていれば、カードが「作業中 · HH:MM から」で出て、幅が広ければ右に、狭ければ上に畳んで工程が出る", async ({ page, hub }, info) => {
     const wide = info.project.name === "chromium";
     if (wide) await page.setViewportSize({ width: 1600, height: 900 });
     const d = await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, transcript());
@@ -290,8 +247,7 @@ test.describe("待つあいだは AI Response と作業工程", () => {
     await expect(aside).toHaveCount(0);
   });
 
-  test("reduced motion の設定では、いまの工程の輪が点滅しない", async ({ page, hub, context }) => {
-    await betaFeatures(context, [...BOTH, "work-steps"]);
+  test("reduced motion の設定では、いまの工程の輪が点滅しない", async ({ page, hub }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, transcript());
     const pulses = page.getByRole("main").locator("[data-step-pulse]");
@@ -299,12 +255,4 @@ test.describe("待つあいだは AI Response と作業工程", () => {
     for (const p of await pulses.all()) await expect(p).toHaveCSS("display", "none");
   });
 
-  test("work-steps が Off なら、待つあいだは今までどおり Activity が出る", async ({ page, hub, context }) => {
-    await betaFeatures(context, BOTH);
-    await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, transcript());
-    const main = page.getByRole("main");
-    await expect(main.getByRole("region", { name: "いまの様子" })).toContainText("sub PR のチェック");
-    await expect(main.getByRole("article", { name: "AI の返答" })).toHaveCount(0);
-    await expect(main.locator("[data-waiting-steps]")).toHaveCount(0);
-  });
 });

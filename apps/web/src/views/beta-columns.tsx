@@ -1,10 +1,10 @@
-// The 「Beta 機能」 screen of the Beta feature beta-screen-columns (4rtofl/Gasho.Epic#659): the features in a list, a row
-// each with its name and a switch, to be searched by name or id, beside the detail of the one picked (#/beta/<id>; on a
-// computer the first while none is). A row is marked only when the feature needs a part that is not there, or is being
+// The 「Beta 機能」 screen (4rtofl/Gasho.Epic#262, #659), opened from the sidebar on the Beta channel: the features in a
+// list, a row each with its name and a switch, to be searched by name or id, beside the detail of the one picked
+// (#/beta/<id>; on a computer the first while none is). A row is marked only when the feature needs a part that is not there, or is being
 // improved (改善中). On a phone the list is the first screen, and a row opens its detail, which goes back to it with
-// 「Beta 機能」. What the switches and 「既定に戻す」 send, and what the Gasho server answers, are those of the screen of
-// cards (views/beta.tsx). It is shown only on the Beta channel of a Gasho server that lists it, so the screen of cards
-// says when the Gasho server has no Beta features, is on Stable, or lists none.
+// 「Beta 機能」. The Gasho server keeps the list and the On/Off, and decides whether each is enabled
+// (docs/beta-features.md of 4rtofl/Gasho.Hub); the features whose trial is over (concluded) are not shown. The screen
+// says so when the Gasho server has no Beta features, is on Stable, or lists none.
 import { motion } from "framer-motion";
 import { ChevronLeft, FlaskConical, RotateCcw, TriangleAlert } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import { setBetaFeature, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const LINK = "text-[#d4d4d4] underline underline-offset-2 hover:text-foreground";
+const NOTE = "rounded-[10px] border border-white/10 bg-[#111111] p-4 text-sm text-muted-foreground";
 
 /** What the detail says of a feature's state, under its name. */
 function stateText(f: BetaFeature): string {
@@ -81,6 +82,9 @@ export function BetaColumnsView() {
 
   let body;
   if (!synced) body = <Loading />;
+  else if (!beta) body = <p className={NOTE}>この Gasho サーバーは、Beta 機能に対応していません。Gasho サーバーを更新してください。</p>;
+  else if (beta.channel !== "beta") body = <p className={NOTE}>Stable チャネルでは、Beta 機能はすべて Off です。</p>;
+  else if (features.length === 0) body = <p className={NOTE}>今は、機能はありません。</p>;
   else if (phoneDetail) body = <Detail feature={picked} phone {...controls(picked)} />;
   else {
     const list = (
@@ -111,7 +115,7 @@ export function BetaColumnsView() {
       {!phoneDetail && (
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-semibold tracking-tight">Beta 機能</h1>
-          {synced && (
+          {synced && features.length > 0 && (
             <span className="text-xs text-muted-foreground">
               {features.length} 件のうち {features.filter((f) => f.enabled).length} 件が有効
             </span>

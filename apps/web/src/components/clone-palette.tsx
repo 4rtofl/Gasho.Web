@@ -1,6 +1,6 @@
-// The clone dialog of the Beta feature clone-palette (4rtofl/Gasho.Epic#335): one box where the repository, the folder it
-// goes into and its name are picked in turn, each kept as a chip at the box's left (its × goes back to it); then the
-// clone and the registration as they go (lib/clone.ts), and what can be done next. On Stable, clone-repo-dialog.tsx.
+// The clone dialog (4rtofl/Gasho.Epic#335): one box where the repository, the folder it goes into and its name are
+// picked in turn, each kept as a chip at the box's left (its × goes back to it); then the clone and the registration as
+// they go (lib/clone.ts), and what can be done next.
 // Built on EasyUI's Spotlight Search as command-palette.tsx takes it: a box over a list whose one highlight glides to
 // the row picked with ↑↓ or the mouse, Enter running it; EasyUI's Skeleton while the repositories are read.
 import { motion, useReducedMotion } from "framer-motion";

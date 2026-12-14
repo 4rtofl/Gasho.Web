@@ -1,4 +1,4 @@
-// The plugins screen as a grid of cards (the Beta feature plugins-card-grid, 4rtofl/Gasho.Epic#331): one card for each
+// The plugins screen as a grid of cards (4rtofl/Gasho.Epic#331): one card for each
 // plugin, installed or in the catalog, and which of them a tab, a genre and the search box leave.
 import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginPermission } from "@gasho/protocol";
 import { updatesOf } from "@/lib/plugin-catalog";

@@ -16,7 +16,7 @@ import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
 /**
- * The cards of the requests. `keys`: they are answered with keys too (the chat box of the Beta feature session-paging,
+ * The cards of the requests. `keys`: they are answered with keys too (the chat box of the pages,
  * where the first card takes the place of the box): the first one's 1, 2 and 3 allow, allow from now on and refuse a
  * permission, and Esc refuses it (a question: stops without answering; a plan: stops) while `keys.escape` says so.
  * `prefix`: put before each card's heading (which turn asks, when another one is shown).

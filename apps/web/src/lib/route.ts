@@ -76,14 +76,14 @@ export type Route =
   | { name: "devices"; section?: "updates" }
   /**
    * `plugin`: the plugin whose section to open and scroll to once it is shown (#/settings/p/<plugin>). `category`: the
-   * category shown, on the screen of the Beta feature settings-sidebar (#/settings/<category>).
+   * category shown, (#/settings/<category>).
    */
   | { name: "settings"; plugin?: string; category?: string }
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
   /**
    * The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. `feature`: the one whose detail
-   * is shown, on the screen of the Beta feature beta-screen-columns (#/beta/<feature>).
+   * is shown beside the list (#/beta/<feature>).
    */
   | { name: "beta"; feature?: string }
   /** The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. */

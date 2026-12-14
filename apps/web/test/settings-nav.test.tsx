@@ -1,34 +1,12 @@
-// The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): on a computer the sidebar becomes
-// the categories, each with what it is set to now, to be searched, and 「戻る」 goes back; on a phone the categories are
-// the first screen. Off, the screen of one page stays.
+// The settings screen (4rtofl/Gasho.Epic#320): on a computer the sidebar becomes the categories, each with what it is
+// set to now, to be searched, and 「戻る」 goes back; on a phone the categories are the first screen.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaInfo, PluginInfo, ServerInfo } from "@gasho/protocol";
+import type { PluginInfo, ServerInfo } from "@gasho/protocol";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { SETTINGS_SIDEBAR } from "@/lib/beta";
 import { setSettingsQuery } from "@/lib/settings-categories";
 import { connectHub, machine, session } from "./hub";
-
-const beta = (enabled: boolean): BetaInfo => ({
-  channel: "beta",
-  features: [
-    {
-      id: SETTINGS_SIDEBAR,
-      name: "分類の一覧と中身に分けた設定画面",
-      description: "",
-      epic: "4rtofl/Gasho.Epic#320",
-      status: "trial",
-      default: true,
-      requires: { web: "1.51.0" },
-      on: enabled,
-      chosen: false,
-      enabled,
-      missing: [],
-    },
-  ],
-  concluded: [],
-});
 
 const server = (extra: Partial<ServerInfo> = {}): ServerInfo => ({
   version: "1.51.0",
@@ -56,7 +34,7 @@ test("「設定」 turns the sidebar into the categories, a category shows its c
   const user = userEvent.setup();
   location.hash = "#/plugins";
   render(<App />);
-  await connectHub({ server: server(), beta: beta(true), machines: [withCodex] });
+  await connectHub({ server: server(), machines: [withCodex] });
 
   await user.click(within(sidebar()).getByRole("button", { name: "設定" }));
   expect(location.hash).toBe("#/settings");
@@ -87,7 +65,7 @@ test("the order the sidebar held while 「設定」 was pressed in it is let go:
       .map((b) => (b.textContent?.includes("alpha") ? "alpha" : "beta"));
   location.hash = "#/";
   render(<App />);
-  const hub = await connectHub({ server: server(), beta: beta(true), machines: [used(2, 1)] });
+  const hub = await connectHub({ server: server(), machines: [used(2, 1)] });
   expect(order()).toEqual(["alpha", "beta"]);
 
   fireEvent.mouseOver(sidebar());
@@ -105,7 +83,7 @@ test("a category's row says what it is set to now, and follows a change at once"
   const user = userEvent.setup();
   location.hash = "#/settings/claude";
   render(<App />);
-  const hub = await connectHub({ server: server({ defaultAgent: "codex" }), beta: beta(true), machines: [withCodex] });
+  const hub = await connectHub({ server: server({ defaultAgent: "codex" }), machines: [withCodex] });
   expect(row("Claude Code").textContent).toContain("Opus・High");
   // The default agent's row says so.
   expect(row("Codex").textContent).toContain("既定");
@@ -125,7 +103,7 @@ test("「設定を探す」 leaves the categories whose name, value or settings 
   const user = userEvent.setup();
   location.hash = "#/settings";
   render(<App />);
-  await connectHub({ server: server(), beta: beta(true), machines: [withCodex] });
+  await connectHub({ server: server(), machines: [withCodex] });
   const search = screen.getByRole("searchbox", { name: "設定を探す" });
 
   await user.type(search, "effort");
@@ -143,7 +121,7 @@ test("on a phone the categories are the first screen: a row opens its content, a
   const user = userEvent.setup();
   location.hash = "#/settings";
   render(<App />);
-  await connectHub({ server: server({ homeNotificationKinds: ["done"] }), beta: beta(true), machines: [withCodex] });
+  await connectHub({ server: server({ homeNotificationKinds: ["done"] }), machines: [withCodex] });
   const list = screen.getByRole("navigation", { name: "設定の分類" });
   expect(within(list).getAllByRole("button").length).toBeGreaterThan(3);
 
@@ -170,7 +148,7 @@ const notes: PluginInfo = {
   shared: {},
 };
 
-test("the plugins' settings are in 「プラグイン」: a plugin's 「設定」 on the plugins screen opens its section there, and its settings find it", async () => {
+test("the plugins' settings are in 「プラグイン」: a plugin's detail on the plugins screen opens its section there, and its settings find it", async () => {
   const user = userEvent.setup();
   const scrolled: Element[] = [];
   vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
@@ -178,9 +156,11 @@ test("the plugins' settings are in 「プラグイン」: a plugin's 「設定�
   });
   location.hash = "#/plugins";
   render(<App />);
-  const hub = await connectHub({ server: server(), beta: beta(true), plugins: [notes] });
+  const hub = await connectHub({ server: server(), plugins: [notes] });
 
-  await user.click(within(screen.getByRole("main")).getByRole("button", { name: "設定" }));
+  await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+  await user.click(screen.getByRole("button", { name: "メモ の詳細を開く" }));
+  await user.click(screen.getByRole("button", { name: "このプラグインの設定を開く" }));
   expect(location.hash).toBe("#/settings/p/notes");
   expect(row("プラグイン").getAttribute("aria-current")).toBe("page");
   expect(row("プラグイン").textContent).toContain("メモ");
@@ -192,12 +172,4 @@ test("the plugins' settings are in 「プラグイン」: a plugin's 「設定�
 
   await user.type(screen.getByRole("searchbox", { name: "設定を探す" }), "表示する");
   expect(within(sidebar()).getAllByRole("button", { name: /^(表示|通知|Claude Code|Codex|サイドバー|プラグイン|バージョン)/ })).toEqual([row("プラグイン")]);
-});
-
-test("Off, the screen of one page stays", async () => {
-  location.hash = "#/settings";
-  render(<App />);
-  await connectHub({ server: server(), beta: beta(false) });
-  expect(screen.getByText("このブラウザで使う設定です。スマホと PC で別々に決められます。")).toBeTruthy();
-  expect(within(sidebar()).getByRole("button", { name: "ホーム" })).toBeTruthy();
 });

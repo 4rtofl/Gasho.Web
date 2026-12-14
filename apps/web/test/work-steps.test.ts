@@ -1,4 +1,4 @@
-// The steps of an agent's work from its calls of set_steps (the Beta feature work-steps, 4rtofl/Gasho.Epic#702): which
+// The steps of an agent's work from its calls of set_steps (4rtofl/Gasho.Epic#702): which
 // lists are taken, where each other call goes, and what a turn after a wait goes on with.
 import assert from "node:assert/strict";
 import { test } from "node:test";

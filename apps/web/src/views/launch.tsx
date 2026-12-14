@@ -10,14 +10,13 @@ import type { AgentKind } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { accountChoiceName, accountField, pickableAccounts } from "@/lib/accounts";
 import { accountUsageLine, accountUsageOf, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
-import { ACCOUNT_USAGE } from "@/lib/beta";
 import { AGENT_NAME, agentProblem, agentUsable, launchAgentFor, offersChoice, otherAgentsOffered } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { childPath, CLONE_WAIT_MS, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "@/lib/folders";
 import { go } from "@/lib/route";
-import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
+import { useSessionLauncher } from "@/lib/session-launch";
 import { daemonAtLeast } from "@/lib/sessions";
-import { sendCommand, useAppSelector, useAppState, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector, useAppState } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -97,20 +96,18 @@ function LaunchForm({
     : pickedAgent !== undefined && !agentUsable(machine, pickedAgent)
       ? "claude"
       : (pickedAgent ?? launchAgentFor(machine, server?.defaultAgent));
-  // The account picked here, for the working server and the agent it was picked for (the Beta features
-  // session-accounts and codex-account-servers); else the agent's default one. Where it cannot be picked, nothing is said and the default is used.
-  const picking = useAccountPicking();
-  const accountChoices = machine ? pickableAccounts(machine, agent, picking) : [];
+  // The account picked here, for the working server and the agent it was picked for (4rtofl/Gasho.Epic#498,
+  // #499); else the agent's default one. Where it cannot be picked, nothing is said and the default is used.
+  const accountChoices = machine ? pickableAccounts(machine, agent) : [];
   const [pickedAccount, setPickedAccount] = useState(initial?.account ? { machine: initial.machine, agent: initial.agent ?? "claude", id: initial.account } : undefined);
   const defaultAccount = accountChoices.find((a) => a.default)?.id;
   const account =
     pickedAccount && pickedAccount.machine === machine?.id && pickedAccount.agent === agent && accountChoices.some((a) => a.id === pickedAccount.id)
       ? pickedAccount.id
       : (defaultAccount ?? accountChoices[0]?.id);
-  // Each account's usage beside it (the Beta feature account-usage), read when the choices show.
+  // Each account's usage beside it (4rtofl/Gasho.Epic#500), read when the choices show.
   const usageAgent = agent === "claude" || agent === "codex" ? agent : undefined;
-  const accountUsage = useBetaFeature(ACCOUNT_USAGE);
-  const usageOf = machine && usageAgent && accountChoices.length > 0 ? usageTargets(machine, usageAgent, accountUsage) : [];
+  const usageOf = machine && usageAgent && accountChoices.length > 0 ? usageTargets(machine, usageAgent) : [];
   useAccountUsageReads(usageOf);
   const known = useAppSelector((s) => ({ usage: s.usage, accountUsage: s.accountUsage }));
   const now = useNow(60_000);

@@ -1,6 +1,6 @@
 "use client";
 // From easyui.site (Stepper, easyui.site/components/stepper, MIT). Gasho shows on it the steps of an agent's work, as
-// the agent wrote them with set_steps, while it works (the Beta feature work-steps, 4rtofl/Gasho.Epic#702). Gasho
+// the agent wrote them with set_steps, while it works (4rtofl/Gasho.Epic#702). Gasho
 // changed: the user-visible strings are in Japanese; the colors are the theme's (they follow the light and dark
 // themes); each step has its own state (done, now, to come) in place of one current index, as the agent's list says
 // it; a step's row opens and closes what is under it (`content`, its tool calls) instead of jumping back to it, and

@@ -1,9 +1,9 @@
 // Renders Claude's Markdown, and the user's: CommonMark + GitHub extensions (tables, task lists, strikethrough, autolinks).
 // A single newline is a line break, as in chat apps and GitHub comments; Claude often writes one item per line.
 // Raw HTML is never rendered. Links go through easyui.site's safeHref; images are shown as links so that
-// opening a conversation never loads anything from other servers, but for Claude's with the Beta feature reply-images
-// (ReplyImage). A fenced code block goes through FenceView: in Claude's replies (ReplyVisuals, components/transcript.tsx),
-// a gasho-ui block is a figure with the Beta feature reply-visuals; everywhere else it is code.
+// opening a conversation never loads anything from other servers, but for Claude's (ReplyImage). A fenced code block
+// goes through FenceView: in Claude's replies (ReplyVisuals, components/transcript.tsx), a gasho-ui block is a figure;
+// everywhere else it is code.
 // GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
 // plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
 import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
@@ -146,7 +146,7 @@ const components: Components = {
   ),
 };
 
-/** An image of Claude's Markdown: a picture with the Beta feature reply-images, else a link to it. */
+/** An image of Claude's Markdown: a picture, or a link to it when it cannot be shown. */
 function ClaudeImage({ src, alt }: ComponentProps<"img">) {
   return <ReplyImage src={typeof src === "string" ? src : undefined} alt={alt} fallback={<ImageLink src={src} alt={alt} />} />;
 }
@@ -168,7 +168,7 @@ const BODY = "min-w-0 break-words text-sm leading-relaxed [&>*:first-child]:mt-0
 
 /**
  * Parsed again only when its text changes: react-markdown parses it on every draw. `claude`: Claude's text in the
- * conversation, whose images show as pictures with the Beta feature reply-images.
+ * conversation, whose images show as pictures.
  */
 export const MarkdownText = memo(function MarkdownText({ text, claude = false }: { text: string; claude?: boolean }) {
   return (

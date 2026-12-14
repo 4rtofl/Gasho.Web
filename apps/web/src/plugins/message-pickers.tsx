@@ -1,5 +1,5 @@
-// The buttons of the model and the effort level in the SDK's MessageInput (`pickers`, plugin API 1.30, the Beta feature
-// just-chat-pickers, 4rtofl/Gasho.Epic#649): the same model picker as the session screen's chat box, and the effort
+// The buttons of the model and the effort level in the SDK's MessageInput (`pickers`, plugin API 1.30,
+// 4rtofl/Gasho.Epic#649): the same model picker as the session screen's chat box, and the effort
 // level on a slider (EffortSlider). What is picked is kept per session with the session screen's picks (lib/drafts),
 // and switched to when the next message is sent: Claude Code's `model` and `effort`, or the `agentModel` and
 // `agentEffort` of an agent that lists its own models (Codex, Antigravity).
@@ -11,7 +11,6 @@ import type { PromptModel } from "@/components/ui/prompt-input";
 import { otherAccount } from "@/lib/accounts";
 import { adjustsEffort, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent } from "@/lib/agents";
 import { usePicks } from "@/lib/drafts";
-import { useAccountPicking } from "@/lib/session-launch";
 import { apiModelOptions, claudeModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 
 /** What the session is switched to with the next message (session.input's fields). */
@@ -64,8 +63,7 @@ export function useMessagePickers(
   const own = machine && session ? ownModels(machine, session) : undefined;
   const claude = !own && agent === "claude";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
-  const picking = useAccountPicking();
-  const api = machine && session ? otherAccount(machine, session, picking)?.api : undefined;
+  const api = machine && session ? otherAccount(machine, session)?.api : undefined;
   const pickedModel = ((m) => (api || m === "default" || (m === "fable" && !canPickFable) ? undefined : m))(pick("model"));
   const pickedEffort = pick("effort");
   const next = own && session ? nextModel(own, session, { agentModel: pick("agentModel"), agentEffort: pick("agentEffort") }, adjustsEffort(agent)) : undefined;

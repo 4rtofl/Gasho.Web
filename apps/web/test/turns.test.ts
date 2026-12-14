@@ -1,5 +1,5 @@
-// The turns of the Beta feature session-paging (4rtofl/Gasho.Epic#312): how those told one by one join the list, which
-// entries a page has, and what it shows of them; the skills used in a turn (skill-tags, 4rtofl/Gasho.Epic#322).
+// The turns of the pages of a conversation (4rtofl/Gasho.Epic#312): how those told one by one join the list, which
+// entries a page has, and what it shows of them; the skills used in a turn (4rtofl/Gasho.Epic#322).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TranscriptEntry, TranscriptTurn } from "@gasho/protocol";

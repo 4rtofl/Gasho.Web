@@ -1,4 +1,4 @@
-// The categories of the settings on the screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320), the words
+// The categories of the settings on the settings screen (4rtofl/Gasho.Epic#320), the words
 // each is found by, and what is typed in 「設定を探す」, which the sidebar and a phone's list share while the settings
 // are open.
 import { useSyncExternalStore } from "react";

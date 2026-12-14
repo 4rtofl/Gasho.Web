@@ -1,4 +1,4 @@
-// Claude's replies as cards, a turn to a card (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361): how the rows
+// Claude's replies as cards, a turn to a card (4rtofl/Gasho.Epic#361): how the rows
 // are put into turns, what a card's body and summary hold, what it copies and sends again, and its state.
 import assert from "node:assert/strict";
 import { test } from "node:test";

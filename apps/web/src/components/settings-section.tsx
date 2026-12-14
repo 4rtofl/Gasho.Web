@@ -1,5 +1,5 @@
 // A section of the settings, drawn as the screen it is on wants it: a section that folds (AccordionSection) on the
-// settings screen of one page, or, on the screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320), a card
+// settings screen of one page, or, on the settings screen of categories (4rtofl/Gasho.Epic#320), a card
 // that is always open under the heading of its category, with where it is kept beside its title when the category's
 // sections are not kept in one place.
 import { createContext, useContext, useId, type ReactNode } from "react";

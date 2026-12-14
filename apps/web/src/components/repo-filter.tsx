@@ -3,7 +3,7 @@
 // dialog that registers repositories with a working server (repos-dialog). Under "表示", it turns on or off the nesting
 // of the worktrees under those they were started from (lib/worktree-nesting). While a plugin's categories list the
 // sessions instead (P17), they need no narrowing: a button opens that dialog alone. Beside the menu, a button opens the
-// dialog that clones a repository (clone-repo-dialog).
+// dialog that clones a repository (clone-palette).
 //
 // The menu is a column as tall as the window allows: the repositories' rows, under "すべて", scroll in a box of about
 // eight rows, which shrinks further on a low window; the sections below them (Section) always show whole. On a computer

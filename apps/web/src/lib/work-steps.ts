@@ -1,5 +1,5 @@
-// The steps of an agent's work as it wrote them with Gasho's tool set_steps (the Beta feature work-steps,
-// 4rtofl/Gasho.Epic#702), put together from the calls of a turn: gasho-daemon keeps nothing of them (it only checks a
+// The steps of an agent's work as it wrote them with Gasho's tool set_steps
+// (4rtofl/Gasho.Epic#702), put together from the calls of a turn: gasho-daemon keeps nothing of them (it only checks a
 // call's input), so the screen reads each call's input, the whole list each time, and puts every other call of the turn
 // into the step that was in progress when it was made.
 import type { TranscriptEntry } from "@gasho/protocol";

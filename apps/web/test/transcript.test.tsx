@@ -2,11 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import Markdown from "react-markdown";
-import type { BetaFeature, TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { App } from "@/App";
 import { Transcript } from "@/components/transcript";
-import { ATTACHMENT_THUMBNAILS } from "@/lib/beta";
 import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { getAppState, KEEP_HIDDEN_MS, loadTranscript, showTranscript, transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
@@ -197,7 +196,8 @@ test("what comes after the rows it belongs to shows in them: results in their ca
 
 test("on a session's screen, messages about other things draw nothing again, and the list or a new entry draws none of the rows already drawn", async () => {
   location.hash = "#/s/m1/s1";
-  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業" })]), machine("m2")] });
+  // An agent whose conversation is shown whole (Claude Code's is a page at a time).
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", agent: "codex" })]), machine("m2")] });
   const drawn = vi.fn();
   render(
     <Profiler id="app" onRender={drawn}>
@@ -218,13 +218,13 @@ test("on a session's screen, messages about other things draw nothing again, and
   expect(drawn).not.toHaveBeenCalled();
 
   // The list again, as each time the tokens of a session change: the session's screen shows it, but no row is drawn again.
-  await hub.say({ type: "machine", machine: machine("m1", [session("s1", { name: "名前を変えた" })]) });
+  await hub.say({ type: "machine", machine: machine("m1", [session("s1", { name: "名前を変えた", agent: "codex" })]) });
   expect(screen.getAllByText("名前を変えた").length).toBeGreaterThan(0);
   expect(vi.mocked(Markdown).mock.calls.length).toBe(parsed);
   expect(vi.mocked(clockTime).mock.calls.length).toBe(rows);
 
-  // A new entry: only its row is drawn.
-  await hub.say({ type: "transcript.append", machine: "m1", sessionId: "s1", entries: [said("assistant", "**追加**")] });
+  // A new entry: only its row is drawn (a message of the person's, out of the cards).
+  await hub.say({ type: "transcript.append", machine: "m1", sessionId: "s1", entries: [said("user", "**追加**")] });
   expect(screen.getByText("追加")).toBeTruthy();
   expect(vi.mocked(Markdown).mock.calls.length).toBe(parsed + 1);
   expect(vi.mocked(clockTime).mock.calls.length).toBe(rows + 1);
@@ -243,24 +243,9 @@ test("files sent from Gasho are shown as chips by their names, and the text arou
   expect(screen.getByText("<Foo> を使う")).toBeTruthy();
 });
 
-test("with the Beta feature attachment-thumbnails, an attached image is a small picture that opens as its chip did, and a chip when it cannot be read, offline, or with the feature off", async () => {
+test("an attached image is a small picture that opens as its chip did, and a chip when it cannot be read or offline (4rtofl/Gasho.Epic#328)", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
-  const feature: BetaFeature = {
-    id: ATTACHMENT_THUMBNAILS,
-    name: "",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#328",
-    status: "trial",
-    default: true,
-    requires: { web: "1.52.0" },
-    on: true,
-    chosen: false,
-    enabled: true,
-    missing: [],
-  };
-  const thumbnails = (enabled: boolean) => hub.say({ type: "beta", beta: { channel: "beta", features: [{ ...feature, enabled }], concluded: [] } });
-  await thumbnails(true);
   const dir = "/home/u/.local/share/gasho/attachments/s1";
   const entries = [said("user", `見て\n@${dir}/20261208T090000-1-a.png\n@${dir}/20261208T090000-2-b.jpg\n@${dir}/20261208T090000-3-notes.pdf`)];
   const view = (online: boolean) => <Transcript state={loaded(entries)} onLoadOlder={() => {}} source={{ machine: "m1", sessionId: "s1", online }} />;
@@ -284,11 +269,6 @@ test("with the Beta feature attachment-thumbnails, an attached image is a small 
   rerender(view(false));
   expect(screen.queryByRole("img", { name: "a.png" })).toBeNull();
   expect(screen.getByText("a.png").closest("button")).toBeNull();
-
-  rerender(view(true));
-  await thumbnails(false);
-  expect(screen.queryByRole("img", { name: "a.png" })).toBeNull();
-  expect(screen.getByRole("button", { name: "a.png" }).textContent).toBe("a.png");
 });
 
 test("what Claude told a subagent is shown as the subagent's, not as what the person said", () => {
@@ -389,7 +369,7 @@ test("when the latest page fails to load, it says why and can be asked for again
   render(<Transcript state={loaded([], { error: "時間切れです" })} onLoadOlder={() => {}} source={source} />);
   expect(screen.getByText("会話を読み込めませんでした：時間切れです")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "もう一度" }));
-  expect(hub.sent.filter((m) => m.type === "transcript.get")).toEqual([{ type: "transcript.get", machine: "m1", sessionId: "s1", before: undefined, limit: expect.any(Number) }]);
+  expect(hub.sent.filter((m) => m.type === "transcript.get")).toEqual([{ type: "transcript.get", machine: "m1", sessionId: "s1", before: undefined, limit: expect.any(Number), turns: true }]);
 });
 
 test("the start of a conversation asks for nothing older", () => {
@@ -505,7 +485,7 @@ test("the page tells the Gasho server which conversations it shows, forgets one 
     hub.drop();
     const sent = await hub.reopen();
     expect(watched(sent)).toEqual({ type: "transcript.watch", sessions: [{ machine: "m1", sessionId: "s2" }] });
-    expect(sent.filter((m) => m.type === "transcript.get")).toEqual([{ type: "transcript.get", machine: "m1", sessionId: "s2", before: undefined, limit: expect.any(Number) }]);
+    expect(sent.filter((m) => m.type === "transcript.get")).toEqual([{ type: "transcript.get", machine: "m1", sessionId: "s2", before: undefined, limit: expect.any(Number), turns: true }]);
     expect(sent.findIndex((m) => m.type === "transcript.watch")).toBeLessThan(sent.findIndex((m) => m.type === "transcript.get"));
     againS2();
   } finally {

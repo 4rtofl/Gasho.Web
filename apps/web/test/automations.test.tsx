@@ -1,27 +1,11 @@
-// The 「自動処理」 screen (4rtofl/Gasho.Epic#251): the sidebar's item while the Beta feature is enabled, the list of each
-// working server's automations, pausing one, and the runs with the sessions they started.
+// The 「自動処理」 screen (4rtofl/Gasho.Epic#251): the sidebar's item, the list of each working server's automations, pausing one, and the runs with the sessions they started.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Automation, AutomationRun, BetaFeature, BetaInfo } from "@gasho/protocol";
+import type { Automation, AutomationRun } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { AutomationsView } from "@/views/automations";
 import { connectHub, machine, session } from "./hub";
-
-const feature = (enabled: boolean, id = "github-automations"): BetaFeature => ({
-  id,
-  name: "GitHub の出来事で起動する自動処理",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#251",
-  status: "trial",
-  default: true,
-  requires: { web: "1.51.0", daemon: "1.51.0" },
-  on: true,
-  chosen: false,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true, requests = true): BetaInfo => ({ channel: "beta", features: [feature(enabled), feature(requests, "review-request-automations")], concluded: [] });
 
 const triage: Automation = {
   id: "a1",
@@ -65,12 +49,10 @@ const run = (extra: Partial<AutomationRun>): AutomationRun => ({
   ...extra,
 });
 
-test("the sidebar shows 「自動処理」 while the Beta feature is enabled", async () => {
+test("the sidebar shows 「自動処理」, on Stable too", async () => {
   location.hash = "#/";
   render(<App />);
-  const hub = await connectHub({ beta: beta(false) });
-  expect(screen.queryByRole("button", { name: "自動処理" })).toBeNull();
-  await hub.say({ type: "beta", beta: beta() });
+  await connectHub({ beta: { channel: "stable", features: [], concluded: [] } });
   await userEvent.setup().click(screen.getByRole("button", { name: "自動処理" }));
   expect(location.hash).toBe("#/automations");
   expect(screen.getByRole("heading", { name: "自動処理", level: 1 })).toBeTruthy();
@@ -79,7 +61,6 @@ test("the sidebar shows 「自動処理」 while the Beta feature is enabled", a
 test("each automation shows its event, conditions, folder, prompt and working server, and its switch pauses it", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({
-    beta: beta(),
     machines: [machine("m1", [], { name: "mac", canAutomations: true, automations: [triage] }), machine("m2", [], { name: "linux", canAutomations: true, automations: [morning] })],
   });
   render(<AutomationsView />);
@@ -108,7 +89,6 @@ test("each automation shows its event, conditions, folder, prompt and working se
 test("the runs say the sessions started, opening those still there, and why an event was let pass", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({
-    beta: beta(),
     machines: [machine("m1", [session("s1")], { canAutomations: true, automations: [{ ...triage, lastRunAt: 5 }] })],
   });
   render(<AutomationsView />);
@@ -141,18 +121,15 @@ test("the runs say the sessions started, opening those still there, and why an e
   await vi.waitFor(() => expect(hub.commands().filter((c) => c.type === "automation.runs")).toHaveLength(2));
 });
 
-test("without the Beta feature the screen says so, and with no automations how to make one", async () => {
-  const hub = await connectHub({ beta: beta(false), machines: [machine("m1", [], { canAutomations: true })] });
+test("with no automations the screen says how to make one", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [], { canAutomations: true })] });
   render(<AutomationsView />);
-  expect(screen.getByText("Beta 機能「GitHub の出来事で起動する自動処理」が有効なときに使えます。")).toBeTruthy();
-  await hub.say({ type: "beta", beta: beta() });
   await hub.say({ type: "machine", machine: machine("m1", [], { canAutomations: true, automations: [] }) });
   expect(screen.getByText(/自動処理はありません。/)).toBeTruthy();
 });
 
 test("an automation of a review requested shows its event and conditions, and one with Chrome its mark", async () => {
   const hub = await connectHub({
-    beta: beta(),
     machines: [
       machine("m1", [], {
         canAutomations: true,
@@ -172,14 +149,10 @@ test("an automation of a review requested shows its event and conditions, and on
   expect(other.textContent).not.toContain("Chrome つき");
   expect(screen.getByRole("listitem", { name: "triage" }).textContent).not.toContain("Chrome つき");
 
-  // Listed either way; without the Beta feature it says it starts nothing.
-  await hub.say({ type: "beta", beta: beta(true, false) });
-  expect(card.textContent).toContain("Beta 機能「レビューの依頼で起動する自動処理」が有効でないので、起動しません。");
-  expect(screen.getByRole("listitem", { name: "triage" }).textContent).not.toContain("有効でないので");
 });
 
 test("a run of a review requested says of whom it was requested, on whose pull request", async () => {
-  const hub = await connectHub({ beta: beta(), machines: [machine("m1", [], { canAutomations: true, automations: [epicReview] })] });
+  const hub = await connectHub({ machines: [machine("m1", [], { canAutomations: true, automations: [epicReview] })] });
   render(<AutomationsView />);
   const asked = hub.commands().find((c) => c.type === "automation.runs");
   await hub.answer(

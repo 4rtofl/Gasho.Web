@@ -1,31 +1,15 @@
-// The 端末 screen of the Beta feature devices-cards (4rtofl/Gasho.Epic#337): the sentence at the top, the cards, what
+// The 端末 screen (4rtofl/Gasho.Epic#337): the sentence at the top, the cards, what
 // their 「…」 do, the 「＋」 that registers, and 「すべて更新」, which goes on while the page connects again.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, DeviceInfo, LatestVersions, MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
+import type { DeviceInfo, LatestVersions, MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
-import { DEVICES_CARDS } from "@/lib/beta";
 import { machinePart, markOf, summarize, type Part } from "@/lib/devices-cards";
 import { DevicesView } from "@/views/devices";
 import { copyToClipboard } from "@/lib/utils";
-import { connectHub, machine, type Hub } from "./hub";
+import { connectHub, machine } from "./hub";
 
 vi.mock("@/lib/utils", async (actual) => ({ ...(await actual<typeof import("@/lib/utils")>()), copyToClipboard: vi.fn(async () => true) }));
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: DEVICES_CARDS,
-  name: "端末画面を全体の状態とカードで見せる",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#337",
-  status: "trial",
-  default: true,
-  requires: { web: "1.54.0" },
-  on: true,
-  chosen: false,
-  enabled,
-  missing: enabled ? [] : [{ part: "web", need: "1.54.0", reason: "undeclared" }],
-});
-const cardsOn = (hub: Hub) => hub.say({ type: "beta", beta: { channel: "beta", features: [feature(true)], concluded: [] } });
 
 const latest: LatestVersions = { daemon: "0.22.0", hub: "0.7.3", checkedAt: Date.now() };
 const server: ServerInfo = { version: "0.7.3", update: { canUpdate: true } };
@@ -62,13 +46,9 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) 
   return screen.findByRole("menu");
 }
 
-test("the Beta feature picks the form: Off, the screen as it was; On, the sentence at the top and a card for each part", async () => {
-  const hub = await connectHub({ machines: [linux()], latest, server }, pageFetch());
+test("the screen is the sentence at the top and a card for each part", async () => {
+  await connectHub({ machines: [linux()], latest, server }, pageFetch());
   render(<DevicesView />);
-  expect(screen.getByRole("heading", { name: "登録コード" })).toBeTruthy();
-  expect(screen.queryByRole("region", { name: "全体の状態" })).toBeNull();
-
-  await cardsOn(hub);
   expect(top()).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "登録コード" })).toBeNull();
   // The working server once, as a card.
@@ -79,7 +59,6 @@ test("the Beta feature picks the form: Off, the screen as it was; On, the senten
 test("the sentence at the top says an update is out, runs, is on trial and is done; the cards say it with a mark only", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()], latest, server }, pageFetch());
-  await cardsOn(hub);
   render(<DevicesView />);
 
   expect(within(top()).getByText("0.22.0 が出ています")).toBeTruthy();
@@ -125,7 +104,6 @@ test("a card says something only when something is to be done about it, and the 
     },
     pageFetch(),
   );
-  await cardsOn(hub);
   render(<DevicesView />);
 
   expect(within(top()).getByText("0.22.0 にできなかったものがあります")).toBeTruthy();
@@ -169,7 +147,6 @@ test("a card's 「…」 takes it back to its previous version, renames it and r
     { id: "linux", kind: "machine", name: "Linux", createdAt: 1 },
   ];
   const hub = await connectHub({ machines: [linux({ daemonVersion: "0.22.0", update: { canUpdate: true, previous: "0.21.3" } })], latest, server }, pageFetch({ devices }));
-  await cardsOn(hub);
   render(<DevicesView />);
   await screen.findByRole("list", { name: "ブラウザ" });
 
@@ -201,7 +178,6 @@ test("a card's 「…」 takes it back to its previous version, renames it and r
 test("the 「＋」 by a section opens the registration code, on the tab of what it registers", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()], latest, server }, pageFetch());
-  await cardsOn(hub);
   render(<DevicesView />);
   // No section of its own for the code.
   expect(screen.queryByText("登録コード")).toBeNull();
@@ -223,7 +199,6 @@ test("the 「＋」 by a section opens the registration code, on the tab of what
 test("the button by the registration code copies it, and shows a check and says so for a while", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()], latest, server }, pageFetch());
-  await cardsOn(hub);
   render(<DevicesView />);
   await user.click(screen.getByRole("button", { name: "ブラウザを登録" }));
   const dialog = screen.getByRole("dialog", { name: "端末を登録" });
@@ -247,7 +222,6 @@ test("the button by the registration code copies it, and shows a check and says 
 
 test("without the Gasho server, and without a working server, the screen says so in its sections", async () => {
   const hub = await connectHub({ machines: [], latest, server }, pageFetch());
-  await cardsOn(hub);
   render(<DevicesView />);
   expect(screen.getByText("working server はまだありません")).toBeTruthy();
   expect(within(top()).getByText("すべて最新です")).toBeTruthy();
@@ -260,13 +234,12 @@ test("without the Gasho server, and without a working server, the screen says so
   expect(within(card("Gasho サーバー")).getByText("gasho-hub・バージョンは不明")).toBeTruthy();
 });
 
-test("「すべて更新」 asks with the list and a line, and goes on to Web after the Gasho server's restart, as the page connects again and the form comes back", async () => {
+test("「すべて更新」 asks with the list and a line, and goes on to Web after the Gasho server's restart, as the page connects again", async () => {
   const user = userEvent.setup();
   let web: WebUpdateInfo = { version: "0.1.0", canUpdate: true, latest: { version: "0.2.0", hubProtocol: 2 }, hubProtocol: 1, blocked: "Gasho サーバーを先に上げてください。" };
   const posted: unknown[] = [];
   const hubLatest = { ...latest, hub: "0.8.0" };
   const hub = await connectHub({ machines: [linux()], latest: hubLatest, server }, pageFetch({ web: () => web, posted }));
-  await cardsOn(hub);
   render(<DevicesView />);
 
   await user.click(await within(top()).findByRole("button", { name: "すべて更新（3）" }));
@@ -287,8 +260,7 @@ test("「すべて更新」 asks with the list and a line, and goes on to Web af
   await hub.say({ type: "server", server: { ...server, update: { canUpdate: true, progress: { version: "0.8.0", step: "restart", at: Date.now() } } } });
   hub.drop();
   await hub.reopen();
-  // Connected again: the Gasho server tells the Beta features as not enabled until the page says what it has, and the
-  // screen goes back to its form before for a moment. The run goes on.
+  // Connected again: the snapshot of the Gasho server on its trial. The run goes on.
   await hub.say({
     type: "snapshot",
     machines: [linux({ daemonVersion: "0.22.0", update: { canUpdate: true, previous: "0.21.4" } })],
@@ -296,10 +268,7 @@ test("「すべて更新」 asks with the list and a line, and goes on to Web af
     events: [],
     latest: hubLatest,
     server: { version: "0.8.0", update: { canUpdate: true, previous: "0.7.3", progress: { version: "0.8.0", step: "trial", at: Date.now() } } },
-    beta: { channel: "beta", features: [feature(false)], concluded: [] },
   });
-  expect(screen.queryByRole("region", { name: "全体の状態" })).toBeNull();
-  await cardsOn(hub);
   expect(within(top()).getByText("更新しています（2/3）")).toBeTruthy();
   web = { ...web, hubProtocol: 2, blocked: undefined };
 

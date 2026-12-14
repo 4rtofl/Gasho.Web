@@ -142,8 +142,8 @@ export interface SessionInfo {
   /** Inputs waiting until the session is idle. */
   pendingInputs?: number;
   /**
-   * The inputs waiting (those pendingInputs counts), oldest first: sessions started from Gasho, from a gasho-daemon with
-   * the Beta feature session-paging enabled (Gasho.Hub's docs/session-paging.md).
+   * The inputs waiting (those pendingInputs counts), oldest first: sessions started from Gasho, from a gasho-daemon that
+   * keeps them (Gasho.Hub's docs/session-paging.md, 4rtofl/Gasho.Epic#312).
    */
   queuedInputs?: WaitingInput[];
   /**
@@ -216,8 +216,8 @@ export interface SessionInfo {
   background?: BackgroundTask[];
   /**
    * The agent said it ends its turn to go on later by itself (`gasho-daemon session wait --for … --then …`): what it waits
-   * for and what it does then. Cleared when the next turn starts. Only while the Beta feature activity-while-working is
-   * enabled (4rtofl/Gasho.Epic#548); absent otherwise, and from a gasho-daemon that does not send it.
+   * for and what it does then. Cleared when the next turn starts (4rtofl/Gasho.Epic#548). Absent otherwise, and from a
+   * gasho-daemon that does not send it.
    */
   awaiting?: SessionAwaiting;
   /**
@@ -532,7 +532,7 @@ export interface TranscriptEntry {
   /**
    * Set on a system entry with no blocks: where a Stop hook kept Claude from ending its turn, and Claude went on (Claude
    * Code's "Stop hook feedback:" message to Claude, whether the hook blocked by exit code 2 or by a "block" decision).
-   * The pages of the Beta feature session-paging show Claude's answer before it whole; a screen that does not know it
+   * The pages of a conversation (4rtofl/Gasho.Epic#312) show Claude's answer before it whole; a screen that does not know it
    * shows nothing for it, as for any entry with no blocks. Older gasho-daemon versions do not send it.
    */
   stopBlocked?: boolean;
@@ -555,8 +555,8 @@ export interface WaitingInput {
 }
 
 /**
- * A turn of a conversation: one instruction of the person's, and what came of it until the next (the Beta feature
- * session-paging).
+ * A turn of a conversation: one instruction of the person's, and what came of it until the next (a page of the
+ * conversation, 4rtofl/Gasho.Epic#312).
  */
 export interface TranscriptTurn {
   /**
@@ -762,7 +762,7 @@ export interface AgentAccount {
   /**
    * An API connection's (4rtofl/Gasho.Epic#715): what it is called (1 to 64 characters) and the model it runs (1 to 200),
    * neither with control characters, as it was added on the working server (`gasho-daemon account add-api`). Only such
-   * an account of Claude Code has it, while the Beta feature api-accounts is enabled: its status is "available", it has
+   * an account of Claude Code has it, from a gasho-daemon that knows them: its status is "available", it has
    * no email nor plan, and it is never the default. Its URL and API key stay on the working server.
    */
   api?: { name: string; model: string };
@@ -866,15 +866,15 @@ export interface MachineInfo {
   canManageAccounts?: boolean;
   /**
    * Whether gasho-daemon starts a session of Claude Code with one of its accounts other than the default (session.launch,
-   * session.fork and session.resume's `account`): while the Beta feature session-accounts is enabled for it. Absent from
+   * session.fork and session.resume's `account`, 4rtofl/Gasho.Epic#498). Absent from
    * an older one: the Gasho server refuses an `account` for it.
    */
   canPickAccount?: boolean;
-  /** …and a session of Codex (one app-server per account): while the Beta feature codex-account-servers is enabled for it. */
+  /** …and a session of Codex (one app-server per account, 4rtofl/Gasho.Epic#499). */
   canPickCodexAccount?: boolean;
   /**
    * Whether gasho-daemon reads the usage limits of each saved account of Claude Code and Codex (usage.get's agent,
-   * account): while the Beta feature account-usage is enabled for it. Absent from an older one: the Gasho server refuses
+   * account, 4rtofl/Gasho.Epic#500). Absent from an older one: the Gasho server refuses
    * a usage.get with agent or account for it.
    */
   canReadAccountUsage?: boolean;
@@ -900,8 +900,8 @@ export interface MachineInfo {
   /** Whether gasho-daemon answers automation.set and automation.runs (Gasho.Hub's docs/automations.md). */
   canAutomations?: boolean;
   /**
-   * The automations of this working server, in the order they were added (Gasho.Hub's docs/automations.md). Told only
-   * while the Beta feature github-automations is enabled for its gasho-daemon; absent until then, and from an older one.
+   * The automations of this working server, in the order they were added (Gasho.Hub's docs/automations.md). Absent from
+   * an older gasho-daemon.
    */
   automations?: Automation[];
 }
@@ -920,8 +920,7 @@ export type AutomationTrigger =
   /** Every day at `at` ("HH:MM", the working server's local time), or on the days `days` only. */
   | { type: "schedule"; at: string; days?: AutomationDay[] }
   /**
-   * A review requested of a person on a pull request, and each request made again (Beta feature
-   * review-request-automations): not one of a team. `reviewer`: of this login only, or "@me" (the login `gh` is signed in
+   * A review requested of a person on a pull request, and each request made again: not one of a team. `reviewer`: of this login only, or "@me" (the login `gh` is signed in
    * as, kept as written). `author`: on the pull requests of this login only.
    */
   | { type: "reviewRequest"; repo: string; reviewer?: string; author?: string };
@@ -1428,7 +1427,7 @@ export interface TranscriptPage {
   start: number;
   total: number;
   error?: string;
-  /** All the turns of the conversation, oldest first: when transcript.get asked for them (turns), and the Beta feature session-paging is enabled. */
+  /** All the turns of the conversation, oldest first: when transcript.get asked for them (turns). */
   turns?: TranscriptTurn[];
 }
 
@@ -1736,7 +1735,7 @@ export type DaemonToHub =
   | { type: "transcript.append"; sessionId: string; entries: TranscriptEntry[] }
   /**
    * A turn of a conversation that began (sent after the transcript.append with its instruction) or changed (its title
-   * made): the Beta feature session-paging.
+   * made), for the pages of the conversation (4rtofl/Gasho.Epic#312).
    */
   | { type: "transcript.turn"; sessionId: string; turn: TranscriptTurn }
   | ({ type: "transcript.page"; requestId: string; sessionId: string } & TranscriptPage)
@@ -1783,7 +1782,7 @@ export type DaemonToHub =
       canPickAccount?: boolean;
       /** …and for Codex. */
       canPickCodexAccount?: boolean;
-      /** Answers usage.get with agent and account (the Beta feature account-usage is enabled). */
+      /** Answers usage.get with agent and account. */
       canReadAccountUsage?: boolean;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
       update?: DaemonUpdateInfo;
@@ -1794,8 +1793,7 @@ export type DaemonToHub =
   /** The registered repositories and their worktrees: sent once connected, and whenever they change. */
   | { type: "repos"; repos: RegisteredRepo[] }
   /**
-   * The automations (MachineInfo.automations): sent once the Beta feature github-automations is enabled, and whenever
-   * they change while it is.
+   * The automations (MachineInfo.automations): sent once connected, and whenever they change.
    */
   | { type: "automations"; automations: Automation[] }
   | { type: "git.graph"; requestId: string; sessionId: string; repo?: string; graph?: GitGraph; error?: string }
@@ -2242,7 +2240,7 @@ export type SessionCommand =
   /**
    * The GitHub repositories that repo.clone can clone with the working server's GitHub CLI (its login): those of the
    * account, those it collaborates on and those of its organizations, the latest pushed first (`cloneable`). Only reads;
-   * the operations log does not record it. Answered while the Beta feature clone-palette is enabled.
+   * the operations log does not record it.
    */
   | { type: "repo.cloneable" }
   /**
@@ -2319,7 +2317,7 @@ export type SessionCommand =
   | { type: "session.end"; sessionIds: string[] }
   /**
    * Takes back an input waiting (one of the session's queuedInputs): it is not typed into the session. One already
-   * typed is not taken back (an error says so). The Beta feature session-paging.
+   * typed is not taken back (an error says so).
    */
   | { type: "session.cancelInput"; sessionId: string; inputId: string }
   /**
@@ -2373,7 +2371,7 @@ export type SessionCommand =
   /**
    * Logs an account out. One added from Gasho leaves the list; "home" stays, not logged in. A default one gives way to "home".
    * An account that a session runs with (running or hibernated) is not logged out without `force`: the result names
-   * those sessions (`inUse`). gasho-daemon before the Beta feature session-accounts logs out at once.
+   * those sessions (`inUse`). A gasho-daemon older than the accounts of sessions (4rtofl/Gasho.Epic#498) logs out at once.
    */
   | { type: "account.logout"; agent: AgentKind; account: string; force?: boolean }
   /**

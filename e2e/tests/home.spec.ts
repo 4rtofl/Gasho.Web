@@ -1,11 +1,11 @@
 // The home screen: its heading and tiles, the sessions' cards, the notifications, the latest operations, the number
 // tiles' charts, the tiles' order and the columns of the grid, with fake gasho-daemons.
-import type { BrowserContext, Page } from "@playwright/test";
-import type { BetaFeature, SessionInfo } from "@gasho/protocol";
+import type { Page } from "@playwright/test";
+import type { SessionInfo } from "@gasho/protocol";
 import { type FakeDaemon, goHubFrom } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { drag, pointOn, sendHook, startDrag, worktreeSession } from "./home-sidebar.ts";
-import { CLIENT_SOCKET, sidebarWidth } from "./screen.ts";
+import { sidebarWidth } from "./screen.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -576,40 +576,10 @@ test.describe("ホームに出す通知の種類", () => {
   });
 });
 
-/**
- * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that the one of reading all
- * the home's notifications at once (notification-read-all) is enabled: whether gasho-hub has it, and the version of the
- * screen it needs, are gasho-hub's to test (4rtofl/Gasho.Hub#140).
- */
-async function readAllFeature(context: BrowserContext): Promise<void> {
-  const feature: BetaFeature = {
-    id: "notification-read-all",
-    name: "通知をまとめて既読にする",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#342",
-    status: "trial",
-    default: true,
-    requires: {},
-    on: true,
-    chosen: false,
-    enabled: true,
-    missing: [],
-  };
-  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
-    const server = ws.connectToServer();
-    server.onMessage((text) => {
-      if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
-    });
-  });
-}
-
 test.describe("通知をまとめて既読にする", () => {
   test.skip(!keepsHomeKinds(), "ホームに出す通知の種類を持つ gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
 
-  test("Beta 機能が有効なら「すべて既読」で一覧の通知が既読になり、別のブラウザーでも既読になり、ホームに出さない種類は未読で残る", async ({ page, hub, browser, context }) => {
+  test("「すべて既読」で一覧の通知が既読になり、別のブラウザーでも既読になり、ホームに出さない種類は未読で残る", async ({ page, hub, browser }) => {
     const alpha = worktreeSession("alpha");
     const bravo = worktreeSession("bravo");
     const charlie = worktreeSession("charlie");
@@ -617,7 +587,6 @@ test.describe("通知をまとめて既読にする", () => {
     sendHook(daemon, alpha.sessionId, "Stop", { summary: "alpha の答え" });
     sendHook(daemon, bravo.sessionId, "Stop", { summary: "bravo の答え" });
     sendHook(daemon, charlie.sessionId, "StopFailure", { summary: "API Error: 529" });
-    await readAllFeature(context);
 
     // The home shows no error.
     await page.goto("/#/settings");
@@ -627,14 +596,13 @@ test.describe("通知をまとめて既読にする", () => {
     await errorSwitch.click();
     await expect(section).toContainText("完了・確認待ち・入力待ち");
 
-    // Without the Beta feature, the tile has no button for it.
+    // Another browser, to see them read there too.
     const other = await browser.newContext();
     await other.addCookies([await hub.browserCookie("e2e-other-browser")]);
     const otherPage = await other.newPage();
     try {
       await otherPage.goto(hub.screenUrl);
       await expect(notificationTile(otherPage)).toContainText("通知（2）");
-      await expect(notificationTile(otherPage).getByRole("button", { name: "すべて既読" })).toHaveCount(0);
 
       await page.goto("/");
       const stack = notificationTile(page);

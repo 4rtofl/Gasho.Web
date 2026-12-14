@@ -1,4 +1,4 @@
-// The session screen of the Beta feature session-paging (4rtofl/Gasho.Epic#312): the conversation a turn at a time.
+// The session screen of Claude Code (4rtofl/Gasho.Epic#312): the conversation a turn at a time.
 // A page is one instruction of the person's and Claude's last answer to it (with its answer before each place a Stop
 // hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through
 // the turns (the newest on the right), and a list looks one up.
@@ -11,14 +11,13 @@ import { createPortal } from "react-dom";
 import type { MachineHookEvent, MachineInfo, SessionInfo, TranscriptTurn } from "@gasho/protocol";
 import type { CardKeys } from "@/components/permission-card";
 import { type MediaSource, SentFilesSource } from "@/components/sent-files";
-import { CurrentSkill, SkillTrail, TypedSkill, UsedSkills } from "@/components/skill-tags";
+import { TypedSkill, UsedSkills } from "@/components/skill-tags";
 import { VisualTurnOf } from "@/components/reply-visuals/turn";
-import { AnswerText, PageReplyCard, type ReplyCards, SentFilesView, SentText, toolSummary, TranscriptEntries, useAwaiting } from "@/components/transcript";
+import { AnswerText, PageReplyCard, type ReplyCards, SentFilesView, SentText, TranscriptEntries, useAwaiting } from "@/components/transcript";
 import { canDo } from "@/lib/agents";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { promptText, replyStatus } from "@/lib/reply-turns";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
-import { SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
 import { chatTextStyle, useChatTextSize } from "@/lib/chat-text";
 import { promptDraft } from "@/lib/drafts";
 import { clockTime } from "@/lib/format";
@@ -26,7 +25,7 @@ import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { type PendingMessage, sentPage, usePending } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadSkills, useSkills } from "@/lib/skills";
-import { loadTranscript, type TranscriptState, transcriptKey, useAppSelector, useBetaFeature } from "@/lib/store";
+import { loadTranscript, type TranscriptState, transcriptKey, useAppSelector } from "@/lib/store";
 import {
   answeredLines,
   gapBefore,
@@ -38,8 +37,6 @@ import {
   pageParts,
   type SkillIndex,
   skillIndex,
-  skillLine,
-  type SkillUse,
   skillUses,
   tickWidth,
   TURN_COLORS,
@@ -107,11 +104,11 @@ export function SessionPages({
   state: TranscriptState | undefined;
   source: MediaSource;
   /**
-   * The page is shown in a card of Claude's reply (the Beta feature ai-response-cards): its heading, what Claude does
-   * while it works (AI Agent Activity), and its answer.
+   * How the page is shown in a card of Claude's reply (4rtofl/Gasho.Epic#361): its heading, what Claude does while it
+   * works (AI Agent Activity), and its answer.
    */
-  cards?: ReplyCards;
-  /** With `cards`: at the bottom of the latest page's card (the plugins' parts there, P24); below the page without one. */
+  cards: ReplyCards;
+  /** At the bottom of the latest page's card (the plugins' parts there, P24); below the page without one. */
   cardEnd?: ReactNode;
   /** The chat box, with what it shows for the pages. */
   composer: (paging: Paging) => ReactNode;
@@ -135,7 +132,6 @@ export function SessionPages({
   const [at, setAt] = useState<number>();
   const [dir, setDir] = useState(0);
   const [listOpen, setListOpen] = useState(false);
-  const [stepsOpen, setStepsOpen] = useState(false);
   const moved = useRef(0);
   // An instruction just sent as a page of its own: that page is shown, as the next page is, from its top.
   const [shownSent, setShownSent] = useState<string>();
@@ -143,7 +139,6 @@ export function SessionPages({
     setShownSent(page.id);
     setAt(undefined);
     setDir(1);
-    setStepsOpen(false);
     setListOpen(false);
   }
   const cur = at === undefined || at > last ? last : Math.max(0, at);
@@ -167,15 +162,12 @@ export function SessionPages({
     article.current?.scrollTo({ top: 0 });
   }, [shownSent]);
   // On the pages, a reply is regenerated from the latest page once its turn is over: the message begins a turn.
-  const pageCards = useMemo<ReplyCards | undefined>(() => {
-    const regenerate = cards?.onRegenerate;
-    return cards && regenerate ? { ...cards, onRegenerate: (text) => regenerate(text, true) } : cards;
+  const pageCards = useMemo<ReplyCards>(() => {
+    const regenerate = cards.onRegenerate;
+    return regenerate ? { ...cards, onRegenerate: (text) => regenerate(text, true) } : cards;
   }, [cards]);
-  // The skills' tags show with both Beta features; the skills are read as the pages open and as a turn begins.
-  const pagesOn = useBetaFeature(SESSION_PAGING);
-  const tagsOn = useBetaFeature(SKILL_TAGS);
-  const tags = pagesOn && tagsOn;
-  const listsSkills = tags && canDo(machine, s, "skills") && machine.canListSkills === true;
+  // The skills' tags: the skills are read as the pages open and as a turn begins.
+  const listsSkills = canDo(machine, s, "skills") && machine.canListSkills === true;
   useEffect(() => {
     if (listsSkills && machine.connected) loadSkills(machine.id, s.sessionId);
   }, [listsSkills, machine.connected, machine.id, s.sessionId, last]);
@@ -188,7 +180,6 @@ export function SessionPages({
     setDir(j < cur ? -1 : 1);
     if (latest && j !== last) setAway({ uuid: turns[last]!.uuid, state: states[last]! });
     setAt(j === last ? undefined : j);
-    setStepsOpen(false);
     setListOpen(false);
     if (j === last) moved.current = Date.now();
     article.current?.scrollTo({ top: 0 });
@@ -198,17 +189,16 @@ export function SessionPages({
   const now = useRef({ cur, latest, listOpen });
   now.current = { cur, latest, listOpen };
 
-  // A conversation read before the pages were on (the Beta feature turned On) has no turns: read again with them.
+  // A conversation read without its turns has none: read again with them.
   useEffect(() => {
     if (state && !state.loading && !state.askedTurns && machine.connected) loadTranscript(machine.id, s.sessionId);
   }, [state, machine.connected, machine.id, s.sessionId]);
   const entries = turns && turns.length > 0 ? turnEntries(turns, cur, state?.entries ?? [], state?.start ?? 0) : [];
-  // The latest page goes on with the steps of the pages before (the Beta feature work-steps): their entries, as far as
-  // they are loaded.
-  const stepsOn = cards?.activity === true && cards.steps === true;
+  // The latest page goes on with the steps of the pages before (4rtofl/Gasho.Epic#702): their entries, as far as they
+  // are loaded.
   const loadedEntries = state?.entries;
   const loadedStart = state?.start ?? 0;
-  const earlier = useMemo(() => (stepsOn && latest && turns ? pagesBefore(turns, cur, loadedEntries ?? [], loadedStart) : undefined), [stepsOn, latest, turns, cur, loadedEntries, loadedStart]);
+  const earlier = useMemo(() => (latest && turns ? pagesBefore(turns, cur, loadedEntries ?? [], loadedStart) : undefined), [latest, turns, cur, loadedEntries, loadedStart]);
   // The page's entries are older than what is loaded: the pages before are read, back to them.
   const from = entries === undefined ? turns?.[cur]?.index : undefined;
   useEffect(() => {
@@ -350,15 +340,12 @@ export function SessionPages({
                     start={turn.index}
                     source={source}
                     operations={operations}
-                    stepsOpen={stepsOpen}
-                    onSteps={setStepsOpen}
                     onGo={go}
-                    tags={tags}
                     skills={skills}
                     cards={pageCards}
                     latest={latest}
                     earlier={earlier}
-                    cardEnd={latest && cards ? cardEnd : undefined}
+                    cardEnd={latest ? cardEnd : undefined}
                   />
                 )}
               </VisualTurnOf>
@@ -449,10 +436,7 @@ function PageView({
   start,
   source,
   operations,
-  stepsOpen,
-  onSteps,
   onGo,
-  tags,
   skills,
   cards,
   latest,
@@ -468,15 +452,11 @@ function PageView({
   start: number;
   source: MediaSource;
   operations: readonly MachineHookEvent[];
-  stepsOpen: boolean;
-  onSteps: (open: boolean) => void;
   onGo: (i: number) => void;
-  /** The Beta feature skill-tags is enabled: a call of a skill shows the skill, not its input. */
-  tags: boolean;
   /** The session's skills, read: the skills used show as tags. */
   skills?: SkillIndex;
   /** The answer is in a card of Claude's reply, which also says the page's state. */
-  cards?: ReplyCards;
+  cards: ReplyCards;
   /** The page is the latest turn's: its card offers to regenerate. */
   latest: boolean;
   /** The entries of the pages before, oldest first, whose steps the latest page goes on with (PageReplyCard). */
@@ -500,8 +480,8 @@ function PageView({
     [operations, machine.id, s.sessionId, turn.ts, next?.ts],
   );
   const live = state === "work" || state === "wait";
-  // What Claude waits for to go on (the Beta feature activity-while-working): the page shows its activity, not its answer.
-  const awaiting = useAwaiting(cards, latest);
+  // What Claude waits for to go on (4rtofl/Gasho.Epic#548): the page shows its activity, not its answer.
+  const awaiting = useAwaiting(latest);
   // A slash or shell command shows its entries as they are.
   const asIs = parts && !parts.prompt;
 
@@ -543,7 +523,7 @@ function PageView({
           ))}
         </ul>
       )}
-      {cards && parts && !asIs ? (
+      {parts && !asIs ? (
         <>
           <PageReplyCard
             cards={cards}
@@ -576,58 +556,10 @@ function PageView({
               <LoaderCircle className="size-4 animate-spin" />
               読み込み中…
             </p>
-          ) : asIs ? (
-            <div className="flex flex-col gap-4 text-sm">
-              <TranscriptEntries entries={entries!} start={start} working={live} source={source} skills={tags} />
-            </div>
-          ) : state === "work" ? (
-            <WorkingView tools={parts.tools} tool={parts.lastTool} uses={uses} skillLines={tags} />
-          ) : state === "wait" ? (
-            <WaitingView session={s} />
           ) : (
-            <>
-              <div className="mb-2 flex items-center gap-2.5">
-                {TURN_LABELS[state] && (
-                  <span className="rounded-full px-2.5 py-0.5 text-[13px] font-medium" style={{ color: TURN_COLORS[state], background: `${TURN_COLORS[state]}1f` }}>
-                    {TURN_LABELS[state]}
-                  </span>
-                )}
-                {turn.endTs && (
-                  <span className="text-[13px] text-muted-foreground">
-                    {clockTime(turn.endTs)}
-                    {minutesOf(turn) !== undefined ? ` · ${minutesOf(turn)} 分` : ""}
-                  </span>
-                )}
-              </div>
-              <h1 className={cn("mb-4 text-[length:calc(26px*var(--chat-scale,1))] leading-snug font-semibold", turn.title ? "text-foreground" : "text-foreground/60")}>
-                {turn.title?.by === "haiku" && (
-                  <span aria-label="Haiku が付けた見出し" title="Haiku が付けた見出し" className="mr-1.5 text-[0.7em] text-muted-foreground">
-                    ✦
-                  </span>
-                )}
-                {headingOf(turn)}
-              </h1>
-              <PageAnswers parts={parts} first={turn.title?.by === "mark" ? withoutMarkLine : undefined} source={source} />
-              {uses.length > 0 && <UsedSkills uses={uses} />}
-              {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
-            </>
-          )}
-          {parts && !asIs && (parts.said > 0 || parts.tools > 0) && (
-            <>
-              <div className="mt-5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
-                <span>
-                  途中の発言 {parts.said} 件とツール {parts.tools} 回は出していません
-                </span>
-                <button type="button" onClick={() => onSteps(!stepsOpen)} aria-expanded={stepsOpen} className="min-h-9 px-1 text-sky-300 hover:underline">
-                  {stepsOpen ? "閉じる" : "途中の発言を見る"}
-                </button>
-              </div>
-              {stepsOpen && (
-                <div className="mt-1 flex flex-col gap-4 rounded-[10px] bg-surface/70 px-4 py-3 text-sm">
-                  <TranscriptEntries entries={parts.steps} start={start} working={live} source={source} skills={tags} />
-                </div>
-              )}
-            </>
+            <div className="flex flex-col gap-4 text-sm">
+              <TranscriptEntries entries={entries!} start={start} working={live} source={source} skills />
+            </div>
           )}
           {cardEnd}
         </>
@@ -673,7 +605,7 @@ function PageAnswers({ parts, first, source }: { parts: PageParts; first?: (text
   );
 }
 
-/** A page's heading in its card: bold, under the header (the cards of the Beta feature ai-response-cards). */
+/** A page's heading in its card: bold, under the header. */
 function CardHeading({ turn }: { turn: TranscriptTurn }) {
   return (
     <h1 className="mt-2.5 text-[length:calc(18px*var(--chat-scale,1))] leading-snug font-semibold text-foreground">
@@ -707,47 +639,6 @@ const timeOf = (ts: string | undefined): number | undefined => {
   const t = ts ? Date.parse(ts) : Number.NaN;
   return Number.isFinite(t) ? t : undefined;
 };
-
-/**
- * The latest page while Claude works: which tool it runs, until its answer comes; the skill it runs, once it has run one,
- * and the skills used so far. `skillLines`: a call of a skill shows the skill, not its input.
- */
-function WorkingView({
-  tools,
-  tool,
-  uses,
-  skillLines,
-}: {
-  tools: number;
-  tool: ReturnType<typeof pageParts>["lastTool"];
-  uses: readonly SkillUse[];
-  skillLines: boolean;
-}) {
-  const latest = uses.at(-1);
-  const current = latest?.by === "claude" ? latest : undefined;
-  return (
-    <>
-      <div className="flex items-center gap-3 rounded-xl border border-amber-900/50 bg-surface px-4 py-3.5">
-        <LoaderCircle className="size-5 shrink-0 animate-spin text-amber-400 motion-reduce:animate-none" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-amber-400">作業中{tools > 0 ? ` · ツール ${tools} 回目` : ""}</p>
-          {current && <CurrentSkill use={current} />}
-          {tool && (
-            <p className={cn("truncate font-mono text-sm text-foreground/90", current && "mt-1.5")}>
-              {(skillLines && skillLine(tool)) || (tool.summary ?? toolSummary(tool.input))}
-            </p>
-          )}
-        </div>
-      </div>
-      {current && (
-        <div className="mt-3">
-          <SkillTrail uses={uses} />
-        </div>
-      )}
-      <p className="mt-3.5 text-[13px] text-muted-foreground">終わると、ここに回答が出ます。</p>
-    </>
-  );
-}
 
 /** The latest page while Claude waits for the person's answer, which the chat box takes. */
 function WaitingView({ session: s }: { session: SessionInfo }) {

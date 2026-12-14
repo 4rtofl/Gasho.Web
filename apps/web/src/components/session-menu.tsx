@@ -13,7 +13,6 @@ import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { go, parseHash } from "@/lib/route";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
-import { useAccountPicking } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { daemonAtLeast, tabAfterRemoval, workRemovalStops, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { getAppState, sendCommand, subscribeAppState, useAppState } from "@/lib/store";
@@ -181,10 +180,8 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
   const input = useRef<HTMLInputElement>(null);
   const problem = nameProblem(name);
   const unchanged = !fork && name.trim() === current;
-  // A fork runs with the session's account unless another is picked (the Beta features session-accounts and
-  // codex-account-servers).
-  const picking = useAccountPicking();
-  const accounts = fork ? pickableAccounts(machine, sessionAgent(session), picking) : [];
+  // A fork runs with the session's account unless another is picked (4rtofl/Gasho.Epic#498, #499).
+  const accounts = fork ? pickableAccounts(machine, sessionAgent(session)) : [];
   const own = session.account ?? accounts.find((a) => a.default)?.id;
   const [account, setAccount] = useState(() => (accounts.some((a) => a.id === own) ? own : accounts[0]?.id));
 

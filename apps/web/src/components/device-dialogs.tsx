@@ -1,5 +1,5 @@
 // The dialogs of the 端末 screen that act on a registered device (a browser or a working server): renaming it, and
-// revoking its registration. Both forms of the screen (the Beta feature devices-cards picks one) open them.
+// revoking its registration. The screen's cards open them.
 import { AlertDialog, Dialog } from "radix-ui";
 import { useRef, useState, type FormEvent } from "react";
 import type { DeviceInfo } from "@gasho/protocol";
@@ -9,7 +9,7 @@ import { useFocusBack } from "@/lib/focus-back";
 import { becomeUnregistered } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 
-export const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server" };
+const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server" };
 
 /** A device, as it was when its button was pressed, and what to do with it. */
 export interface DeviceAction {

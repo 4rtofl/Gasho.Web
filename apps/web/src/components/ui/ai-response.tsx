@@ -1,5 +1,5 @@
 "use client";
-// From easyui.site (AIResponse). Gasho shows Claude's replies in it (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361),
+// From easyui.site (AIResponse). Gasho shows Claude's replies in it (4rtofl/Gasho.Epic#361),
 // and draws code with CodeBlock and links with safeHref. Gasho changed: the user-visible strings are in Japanese, the
 // colors are the theme's (they follow the light and dark themes), the Markdown parser draws what react-markdown with
 // GitHub's extensions drew, no model is named by default, the good / poor buttons show only with onFeedback, and the
@@ -445,7 +445,7 @@ function Link({ href, children }: { href: string | undefined; children: React.Re
 }
 
 /**
- * How the page draws an image of the Markdown (Gasho: the Beta feature reply-images): given the link it is without it,
+ * How the page draws an image of the Markdown (Gasho: 4rtofl/Gasho.Epic#576): given the link it is without it,
  * as `fallback`. Without one, an image is a link to it, so that opening a conversation loads nothing from other servers.
  */
 export const InlineImage = createContext<React.ComponentType<{ src?: string; alt: string; fallback: React.ReactNode }> | null>(null);

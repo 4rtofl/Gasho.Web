@@ -3,33 +3,23 @@
 // the trial, going back by itself, a failure, and 「前の版に戻す」. gasho-web answers /web/update itself (no WebSocket),
 // so the row reads it again every few seconds while the 端末 screen is open. A page that gasho-hub serves has no
 // /web/update, and no row.
-import { ExternalLink, LoaderCircle, RotateCcw } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import type { WebUpdateInfo } from "@gasho/protocol";
-import { CommandLine } from "@/components/command-line";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
-import { AHEAD_TEXT, webAhead } from "@/lib/channel";
 import { compareVersions } from "@/lib/daemon-update";
 import { useFocusBack } from "@/lib/focus-back";
-import { relativeTime } from "@/lib/format";
 import { takeWebVersion } from "@/lib/store";
 import {
   readWebUpdate,
   startWebUpdate,
-  WEB_INSTALL_COMMAND,
   WEB_POLL_BUSY_MS,
   WEB_POLL_MS,
-  WEB_RESTART_SLOW_MS,
-  WEB_STEP_LABEL,
   type WebUpdateRead,
   webBusy,
   webChangesUrl,
-  webGoBackTo,
-  webNewerPublished,
-  webUpdateTo,
 } from "@/lib/web-update";
-import { cn } from "@/lib/utils";
 
 /**
  * The version this tab updated gasho-web to, kept per tab: the page reloads to the new version (store.ts,
@@ -54,8 +44,6 @@ function keepInTab(version: string | undefined): void {
   }
 }
 
-const SMALL_BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:border-border-hover disabled:opacity-50";
-
 /** gasho-web's state as the 端末 screen reads it (useWebUpdate), and the update this tab started. */
 export interface WebUpdateState {
   read: WebUpdateRead | undefined;
@@ -70,7 +58,7 @@ export interface WebUpdateState {
 /**
  * gasho-web's state, read now and again every few seconds (more often while an update runs or was just asked for).
  * The last state read stays while gasho-web restarts and does not answer; `unreachable` says since when. Read by the
- * 端末 screen's section for updates (DaemonUpdates), whose 「すべて更新」 counts and updates gasho-web too.
+ * 端末 screen's updates (useDeviceUpdates), whose 「すべて更新」 counts and updates gasho-web too.
  */
 export function useWebUpdate(): WebUpdateState {
   const [read, setRead] = useState<WebUpdateRead>();
@@ -78,7 +66,7 @@ export function useWebUpdate(): WebUpdateState {
   // Until then, read it often: an update was just asked for, and its progress may not show yet.
   const [hurryUntil, setHurryUntil] = useState(0);
   const [started, setStarted] = useState<string | undefined>(startedInTab);
-  // Forgotten once the 端末 screen is left, as DaemonUpdates' own.
+  // Forgotten once the 端末 screen is left, as the screen's own.
   useEffect(() => {
     keepInTab(started);
     return () => keepInTab(undefined);
@@ -118,197 +106,6 @@ export function useWebUpdate(): WebUpdateState {
       setHurryUntil(Date.now() + 30_000);
     },
   };
-}
-
-export function WebRow({
-  web,
-  now,
-  updating,
-  updatingAll,
-  failure,
-  onStarted,
-}: {
-  web: WebUpdateState;
-  now: number;
-  /** 「すべて更新」 is updating it now. */
-  updating: boolean;
-  /** 「すべて更新」 goes on: its own buttons wait. */
-  updatingAll: boolean;
-  /** Why 「すべて更新」 could not update it (not a failure gasho-web tells of: the row says that one). */
-  failure?: string;
-  /** Its own update was started. */
-  onStarted: () => void;
-}) {
-  const { read, unreachableSince, started, markStarted } = web;
-  const [asking, setAsking] = useState<string>();
-  if (!read || read.kind === "none") return null;
-  if (read.kind === "error") {
-    return (
-      <li className="p-3">
-        <p className="text-sm font-medium">Web（gasho-web）</p>
-        <p className="mt-0.5 text-xs text-red-400">{read.error}</p>
-      </li>
-    );
-  }
-  const info = read.info;
-  const reachable = unreachableSince === undefined;
-  const to = reachable ? webUpdateTo(info) : undefined;
-  const back = reachable ? webGoBackTo(info) : undefined;
-  return (
-    <>
-      <WebRowView
-        info={info}
-        now={now}
-        unreachableSince={unreachableSince}
-        updated={started !== undefined && started === info.version && !webBusy(info)}
-        to={to}
-        back={back}
-        updating={updating}
-        updatingAll={updatingAll}
-        failure={failure}
-        onUpdate={setAsking}
-      />
-      {asking && (
-        <ConfirmWebUpdate
-          info={info}
-          version={asking}
-          onClose={() => setAsking(undefined)}
-          onStarted={() => {
-            markStarted(asking);
-            onStarted();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-/** The row itself, drawn from gasho-web's state. */
-export function WebRowView({
-  info,
-  now,
-  unreachableSince,
-  updated,
-  to,
-  back,
-  updating = false,
-  updatingAll = false,
-  failure,
-  onUpdate,
-}: {
-  info: WebUpdateInfo;
-  now: number;
-  /** Since when gasho-web does not answer (it restarts), if it does not. */
-  unreachableSince?: number;
-  updated: boolean;
-  to: string | undefined;
-  back: string | undefined;
-  /** As WebRow's. */
-  updating?: boolean;
-  updatingAll?: boolean;
-  failure?: string;
-  onUpdate: (version: string) => void;
-}) {
-  const reachable = unreachableSince === undefined;
-  let status: React.ReactNode;
-  if (info.progress && info.progress.step === "trial" && reachable) {
-    status = (
-      <p className="flex items-center gap-1.5 text-xs text-foreground/80">
-        <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
-        {WEB_STEP_LABEL.trial}
-      </p>
-    );
-  } else if (info.progress && (reachable || info.progress.step === "restart")) {
-    const slow = !reachable && now - Math.max(info.progress.at, unreachableSince ?? 0) > WEB_RESTART_SLOW_MS;
-    status = (
-      <>
-        <p className="flex items-center gap-1.5 text-xs text-foreground/80">
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
-          {info.progress.version} に更新しています：{WEB_STEP_LABEL[info.progress.step]}
-        </p>
-        {slow && (
-          <p className="mt-1 text-xs text-amber-500">
-            起動し直してから2分以上たっても、答えがありません。gasho-web のマシンでログを見てください（Ubuntu：journalctl --user -u gasho-web、Mac：~/Library/Logs/gasho-web.log）。
-          </p>
-        )}
-      </>
-    );
-  } else if (!reachable) {
-    status = <p className="text-xs text-muted-foreground">Web（gasho-web）につながりません。</p>;
-  } else if (!info.canUpdate) {
-    status = (
-      <>
-        {webNewerPublished(info) && <p className="text-xs text-foreground/80">{info.latest?.version} が公開されています。</p>}
-        <p className="text-xs text-muted-foreground">{info.reason ?? "Gasho からは更新できません。"}</p>
-        <CommandLine command={info.command ?? WEB_INSTALL_COMMAND} />
-      </>
-    );
-  } else {
-    // One to update to says nothing: its button says it.
-    const said = updated
-      ? `${info.version} に更新しました。`
-      : !to && info.latest && !info.blocked
-        ? webAhead(info)
-          ? AHEAD_TEXT
-          : "最新のバージョンです。"
-        : undefined;
-    status = (
-      <>
-        {said && <p className={cn("text-xs", updated ? "text-emerald-500" : "text-muted-foreground")}>{said}</p>}
-        {/* The latest needs a newer gasho-hub: the Gasho server first. */}
-        {info.blocked && webNewerPublished(info) && (
-          <p className="mt-1 text-xs text-amber-500">
-            {info.latest?.version} が公開されています。{info.blocked}
-          </p>
-        )}
-      </>
-    );
-  }
-
-  return (
-    <li className="flex flex-wrap items-start justify-between gap-3 p-3" aria-current={updating || undefined}>
-      {/* At least 10rem wide, as the other rows. */}
-      <div className="min-w-0 flex-1 basis-40">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium">Web</span>
-          <span className="font-mono text-xs text-muted-foreground">gasho-web {info.version}</span>
-        </p>
-        <div className="mt-0.5">{status}</div>
-        {reachable && info.latestError && <p className="mt-1 text-xs text-muted-foreground">{info.latestError}</p>}
-        {reachable && info.rolledBack && (
-          <p className="mt-1 text-xs text-amber-500">
-            {info.rolledBack.from} がうまく起動しなかったので、{info.rolledBack.to} に自動で戻しました（{relativeTime(info.rolledBack.at, now)}）。{info.rolledBack.error}
-          </p>
-        )}
-        {reachable && info.failed && (!info.progress || info.progress.step === "trial") && (
-          <p className="mt-1 text-xs text-red-400">
-            {info.failed.version} への更新に失敗しました（{relativeTime(info.failed.at, now)}）。何も変えていません。{info.failed.error}
-          </p>
-        )}
-        {failure && <p className="mt-1 text-xs text-red-400">{failure}</p>}
-      </div>
-      {(to || back) && (
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          {back && (
-            <button type="button" className={SMALL_BUTTON} disabled={updatingAll} onClick={() => onUpdate(back)}>
-              <RotateCcw className="size-3.5" />
-              {back} に戻す
-            </button>
-          )}
-          {to && (
-            <button
-              type="button"
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
-              disabled={updatingAll}
-              onClick={() => onUpdate(to)}
-            >
-              {to} に更新
-            </button>
-          )}
-        </div>
-      )}
-    </li>
-  );
 }
 
 export function ConfirmWebUpdate({ info, version, onClose, onStarted }: { info: WebUpdateInfo; version: string; onClose: () => void; onStarted: () => void }) {

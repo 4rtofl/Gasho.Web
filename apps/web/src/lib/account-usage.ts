@@ -1,5 +1,5 @@
-// The usage limits of each account of Claude Code and Codex on a working server (the Beta feature account-usage,
-// 4rtofl/Gasho.Epic#500): read when the accounts or the launch form open, and in a session's footer those of the account
+// The usage limits of each account of Claude Code and Codex on a working server
+// (4rtofl/Gasho.Epic#500): read when the accounts or the launch form open, and in a session's footer those of the account
 // it runs with. The Gasho server keeps them by working server, agent and account, and tells those of an account it names
 // only to the pages that asked for one (State.accountUsage). Those of Claude Code's default account, which it tells
 // every page without naming it, stay where they always were (State.usage).
@@ -13,8 +13,8 @@ import { sendToHub, useAppSelector, usageKey } from "./store.ts";
 /** How old the usage of the accounts may be when the accounts or the launch form open (as the footer's). */
 export const ACCOUNT_USAGE_MAX_AGE_MS = 5 * 60_000;
 
-/** Whether the page reads the usage of each account of a working server: with the Beta feature, where gasho-daemon can. */
-export const readsAccountUsage = (m: MachineInfo, enabled: boolean): boolean => enabled && m.canReadAccountUsage === true;
+/** Whether the page reads the usage of each account of a working server: where gasho-daemon can. */
+export const readsAccountUsage = (m: MachineInfo): boolean => m.canReadAccountUsage === true;
 
 const defaultAccount = (m: MachineInfo, agent: UsageAgent): string | undefined => agentAccounts(m, agent).accounts.find((a) => a.default)?.id;
 
@@ -85,8 +85,8 @@ export interface UsageTarget {
 }
 
 /** The logged-in accounts of the agent on a working server whose usage the page reads, as readsAccountUsage says: no API connection, which has no plan. */
-export function usageTargets(m: MachineInfo, agent: UsageAgent, enabled: boolean): UsageTarget[] {
-  if (!m.connected || !readsAccountUsage(m, enabled)) return [];
+export function usageTargets(m: MachineInfo, agent: UsageAgent): UsageTarget[] {
+  if (!m.connected || !readsAccountUsage(m)) return [];
   return agentAccounts(m, agent)
     .accounts.filter((a) => a.status === "available" && !a.api)
     .map((a) => ({ machine: m.id, agent, account: a.id }));

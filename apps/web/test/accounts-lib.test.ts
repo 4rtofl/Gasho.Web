@@ -50,19 +50,18 @@ test("only a web page's URL is opened as a link", () => {
   assert.equal(safeUrl("not a url"), false);
 });
 
-test("an account is picked for a session only with the Beta feature, gasho-daemon's capability, and two logged-in accounts", () => {
+test("an account is picked for a session only with gasho-daemon's capability and two logged-in accounts", () => {
   const home = { id: "home", status: "available" as const, default: true };
   const work = { id: "a1", status: "available" as const, default: false };
   const out = { id: "a2", status: "loginRequired" as const, default: false };
   const two = m({ canPickAccount: true, accounts: { claude: { accounts: [work, home, out] }, codex: { accounts: [home, work] } } });
-  assert.deepEqual(pickableAccounts(two, "claude", { claude: true }).map((a) => a.id), ["home", "a1"]);
-  assert.deepEqual(pickableAccounts(two, "claude", {}), []);
-  assert.deepEqual(pickableAccounts({ ...two, canPickAccount: undefined }, "claude", { claude: true }), []);
-  assert.deepEqual(pickableAccounts(m({ canPickAccount: true, accounts: { claude: { accounts: [home, out] } } }), "claude", { claude: true }), []);
+  assert.deepEqual(pickableAccounts(two, "claude").map((a) => a.id), ["home", "a1"]);
+  assert.deepEqual(pickableAccounts({ ...two, canPickAccount: undefined }, "claude"), []);
+  assert.deepEqual(pickableAccounts(m({ canPickAccount: true, accounts: { claude: { accounts: [home, out] } } }), "claude"), []);
   // Codex's needs its own capability.
-  assert.deepEqual(pickableAccounts(two, "codex", { claude: true, codex: true }), []);
-  assert.deepEqual(pickableAccounts({ ...two, canPickCodexAccount: true }, "codex", { codex: true }).map((a) => a.id), ["home", "a1"]);
-  assert.deepEqual(pickableAccounts(two, "antigravity", { claude: true, codex: true }), []);
+  assert.deepEqual(pickableAccounts(two, "codex"), []);
+  assert.deepEqual(pickableAccounts({ ...two, canPickCodexAccount: true }, "codex").map((a) => a.id), ["home", "a1"]);
+  assert.deepEqual(pickableAccounts(two, "antigravity"), []);
 });
 
 test("an account is sent only when it is not the one the session would run with anyway", () => {
@@ -75,14 +74,13 @@ test("an account is sent only when it is not the one the session would run with 
 test("a session names its account when it is not its agent's default, and is listed", () => {
   const work = { id: "a1", status: "available" as const, email: "work@example.com", default: false };
   const machine = m({ accounts: { claude: { accounts: [{ id: "home", status: "available", default: true }, work] } } });
-  assert.equal(otherAccount(machine, s("1", { account: "a1" }), { claude: true }), work);
-  assert.equal(otherAccount(machine, s("1", { account: "home" }), { claude: true }), undefined);
-  assert.equal(otherAccount(machine, s("1", { account: "gone" }), { claude: true }), undefined);
-  assert.equal(otherAccount(machine, s("1", {}), { claude: true }), undefined);
-  assert.equal(otherAccount(machine, s("1", { account: "a1" }), {}), undefined);
+  assert.equal(otherAccount(machine, s("1", { account: "a1" })), work);
+  assert.equal(otherAccount(machine, s("1", { account: "home" })), undefined);
+  assert.equal(otherAccount(machine, s("1", { account: "gone" })), undefined);
+  assert.equal(otherAccount(machine, s("1", {})), undefined);
 });
 
-test("an API connection is picked, and named, only with api-accounts as well, by its name and its model", () => {
+test("an API connection is picked, and named, by its name and its model", () => {
   const home = { id: "home", status: "available" as const, default: true };
   const api = { id: "p1", status: "available" as const, default: false, api: { name: "手元の Qwen", model: "qwen3-coder" } };
   assert.equal(accountName(api), "手元の Qwen");
@@ -90,12 +88,9 @@ test("an API connection is picked, and named, only with api-accounts as well, by
   assert.equal(accountChoiceName({ ...home, email: "me@example.com" }), "me@example.com");
   const machine = m({ canPickAccount: true, accounts: { claude: { accounts: [home, api] } } });
   // The home login and one API connection: two to pick from.
-  assert.deepEqual(pickableAccounts(machine, "claude", { claude: true, api: true }).map((a) => a.id), ["home", "p1"]);
-  assert.deepEqual(pickableAccounts(machine, "claude", { claude: true }), []);
+  assert.deepEqual(pickableAccounts(machine, "claude").map((a) => a.id), ["home", "p1"]);
   // Also as the only one usable, without a login.
   const alone = m({ canPickAccount: true, accounts: { claude: { accounts: [{ id: "home", status: "loginRequired", default: true }, api] } } });
-  assert.deepEqual(pickableAccounts(alone, "claude", { claude: true, api: true }).map((a) => a.id), ["p1"]);
-  assert.deepEqual(pickableAccounts(alone, "claude", { claude: true }), []);
-  assert.equal(otherAccount(machine, s("1", { account: "p1" }), { claude: true, api: true }), api);
-  assert.equal(otherAccount(machine, s("1", { account: "p1" }), { claude: true }), undefined);
+  assert.deepEqual(pickableAccounts(alone, "claude").map((a) => a.id), ["p1"]);
+  assert.equal(otherAccount(machine, s("1", { account: "p1" })), api);
 });

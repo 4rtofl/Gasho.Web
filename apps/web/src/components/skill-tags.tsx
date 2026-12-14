@@ -1,8 +1,7 @@
-// The skills used in a turn, as tags of their names on its page (4rtofl/Gasho.Epic#322, the Beta feature skill-tags):
-// a skill typed after "/" as the page's instruction, the one Claude runs while it works, and those used, in order, under
-// the answer. A tag pressed there tells what the skill does and how it was used. The colors are the design's (案A).
-import { BookOpen, ChevronRight } from "lucide-react";
-import { Fragment, useState } from "react";
+// The skills used in a turn, as tags of their names on its page (4rtofl/Gasho.Epic#322): a skill typed after "/" as
+// the page's instruction, and those used, in order, under the answer. A tag pressed there tells what the skill does and how it was used. The colors are the design's (案A).
+import { BookOpen } from "lucide-react";
+import { useState } from "react";
 import { clockTime } from "@/lib/format";
 import type { SkillUse } from "@/lib/turns";
 import { cn } from "@/lib/utils";
@@ -30,31 +29,6 @@ export function TypedSkill({ use }: { use: Omit<SkillUse, "tools"> }) {
       </div>
       {use.skill.description && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{use.skill.description}</p>}
     </>
-  );
-}
-
-/** The latest page while Claude works with a skill: which one, since when. */
-export function CurrentSkill({ use }: { use: SkillUse }) {
-  return (
-    <p className="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-      <SkillTag name={use.skill.name} icon className="min-w-0" />
-      <span className="shrink-0">を使用中{use.ts ? ` · ${clockTime(use.ts)} から` : ""}</span>
-    </p>
-  );
-}
-
-/** The skills used in the turn, in order, under what Claude is at. */
-export function SkillTrail({ uses }: { uses: readonly SkillUse[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-      <span className="mr-0.5">使ったスキル</span>
-      {uses.map((u, i) => (
-        <Fragment key={i}>
-          {i > 0 && <ChevronRight aria-hidden className="size-3" />}
-          <SkillTag name={u.skill.name} />
-        </Fragment>
-      ))}
-    </div>
   );
 }
 

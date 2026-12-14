@@ -24,7 +24,7 @@ import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { arrangeTabs, rememberSessions, sameOrder, useSavedOrder } from "@/lib/order";
 import { go, type WorktreeView } from "@/lib/route";
-import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
+import { useSessionLauncher } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable } from "@/lib/sortable";
@@ -113,7 +113,6 @@ export function SessionTabs({
     homeKinds: s.server?.homeNotificationKinds,
   }));
   const unread = unreadSessions(notifications, homeKinds);
-  const picking = useAccountPicking();
   // The tabs in the order dragged into, if any. Put back in the order the sessions started, nothing is kept.
   const started = sessions.map((s) => s.sessionId);
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
@@ -147,7 +146,7 @@ export function SessionTabs({
               if (!s) return null;
               const open = s.sessionId === current;
               const p = sort.item(id);
-              const account = otherAccount(machine, s, picking);
+              const account = otherAccount(machine, s);
               return (
                 <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction}>
                   {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}

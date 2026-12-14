@@ -1,4 +1,4 @@
-// The plugins screen as a grid of cards (the Beta feature plugins-card-grid, 4rtofl/Gasho.Epic#331): every plugin,
+// The plugins screen as a grid of cards (4rtofl/Gasho.Epic#331): every plugin,
 // installed or in the catalog of GashoPlugins, as a card, narrowed down by the tabs (入れているもの・探す・更新), a genre
 // and the search box. A card adds or updates its plugin where it is; pressed, it opens the plugin's detail (a dialog, or
 // a sheet from the bottom on a phone): what it asks Gasho to do, where it runs, how it stands on each working server,

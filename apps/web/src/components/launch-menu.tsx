@@ -1,13 +1,12 @@
 // The menu of a "＋" that starts a session at once: a right-click (a long press on a touch screen) picks the agent for this
-// session, and leaves the default agent as it is; where the person picks accounts (the Beta features session-accounts
-// and codex-account-servers), also another account of the agent. Where only Claude Code with its default account is offered, the "＋" has no menu.
+// session, and leaves the default agent as it is; where gasho-daemon can start the agent with another
+// account (4rtofl/Gasho.Epic#498, #499), also another account of the agent. Where only Claude Code with its default account is offered, the "＋" has no menu.
 import type { AgentKind, MachineInfo } from "@gasho/protocol";
 import { ContextMenu } from "radix-ui";
 import type { ReactElement } from "react";
 import { MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { accountChoiceName, pickableAccounts } from "@/lib/accounts";
 import { AGENT_NAME, agentProblem, agentUsable, otherAgentsOffered } from "@/lib/agents";
-import { useAccountPicking } from "@/lib/session-launch";
 
 export function LaunchMenu({
   machine,
@@ -19,11 +18,10 @@ export function LaunchMenu({
   onPick: (agent: AgentKind, account?: string) => void;
   children: ReactElement;
 }) {
-  const picking = useAccountPicking();
   const others = otherAgentsOffered(machine);
   // The accounts other than the default, of each agent that can be started.
   const accounts = (agent: AgentKind) =>
-    agent === "claude" || agentUsable(machine, agent) ? pickableAccounts(machine, agent, picking).filter((a) => !a.default) : [];
+    agent === "claude" || agentUsable(machine, agent) ? pickableAccounts(machine, agent).filter((a) => !a.default) : [];
   const withAccounts = (["claude", ...others] as AgentKind[]).some((a) => accounts(a).length > 0);
   if (others.length === 0 && !withAccounts) return children;
   const problems = others.map((a) => agentProblem(machine, a)).filter((p) => p !== undefined);

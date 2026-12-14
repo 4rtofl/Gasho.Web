@@ -1,4 +1,4 @@
-// Figures in Claude's replies (the Beta feature reply-visuals, 4rtofl/Gasho.Epic#647): the shape of a ```gasho-ui block
+// Figures in Claude's replies (4rtofl/Gasho.Epic#647): the shape of a ```gasho-ui block
 // an agent puts in the Markdown of its reply. It holds JSON with no functions: how numbers are written is declared in
 // `format` (in place of EasyUI's formatValue and the like), and the screen picks the colours. gasho-daemon's
 // visual_check checks the same shape (check.ts; both are held to test/fixtures/reply-visuals.json).

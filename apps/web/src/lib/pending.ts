@@ -25,7 +25,7 @@ export interface PendingMessage {
    */
   whileWorking?: boolean;
   /**
-   * Sent from the pages (the Beta feature session-paging) while the session was stopped: it begins a turn, and the pages
+   * Sent from the pages (4rtofl/Gasho.Epic#312) while the session was stopped: it begins a turn, and the pages
    * show it as the newest page until that turn comes (see sentPage).
    */
   page?: boolean;

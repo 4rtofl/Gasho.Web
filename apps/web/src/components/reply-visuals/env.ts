@@ -1,4 +1,4 @@
-// What a figure of a reply (the Beta feature reply-visuals, 4rtofl/Gasho.Epic#647) is drawn with: the colours of its
+// What a figure of a reply (4rtofl/Gasho.Epic#647) is drawn with: the colours of its
 // series, and whether the Markdown it is in draws figures at all, and how.
 import { createContext, useContext, useSyncExternalStore } from "react";
 
@@ -30,7 +30,7 @@ export function useSeries(): readonly string[] {
 
 /** How the Markdown a code block is in draws it. */
 export interface VisualEnvValue {
-  /** Whether a gasho-ui block is a figure: in an agent's reply, with reply-visuals on. Else it is a code block. */
+  /** Whether a gasho-ui block is a figure: in an agent's reply. Else it is a code block. */
   enabled: boolean;
   /** Whether a figure comes in with motion: not in the turns that were done before the conversation was opened. */
   animate: boolean;

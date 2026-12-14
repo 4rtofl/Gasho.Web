@@ -1,14 +1,14 @@
 "use client";
 // From easyui.site (AI Agent Activity, easyui.site/components/ai-agent-activity). Gasho shows in it what Claude does in a
-// turn, in the turn's card of its reply (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#471): the tool calls, the
+// turn, in the turn's card of its reply (4rtofl/Gasho.Epic#471): the tool calls, the
 // skills it runs and what it says on the way, oldest first. Gasho changed: the user-visible strings are in Japanese, the
 // colors are the theme's (they follow the light and dark themes; red is Gasho's red-400) and the font is the page's;
 // the header opens and closes the whole timeline (open / onOpenChange: open while Claude works, closed once it is done)
 // and says how many steps failed; a step's title can be any node, and it shows labelled parts (`details`: what went in,
 // what came out) that scroll in boxes of their own and are drawn only while the step is open; a long timeline shows its
 // latest steps (`limit`) with a button for the ones before; the boxes are smaller, to sit in a card; and the running icon
-// stops turning under prefers-reduced-motion. No accent color. With `bare` (the Beta feature activity-while-working,
-// 4rtofl/Gasho.Epic#548) it has no frame, to sit in the conversation itself; with `peek` it does not open, and shows its
+// stops turning under prefers-reduced-motion. No accent color. With `bare`
+// (4rtofl/Gasho.Epic#548) it has no frame, to sit in the conversation itself; with `peek` it does not open, and shows its
 // latest `peek` steps, the ones before above them on a press (4rtofl/Gasho.Epic#655).
 
 import React, { createContext, useContext, useState } from "react";

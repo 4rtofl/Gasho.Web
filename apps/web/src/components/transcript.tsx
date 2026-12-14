@@ -53,7 +53,7 @@ import { carriedInto, isSetStepsCall, refusedIn, type TurnCalls, type WorkStep, 
 import { CardWithSteps, waitingLabel } from "@/components/waiting-steps";
 import { cn } from "@/lib/utils";
 
-export function toolSummary(input: string): string {
+function toolSummary(input: string): string {
   try {
     const o = JSON.parse(input) as Record<string, unknown>;
     const pick = o.command ?? o.file_path ?? o.path ?? o.pattern ?? o.url ?? o.query ?? o.description ?? o.prompt;
@@ -126,13 +126,13 @@ function toolResultsOf(entries: readonly TranscriptEntry[], working = false): To
 }
 
 /**
- * Whether a call of a skill (SKILL_TOOL) shows the skill and its arguments in place of its input's JSON: on the pages of
- * the Beta feature skill-tags (TranscriptEntries' `skills`).
+ * Whether a call of a skill (SKILL_TOOL) shows the skill and its arguments in place of its input's JSON: on the pages
+ * (TranscriptEntries' `skills`, 4rtofl/Gasho.Epic#322).
  */
 const SkillCalls = createContext(false);
 
 /**
- * Whether the rows are in a card of Claude's replies (the Beta feature ai-response-cards): Claude's text is drawn by the
+ * Whether the rows are in a card of Claude's replies (4rtofl/Gasho.Epic#361): Claude's text is drawn by the
  * card's parser, and Claude's own tool calls are left to the card's summary.
  */
 const InCard = createContext(false);
@@ -582,9 +582,9 @@ const Row = memo(
 );
 
 /**
- * The rows of the conversation. `liveFrom`: where the latest turn starts, when the rows are not in turns' cards: its
- * replies are being written while `generating`, and their figures (reply-visuals) come in with motion once it has been
- * seen at its work. The other turns' are drawn as they are.
+ * The rows of the conversation. `liveFrom`: where the latest turn starts, when the rows are not in turns' cards (a
+ * plugin's conversation): its replies are being written while `generating`, and their figures come in with motion once
+ * it has been seen at its work. The other turns' are drawn as they are.
  */
 const Rows = memo(function Rows({ items, liveFrom, generating = false }: { items: TranscriptItem[]; liveFrom?: number; generating?: boolean }) {
   const live = useVisualTurn(generating);
@@ -609,7 +609,7 @@ function RowView({ item }: { item: TranscriptItem }) {
 }
 
 /**
- * Claude's replies as cards, a turn to a card (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361). `model`: the
+ * Claude's replies as cards, a turn to a card (4rtofl/Gasho.Epic#361). `model`: the
  * session's model, named in the cards' headers. `speaker`: who answers ("Claude"). `onRegenerate`: sends a message
  * again to the session, resolving to why it could not be sent (`page`: it begins a turn the pages show at once, see
  * lib/pending's PendingMessage.page); without it, no card offers to regenerate.
@@ -618,23 +618,17 @@ export interface ReplyCards {
   model?: string;
   speaker: string;
   onRegenerate?: (text: string, page?: boolean) => Promise<string | undefined>;
-  /** The agent that answers: the icon in the cards' headers, with `activity`. */
+  /** The agent that answers: the icon in the cards' headers. */
   agent?: AgentKind;
-  /**
-   * The Beta feature activity-while-working (4rtofl/Gasho.Epic#548): while the agent works on a turn, or has said it
-   * waits to go on (SessionInfo.awaiting), only its activity shows, in the conversation itself; once the turn is done,
-   * only the card of its answer, with the work that runs on.
-   */
-  activity?: boolean;
-  /**
-   * With `activity`, the Beta feature work-steps (4rtofl/Gasho.Epic#702): while the agent works on a turn in which it
-   * wrote its steps with set_steps, the activity is those steps on easyui's Stepper.
-   */
-  steps?: boolean;
 }
 
+// While the agent works on a turn, or has said it waits to go on (SessionInfo.awaiting), only its activity shows, in the
+// conversation itself; once the turn is done, only the card of its answer, with the work that runs on
+// (4rtofl/Gasho.Epic#548). While the agent works on a turn in which it wrote its steps with set_steps, the activity is
+// those steps on easyui's Stepper (4rtofl/Gasho.Epic#702).
+
 /**
- * What of the session the latest turn shows with `activity` (ReplyCards): what the agent waits for, and the work running
+ * What of the session the latest turn shows: what the agent waits for, and the work running
  * in the background, which can be stopped from there. The same object while none of it changes.
  */
 export interface LiveTurnInfo {
@@ -647,29 +641,25 @@ export interface LiveTurnInfo {
 
 export const LiveTurn = createContext<LiveTurnInfo | undefined>(undefined);
 
-/** What the latest turn's agent waits for, with `activity`: undefined for another turn, or without it. */
-export function useAwaiting(cards: ReplyCards | undefined, latest: boolean): SessionAwaiting | undefined {
+/** What the latest turn's agent waits for: undefined for another turn. */
+export function useAwaiting(latest: boolean): SessionAwaiting | undefined {
   const live = useContext(LiveTurn);
-  return cards?.activity && latest ? live?.awaiting : undefined;
+  return latest ? live?.awaiting : undefined;
 }
 
 /**
- * Whether a turn shows as the agent's activity (with `activity`): while it works on it, or once it is over but the
- * agent said it waits to go on. A turn stopped or failed shows its card.
+ * Whether a turn shows as the agent's activity: while it works on it, or once it is over but the agent said it waits
+ * to go on. A turn stopped or failed shows its card.
  */
-export const showsWorking = (cards: ReplyCards, status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean =>
-  cards.activity === true && (status === "generating" || (awaiting !== undefined && status === "complete"));
+const showsWorking = (status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean =>
+  status === "generating" || (awaiting !== undefined && status === "complete");
 
 /**
- * Whether a turn's card may show the steps beside it (with `steps`, the Beta feature work-steps, 4rtofl/Gasho.Epic#734):
+ * Whether a turn's card may show the steps beside it (4rtofl/Gasho.Epic#734):
  * once the turn is over while the agent waits to go on. Those steps (waitingSteps: those it wrote with set_steps, over
  * the ones carried from the turns before, when not all are done) then show beside its card, not its activity.
  */
-const waitsWithSteps = (cards: ReplyCards, status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean =>
-  cards.activity === true && cards.steps === true && awaiting !== undefined && status === "complete";
-
-/** How many of a turn's latest steps its activity shows at first: a long turn's earlier steps show on a press. */
-const STEPS_SHOWN = 40;
+const waitsWithSteps = (status: ReplyStatus, awaiting: SessionAwaiting | undefined): boolean => awaiting !== undefined && status === "complete";
 
 /** A tool call's state, as the activity says it: one that will not get its result is easyui's cancelled. */
 const STEP_STATUS: Record<ActivityStatus, StepStatus> = { running: "running", success: "success", error: "error", stopped: "cancelled" };
@@ -704,24 +694,6 @@ function activityOf(step: ReplyStep, results: ToolResultsOf): AgentActivityItemD
     ),
     details: () => callParts(call, results.of(call.id), true),
   };
-}
-
-/**
- * What Claude did in a turn, in its card (4rtofl/Gasho.Epic#471): the steps on easyui's AI Agent Activity, oldest first,
- * the one running marked. Open while Claude works on the turn; once it is done, it closes where it is (the card's body
- * then shows the answer), and opens again on a press. A turn with no step, done, has none.
- */
-function TurnActivity({ steps, generating }: { steps: ReplyStep[]; generating: boolean }) {
-  const results = useContext(ToolResults);
-  const [open, setOpen] = useState(generating);
-  const [was, setWas] = useState(generating);
-  if (was !== generating) {
-    setWas(generating);
-    setOpen(generating);
-  }
-  const activities = useMemo(() => steps.map((s) => activityOf(s, results)), [steps, results]);
-  if (steps.length === 0 && !generating) return null;
-  return <AIAgentActivity activities={activities} isRunning={generating} open={open} onOpenChange={setOpen} limit={STEPS_SHOWN} className="mt-3" />;
 }
 
 /**
@@ -834,7 +806,7 @@ function WorkCallRow({ call, status }: { call: ToolUse; status: StepStatus }) {
 const STEP_STATUS_WORDS: Record<StepStatus, string> = { pending: "待機中", running: "実行中", success: "成功", error: "エラー", cancelled: "止まりました" };
 
 /**
- * The steps the agent wrote with set_steps, on easyui's Stepper (the Beta feature work-steps, 4rtofl/Gasho.Epic#702):
+ * The steps the agent wrote with set_steps, on easyui's Stepper (4rtofl/Gasho.Epic#702):
  * 「作業の工程」 and how many are done (and how many calls failed, in red), then the steps. Each step's calls are closed at
  * first and open on a press of its row, and stay as they are once it is done; the step now says, while closed, the ring
  * (while a call runs), how many calls it made and the latest of them.
@@ -896,12 +868,11 @@ function WorkStepsView({ steps }: { steps: readonly WorkStep[] }) {
 }
 
 /**
- * What the agent does in a turn while it works on it (the Beta feature activity-while-working, 4rtofl/Gasho.Epic#548),
+ * What the agent does in a turn while it works on it (4rtofl/Gasho.Epic#548),
  * in the conversation itself, with no card: 「いまの様子」 (what it waits for, or what it said last), the steps on easyui's
  * AI Agent Activity with no frame (the one running and the one before it, the ones before above them on a press of
  * 「ほか N 件の作業」; its header does not open it), and the work it runs in the background, each with its stop button. Its
- * calls of `gasho-daemon session wait` are neither shown nor counted. With `stepsOn` (the Beta feature work-steps), a
- * turn in which the agent wrote its steps with set_steps (or that goes on with `carried`, those of the turn before)
+ * calls of `gasho-daemon session wait` are neither shown nor counted. A turn in which the agent wrote its steps with set_steps (or that goes on with `carried`, those of the turn before)
  * shows them on the Stepper in place of the activity, and 「いまの様子」 only while the agent waits; its calls of set_steps
  * are neither shown nor counted.
  */
@@ -909,23 +880,20 @@ function WorkingActivity({
   steps,
   generating,
   awaiting,
-  stepsOn = false,
   carried,
 }: {
   steps: ReplyStep[];
   generating: boolean;
   awaiting?: SessionAwaiting;
-  stepsOn?: boolean;
   carried?: readonly WorkStep[];
 }) {
   const results = useContext(ToolResults);
   const live = useContext(LiveTurn);
-  const shown = useMemo(() => workingSteps(steps).filter((s) => !stepsOn || s.kind !== "call" || !isSetStepsCall(s.call)), [steps, stepsOn]);
+  const shown = useMemo(() => workingSteps(steps).filter((s) => s.kind !== "call" || !isSetStepsCall(s.call)), [steps]);
   const plan = useMemo(() => {
-    if (!stepsOn) return undefined;
     const calls = workingSteps(steps).flatMap((s) => (s.kind === "call" ? [s.call] : []));
     return workSteps(calls, (c) => results.state(c.id) === "error", carried);
-  }, [stepsOn, steps, results, carried]);
+  }, [steps, results, carried]);
   const activities = useMemo(() => (plan ? [] : shown.map((s) => activityOf(s, results))), [plan, shown, results]);
   const said = awaiting || plan ? undefined : lastSaid(shown);
   const [toldOpen, setToldOpen] = useState(false);
@@ -952,7 +920,6 @@ function WorkingTurn({
   steps,
   generating,
   awaiting,
-  stepsOn,
   carried,
   end,
   children,
@@ -960,15 +927,14 @@ function WorkingTurn({
   steps: ReplyStep[];
   generating: boolean;
   awaiting?: SessionAwaiting;
-  /** The Beta feature work-steps (ReplyCards' `steps`), and the steps of the turn before this one goes on with. */
-  stepsOn?: boolean;
+  /** The steps of the turn before this one goes on with. */
   carried?: readonly WorkStep[];
   end?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <WorkingActivity steps={steps} generating={generating} awaiting={awaiting} stepsOn={stepsOn} carried={carried} />
+      <WorkingActivity steps={steps} generating={generating} awaiting={awaiting} carried={carried} />
       {children}
       {end !== undefined && (
         <div data-reply-card-end="" className="flex flex-col gap-3 empty:hidden">
@@ -1016,7 +982,7 @@ export function ReplyCard({
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const live = useContext(LiveTurn);
-  const still = cards.activity && latest && status !== "generating" ? live : undefined;
+  const still = latest && status !== "generating" ? live : undefined;
   const send = cards.onRegenerate;
   const regenerate =
     send && prompt !== undefined
@@ -1035,10 +1001,9 @@ export function ReplyCard({
         title={cards.speaker}
         statusLabel={statusLabel}
         timestamp={timestamp}
-        icon={cards.activity && cards.agent ? <AgentMark agent={cards.agent} className="size-[18px]" /> : undefined}
+        icon={cards.agent ? <AgentMark agent={cards.agent} className="size-[18px]" /> : undefined}
       />
       {heading}
-      {!cards.activity && <TurnActivity steps={steps} generating={status === "generating"} />}
       <InCard.Provider value={true}>{children !== undefined && children !== false && <div className="mt-3 flex flex-col gap-4">{children}</div>}</InCard.Provider>
       {still && (
         <BackgroundList machineId={still.machineId} connected={still.connected} sessionId={still.sessionId} tasks={still.background} title="動き続けているもの" className="mt-3" />
@@ -1055,7 +1020,7 @@ export function ReplyCard({
 }
 
 /**
- * A page's card (the pages of the Beta feature session-paging): the turn's `entries`, whose steps its activity shows
+ * A page's card (the pages, 4rtofl/Gasho.Epic#312): the turn's `entries`, whose steps its activity shows
  * (all of them while Claude works, `status` generating; the answer's texts are the body once it is done) and whose
  * texts it copies; its body is `children` (the page's answer). `answers`: other entries of Claude's the body shows whole
  * (its answers before a Stop hook kept it going), which are not steps.
@@ -1093,19 +1058,16 @@ export function PageReplyCard({
   children?: ReactNode;
 }) {
   const generating = status === "generating";
-  const awaiting = useAwaiting(cards, latest);
-  const stepsOn = cards.activity === true && cards.steps === true;
-  const waitOn = waitsWithSteps(cards, status, awaiting);
+  const awaiting = useAwaiting(latest);
+  const waitOn = waitsWithSteps(status, awaiting);
   const carried = useMemo(
     () =>
       // While it works, and once it is over while it waits (waitsWithSteps): both go on with the steps before.
-      stepsOn && showsWorking(cards, status, awaiting) && before
-        ? carriedInto(before.map((es): TurnCalls => ({ calls: callsOf(es), refused: refusedIn(es) })))
-        : undefined,
-    [stepsOn, cards, status, awaiting, before],
+      showsWorking(status, awaiting) && before ? carriedInto(before.map((es): TurnCalls => ({ calls: callsOf(es), refused: refusedIn(es) }))) : undefined,
+    [status, awaiting, before],
   );
   const waiting = useMemo(() => (waitOn ? waitingSteps(callsOf(entries), refusedIn(entries), carried) : undefined), [waitOn, entries, carried]);
-  const working = showsWorking(cards, status, awaiting) && !waiting;
+  const working = showsWorking(status, awaiting) && !waiting;
   const toolResults = useMemo(() => toolResultsOf(entries, generating), [entries, generating]);
   const steps = useMemo(
     () => pageSteps(answers?.length && !working ? entries.filter((e) => !answers.includes(e)) : entries, generating || working),
@@ -1133,7 +1095,7 @@ export function PageReplyCard({
       <VisualTurnOf generating={generating}>
         {working ? (
           // While Claude works, `children` is what it waits on (a permission); once it is over, its answer, not shown.
-          <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} stepsOn={stepsOn} carried={carried} end={end}>
+          <WorkingTurn steps={steps} generating={generating} awaiting={awaiting} carried={carried} end={end}>
             {generating && children}
           </WorkingTurn>
         ) : waiting && awaiting ? (
@@ -1174,13 +1136,13 @@ const TurnCard = memo(
     carried?: readonly WorkStep[];
     end?: ReactNode;
   }) {
-    const awaiting = useAwaiting(cards, latest);
-    const waitOn = waitsWithSteps(cards, status, awaiting);
+    const awaiting = useAwaiting(latest);
+    const waitOn = waitsWithSteps(status, awaiting);
     const waiting = useMemo(
       () => (waitOn ? waitingSteps(replyCalls(turn.items), refusedIn(entriesOf(turn.items)), carried) : undefined),
       [waitOn, turn.items, carried],
     );
-    const working = showsWorking(cards, status, awaiting) && !waiting;
+    const working = showsWorking(status, awaiting) && !waiting;
     const body = useMemo(() => (working ? workingBody(turn.items) : activityBody(turn.items, waiting !== undefined)), [turn.items, working, waiting]);
     const steps = useMemo(() => replySteps(turn.items, working), [turn.items, working]);
     const copyText = useCallback(() => replyMarkdown(entriesOf(turn.items)), [turn.items]);
@@ -1190,7 +1152,7 @@ const TurnCard = memo(
       <ErrorBoundary fallback={() => <RowError />}>
         <VisualTurnOf generating={status === "generating"}>
           {working ? (
-            <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} stepsOn={cards.activity === true && cards.steps === true} carried={carried} end={end}>
+            <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} carried={carried} end={end}>
               {body.length > 0 && <Rows items={body} />}
             </WorkingTurn>
           ) : waiting && awaiting ? (
@@ -1229,7 +1191,7 @@ export function latestCardShown(segments: readonly ReplySegment[], working: bool
  */
 const TurnRows = memo(function TurnRows({ segments, cards, working, end }: { segments: ReplySegment[]; cards: ReplyCards; working: boolean; end?: ReactNode }) {
   const lastAt = segments.length - 1;
-  const carried = useCarried(segments, cards);
+  const carried = useCarried(segments);
   return (
     <>
       {segments.map((seg, i) => {
@@ -1256,18 +1218,17 @@ const TurnRows = memo(function TurnRows({ segments, cards, working, end }: { seg
 const CARRIED_TURNS = 8;
 
 /**
- * The steps the latest turn goes on with (the Beta feature work-steps): those of the turns before it, when the one just
+ * The steps the latest turn goes on with: those of the turns before it, when the one just
  * before waited with steps not done. The same object while the turns before do not change.
  */
-function useCarried(segments: readonly ReplySegment[], cards: ReplyCards): readonly WorkStep[] | undefined {
-  const on = cards.activity === true && cards.steps === true;
+function useCarried(segments: readonly ReplySegment[]): readonly WorkStep[] | undefined {
   const turns = useMemo(() => {
-    if (!on || segments.at(-1)?.kind !== "turn") return [];
+    if (segments.at(-1)?.kind !== "turn") return [];
     return segments
       .slice(0, -1)
       .filter((s): s is Extract<ReplySegment, { kind: "turn" }> => s.kind === "turn")
       .slice(-CARRIED_TURNS);
-  }, [on, segments]);
+  }, [segments]);
   const key = turns.map((t) => `${t.key}:${t.items.length}`).join(",");
   // By the turns before (`key`): not put together again on every row of the latest turn.
   return useMemo(() => carriedInto(turns.map((t): TurnCalls => ({ calls: replyCalls(t.items), refused: refusedIn(entriesOf(t.items)) }))), [key]);
@@ -1294,10 +1255,10 @@ function TurnCardOf({
 }
 
 /**
- * Entries of the conversation as the conversation shows them, for the pages of the Beta feature session-paging (see
+ * Entries of the conversation as the conversation shows them, for the pages (4rtofl/Gasho.Epic#312, see
  * SessionPages): tool calls in a row put together, a shell command with what it printed. `start`: the index of
  * entries[0]. `working`: the session is at its work (a call without its result shows as running). `skills`: a call of a
- * skill shows the skill and its arguments (the Beta feature skill-tags).
+ * skill shows the skill and its arguments (4rtofl/Gasho.Epic#322).
  */
 export function TranscriptEntries({
   entries,
@@ -1404,8 +1365,8 @@ interface Anchor {
  * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
  * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read. `working`:
  * the session is at its work (Claude works, or waits for an answer); only then is a tool call without its result shown
- * as running. `cards`: Claude's replies are shown in cards, a turn to a card (the Beta feature ai-response-cards); the
- * rows are then found inside the cards too ([data-row], [data-sent] anywhere in the list).
+ * as running. `cards`: Claude's replies are shown in cards, a turn to a card (the session screen; a plugin's
+ * conversation has none); the rows are then found inside the cards too ([data-row], [data-sent] anywhere in the list).
  */
 export function Transcript({
   state,

@@ -1,4 +1,4 @@
-// Claude's replies as cards, a turn to a card (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361): what the
+// Claude's replies as cards, a turn to a card (4rtofl/Gasho.Epic#361): what the
 // conversation shows from one message the person sent to the next goes in one card, its tool calls summed up at the
 // end of it. Here: how the rows of the conversation are put into turns, and what a card says of its turn.
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
@@ -67,7 +67,7 @@ export function replyBody(items: readonly TranscriptItem[]): TranscriptItem[] {
 }
 
 /**
- * The rows that show under the activity while the agent works (the Beta feature activity-while-working): those of
+ * The rows that show under the activity while the agent works (4rtofl/Gasho.Epic#548): those of
  * replyBody, but for its own entries of texts and calls only, which are all steps then (replySteps with `trailing`).
  */
 export function workingBody(items: readonly TranscriptItem[]): TranscriptItem[] {

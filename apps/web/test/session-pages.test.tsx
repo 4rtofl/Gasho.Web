@@ -1,31 +1,16 @@
-// The session screen of the Beta feature session-paging (4rtofl/Gasho.Epic#312): a turn at a time, flipped with the
+// The session screen of Claude Code (4rtofl/Gasho.Epic#312): a turn at a time, flipped with the
 // ticks, ‹ ›, ←→ and the list; Esc goes back to the latest page before it stops anything; what Claude asks takes the
 // place of the box, answered with keys; what was sent and waits can be taken back.
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorView } from "@codemirror/view";
-import type { BetaFeature, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
+import type { SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { ATTACHMENT_THUMBNAILS, SESSION_PAGING, SKILL_TAGS } from "@/lib/beta";
 import { clockTime } from "@/lib/format";
 import { pendingOf, removePending } from "@/lib/pending";
 import { transcriptKey } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
-
-const paging: BetaFeature = {
-  id: SESSION_PAGING,
-  name: "やりとりを 1 件ずつめくるセッション画面",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#312",
-  status: "trial",
-  default: true,
-  requires: { web: "1.51.0", daemon: "1.51.0" },
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-};
 
 // Motion reduced: the stop button of a session at work turns without end, and the test DOM rejects an animation cancelled
 // as the screen goes away.
@@ -63,7 +48,6 @@ const turns: TranscriptTurn[] = [
 async function open(extra: Partial<SessionInfo> = {}, machineExtra = {}) {
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", ...extra })], machineExtra)] });
-  await hub.say({ type: "beta", beta: { channel: "beta", features: [paging], concluded: [] } });
   render(<App />);
   await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length, turns });
   await screen.findByText("3 / 3");
@@ -80,11 +64,8 @@ test("the latest turn is shown with its answer; the ticks, ‹ › and ←→ fl
   await user.click(screen.getByRole("button", { name: "前のやりとり" }));
   expect(screen.getByRole("heading", { name: /テストを 3 件足した/ })).toBeTruthy();
   expect(screen.getByText("テストを 3 件足しました。")).toBeTruthy();
-  // What came between is folded, counted.
-  expect(screen.getByText("途中の発言 1 件とツール 0 回は出していません")).toBeTruthy();
+  // What came between is not on the page: the card holds the answer.
   expect(screen.queryByText("足します")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "途中の発言を見る" }));
-  expect(screen.getByText("足します")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "1 件目: README を読んだ" }));
   expect(screen.getByText("1 / 3")).toBeTruthy();
@@ -102,7 +83,6 @@ test("the latest turn is shown with its answer; the ticks, ‹ › and ←→ fl
 test("where a Stop hook kept Claude going, the page shows the answer before it whole, then that it went on, then the last answer", async () => {
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
-  await hub.say({ type: "beta", beta: { channel: "beta", features: [paging], concluded: [] } });
   render(<App />);
   await hub.say({
     type: "transcript.page",
@@ -125,7 +105,7 @@ test("where a Stop hook kept Claude going, the page shows the answer before it w
   const last = screen.getByText("KB に保存しました。");
   expect(before.compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(went.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText("途中の発言 1 件とツール 0 回は出していません")).toBeTruthy();
+  expect(screen.queryByText("KB に保存します")).toBeNull();
 });
 
 test("the list narrows the turns by what is typed and opens the one picked; Esc closes it first", async () => {
@@ -279,8 +259,7 @@ test("on an earlier page, Esc closes the palette opened over it and the page sta
   expect(screen.getByText("2 / 3")).toBeTruthy();
 });
 
-// The skills used, as tags of their names (4rtofl/Gasho.Epic#322, the Beta feature skill-tags, with session-paging).
-const skillTags: BetaFeature = { ...paging, id: SKILL_TAGS, name: "使ったスキルを名前の札で出す", epic: "4rtofl/Gasho.Epic#322", requires: { web: "1.52.0" } };
+// The skills used, as tags of their names (4rtofl/Gasho.Epic#322).
 const SKILLS = [
   { name: "impl-review", description: "実装報告書とブランチの差分を読み直し、PR を出してよいかを判定する。" },
   { name: "pr-draft", description: "ブランチの変更から、PR 名と PR 本文の草案を作る。" },
@@ -307,10 +286,9 @@ const typedTurn = [
   result("r4", "b3", "..."),
 ];
 
-async function openSkills(list: TranscriptEntry[], pageTurns: TranscriptTurn[], extra: Partial<SessionInfo> = {}, features = [paging, skillTags]) {
+async function openSkills(list: TranscriptEntry[], pageTurns: TranscriptTurn[], extra: Partial<SessionInfo> = {}) {
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", ...extra })], { canListSkills: true })] });
-  await hub.say({ type: "beta", beta: { channel: "beta", features, concluded: [] } });
   render(<App />);
   await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries: list, start: 0, total: list.length, turns: pageTurns });
   const asked = hub.commands().find((c) => c.type === "session.skills");
@@ -353,50 +331,13 @@ test("a typed skill is the page's instruction as its tag and arguments; the skil
   await user.click(tag("impl-review"));
   expect(screen.getByText(`${clockTime(TYPED_AT)} · あなたが打った`)).toBeTruthy();
   expect(screen.getByText(/この間のツール 1 回/)).toBeTruthy();
-
-  // Among the calls, the skill's shows its name and arguments, and that it began: not its input's JSON.
-  await user.click(screen.getByRole("button", { name: "途中の発言を見る" }));
-  expect(screen.getAllByText("pr-draft --repo Gasho.Web").length).toBeGreaterThan(0);
-  expect(screen.getByText("pr-draft を始めました")).toBeTruthy();
   expect(document.body.textContent).not.toContain('"skill"');
   expect(document.body.textContent).not.toContain("Launching skill");
 });
 
-test("while Claude works, the skill it runs is a tag with when it began, the skills used so far after it; another one takes its place", async () => {
-  const hub = await openSkills(typedTurn.slice(0, 7), [{ index: 0, uuid: "k1", prompt: "/impl-review 245", ts: TYPED_AT }], { status: "busy" });
-  const box = (await screen.findByText(/^作業中/)).closest("div.rounded-xl") as HTMLElement;
-  expect(within(box).getByText("pr-draft")).toBeTruthy();
-  expect(within(box).getByText(`を使用中 · ${clockTime(DRAFT_AT)} から`)).toBeTruthy();
-  const trail = screen.getByText("使ったスキル").parentElement!;
-  expect(within(trail).getAllByText(/^(impl-review|pr-draft)$/).map((e) => e.textContent)).toEqual(["impl-review", "pr-draft"]);
-
-  await hub.say({
-    type: "transcript.append",
-    machine: "m1",
-    sessionId: "s1",
-    entries: [call("c5", "s2", "Skill", { skill: "clear-writing" }, "2026-12-10T11:02:00Z")],
-  });
-  expect(within(box).queryByText("pr-draft")).toBeNull();
-  expect(within(box).getAllByText("clear-writing").length).toBe(2);
-  expect(within(box).getByText(`を使用中 · ${clockTime("2026-12-10T11:02:00Z")} から`)).toBeTruthy();
-  expect(within(screen.getByText("使ったスキル").parentElement!).getAllByText(/^(impl-review|pr-draft|clear-writing)$/).length).toBe(3);
-});
-
-test("without the Beta feature skill-tags, a typed skill shows as it is and a skill's call as its input", async () => {
-  const list = [...typedTurn, said("a1", "assistant", "Draft の PR を作りました。")];
-  const hub = await openSkills(list, [{ index: 0, uuid: "k1", prompt: "/impl-review 245", ts: TYPED_AT }], {}, [paging]);
-  expect(hub.commands().some((c) => c.type === "session.skills")).toBe(false);
-  expect(await screen.findByText("/impl-review 245")).toBeTruthy();
-  expect(screen.queryByText("使ったスキル")).toBeNull();
-  expect(screen.queryByText("pr-draft --repo Gasho.Web")).toBeNull();
-  expect(document.body.textContent).toContain("Launching skill: pr-draft");
-});
-
-test("an image attached to an instruction is shown small on its page, read from the session (Beta feature attachment-thumbnails)", async () => {
+test("an image attached to an instruction is shown small on its page, read from the session (4rtofl/Gasho.Epic#328)", async () => {
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1")])] });
-  const thumbnails: BetaFeature = { ...paging, id: ATTACHMENT_THUMBNAILS, epic: "4rtofl/Gasho.Epic#328", requires: { web: "1.52.0" } };
-  await hub.say({ type: "beta", beta: { channel: "beta", features: [paging, thumbnails], concluded: [] } });
   render(<App />);
   const file = "/home/u/.local/share/gasho/attachments/s1/20261210T010000-1-shot.png";
   const prompt = `これを見て\n@${file}`;

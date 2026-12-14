@@ -1,13 +1,16 @@
 import { EditorView } from "@codemirror/view";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentDefault, EffortLevel } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { BackgroundToggle, EffortPicker } from "@/components/session-controls";
-import { setSettingsSectionOpen } from "@/lib/settings-sections";
 import { SessionView } from "@/views/session";
-import { CodexDefaultsSection, DefaultEffortSection, DefaultModelSection } from "@/views/settings";
 import { connectHub, machine, session } from "./hub";
+import { renderCategory } from "./settings-category";
+
+/** The choices of a radio group of the settings, by its name. */
+const group = (name: string) => within(screen.getByRole("radiogroup", { name }));
+const checked = (radio: HTMLElement) => radio.getAttribute("aria-checked") === "true";
 
 /** The chat box's editor (CodeMirror), which user-event cannot type into in happy-dom. */
 const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: "メッセージ" }))!;
@@ -84,43 +87,50 @@ test("the background button is there only while something runs, says how many, a
   expect(button.getAttribute("aria-pressed")).toBe("false");
 });
 
-test("the default effort level is set for every browser from the gauge, by its keys, and back to Claude Code's own", async () => {
+test("the default effort level is set for every browser from its tabs, by their keys, and back to Claude Code's own", async () => {
   const server = (defaultEffort?: EffortLevel) => ({ version: "0.15.0", update: { canUpdate: false }, ...(defaultEffort ? { defaultEffort } : {}) });
   const hub = await connectHub({ server: server() });
-  render(<DefaultEffortSection />);
+  renderCategory("claude");
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: /^Claude Code の既定の Effort/ }));
-  expect(screen.getByRole("radio", { name: "Claude Code の既定" }).getAttribute("aria-checked")).toBe("true");
+  const efforts = () => group("Claude Code の既定の Effort");
+  expect(checked(efforts().getByRole("radio", { name: "既定" }))).toBe(true);
+  expect(screen.getByText("working server の Claude Code の設定（effortLevel）のまま起動します。")).toBeTruthy();
 
-  await user.click(screen.getByRole("radio", { name: "High" }));
+  await user.click(efforts().getByRole("radio", { name: "High" }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "defaultEffort.set", effort: "high" });
   await hub.say({ type: "server", server: server("high") });
-  expect(screen.getByRole("radio", { name: "High" }).getAttribute("aria-checked")).toBe("true");
+  expect(checked(efforts().getByRole("radio", { name: "High" }))).toBe(true);
+  expect(screen.getByText("じっくり考える")).toBeTruthy();
 
   await user.keyboard("{ArrowRight}");
   expect(hub.sent.at(-1)).toMatchObject({ type: "defaultEffort.set", effort: "xhigh" });
 
-  await user.click(screen.getByRole("radio", { name: "Claude Code の既定" }));
+  await user.click(efforts().getByRole("radio", { name: "既定" }));
   const back = hub.sent.at(-1);
   expect(back?.type === "defaultEffort.set" && !("effort" in back)).toBe(true);
 });
 
-test("the default model is set for every browser from its combobox, and back to Claude Code's own", async () => {
+test("the default model is set for every browser from its cards, and back to Claude Code's own", async () => {
   const server = (defaultModel?: "opus") => ({ version: "0.15.0", update: { canUpdate: false }, ...(defaultModel ? { defaultModel } : {}) });
   const hub = await connectHub({ server: server() });
-  setSettingsSectionOpen("default-model", false);
-  render(<DefaultModelSection />);
+  renderCategory("claude");
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: /^Claude Code の既定のモデル/ }));
-  const box = screen.getByRole<HTMLSelectElement>("combobox", { name: "Claude Code の既定のモデル" });
-  expect(box.value).toBe("default");
+  const models = () => group("Claude Code の既定のモデル");
+  expect(models().getAllByRole("radio").map((r) => r.textContent)).toEqual([
+    "既定working server の Claude Code の設定のまま",
+    expect.stringMatching(/^Opus/),
+    expect.stringMatching(/^Fable/),
+    expect.stringMatching(/^Sonnet/),
+    expect.stringMatching(/^Haiku/),
+  ]);
+  expect(checked(models().getByRole("radio", { name: /^既定/ }))).toBe(true);
 
-  await user.selectOptions(box, "opus");
+  await user.click(models().getByRole("radio", { name: /^Opus/ }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "defaultModel.set", model: "opus" });
   await hub.say({ type: "server", server: server("opus") });
-  expect(box.value).toBe("opus");
+  expect(checked(models().getByRole("radio", { name: /^Opus/ }))).toBe(true);
 
-  await user.selectOptions(box, "default");
+  await user.click(models().getByRole("radio", { name: /^既定/ }));
   const back = hub.sent.at(-1);
   expect(back?.type === "defaultModel.set" && !("model" in back)).toBe(true);
 });
@@ -131,21 +141,25 @@ test("the shared default explains Fable's fallback when any working server is on
     machines: [pro],
     server: { version: "0.15.0", update: { canUpdate: false }, defaultModel: "fable" },
   });
-  setSettingsSectionOpen("default-model", true);
-  render(<DefaultModelSection />);
+  renderCategory("claude");
   const user = userEvent.setup();
   const note = "Pro プランの working server では Fable を使えません。既定のモデルが Fable でも、Claude Code の既定のモデルで起動します。";
+  const models = () => group("Claude Code の既定のモデル");
   expect(screen.getByText(note)).toBeTruthy();
-  expect(screen.getByText("Claude Code の既定", { exact: true })).toBeTruthy();
-  expect(screen.getByRole<HTMLOptionElement>("option", { name: "Fable（Pro プランでは使えません）" }).disabled).toBe(true);
-  expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe("");
-  await user.selectOptions(screen.getByRole("combobox"), "default");
+  // The saved Fable, which cannot be picked again, and none of the models offered.
+  const fable = models().getByRole<HTMLButtonElement>("radio", { name: /^Fable/ });
+  expect(fable.textContent).toBe("FablePro プランでは使えません");
+  expect(fable.disabled).toBe(true);
+  expect(checked(fable)).toBe(true);
+  expect(models().getAllByRole("radio").filter(checked)).toHaveLength(1);
+  await user.click(models().getByRole("radio", { name: /^既定/ }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "defaultModel.set" });
 
   await hub.say({ type: "machine", machine: machine("unknown") });
   expect(screen.getByText(note)).toBeTruthy();
-  expect(screen.getByRole<HTMLOptionElement>("option", { name: /^Fable/ }).disabled).toBe(false);
-  expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe("fable");
+  const offered = models().getByRole<HTMLButtonElement>("radio", { name: /^Fable/ });
+  expect(offered.disabled).toBe(false);
+  expect(checked(offered)).toBe(true);
 
   await hub.say({ type: "machine", machine: { ...pro, claudeSubscriptionType: "max" } });
   expect(screen.queryByText(note)).toBeNull();
@@ -234,48 +248,47 @@ const codexServer = (codex?: AgentDefault) => ({ version: "0.15.0", update: { ca
 
 test("Codex's default model and effort level are picked from Codex's lists, and saved ones no list has say why they go unused", async () => {
   const hub = await connectHub({ machines: [codexMachine(["model", "effort"], CODEX_MODELS)], server: codexServer() });
-  setSettingsSectionOpen("codex-defaults", true);
-  render(<CodexDefaultsSection />);
+  renderCategory("codex");
   const user = userEvent.setup();
-  const box = screen.getByRole<HTMLSelectElement>("combobox", { name: "Codex の既定のモデル" });
-  expect([...box.options].map((o) => o.textContent)).toEqual(["Codex の既定（working server の Codex の設定のまま）", "GPT-A", "GPT-B"]);
+  const models = () => group("Codex の既定のモデル");
+  const efforts = () => group("Codex の既定の Effort");
+  expect(models().getAllByRole("radio").map((r) => r.textContent)).toEqual(["既定working server の Codex の設定のまま", "GPT-A", "GPT-B"]);
   // Codex's own model may be any: the levels of every model listed.
-  expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([...["Low", "High", "Medium", "Ultra"].map((n) => expect.stringContaining(n)), "Codex の既定"]);
+  expect(efforts().getAllByRole("radio").map((r) => r.textContent)).toEqual(["既定", ...["Low", "High", "Medium", "Ultra"].map((n) => expect.stringContaining(n))]);
 
-  await user.selectOptions(box, "gpt-b");
+  await user.click(models().getByRole("radio", { name: "GPT-B" }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "agentDefault.set", agent: "codex", field: "model", value: "gpt-b" });
   await hub.answer({ ok: true });
   await hub.say({ type: "server", server: codexServer({ model: "gpt-b" }) });
-  expect(screen.queryByRole("radio", { name: "High" })).toBeNull();
-  await user.click(screen.getByRole("radio", { name: "Ultra" }));
+  expect(efforts().queryByRole("radio", { name: "High" })).toBeNull();
+  await user.click(efforts().getByRole("radio", { name: "Ultra" }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "agentDefault.set", agent: "codex", field: "effort", value: "ultra" });
   await hub.answer({ ok: true });
   await hub.say({ type: "server", server: codexServer({ model: "gpt-b", effort: "ultra" }) });
 
   // A model without the saved level: the level goes back to Codex's own, rather than being left out at each launch.
-  await user.selectOptions(box, "gpt-a");
+  await user.click(models().getByRole("radio", { name: "GPT-A" }));
   await hub.answer({ ok: true });
   await waitFor(() => expect(hub.sent.at(-1)).toMatchObject({ type: "agentDefault.set", field: "effort" }));
   expect(hub.sent.at(-1)).not.toHaveProperty("value");
 
   await hub.say({ type: "server", server: codexServer({ model: "gpt-gone", effort: "max" }) });
-  expect(box.value).toBe("gpt-gone");
-  expect(screen.getByRole("radio", { name: "Max" }).getAttribute("aria-checked")).toBe("true");
+  expect(checked(models().getByRole("radio", { name: /^gpt-gone/ }))).toBe(true);
+  expect(checked(efforts().getByRole("radio", { name: "Max" }))).toBe(true);
   expect(screen.getByText("既定のモデル「gpt-gone」は、どの working server の Codex の一覧にもありません。起動では使わず、Codex の既定のモデルで始めます。")).toBeTruthy();
   expect(screen.getByText("既定の Effort「max」は、Codex のどのモデルでも選べません。起動では使わず、Codex の既定の Effort で始めます。")).toBeTruthy();
 });
 
 test("Codex's defaults wait for a list of Codex's models, and are not offered by a Gasho server that does not keep them", async () => {
   const hub = await connectHub({ machines: [codexMachine([])], server: codexServer({ model: "gpt-a" }) });
-  setSettingsSectionOpen("codex-defaults", true);
-  render(<CodexDefaultsSection />);
+  renderCategory("codex");
   expect(screen.getByText("Codex のセッションを開くと、Codex のモデルの一覧から選べます。")).toBeTruthy();
-  const box = screen.getByRole<HTMLSelectElement>("combobox", { name: "Codex の既定のモデル" });
-  expect(box.value).toBe("gpt-a");
-  expect([...box.options].map((o) => o.textContent)).toEqual(["Codex の既定（working server の Codex の設定のまま）", "gpt-a（一覧にありません）"]);
+  const models = () => group("Codex の既定のモデル");
+  expect(models().getAllByRole("radio").map((r) => r.textContent)).toEqual(["既定working server の Codex の設定のまま", "gpt-a一覧にありません"]);
+  expect(checked(models().getByRole("radio", { name: /^gpt-a/ }))).toBe(true);
   // Nothing to say until a list tells.
   expect(screen.queryByText(/一覧にもありません/)).toBeNull();
 
   await hub.say({ type: "server", server: { version: "0.15.0", update: { canUpdate: false } } });
-  expect(screen.queryByRole("combobox", { name: "Codex の既定のモデル" })).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Codex の既定のモデル" })).toBeNull();
 });

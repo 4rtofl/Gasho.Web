@@ -1,4 +1,4 @@
-// The 端末 screen of the Beta feature devices-cards (4rtofl/Gasho.Epic#337, views/devices-cards.tsx): where each part
+// The 端末 screen (4rtofl/Gasho.Epic#337, views/devices-cards.tsx): where each part
 // (the Gasho server, gasho-web, each working server's gasho-daemon) stands with its updates, the sentence at the top that
 // says it of all of them at once, the mark at the right of each card, and the notes a card shows only when something is
 // to be done about it (failed, went back by itself, not updatable from Gasho, not answering, not logged in). What the

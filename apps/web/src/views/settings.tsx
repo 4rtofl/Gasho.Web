@@ -1,24 +1,16 @@
-// Settings of this browser: the size of the conversation's text on the session screen, with a sample of a
-// conversation to see it by, and its notifications (Web Push). The default agent, and each agent's default model and effort
-// level, are the Gasho server's, the same for every browser, and so are the headings of the sidebar's worktrees
-// (「手で決めた状態」) and the kinds of notification the home shows, and so is 「Beta を有効にする」, the release channel.
-// Then the versions of Gasho running now. Each is a section that folds (lib/settings-sections). The screen of the Beta
-// feature settings-sidebar (views/settings-nav) draws the same sections always open, and reads the defaults with the
-// same hooks.
-import { Check, CircleAlert, Copy, Cpu, Gauge, Home, Info, RotateCcw, Type } from "lucide-react";
+// The sections and hooks of the settings that the settings screen (views/settings-nav, 4rtofl/Gasho.Epic#320) draws:
+// the size of the conversation's text on the session screen, with a sample of a conversation to see it by; the default
+// agent, and each agent's default model and effort level, which are the Gasho server's, the same for every browser; the
+// kinds of notification the home shows; and the versions of Gasho running now.
+import { Check, CircleAlert, Copy, Home, Info, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentKind, EffortLevel, NotificationKind, SessionModel, TranscriptEntry } from "@gasho/protocol";
-import { HeadingSettingsSection } from "@/components/heading-settings";
-import { PushSettingsSection } from "@/components/push-settings";
-import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { SettingsSection } from "@/components/settings-section";
-import { EFFORTS, MODELS, effortChoices } from "@/components/session-controls";
+import { MODELS, effortChoices } from "@/components/session-controls";
 import { TranscriptSample } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
-import { SemiGauge } from "@/components/ui/semi-gauge";
 import { AGENT_NAME, OTHER_AGENTS, adjustsEffort, agentDefaultProblems, agentModelsOf, agentOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
 import { NOTIFICATION_KINDS } from "@/lib/push";
@@ -27,7 +19,6 @@ import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, setHomeNotificationKinds, useAppState } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { versionRows, versionsText } from "@/lib/versions";
-import { PluginSettingsSections } from "@/plugins/parts";
 
 const STEP =
   "grid size-9 shrink-0 place-items-center rounded-lg border border-border hover:border-border-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border";
@@ -81,42 +72,6 @@ const SAMPLE: TranscriptEntry[] = [
     ],
   },
 ];
-
-export function SettingsView() {
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 md:p-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">設定</h1>
-        <p className="text-sm text-muted-foreground">このブラウザで使う設定です。スマホと PC で別々に決められます。</p>
-      </div>
-
-      <ChatTextSection />
-
-      <DefaultAgentSection />
-
-      <DefaultModelSection />
-
-      <DefaultEffortSection />
-
-      <AgentDefaultsSection agent="codex" />
-
-      <AgentDefaultsSection agent="antigravity" />
-
-      <HeadingSettingsSection />
-
-      <HomeNotificationsSection />
-
-      <PushSettingsSection />
-
-      {/* The settings of the enabled plugins (docs/plugins.md, P5). */}
-      <PluginSettingsSections />
-
-      <ReleaseChannelSection />
-
-      <VersionsSection />
-    </div>
-  );
-}
 
 /** The size of the conversation's text on the session screen, with a sample of a conversation to see it by. */
 export function ChatTextSection() {
@@ -203,47 +158,6 @@ export function useDefaultAgent() {
   return { current, agents, pick, error };
 }
 
-/** The agent a new session starts with. Shown once an agent besides Claude Code is installed on some working server. */
-export function DefaultAgentSection() {
-  const { current, agents, pick, error } = useDefaultAgent();
-  const [open, setOpen] = useSettingsSectionOpen("default-agent");
-  if (!current) return null;
-  return (
-    <AccordionSection
-      title="既定のエージェント"
-      description={`「＋」で起動するエージェントです。どのブラウザーでも同じです。${agents.length > 2 ? "選んだエージェントを" : `${AGENT_NAME[agents[1] ?? "codex"]} を`}使えない working server では、Claude Code を起動します。`}
-      open={open}
-      onOpenChange={setOpen}
-      actions={<span className="text-sm">{AGENT_NAME[current]}</span>}
-    >
-      <div role="radiogroup" aria-label="既定のエージェント" className="flex flex-wrap gap-2">
-        {agents.map((agent) => (
-          <button
-            key={agent}
-            type="button"
-            role="radio"
-            aria-checked={current === agent}
-            onClick={() => void pick(agent)}
-            className={
-              current === agent
-                ? "rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-                : "rounded-lg border border-border px-3 py-1.5 text-sm hover:border-border-hover"
-            }
-          >
-            {AGENT_NAME[agent]}
-          </button>
-        ))}
-      </div>
-      {error && <p className="text-xs text-red-400">{error}</p>}
-    </AccordionSection>
-  );
-}
-
-const CLAUDE_DEFAULT = "Claude Code の既定";
-
-const FIELD =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
-
 /**
  * The model a new session of Claude Code starts with, and the models to pick it from: Fable only while some working
  * server may have it (`selected` is undefined while the saved one is Fable and none does). `shown`: the Gasho server
@@ -266,41 +180,6 @@ export function useDefaultModel() {
   return { shown: Boolean(server), current, models, selected, hasPro, pick, error };
 }
 
-/** The model a new session of Claude Code starts with, picked from a combobox. */
-export function DefaultModelSection() {
-  const { shown, current, models, selected, hasPro, pick, error } = useDefaultModel();
-  const [open, setOpen] = useSettingsSectionOpen("default-model");
-  if (!shown) return null;
-  return (
-    <AccordionSection
-      icon={<Cpu className="size-4" />}
-      title="Claude Code の既定のモデル"
-      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）のモデルです。どのブラウザーでも同じです。起動したあとは、入力欄でそのセッションだけ切り替えられます。開き直し・フォークには使いません。"
-      open={open}
-      onOpenChange={setOpen}
-      actions={<span className="text-sm">{current === "default" || !selected ? CLAUDE_DEFAULT : selected.name}</span>}
-    >
-      <label className="block max-w-sm space-y-1.5">
-        <span className="text-xs text-muted-foreground">Claude Code の既定のモデル</span>
-        <select value={selected?.id ?? ""} onChange={(e) => void pick(e.target.value as SessionModel)} className={FIELD}>
-          {!selected && <option value="" disabled>Fable（Pro プランでは使えません）</option>}
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.id === "default" ? `${CLAUDE_DEFAULT}（working server の Claude Code の設定のまま）` : `${m.name}（${m.description}）`}
-            </option>
-          ))}
-        </select>
-      </label>
-      {hasPro && (
-        <p className="text-xs text-muted-foreground">
-          Pro プランの working server では Fable を使えません。既定のモデルが Fable でも、Claude Code の既定のモデルで起動します。
-        </p>
-      )}
-      {error && <p className="text-xs text-red-400">{error}</p>}
-    </AccordionSection>
-  );
-}
-
 /** The effort level a new session of Claude Code starts with (undefined: Claude Code's own). `shown`: the Gasho server keeps it. */
 export function useDefaultEffort() {
   const { server } = useAppState();
@@ -311,46 +190,6 @@ export function useDefaultEffort() {
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
   };
   return { shown: Boolean(server), current: server?.defaultEffort, pick, error };
-}
-
-/** The effort level a new session of Claude Code starts with. */
-export function DefaultEffortSection() {
-  const { shown, current, pick, error } = useDefaultEffort();
-  const [open, setOpen] = useSettingsSectionOpen("default-effort");
-  if (!shown) return null;
-  return (
-    <AccordionSection
-      icon={<Gauge className="size-4" />}
-      title="Claude Code の既定の Effort"
-      description="新しく起動する Claude Code のセッション（画面、プラグイン、gasho-daemon session launch）の Effort です。どのブラウザーでも同じです。モデルにその Effort が無いときは、そのモデルにある近い Effort で起動します。開き直し・フォークには使いません。"
-      open={open}
-      onOpenChange={setOpen}
-      actions={<span className="text-sm">{EFFORTS.find((e) => e.id === current)?.name ?? CLAUDE_DEFAULT}</span>}
-    >
-      <SemiGauge
-        steps={EFFORTS}
-        value={current}
-        onChange={(effort) => void pick(effort)}
-        label="Claude Code の既定の Effort"
-        empty={{ name: "既定", description: "working server の Claude Code の設定（effortLevel）のまま起動します" }}
-      >
-        <button
-          type="button"
-          role="radio"
-          aria-checked={current === undefined}
-          onClick={() => current !== undefined && void pick(undefined)}
-          className={
-            current === undefined
-              ? "rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-              : "rounded-lg border border-border px-3 py-1.5 text-sm hover:border-border-hover"
-          }
-        >
-          {CLAUDE_DEFAULT}
-        </button>
-      </SemiGauge>
-      {error && <p className="text-xs text-red-400">{error}</p>}
-    </AccordionSection>
-  );
 }
 
 /**
@@ -403,67 +242,6 @@ export function useAgentDefaults(agent: Exclude<AgentKind, "claude">) {
     effortName,
     error,
   };
-}
-
-export function AgentDefaultsSection({ agent }: { agent: Exclude<AgentKind, "claude"> }) {
-  const { shown, name, own, current, models, listed, noEfforts, steps, problems, set, pickModel, effortName, error } = useAgentDefaults(agent);
-  const [open, setOpen] = useSettingsSectionOpen(`${agent}-defaults`);
-  if (!shown) return null;
-  return (
-    <AccordionSection
-      icon={<Cpu className="size-4" />}
-      title={`${name} の既定のモデルと Effort`}
-      description={`新しく起動する ${name} のセッション（画面、プラグイン、gasho-daemon session launch）のモデルと Effort です。どのブラウザーでも同じです。${adjustsEffort(agent) ? `working server の ${name} に無いモデルは使わずに起動し、そのモデルに無い Effort は近いものに寄せて、` : `working server の ${name} に無いモデルや Effort は使わずに起動し、`}そのことを画面に出します。開き直し・フォークには使いません。`}
-      open={open}
-      onOpenChange={setOpen}
-      actions={<span className="text-sm">{`${listed?.name ?? current.model ?? own}・${effortName}`}</span>}
-    >
-      <label className="block max-w-sm space-y-1.5">
-        <span className="text-xs text-muted-foreground">{`${name} の既定のモデル`}</span>
-        <select value={current.model ?? ""} onChange={(e) => void pickModel(e.target.value || undefined)} className={FIELD}>
-          <option value="">{`${own}（working server の ${name} の設定のまま）`}</option>
-          {current.model !== undefined && !listed && <option value={current.model}>{`${current.model}（一覧にありません）`}</option>}
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {models.length === 0 && <p className="text-xs text-muted-foreground">{`${name} のセッションを開くと、${name} のモデルの一覧から選べます。`}</p>}
-      {steps.length > 0 && (
-        <SemiGauge
-          steps={steps}
-          value={current.effort}
-          onChange={(effort) => void set("effort", effort)}
-          label={`${name} の既定の Effort`}
-          empty={{ name: "既定", description: `${name} の設定のまま起動します` }}
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={current.effort === undefined}
-            onClick={() => current.effort !== undefined && void set("effort", undefined)}
-            className={
-              current.effort === undefined
-                ? "rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-                : "rounded-lg border border-border px-3 py-1.5 text-sm hover:border-border-hover"
-            }
-          >
-            {own}
-          </button>
-        </SemiGauge>
-      )}
-      {noEfforts && current.effort === undefined && <p className="text-xs text-muted-foreground">{`${listed?.name} には Effort がありません。`}</p>}
-      {problems.map((p) => (
-        <p key={p} className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
-          <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {p}
-        </p>
-      ))}
-      {error && <p className="text-xs text-red-400">{error}</p>}
-    </AccordionSection>
-  );
 }
 
 /**
@@ -586,6 +364,3 @@ export function VersionsSection() {
     </SettingsSection>
   );
 }
-
-/** Codex's defaults (AgentDefaultsSection). */
-export const CodexDefaultsSection = () => <AgentDefaultsSection agent="codex" />;

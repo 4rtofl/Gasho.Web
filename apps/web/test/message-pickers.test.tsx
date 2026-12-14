@@ -1,12 +1,11 @@
-// The SDK's MessageInput with the buttons of the model and the effort level (`pickers`, plugin API 1.30, the Beta
-// feature just-chat-pickers, 4rtofl/Gasho.Epic#649): what they offer for each agent, the effort level on a slider, and
+// The SDK's MessageInput with the buttons of the model and the effort level (`pickers`, plugin API 1.30,
+// 4rtofl/Gasho.Epic#649): what they offer for each agent, the effort level on a slider, and
 // what the next message switches.
 import { EditorView } from "@codemirror/view";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentInfo, BetaFeature, MachineInfo, PluginInfo, SessionInfo } from "@gasho/protocol";
+import type { AgentInfo, MachineInfo, PluginInfo, SessionInfo } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
-import { BETA_FEATURES, JUST_CHAT_PICKERS } from "@/lib/beta";
 import { PluginPageView } from "@/plugins/parts";
 import { connectHub, machine, session } from "./hub";
 
@@ -25,20 +24,6 @@ const info: PluginInfo = {
   values: {},
   shared: {},
 };
-
-const feature = (id: string): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#649",
-  status: "trial",
-  default: false,
-  requires: { web: "1.80.0" },
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-});
 
 const claudeMachine = (sessions: SessionInfo[], extra: Partial<MachineInfo> = {}) =>
   machine("m1", sessions, {
@@ -73,9 +58,8 @@ beforeEach(() => {
 const chatSession = (extra: Partial<SessionInfo> = {}) => session(id, { cwd: `/data/chats/${id}`, profile: "chat", ...extra });
 const claudeChat = (extra: Partial<SessionInfo> = {}) => chatSession({ model: "Opus 5.5", effort: "high", ...extra });
 
-async function open(m: MachineInfo, params: Record<string, string>, beta = true) {
+async function open(m: MachineInfo, params: Record<string, string>) {
   const hub = await connectHub({ machines: [m], plugins: [info] });
-  if (beta) await hub.say({ type: "beta", beta: { channel: "beta", features: [feature(JUST_CHAT_PICKERS)], concluded: [] } });
   render(<PluginPageView plugin="notes" page="chat" params={{ session: id, ...params }} />);
   await screen.findByText("チャットに入力");
   return hub;
@@ -92,23 +76,12 @@ async function send(user: ReturnType<typeof userEvent.setup>, hub: Awaited<Retur
   return hub.commands().at(-1);
 }
 
-test("the screen says it knows just-chat-pickers", () => {
-  expect(BETA_FEATURES).toContain(JUST_CHAT_PICKERS);
-});
-
-test("without the Beta feature, or without pickers, the box has no buttons and sends as it did", async () => {
+test("without pickers, the box has no buttons and sends what the plugin gave", async () => {
   const user = userEvent.setup();
-  const hub = await open(claudeMachine([claudeChat()]), { pickers: "1", model: "sonnet" }, false);
+  const hub = await open(claudeMachine([claudeChat()]), { model: "sonnet" });
   expect(screen.queryByRole("button", { name: /^モデル：/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Effort：/ })).toBeNull();
-  // What the plugin gave is sent with every message, as before.
   expect(await send(user, hub, "こんにちは")).toMatchObject({ model: "sonnet" });
-});
-
-test("with the Beta feature but without pickers, the box has no buttons", async () => {
-  await open(claudeMachine([claudeChat()]), {});
-  expect(screen.queryByRole("button", { name: /^モデル：/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: /^Effort：/ })).toBeNull();
 });
 
 test("a Claude Code chat offers the working server's models without the default, and switches to the one picked", async () => {
@@ -207,11 +180,7 @@ test("a chat of an API connection (api-accounts) shows its model only, and switc
       },
     },
   });
-  const hub = await open(m, { pickers: "1", model: "haiku" }, false);
-  await hub.say({
-    type: "beta",
-    beta: { channel: "beta", features: [JUST_CHAT_PICKERS, "session-accounts", "api-accounts"].map(feature), concluded: [] },
-  });
+  const hub = await open(m, { pickers: "1", model: "haiku" });
   await user.click(screen.getByRole("button", { name: "モデル：qwen3-coder（選び直す）" }));
   expect(within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option")).toHaveLength(1);
   expect(await send(user, hub, "やあ")).not.toHaveProperty("model");

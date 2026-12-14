@@ -10,8 +10,8 @@ import { canDo, codexOffered, codexProblem, launchAgentFor, launchTitle, nextMod
 import type { WorktreeSessions } from "@/lib/sessions";
 import type { LaunchInitial } from "@/views/launch";
 import { LaunchDialog } from "@/views/launch";
-import { DefaultAgentSection } from "@/views/settings";
 import { connectHub, machine, session } from "./hub";
+import { renderCategory } from "./settings-category";
 
 const codex = (extra: Partial<AgentInfo> = {}): AgentInfo => ({ status: "available", version: "0.170.0", canLaunch: true, operations: [], ...extra });
 const withCodex = (info: AgentInfo = codex()): MachineInfo => machine("m", [], { name: "Linux", canLaunch: true, agents: { codex: info } });
@@ -164,16 +164,17 @@ test("the form starts the agent it shows", async () => {
 });
 
 test("the default agent is set for every browser, and the choice shows only where Codex is installed", async () => {
-  const hub = await connectHub({ machines: [withCodex()], server: server("claude") });
-  const { unmount } = render(<DefaultAgentSection />);
+  const hub = await connectHub({ machines: [withCodex()], server: { ...server("claude"), agentDefaults: {} } });
+  const { unmount } = renderCategory("codex");
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: "既定のエージェント" }));
-  expect(screen.getByRole("radio", { name: "Claude Code" }).getAttribute("aria-checked")).toBe("true");
-  await user.click(screen.getByRole("radio", { name: "Codex" }));
+  const on = () => screen.getByRole("switch", { name: "既定のエージェントにする" });
+  expect(on().getAttribute("aria-checked")).toBe("false");
+  await user.click(on());
   expect(hub.sent.at(-1)).toMatchObject({ type: "defaultAgent.set", agent: "codex" });
   unmount();
 
   await connectHub({ machines: [claudeOnly], server: server("claude") });
-  render(<DefaultAgentSection />);
-  expect(screen.queryByRole("heading", { name: "既定のエージェント" })).toBeNull();
+  renderCategory("claude");
+  expect(screen.getByRole("radiogroup", { name: "Claude Code の既定のモデル" })).toBeTruthy();
+  expect(screen.queryByRole("switch", { name: "既定のエージェントにする" })).toBeNull();
 });

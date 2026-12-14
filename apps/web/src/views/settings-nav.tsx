@@ -1,4 +1,4 @@
-// The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): the settings in categories, each
+// The settings screen (4rtofl/Gasho.Epic#320): the settings in categories, each
 // with what it is set to now. On a computer the sidebar lists the categories while the settings are open
 // (SettingsSidebar, which App draws in place of its sidebar), with 「戻る」 at its top and 「設定を探す」 under it, and the
 // screen shows the content of the one picked. On a phone the screen lists them first, and a category's content goes

@@ -60,7 +60,7 @@ export function useBackgroundListOpen(): [boolean, () => void] {
 
 /**
  * How many lists of the work in the background the conversation shows (BackgroundList, in the latest turn's activity or
- * card, with the Beta feature activity-while-working): while one does, the panel above the chat box is hidden, so that
+ * card, 4rtofl/Gasho.Epic#548): while one does, the panel above the chat box is hidden, so that
  * the same work does not show in two places. Each list counts itself while it shows the work, so that the panel is
  * hidden by what is actually shown.
  */
@@ -122,8 +122,8 @@ function TaskLine({ task: t, now }: { task: BackgroundTask; now: number }) {
 }
 
 /**
- * The work a session runs in the background, in the conversation itself (the Beta feature activity-while-working,
- * 4rtofl/Gasho.Epic#548): in the activity while the agent works (「バックグラウンドで実行中」), in the card of its answer
+ * The work a session runs in the background, in the conversation itself
+ * (4rtofl/Gasho.Epic#548): in the activity while the agent works (「バックグラウンドで実行中」), in the card of its answer
  * once it is done (「動き続けているもの」). Each with its button that stops it, as the list above the chat box does.
  */
 export function BackgroundList({
