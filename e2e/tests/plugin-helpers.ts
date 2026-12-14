@@ -41,12 +41,48 @@ export async function showHeader(page: Page): Promise<void> {
 }
 
 /**
- * A plugin's card in a list of the plugins screen (入れたもの, GashoPlugins にあるもの), by the name its first line starts
- * with (a note of another card may name it too).
+ * A plugin's card on the plugins screen (4rtofl/Gasho.Epic#331), in the tab shown (入れているもの・探す・更新), by its
+ * name: its tile, name, description, the first of what is to know of it, its version and its button.
  */
-export function card(list: Locator, name: string): Locator {
-  const first = list.page().locator("p:first-child", { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
-  return list.getByRole("listitem").filter({ has: first });
+export function card(page: Page, name: string): Locator {
+  return page.getByRole("tabpanel").getByRole("listitem").filter({ has: page.getByRole("button", { name: `${name} の詳細を開く`, exact: true }) });
+}
+
+/**
+ * Shows the tab 「入れているもの」 of the plugins screen (the page is on it). On a phone, the drawer of the sidebar,
+ * which stays open over another screen, is closed first.
+ */
+export async function showInstalled(page: Page): Promise<void> {
+  const drawer = page.getByRole("dialog", { name: "サイドバー" });
+  if ((await drawer.count()) > 0) await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  const tab = page.getByRole("tab", { name: /^入れているもの/ });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** An installed plugin's card, in the tab 「入れているもの」 of the plugins screen (the page is on it). */
+export async function installedCard(page: Page, name: string): Promise<Locator> {
+  await showInstalled(page);
+  return card(page, name);
+}
+
+/**
+ * Opens the detail of an installed plugin from the tab 「入れているもの」 of the plugins screen (the page is on it): a
+ * dialog, or on a phone a sheet, with all that is to know of it, and its button (無効にする・有効にする・更新).
+ */
+export async function installedPlugin(page: Page, name: string): Promise<Locator> {
+  await showInstalled(page);
+  await card(page, name).getByRole("button", { name: `${name} の詳細を開く`, exact: true }).click();
+  const detail = page.getByRole("dialog", { name, exact: true });
+  await expect(detail).toBeVisible();
+  return detail;
+}
+
+/** Closes the detail of a plugin. */
+export async function closeDetail(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 /** What a gasho-daemon of today tells the Gasho server of its plugins' daemon parts. */

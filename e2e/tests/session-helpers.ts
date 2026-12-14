@@ -35,6 +35,13 @@ export async function openSession(
   return daemon;
 }
 
+/**
+ * A text of the agent's answer, in its card (AI の返答). While the agent works on the turn, what it said shows in
+ * 「いまの様子」 and in its activity too: only the card's is the answer.
+ */
+export function replyText(page: Page, text: string): Locator {
+  return page.getByRole("main").getByRole("article", { name: "AI の返答" }).getByText(text, { exact: true });
+}
 
 let count = 0;
 /** An entry of a conversation, with the blocks given. */

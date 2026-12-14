@@ -59,13 +59,13 @@ test("本物の daemon: session launch で起動したセッションにも、�
   test.slow();
   const daemon = await hub.startDaemon({ name: "real", folders: ["work/gasho"] });
 
-  await page.goto("/#/settings");
-  await page.getByRole("button", { name: "既定のモデル" }).click();
-  await page.getByRole("combobox", { name: "既定のモデル" }).selectOption("opus");
-  await expect(page.getByText("Opus", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "既定の Effort" }).click();
-  await page.getByRole("radio", { name: "Max" }).click();
-  await expect(page.getByRole("radio", { name: "Max" })).toBeChecked();
+  await page.goto("/#/settings/claude");
+  const opus = page.getByRole("radiogroup", { name: "Claude Code の既定のモデル" }).getByRole("radio", { name: /^Opus/ });
+  await opus.click();
+  await expect(opus).toBeChecked();
+  const max = page.getByRole("radiogroup", { name: "Claude Code の既定の Effort" }).getByRole("radio", { name: "Max" });
+  await max.click();
+  await expect(max).toBeChecked();
 
   await daemon.session("launch", "--cwd", `${hub.home}/work/gasho`, "--name", "cli");
   const launched = (await hub.claude.calls()).filter((c) => c.args[0]?.startsWith("--remote-control="));

@@ -7,7 +7,7 @@ import path from "node:path";
 import type { PluginManifest } from "@gasho/protocol";
 import { addPlugin, commandResult, copyTestPlugin, fakeSession, TEST_PLUGINS, writePlugin } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { card, plugin, sidebar } from "./plugin-helpers.ts";
+import { card, installedCard, installedPlugin, plugin, showInstalled, sidebar } from "./plugin-helpers.ts";
 
 test.describe("時間切れ", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-hang")] } });
@@ -22,7 +22,8 @@ test.describe("時間切れ", () => {
     await test.step("読み込んでいるあいだは、ページとプラグインの画面に「読み込み中…」を出す", async () => {
       await expect(main.getByText("読み込み中…")).toBeVisible();
       await page.goto("/#/plugins");
-      await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E 終わらない").getByText("読み込み中…")).toBeVisible();
+      // Its detail says so (its card shows what is wrong with it only).
+      await expect((await installedPlugin(page, "E2E 終わらない")).getByText("読み込み中…")).toBeVisible();
       await page.goto("/#/p/e2e-hang/notes");
     });
 
@@ -32,7 +33,7 @@ test.describe("時間切れ", () => {
       await page.clock.fastForward("00:02");
       await expect(main.getByText("読み込めませんでした：web.js が15秒たっても読み込めませんでした。")).toBeVisible();
       await page.goto("/#/plugins");
-      await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E 終わらない").getByText("読み込めませんでした：web.js が15秒たっても読み込めませんでした。")).toBeVisible();
+      await expect((await installedCard(page, "E2E 終わらない")).getByText("読み込めませんでした：web.js が15秒たっても読み込めませんでした。")).toBeVisible();
     });
   });
 });
@@ -44,12 +45,13 @@ test("新しい版を読み込めないときと、gasho-plugin.json に問題�
   await addPlugin(hub, dir, { link: true });
   await page.goto("/#/p/e2e-reload/page");
   const main = page.getByRole("main");
-  const reload = card(page.getByRole("region", { name: "入れたもの" }), "E2E 入れ替え");
+  const reload = card(page, "E2E 入れ替え");
   await expect(main.getByText("1 つめの版")).toBeVisible();
 
   await test.step("読み込むときにエラーになる版に替わっても、前の版のまま動き、プラグインの画面に理由を出す", async () => {
     await writePlugin(dir, { files: { "web.js": 'throw new Error("2 つめの版は壊れています");\n' } });
     await page.goto("/#/plugins");
+    await showInstalled(page);
     await expect(reload.getByText("新しいバージョンを読み込めませんでした（前のバージョンのまま動いています）：2 つめの版は壊れています")).toBeVisible({ timeout: 30_000 });
     await expect((await sidebar(page)).getByRole("button", { name: "E2E 版 1" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -60,6 +62,7 @@ test("新しい版を読み込めないときと、gasho-plugin.json に問題�
   await test.step("gasho-plugin.json に問題のある版は使わず、前の版のまま動き、理由を出す", async () => {
     await writePlugin(dir, { manifest: { ...manifest, web: { js: "missing.js" } } });
     await page.goto("/#/plugins");
+    await showInstalled(page);
     await expect(reload.getByText("新しい版に問題があります：web.js のファイル（missing.js）がありません。ビルドしましたか。")).toBeVisible({ timeout: 30_000 });
     await expect((await sidebar(page)).getByRole("button", { name: "E2E 版 1" })).toBeVisible();
     await page.keyboard.press("Escape");

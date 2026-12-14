@@ -5,7 +5,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { card, keepsHeadings, plugin, sidebar } from "./plugin-helpers.ts";
+import { installedCard, keepsHeadings, plugin, sidebar } from "./plugin-helpers.ts";
 
 const APP = "/work/app";
 
@@ -37,7 +37,7 @@ async function machine(hub: GashoHub): Promise<void> {
  * The sidebar's items above the worktrees, and the buttons of the list's heading (アカウント in the drawer of a phone,
  * with a Gasho server that relays the accounts).
  */
-const NOT_ROWS = new Set(["ホーム", "端末", "プラグイン", "Beta 機能", "設定", "アカウント", "リポジトリを clone", "最後に使った順に戻す", ""]);
+const NOT_ROWS = new Set(["ホーム", "端末", "プラグイン", "自動処理", "Beta 機能", "設定", "アカウント", "リポジトリを clone", "最後に使った順に戻す", ""]);
 
 /** The headings and rows of the sidebar's list of worktrees, each on one line (buttons of an icon alone left out). */
 async function rows(nav: Locator): Promise<string[]> {
@@ -120,6 +120,6 @@ test.describe("Better WorktreeList を入れたままの Gasho", () => {
     await expect(menu.getByRole("menuitemradio")).toHaveText(["分けない", "リポジトリごと", "作業中・待機中", ...(keepsHeadings() ? ["手で決めた状態"] : [])]);
     await page.keyboard.press("Escape");
     await page.goto("/#/plugins");
-    await expect(card(page.getByRole("region", { name: "入れたもの" }), "Better WorktreeList").getByText("Gasho の本体に取り込みました。外してください。")).toBeVisible();
+    await expect((await installedCard(page, "Better WorktreeList")).getByText("Gasho の本体に取り込みました。外してください。")).toBeVisible();
   });
 });

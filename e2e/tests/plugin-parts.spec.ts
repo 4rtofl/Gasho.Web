@@ -5,7 +5,7 @@
 // it is drawn; and a page in a window of its own (4rtofl/Gasho.Epic#316). The plugin is e2e/plugins/e2e-parts, linked before the Gasho server starts.
 import { type FakeDaemon, fakeSession, type GashoHub, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
-import { card, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
+import { installedCard, installedPlugin, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
 import { onPhone } from "./screen.ts";
 import { mediaAnswer, PNG } from "./session-helpers.ts";
 
@@ -251,9 +251,9 @@ test.describe("使えないとき", () => {
 
     await test.step("無効にしたプラグインのページ・パネル・worktree の画面", async () => {
       await page.goto("/#/plugins");
-      const toggle = card(page.getByRole("region", { name: "入れたもの" }), "E2E 部品").getByRole("switch", { name: "E2E 部品 を有効にする" });
-      await toggle.click();
-      await expect(toggle).not.toBeChecked();
+      const detail = await installedPlugin(page, "E2E 部品");
+      await detail.getByRole("button", { name: "無効にする", exact: true }).click();
+      await expect(detail.getByRole("button", { name: "有効にする", exact: true })).toBeVisible();
       await page.goto("/#/p/e2e-parts/notes");
       await expect(main.getByText("E2E 部品 は無効になっています。")).toBeVisible();
       await page.goto(sessionUrl(d, "/p/e2e-parts/notes"));
@@ -290,7 +290,7 @@ test.describe("使えないとき", () => {
       await expect((await sidebar(page)).getByRole("button", { name: "E2E メモ 7" })).toBeVisible();
       await page.keyboard.press("Escape");
       await page.goto("/#/plugins");
-      await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E 部品").getByText("表示でエラーが起きました：ページが壊れました")).toBeVisible();
+      await expect((await installedCard(page, "E2E 部品")).getByText("表示でエラーが起きました：ページが壊れました")).toBeVisible();
     });
 
     await test.step("「もう一度」で描き直す", async () => {
