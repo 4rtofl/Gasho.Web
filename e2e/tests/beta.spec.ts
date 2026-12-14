@@ -144,7 +144,9 @@ const SAMPLE: TrialFeature = { id: "e2e-sample", name: "E2E の機能", default:
 /** The detail of a feature, opened from its row of the list. */
 const detail = (page: Page, name = SAMPLE.name) => page.getByRole("main").getByRole("region", { name });
 async function openDetail(page: Page, name = SAMPLE.name): Promise<void> {
-  await page.getByRole("main").getByRole("list", { name: "機能" }).getByRole("button", { name, exact: true }).click();
+  // Its name, after the mark of a feature that lacks a part (「部品が足りない」).
+  const row = new RegExp(`(^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+  await page.getByRole("main").getByRole("list", { name: "機能" }).getByRole("button", { name: row }).click();
   await expect(detail(page, name)).toBeVisible();
 }
 const theSwitch = (page: Page, name = SAMPLE.name) => detail(page, name).getByRole("switch", { name: `${name} を On にする` });
