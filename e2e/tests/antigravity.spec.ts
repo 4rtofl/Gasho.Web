@@ -8,6 +8,7 @@ import type { AgentInfo } from "@gasho/protocol";
 import { type GashoHub, gashoVersion, runsRust, versionAtLeast } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { CATEGORIES_PLUGIN, launches, openHome, started } from "./launch-helpers.ts";
+import { replyText } from "./session-helpers.ts";
 
 const agy = (extra: Partial<AgentInfo> = {}): AgentInfo => ({
   status: "available",
@@ -19,21 +20,28 @@ const agy = (extra: Partial<AgentInfo> = {}): AgentInfo => ({
 
 /**
  * Skips the test where the Gasho server does not relay Antigravity: one older than 4rtofl/Gasho.Hub#71 leaves it out of
- * what a working server has (its agentsOf). Told by the row of the working server `name` on the 端末 screen, which says
- * how its Antigravity is once it is relayed.
+ * what a working server has (its agentsOf). Told by the card of the working server `name` on the 端末 screen, whose
+ * line of Antigravity says how it is once it is relayed.
  */
 async function needsRelay(page: Page, name: string): Promise<void> {
   await page.goto("/#/devices/updates");
-  const row = page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
-  await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
-  const relayed = await row
-    .getByText(/^Antigravity /)
+  await expect(machineCard(page, name).getByText(/^gasho-daemon /)).toBeVisible();
+  const relayed = await antigravityLine(page, name)
     .first()
     .waitFor({ timeout: 5_000 })
     .then(() => true)
     .catch(() => false);
   test.skip(!relayed, "Antigravity を中継する gasho-hub（4rtofl/Gasho.Hub#71 から。GASHO_E2E_HUB_BIN）が要る");
 }
+
+/** The card of the working server `name` on the 端末 screen. */
+const machineCard = (page: Page, name: string) => page.getByRole("main").getByRole("article", { name, exact: true });
+/** The line of Antigravity on the card of the working server `name`: its name, version, and what is wrong with it. */
+const antigravityLine = (page: Page, name: string) =>
+  machineCard(page, name)
+    .getByRole("list", { name: "エージェント" })
+    .getByRole("listitem")
+    .filter({ hasText: /^Antigravity/ });
 
 /** The first Gasho server that relays Antigravity (4rtofl/Gasho.Hub#101): the screen tells it by this version. */
 const ANTIGRAVITY_HUB_VERSION = "1.27.2";
@@ -99,9 +107,9 @@ test.describe("偽の gasho-daemon", () => {
   test("端末の画面に、Antigravity の状態と、ログインのコマンドが出る", async ({ page, hub }) => {
     await hub.fakeDaemon({ name: "login", version: "1.24.1", capabilities: { agents: { antigravity: agy({ status: "loginRequired" }) } } });
     await needsRelay(page, "login");
-    const row = page.getByRole("listitem").filter({ has: page.getByText("login", { exact: true }) });
-    await expect(row).toContainText("Antigravity 1.5.26：ログインしていません");
-    await expect(row).toContainText("agy acp --login");
+    const line = antigravityLine(page, "login");
+    await expect(line).toContainText(/^Antigravity\s*1\.5\.26\s*ログインしていません/);
+    await expect(line).toContainText("agy acp --login");
   });
 
   test("agy が無い working server では、Antigravity を中継する Gasho サーバー（1.27.2 から）なら agy の入れ方を、古い Gasho サーバーなら更新を出す", async ({ page, hub }) => {
@@ -110,14 +118,15 @@ test.describe("偽の gasho-daemon", () => {
     await page.goto("/#/devices/updates");
     const version = (await page.getByText(/^gasho-hub \d/).textContent())!.replace("gasho-hub ", "");
     const relays = versionAtLeast(version, ANTIGRAVITY_HUB_VERSION);
-    const row = page.getByRole("listitem").filter({ has: page.getByText("none", { exact: true }) });
-    await expect(row.getByText(/^gasho-daemon /)).toBeVisible();
+    const card = machineCard(page, "none");
+    await expect(card.getByText(/^gasho-daemon /)).toBeVisible();
+    const line = antigravityLine(page, "none");
     if (relays) {
-      await expect(row).toContainText("Antigravity：agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）");
-      await expect(row).not.toContainText("Gasho サーバーが古い");
+      await expect(line).toHaveText(/^Antigravity\s*agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）$/);
+      await expect(card).not.toContainText("Gasho サーバーを");
     } else {
-      await expect(row).toContainText(`Antigravity：Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION} 以降に更新すると使えます`);
-      await expect(row).not.toContainText("agy が見つかりません");
+      await expect(line).toHaveText(new RegExp(`^Antigravity\\s*Gasho サーバーを ${ANTIGRAVITY_HUB_VERSION.replaceAll(".", "\\.")} 以降に更新すると使えます$`));
+      await expect(card).not.toContainText("agy が見つかりません");
     }
     await page.screenshot({ path: test.info().outputPath(`antigravity-devices-${relays ? "relays" : "old-hub"}.png`) });
   });
@@ -178,7 +187,8 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     test.slow();
     await hub.startDaemon({ name: "real", folders: ["work/gasho"], antigravity: true });
     await needsRelay(page, "real");
-    await expect(page.getByText("Antigravity 1.5.26：使えます")).toBeVisible();
+    // It can be used: its version only.
+    await expect(antigravityLine(page, "real")).toHaveText(/^Antigravity\s*1\.5\.26$/);
     // HOME is new for each test, so this is the first launch: gasho-daemon puts its hook in and tells so.
     const warning = await launchAntigravity(page, "ACP の試験");
     if (putsHook()) {
@@ -191,23 +201,23 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await expect(page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ })).toBeVisible({ timeout: 15_000 });
 
     await say(page, "はじめの発言");
-    await expect(page.getByText("応答：はじめの発言")).toBeVisible();
+    await expect(replyText(page, "応答：はじめの発言")).toBeVisible();
 
     // Only allow and deny: agy offers no "always".
     await say(page, "権限を許可して");
     await expect(page.getByRole("button", { name: "許可", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /今後も許可/ })).toHaveCount(0);
     await page.getByRole("button", { name: "許可", exact: true }).click();
-    await expect(page.getByText("許可を受けました")).toBeVisible();
+    await expect(replyText(page, "許可を受けました")).toBeVisible();
     await say(page, "権限を拒否して");
     await page.getByRole("button", { name: "拒否", exact: true }).click();
-    await expect(page.getByText("拒否を受けました")).toBeVisible();
+    await expect(replyText(page, "拒否を受けました")).toBeVisible();
 
     await say(page, "質問して");
     await expect(page.getByText("Antigravity からの質問")).toBeVisible();
     await page.getByRole("radio", { name: /^B/ }).check();
     await page.getByRole("button", { name: "回答する" }).click();
-    await expect(page.getByText("答え：B")).toBeVisible();
+    await expect(replyText(page, "答え：B")).toBeVisible();
 
     // Stopped while it writes: the button that sends turns into 停止 once the chat box is empty.
     await say(page, "長く書いて");
@@ -255,8 +265,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await needsRelay(page, "real");
 
     // Before a session of Antigravity was opened on the working server, gasho-daemon has not learned its models.
-    await page.goto("/#/settings");
-    await page.getByRole("button", { name: /Antigravity の既定のモデルと Effort/ }).click();
+    await page.goto("/#/settings/antigravity");
     await expect(page.getByText("Antigravity のセッションを開くと、Antigravity のモデルの一覧から選べます。")).toBeVisible();
 
     expect(await launchAntigravity(page, "モデルの試験")).toEqual(putsHook() ? expect.stringContaining("~/.gemini/config/hooks.json") : undefined);
@@ -273,7 +282,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, /High.*いま/, /xHigh/]);
     await page.getByRole("menuitemradio", { name: /xHigh/ }).click();
     await say(page, "上げて");
-    await expect(page.getByText("応答：上げて")).toBeVisible();
+    await expect(replyText(page, "応答：上げて")).toBeVisible();
     await expect(page.getByRole("button", { name: "Effort：xHigh" })).toBeVisible();
     expect(await configured(hub)).toContainEqual(["thought_level", "xhigh"]);
 
@@ -283,7 +292,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await models.getByRole("option", { name: /Claude Sonnet 5.5/ }).click();
     const before = (await configured(hub)).length;
     await say(page, "モデルを変えて");
-    await expect(page.getByText("応答：モデルを変えて")).toBeVisible();
+    await expect(replyText(page, "応答：モデルを変えて")).toBeVisible();
     await expect(page.getByRole("button", { name: /^モデル：Claude Sonnet 5.5/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
     expect((await configured(hub)).slice(before)).toEqual([["model", "claude-sonnet-5-5"]]);
@@ -295,17 +304,15 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await page.getByRole("button", { name: /^モデル：Claude Sonnet 5.5/ }).click();
     await models.getByRole("option", { name: /Gemini Pro Orchestrator/ }).click();
     await say(page, "まとめて");
-    await expect(page.getByText("応答：まとめて")).toBeVisible();
+    await expect(replyText(page, "応答：まとめて")).toBeVisible();
     await expect(page.getByRole("button", { name: /^モデル：Gemini Pro Orchestrator/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Effort：/ })).toHaveCount(0);
 
     // The defaults, from the models learned: a new session starts with them.
-    await page.goto("/#/settings");
-    const section = page.getByRole("button", { name: /Antigravity の既定のモデルと Effort/ });
-    if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
-    const box = page.getByRole("combobox", { name: "Antigravity の既定のモデル" });
-    await box.selectOption("claude-sonnet-5-5");
-    await expect(box).toHaveValue("claude-sonnet-5-5");
+    await page.goto("/#/settings/antigravity");
+    const sonnet = page.getByRole("radiogroup", { name: "Antigravity の既定のモデル" }).getByRole("radio", { name: "Claude Sonnet 5.5" });
+    await sonnet.click();
+    await expect(sonnet).toHaveAttribute("aria-checked", "true");
     // Only Claude Sonnet 5.5's levels.
     const gauge = page.getByRole("radiogroup", { name: "Antigravity の既定の Effort" });
     await expect(gauge.getByRole("radio", { name: /xHigh/ })).toHaveCount(0);
@@ -328,7 +335,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await hub.agy.set({ loggedIn: false });
     await hub.startDaemon({ name: "real", folders: ["work/gasho"], antigravity: true });
     await needsRelay(page, "real");
-    await expect(page.getByText("Antigravity 1.5.26：ログインしていません")).toBeVisible();
+    await expect(antigravityLine(page, "real")).toContainText(/^Antigravity\s*1\.5\.26\s*ログインしていません/);
     await expect(page.getByText("agy acp --login", { exact: true })).toBeVisible();
     const dialog = await openForm(page);
     await expect(dialog.getByRole("combobox", { name: /^エージェント/ }).getByRole("option", { name: "Antigravity" })).toHaveJSProperty("disabled", true);

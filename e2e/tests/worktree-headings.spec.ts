@@ -8,7 +8,8 @@ import type { Browser, Locator, Page } from "@playwright/test";
 import { fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { drag, pointOn } from "./home-sidebar.ts";
-import { card, keepsHeadings, plugin, sidebar } from "./plugin-helpers.ts";
+import { installedCard, keepsHeadings, plugin, sidebar } from "./plugin-helpers.ts";
+import { onPhone } from "./screen.ts";
 
 const APP = "/work/app";
 
@@ -37,7 +38,7 @@ async function machine(hub: GashoHub): Promise<void> {
  * The sidebar's items above the worktrees, and the buttons of the list's heading (アカウント in the drawer of a phone,
  * with a Gasho server that relays the accounts).
  */
-const NOT_ROWS = new Set(["ホーム", "端末", "プラグイン", "Beta 機能", "設定", "アカウント", "リポジトリを clone", "最後に使った順に戻す", ""]);
+const NOT_ROWS = new Set(["ホーム", "端末", "プラグイン", "自動処理", "Beta 機能", "設定", "アカウント", "リポジトリを clone", "最後に使った順に戻す", ""]);
 
 /** The headings and rows of the sidebar's list of worktrees, each on one line (buttons of an icon alone left out). */
 async function rows(nav: Locator): Promise<string[]> {
@@ -144,9 +145,19 @@ test.describe("Gasho サーバーが見出しを持つとき", () => {
     await expect.poll(async () => rows(await sidebar(page))).toEqual(["進行中", "レビュー待ち", "feat/1-a app 確認", "その他", "notes", "main app", "main lib"]);
 
     await closeSidebar(page);
-    await page.goto("/#/settings");
+    await page.goto("/#/settings/sidebar");
     const section = page.getByRole("region", { name: "worktree の見出し" });
-    await page.getByRole("button", { name: /^worktree の見出し/ }).click();
+    /**
+     * The sidebar's rows as they are now, without loading the page again: on a computer the sidebar lists the settings'
+     * categories while they are open, so 「戻る」 leaves them, and the hash comes back to them after.
+     */
+    const shown = async (expected: string[]) => {
+      if (!onPhone(page)) await page.getByRole("button", { name: "戻る", exact: true }).click();
+      await expect.poll(async () => rows(await sidebar(page))).toEqual(expected);
+      await closeSidebar(page);
+      if (!onPhone(page)) await page.evaluate("location.hash = '#/settings/sidebar'");
+      await expect(section).toBeVisible();
+    };
     await expect(section.getByRole("textbox", { name: "見出し 1 の名前" })).toHaveValue("進行中");
 
     await test.step("足す（Enter）・名前を変える（Enter）・↑ で並べ替える", async () => {
@@ -161,14 +172,13 @@ test.describe("Gasho サーバーが見出しを持つとき", () => {
       await section.getByRole("textbox", { name: "見出し 1 の名前" }).fill("");
       await section.getByRole("textbox", { name: "見出し 1 の名前" }).press("Enter");
       await expect(section.getByRole("textbox", { name: "見出し 1 の名前" })).toHaveValue("作業中");
-      await expect.poll(async () => rows(await sidebar(page))).toEqual(["作業中", "完了", "レビュー待ち", "feat/1-a app 確認", "その他", "notes", "main app", "main lib"]);
-      await closeSidebar(page);
+      await shown(["作業中", "完了", "レビュー待ち", "feat/1-a app 確認", "その他", "notes", "main app", "main lib"]);
     });
 
     await test.step("消すと、そこにあった worktree は「その他」に戻る", async () => {
       await section.getByRole("button", { name: "見出し 3 を消す" }).click();
       await expect(section.getByRole("textbox", { name: "見出し 3 の名前" })).toHaveCount(0);
-      await expect.poll(async () => rows(await sidebar(page))).toEqual(["作業中", "完了", "その他", ...ALL]);
+      await shown(["作業中", "完了", "その他", ...ALL]);
     });
   });
 });
@@ -196,7 +206,7 @@ test.describe("Worktree Status で「手で決めた状態」を選んでいた�
     await expect(page.getByRole("menu").getByRole("menuitemradio")).toHaveText(["分けない", "リポジトリごと", "作業中・待機中", "手で決めた状態"]);
     await page.keyboard.press("Escape");
     await page.goto("/#/plugins");
-    await expect(card(page.getByRole("region", { name: "入れたもの" }), "Worktree Status").getByText("Gasho の本体に取り込みました。外してください。")).toBeVisible();
+    await expect((await installedCard(page, "Worktree Status")).getByText("Gasho の本体に取り込みました。外してください。")).toBeVisible();
   });
 });
 
@@ -210,8 +220,10 @@ test.describe("見出しを持たない Gasho サーバー", () => {
     await nav.getByRole("button", { name: /^絞り込みと分け方/ }).click();
     await expect(page.getByRole("menu").getByRole("menuitemradio")).toHaveText(["分けない", "リポジトリごと", "作業中・待機中"]);
     await page.keyboard.press("Escape");
-    await page.goto("/#/settings");
-    await expect(page.getByRole("heading", { name: "設定" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^worktree の見出し/ })).toHaveCount(0);
+    // Not the category 「サイドバー」, nor its section: #/settings/sidebar shows the first category, or on a phone the list.
+    await page.goto("/#/settings/sidebar");
+    await expect(page.getByRole("heading", { name: "設定", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^サイドバー\s*worktree の見出し/ })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "worktree の見出し" })).toHaveCount(0);
   });
 });

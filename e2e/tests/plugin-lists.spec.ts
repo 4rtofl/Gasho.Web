@@ -6,7 +6,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { commandResult, type FakeDaemon, fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { card, plugin, sidebar } from "./plugin-helpers.ts";
+import { installedCard, plugin, sidebar } from "./plugin-helpers.ts";
 
 const REPO = "/work/app";
 
@@ -78,7 +78,7 @@ test.describe("セッションの一覧（P17）", () => {
 
     await test.step("一覧を出しているあいだ、worktree の分け方は使わないと、プラグインの画面に出す", async () => {
       await page.goto("/#/plugins");
-      await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E 分け方").getByText("E2E 一覧 がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。")).toBeVisible();
+      await expect((await installedCard(page, "E2E 分け方")).getByText("E2E 一覧 がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。")).toBeVisible();
     });
 
     const notice = "E2E 一覧 の一覧を出せないので、worktree を並べています（理由はプラグインの画面に）。";
@@ -89,7 +89,7 @@ test.describe("セッションの一覧（P17）", () => {
       await expect(nav.getByRole("button", { name: /^E2E 確認待ち/ })).toHaveCount(0);
       await expect(nav.getByRole("button", { name: /^feat\/1-a/ })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E 一覧").getByText("表示でエラーが起きました：一覧が壊れました")).toBeVisible();
+      await expect((await installedCard(page, "E2E 一覧")).getByText("表示でエラーが起きました：一覧が壊れました")).toBeVisible();
     });
 
     await test.step("答えが 1 秒に 20 回を超えて変わると worktree の一覧に戻し、知らせと理由を出す", async () => {
@@ -98,7 +98,7 @@ test.describe("セッションの一覧（P17）", () => {
       await expect(nav.getByText(notice)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(
-        card(page.getByRole("region", { name: "入れたもの" }), "E2E 一覧").getByText(
+        (await installedCard(page, "E2E 一覧")).getByText(
           "表示でエラーが起きました：サイドバーのセッションの一覧が、1秒に20回より多く変わりました。useCategories が、同じセッションに違う答えを返しています。",
         ),
       ).toBeVisible();
@@ -151,7 +151,7 @@ test.describe("worktree の分け方（P18）", () => {
       await expect(nav.getByRole("button", { name: /^feat\/1-a/ })).toBeVisible();
       await page.keyboard.press("Escape");
       await page.goto("/#/plugins");
-      await expect(card(page.getByRole("region", { name: "入れたもの" }), "E2E 分け方").getByText("表示でエラーが起きました：分け方が壊れました")).toBeVisible();
+      await expect((await installedCard(page, "E2E 分け方")).getByText("表示でエラーが起きました：分け方が壊れました")).toBeVisible();
     });
 
     await test.step("答えが 1 秒に 20 回を超えて変わると分けずに並べ、知らせと理由を出す", async () => {
@@ -159,7 +159,7 @@ test.describe("worktree の分け方（P18）", () => {
       await expect((await sidebar(page)).getByText(notice)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(
-        card(page.getByRole("region", { name: "入れたもの" }), "E2E 分け方").getByText(
+        (await installedCard(page, "E2E 分け方")).getByText(
           "表示でエラーが起きました：サイドバーの worktree の分け方「E2E ブランチごと」が、1秒に20回より多く変わりました。useCategories が、同じ worktree に違う答えを返しています。",
         ),
       ).toBeVisible();

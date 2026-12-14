@@ -551,10 +551,9 @@ test.describe("ホームに出す通知の種類", () => {
       await expect(home).toHaveText("ホーム2");
       await expect(bell("alpha")).toBeVisible();
 
-      await page.goto("/#/settings");
+      await page.goto("/#/settings/notify");
       const section = page.getByRole("region", { name: "ホームに出す通知" });
       await expect(section).toContainText("すべて");
-      await page.getByRole("button", { name: "ホームに出す通知" }).click();
       const doneSwitch = section.getByRole("switch", { name: /^完了/ });
       await doneSwitch.click();
       await expect(section).toContainText("確認待ち・入力待ち・エラー");
@@ -589,9 +588,8 @@ test.describe("通知をまとめて既読にする", () => {
     sendHook(daemon, charlie.sessionId, "StopFailure", { summary: "API Error: 529" });
 
     // The home shows no error.
-    await page.goto("/#/settings");
+    await page.goto("/#/settings/notify");
     const section = page.getByRole("region", { name: "ホームに出す通知" });
-    await page.getByRole("button", { name: "ホームに出す通知" }).click();
     const errorSwitch = section.getByRole("switch", { name: /^エラー/ });
     await errorSwitch.click();
     await expect(section).toContainText("完了・確認待ち・入力待ち");
@@ -613,8 +611,8 @@ test.describe("通知をまとめて既読にする", () => {
       await expect(stack.getByRole("button", { name: "すべて既読" })).toHaveCount(0);
       await expect(notificationTile(otherPage)).toContainText("通知（0）");
 
-      // The error was left unread: shown again, it is there. The section is still open (kept in this browser).
-      await page.goto("/#/settings");
+      // The error was left unread: shown again, it is there.
+      await page.goto("/#/settings/notify");
       await errorSwitch.click();
       await expect(section).toContainText("すべて");
       await expect(notificationTile(otherPage)).toContainText("通知（1）");

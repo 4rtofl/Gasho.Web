@@ -3,7 +3,7 @@
 // enabled at a time; disabling it brings Gasho's own colors back. The themes are e2e/plugins/e2e-theme-a and -b.
 import { addPlugin } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { card, plugin } from "./plugin-helpers.ts";
+import { card, closeDetail, installedPlugin, plugin } from "./plugin-helpers.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
 
 test.use({ hubOptions: { plugins: [plugin("e2e-theme-a")] } });
@@ -40,24 +40,33 @@ test("有効なテーマの色を当て、読み込み直したときは描く�
   });
 
   await page.goto("/#/plugins");
-  const installed = page.getByRole("region", { name: "入れたもの" });
-  const night = card(installed, "E2E 夜").getByRole("switch", { name: "E2E 夜 を有効にする" });
+  /** Whether a theme is enabled, as its detail's button says (「無効にする」 while it is), the detail closed after. */
+  const enabled = async (name: string, on: boolean) => {
+    const detail = await installedPlugin(page, name);
+    await expect(detail.getByRole("button", { name: on ? "無効にする" : "有効にする", exact: true })).toBeVisible();
+    await closeDetail(page);
+  };
 
   await test.step("無効にすると Gasho の色に戻し、ブラウザーに覚えた値も消す", async () => {
-    await night.click();
-    await expect(night).not.toBeChecked();
+    const night = await installedPlugin(page, "E2E 夜");
+    await night.getByRole("button", { name: "無効にする", exact: true }).click();
+    await expect(night.getByRole("button", { name: "有効にする", exact: true })).toBeVisible();
+    await expect(night).toContainText("無効にしています。");
+    await closeDetail(page);
     await expect.poll(background).not.toBe("#102030");
     expect(await page.evaluate("localStorage.getItem('gasho.theme')")).toBeNull();
   });
 
   await test.step("テーマを有効にすると、ほかのテーマを無効にして、そのテーマの色を当てる", async () => {
     await addPlugin(hub, plugin("e2e-theme-b"), { link: true });
-    const morning = card(installed, "E2E 朝").getByRole("switch", { name: "E2E 朝 を有効にする" });
-    await expect(morning).toBeChecked();
+    await expect(card(page, "E2E 朝")).toBeVisible();
+    await enabled("E2E 朝", true);
     await expect.poll(background).toBe("#304050");
-    await night.click();
-    await expect(night).toBeChecked();
-    await expect(morning).not.toBeChecked();
+    const night = await installedPlugin(page, "E2E 夜");
+    await night.getByRole("button", { name: "有効にする", exact: true }).click();
+    await expect(night.getByRole("button", { name: "無効にする", exact: true })).toBeVisible();
+    await closeDetail(page);
+    await enabled("E2E 朝", false);
     await expect.poll(background).toBe("#102030");
   });
 });

@@ -579,14 +579,14 @@ test("設定の「既定のモデル」で選んだモデルと「既定の Effo
   const daemon = await hub.fakeDaemon({ name: "mac", capabilities: { folders: ["/work/a"] } });
   daemon.handle("session.launch", (msg) => started(daemon, msg));
 
-  await page.goto("/#/settings");
-  await page.getByRole("button", { name: "既定のモデル" }).click();
-  const model = page.getByRole("combobox", { name: "既定のモデル" });
-  await expect(model).toHaveValue("default");
-  await model.selectOption("opus");
-  await expect(page.getByText("Opus", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "既定の Effort" }).click();
-  await page.getByRole("radio", { name: "xHigh" }).click();
+  await page.goto("/#/settings/claude");
+  const models = page.getByRole("radiogroup", { name: "Claude Code の既定のモデル" });
+  await expect(models.getByRole("radio", { name: /^既定/ })).toHaveAttribute("aria-checked", "true");
+  await models.getByRole("radio", { name: /^Opus/ }).click();
+  await expect(models.getByRole("radio", { name: /^Opus/ })).toHaveAttribute("aria-checked", "true");
+  const efforts = page.getByRole("radiogroup", { name: "Claude Code の既定の Effort" });
+  await efforts.getByRole("radio", { name: "xHigh" }).click();
+  await expect(efforts.getByRole("radio", { name: "xHigh" })).toHaveAttribute("aria-checked", "true");
 
   await openHome(page, 1);
   await page.getByRole("main").getByRole("button", { name: "新しいセッション", exact: true }).click();
@@ -595,9 +595,9 @@ test("設定の「既定のモデル」で選んだモデルと「既定の Effo
   expect(launches(daemon).at(-1)).toMatchObject({ cwd: "/work/a", model: "opus", effort: "xhigh" });
 
   // Back to Claude Code's own default model: no --model.
-  await page.goto("/#/settings");
-  await page.getByRole("combobox", { name: "既定のモデル" }).selectOption("default");
-  await expect(page.getByRole("combobox", { name: "既定のモデル" })).toHaveValue("default");
+  await page.goto("/#/settings/claude");
+  await models.getByRole("radio", { name: /^既定/ }).click();
+  await expect(models.getByRole("radio", { name: /^既定/ })).toHaveAttribute("aria-checked", "true");
   await openHome(page, 1);
   await page.getByRole("main").getByRole("button", { name: "新しいセッション", exact: true }).click();
   await page.getByRole("main").getByRole("button", LAUNCH).click();

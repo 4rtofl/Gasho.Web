@@ -1,6 +1,8 @@
-// Cloning a repository from the button beside the menu of the sidebar's list of worktrees: with this checkout's
-// gasho-daemon and a gh that makes a repository, what the sidebar then lists, which working server it lands on, and
-// what is said when it cannot be done. Then, with fake daemons, the wait and a clone that cannot be registered.
+// Cloning a repository from the button beside the menu of the sidebar's list of worktrees, in its palette (a box and
+// the list under it, a step at a time: the repository, the folder to put it in, its name; then the clone's stages):
+// with this checkout's gasho-daemon and a gh that makes a repository, what the sidebar then lists, which working server
+// it lands on, and what is said when it cannot be done. Then, with fake daemons, the wait and a clone that cannot be
+// registered.
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -11,10 +13,11 @@ import { deferred, openHome, sidebar } from "./launch-helpers.ts";
 import { routeConnection } from "./screen.ts";
 
 const TITLE = "リポジトリを clone";
-const OTHER_FOLDER = "ほかのフォルダーを入力する…";
 const LIB: RegisteredRepo = { path: "/work/lib", worktrees: [{ path: "/work/lib", branch: "trunk" }] };
+const PLACE = "置くフォルダーを探すか、/ から始まるパスを入れる";
+const NAME = "フォルダーの名前";
 
-/** Opens the dialog from the sidebar (on a phone, from its drawer). */
+/** Opens the palette from the sidebar (on a phone, from its drawer). */
 async function openClone(page: Page): Promise<Locator> {
   await (await sidebar(page)).getByRole("button", { name: TITLE, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: TITLE });
@@ -22,17 +25,41 @@ async function openClone(page: Page): Promise<Locator> {
   return dialog;
 }
 
-async function fill(dialog: Locator, o: { repo: string; folder?: string; name?: string; server?: string }): Promise<void> {
-  if (o.server) await dialog.getByRole("combobox", { name: "working server" }).selectOption({ label: o.server });
-  await dialog.getByRole("textbox", { name: "clone するリポジトリ" }).fill(o.repo);
-  if (o.folder) {
-    await dialog.getByRole("combobox", { name: "clone 先のフォルダー" }).selectOption({ label: OTHER_FOLDER });
-    await dialog.getByRole("textbox", { name: "clone 先のフォルダーの絶対パス" }).fill(o.folder);
-  }
-  if (o.name) await dialog.getByRole("textbox", { name: "フォルダーの名前（任意）" }).fill(o.name);
+const box = (dialog: Locator) => dialog.getByRole("combobox");
+const option = (dialog: Locator, text: string | RegExp) => dialog.getByRole("option").filter({ hasText: text });
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** Types the repository in and picks it (the row of what was typed in). */
+async function pickRepo(dialog: Locator, repo: string): Promise<void> {
+  await box(dialog).fill(repo);
+  await box(dialog).press("Enter");
+  await expect(box(dialog)).toHaveAttribute("placeholder", PLACE);
 }
 
-const press = (dialog: Locator) => dialog.getByRole("button", { name: "clone する", exact: true }).click();
+/** Types an absolute path in, and picks it on the working server `server` (the only one when not given). */
+async function pickFolder(dialog: Locator, folder: string, server?: string): Promise<void> {
+  await box(dialog).fill(folder);
+  const rows = dialog.getByRole("option").filter({ hasText: new RegExp(`^${escape(folder)}${server ? escape(server) : ""}`) });
+  await rows.first().click();
+  await expect(box(dialog)).toHaveAttribute("placeholder", NAME);
+}
+
+/** Puts the repository into the folder (under the name, when given) and starts the clone with Enter. */
+async function clone(dialog: Locator, o: { repo: string; folder: string; server?: string; name?: string }): Promise<void> {
+  await pickRepo(dialog, o.repo);
+  await pickFolder(dialog, o.folder, o.server);
+  if (o.name !== undefined) await box(dialog).fill(o.name);
+  await box(dialog).press("Enter");
+}
+
+/** The stage the clone is at, said in place of the box. */
+const status = (dialog: Locator) => dialog.getByRole("status").first();
+
+/** Closes the palette, once the clone has ended, from its row 「閉じる」. */
+async function close(dialog: Locator): Promise<void> {
+  await option(dialog, /^閉じる$/).click();
+  await expect(dialog).toBeHidden();
+}
 
 /**
  * A gasho-daemon of this checkout whose gh makes a repository with one commit on main, and writes down what it was
@@ -64,18 +91,22 @@ test("clone すると登録され、選んだ working server のリポジトリ�
   await openHome(page, 2);
 
   const dialog = await openClone(page);
-  await fill(dialog, { server: "second", repo: "https://github.com/owner/tool.git", folder: parent });
-  await expect(dialog.getByText(path.join(parent, "tool"), { exact: true })).toBeVisible();
-  await press(dialog);
+  await pickRepo(dialog, "https://github.com/owner/tool.git");
+  await pickFolder(dialog, parent, "second");
+  await expect(box(dialog)).toHaveValue("tool");
+  await expect(option(dialog, `${parent}/tool`)).toContainText("owner/tool を second に clone します");
+  await box(dialog).press("Enter");
 
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(status(dialog)).toHaveText("終わりました", { timeout: 30_000 });
+  await expect(dialog.getByText(path.join(parent, "tool"), { exact: true })).toBeVisible();
+  await close(dialog);
   await expect((await sidebar(page)).getByRole("button", { name: /^main/ })).toBeVisible({ timeout: 30_000 });
   await fs.access(path.join(parent, "tool", ".git"));
   expect(await second.asked()).toBe("https://github.com/owner/tool.git tool\n");
   expect(await first.asked()).toBe("");
 });
 
-test("無いフォルダー、すでにある名前、間違ったリポジトリでは、理由を出して何も変えない", async ({ page, hub }) => {
+test("間違ったリポジトリは選べず、無いフォルダー、すでにある名前、GitHub に無いリポジトリでは、理由を出して何も変えない", async ({ page, hub }) => {
   test.slow();
   const daemon = await realDaemon(hub, "only");
   const parent = path.join(hub.home, "code");
@@ -84,22 +115,30 @@ test("無いフォルダー、すでにある名前、間違ったリポジト�
   await openHome(page, 1);
   const dialog = await openClone(page);
   const alert = dialog.getByRole("alert");
+  /** Back to the repository, from the clone that failed. */
+  const again = async () => {
+    await option(dialog, /^リポジトリを選び直す$/).click();
+    await expect(box(dialog)).toHaveAttribute("placeholder", "clone するリポジトリ（owner/name か URL）");
+  };
 
-  await fill(dialog, { repo: "not a repo", folder: parent });
-  await press(dialog);
-  await expect(alert).toContainText("owner/name");
+  // Not owner/name nor a URL: no row offers to clone it as typed in, and Enter picks nothing.
+  await box(dialog).fill("not a repo");
+  await expect(option(dialog, "入れたとおりに clone します")).toHaveCount(0);
+  await box(dialog).press("Enter");
+  await expect(box(dialog)).toHaveAttribute("placeholder", "clone するリポジトリ（owner/name か URL）");
+  await box(dialog).fill("owner/tool");
+  await expect(option(dialog, "入れたとおりに clone します")).toHaveCount(1);
 
-  await fill(dialog, { repo: "owner/tool", folder: path.join(hub.home, "nowhere") });
-  await press(dialog);
+  await clone(dialog, { repo: "owner/tool", folder: path.join(hub.home, "nowhere") });
+  await expect(alert).toContainText("clone できませんでした");
   await expect(alert).toContainText("フォルダーがありません");
+  await again();
 
-  await fill(dialog, { repo: "owner/tool", folder: parent, name: "taken" });
-  await press(dialog);
+  await clone(dialog, { repo: "owner/tool", folder: parent, name: "taken" });
   await expect(alert).toContainText("すでにあります");
+  await again();
 
-  await dialog.getByRole("textbox", { name: "フォルダーの名前（任意）" }).fill("");
-  await fill(dialog, { repo: "owner/missing", folder: parent });
-  await press(dialog);
+  await clone(dialog, { repo: "owner/missing", folder: parent });
   await expect(alert).toContainText("GitHub にこのリポジトリが見つかりません");
 
   await expect(dialog).toBeVisible();
@@ -123,21 +162,25 @@ test("信頼済みのフォルダーとその親を候補に出し、clone の�
   });
   await openHome(page, 1);
   const dialog = await openClone(page);
-  await expect(dialog.getByRole("combobox", { name: "clone 先のフォルダー" }).locator("option")).toHaveText(["/home/me/repos", "/home/me/repos/app", OTHER_FOLDER]);
-  await fill(dialog, { repo: "owner/lib" });
-  await expect(dialog.getByText("/home/me/repos/lib", { exact: true })).toBeVisible();
-  await press(dialog);
+  await pickRepo(dialog, "owner/lib");
+  await expect(dialog.getByRole("option")).toHaveText([
+    "/home/me/repos信頼しているフォルダーが 1 つあるフォルダー",
+    "/home/me/repos/appClaude Code が信頼しているフォルダー",
+  ]);
+  await option(dialog, /^\/home\/me\/repos信頼している/).click();
+  await expect(option(dialog, "/home/me/repos/lib")).toContainText("owner/lib を mac に clone します");
+  await box(dialog).press("Enter");
 
-  await expect(dialog.getByRole("status")).toContainText("最長 10 分");
-  await expect(dialog.getByRole("button", { name: "閉じる" })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "やめる" })).toBeDisabled();
+  await expect(status(dialog)).toHaveText("clone しています");
+  await expect(dialog).toContainText("大きいリポジトリでは最長 10 分かかります。終わるまで、この画面は閉じられません。");
   // On a phone, Esc would close the drawer behind the dialog too (#183).
   if (!isMobile) await page.keyboard.press("Escape");
   await page.mouse.click(2, 2);
   await expect(dialog).toBeVisible();
 
   answer.resolve();
-  await expect(dialog).toBeHidden();
+  await expect(status(dialog)).toHaveText("終わりました");
+  await close(dialog);
   await expect((await sidebar(page)).getByRole("button", { name: /^trunk/ })).toBeVisible();
 });
 
@@ -147,14 +190,12 @@ test("clone できて登録できないと、clone 先と理由を出す", async
   daemon.handle("repo.register", (msg) => commandResult(msg, { ok: false, error: "登録先に書き込めません。" }));
   await openHome(page, 1);
   const dialog = await openClone(page);
-  await fill(dialog, { repo: "owner/lib" });
-  await press(dialog);
+  await clone(dialog, { repo: "owner/lib", folder: "/home/me/repos" });
   const alert = dialog.getByRole("alert");
   await expect(alert).toContainText("clone できましたが、登録できませんでした");
   await expect(alert).toContainText("/home/me/repos/lib");
   await expect(alert).toContainText("登録先に書き込めません。");
-  await dialog.getByRole("button", { name: "閉じる" }).last().click();
-  await expect(dialog).toBeHidden();
+  await close(dialog);
 });
 
 test("clone の途中で接続が切れると、結果が分からないことと clone 先を出し、閉じられる", async ({ page, hub }) => {
@@ -167,9 +208,8 @@ test("clone の途中で接続が切れると、結果が分からないこと�
   });
   await openHome(page, 1);
   const dialog = await openClone(page);
-  await fill(dialog, { repo: "owner/lib" });
-  await press(dialog);
-  await expect(dialog.getByRole("status")).toContainText("最長 10 分");
+  await clone(dialog, { repo: "owner/lib", folder: "/home/me/repos" });
+  await expect(dialog).toContainText("最長 10 分");
   await expect.poll(() => daemon.received.some((m) => m.type === "repo.clone")).toBe(true);
 
   await conn.drop();
@@ -183,8 +223,7 @@ test("clone の途中で接続が切れると、結果が分からないこと�
   answer.resolve();
   await expect(alert).toBeVisible();
   expect(daemon.received.filter((m) => m.type === "repo.register")).toEqual([]);
-  await dialog.getByRole("button", { name: "閉じる" }).last().click();
-  await expect(dialog).toBeHidden();
+  await close(dialog);
 });
 
 test("選んだ working server がオフラインになると、別の working server に切り替えず、理由を出して clone できない", async ({ page, hub }) => {
@@ -192,12 +231,18 @@ test("選んだ working server がオフラインになると、別の working s
   const zeta = await hub.fakeDaemon({ name: "zeta" });
   await openHome(page, 2);
   const dialog = await openClone(page);
-  await fill(dialog, { server: "zeta", repo: "owner/lib", folder: "/srv/code" });
+  await pickRepo(dialog, "owner/lib");
+  await pickFolder(dialog, "/srv/code", "zeta");
 
   await zeta.disconnect();
   await expect(dialog.getByRole("alert")).toContainText("zeta では、いま clone できません");
-  await expect(dialog.getByRole("combobox", { name: "working server" })).toHaveValue(zeta.machineId);
-  await expect(dialog.getByRole("button", { name: "clone する", exact: true })).toBeDisabled();
+  const target = option(dialog, "/srv/code/lib");
+  await expect(target).toContainText("owner/lib を zeta に clone します");
+  await expect(target).toHaveAttribute("aria-disabled", "true");
+  await box(dialog).press("Enter");
+  // Not waiting for it to be enabled, as click() would.
+  await target.dispatchEvent("click");
+  await expect(box(dialog)).toHaveAttribute("placeholder", NAME);
   expect(alpha.received.filter((m) => m.type === "repo.clone")).toEqual([]);
 });
 
@@ -206,8 +251,7 @@ test("clone の途中で working server の接続が切れると、失敗とせ�
   daemon.handle("repo.clone", () => new Promise(() => undefined));
   await openHome(page, 1);
   const dialog = await openClone(page);
-  await fill(dialog, { repo: "owner/lib" });
-  await press(dialog);
+  await clone(dialog, { repo: "owner/lib", folder: "/home/me/repos" });
   await expect.poll(() => daemon.received.some((m) => m.type === "repo.clone")).toBe(true);
 
   await daemon.disconnect();
@@ -215,8 +259,7 @@ test("clone の途中で working server の接続が切れると、失敗とせ�
   await expect(alert).toContainText("clone できたか分かりません");
   await expect(alert).toContainText("/home/me/repos/lib");
   await expect(alert).toContainText("「リポジトリを登録・解除…」");
-  await dialog.getByRole("button", { name: "閉じる" }).last().click();
-  await expect(dialog).toBeHidden();
+  await close(dialog);
 });
 
 test("フォルダーの候補が変わっても、選んでいる clone 先は変わらない", async ({ page, hub }) => {
@@ -224,23 +267,18 @@ test("フォルダーの候補が変わっても、選んでいる clone 先は�
   daemon.handle("repo.clone", (msg) => commandResult(msg, { ok: false, error: "e2e: ここで止める" }));
   await openHome(page, 1);
   const dialog = await openClone(page);
-  const folder = dialog.getByRole("combobox", { name: "clone 先のフォルダー" });
   const clones = () => daemon.received.filter((m) => m.type === "repo.clone");
-  await expect(folder).toHaveValue("/home/me/repos");
+  await pickRepo(dialog, "owner/lib");
 
-  // A folder that sorts first comes to be offered, while nothing has been picked.
+  // A folder comes to be offered while one is being looked for.
   daemon.setCapabilities({ folders: ["/home/aaa/work/site", "/home/me/repos/app", "/home/me/work/site"] });
-  await expect(folder.locator("option", { hasText: "/home/aaa/work/site" })).toHaveCount(1);
-  await expect(folder).toHaveValue("/home/me/repos");
+  await expect(option(dialog, /^\/home\/aaa\/work\/siteClaude Code/)).toHaveCount(1);
 
   // The folder picked is no longer offered.
-  await folder.selectOption("/home/me/work/site");
+  await option(dialog, /^\/home\/me\/work\/siteClaude Code/).click();
   daemon.setCapabilities({ folders: ["/home/me/repos/app"] });
-  await expect(folder.locator("option", { hasText: "/home/aaa/work/site" })).toHaveCount(0);
-  await expect(folder).toHaveValue("/home/me/work/site");
-  await fill(dialog, { repo: "owner/lib" });
-  await expect(dialog.getByText("/home/me/work/site/lib", { exact: true })).toBeVisible();
-  await press(dialog);
+  await expect(option(dialog, "/home/me/work/site/lib")).toContainText("owner/lib を mac に clone します");
+  await box(dialog).press("Enter");
   await expect(dialog.getByRole("alert")).toContainText("e2e: ここで止める");
   expect(clones()).toEqual([expect.objectContaining({ parent: "/home/me/work/site" })]);
 });
@@ -262,9 +300,9 @@ test("ほかのリポジトリに絞り込んでいても、clone したリポ�
   await expect(bar.getByText("worktree · app")).toBeVisible();
 
   const dialog = await openClone(page);
-  await fill(dialog, { repo: "owner/lib", folder: "/work" });
-  await press(dialog);
-  await expect(dialog).toBeHidden();
+  await clone(dialog, { repo: "owner/lib", folder: "/work" });
+  await expect(status(dialog)).toHaveText("終わりました");
+  await close(dialog);
   await expect(bar.getByRole("button", { name: /^trunk/ })).toBeVisible();
   await expect(bar.getByRole("button", { name: /^main/ })).toBeVisible();
 });
