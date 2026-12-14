@@ -74,7 +74,7 @@ test("the main screen that throws while drawing says so in its place, the sideba
   expect(within(alert).getByText("ホームを描けません")).toBeTruthy();
   expect(screen.getAllByText("fix").length).toBeGreaterThan(0);
 
-  await user.click(screen.getAllByText("設定")[0]!);
+  await user.click(screen.getAllByText("プラグイン")[0]!);
   expect(screen.queryByText("この画面を表示できません")).toBeNull();
 
   await user.click(screen.getAllByText("ホーム")[0]!);

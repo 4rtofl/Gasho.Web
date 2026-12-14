@@ -1,4 +1,4 @@
-// A gasho-ui block of an agent's reply as a figure (the Beta feature reply-visuals, 4rtofl/Gasho.Epic#647): its title
+// A gasho-ui block of an agent's reply as a figure (4rtofl/Gasho.Epic#647): its title
 // and caption, the part it names (EasyUI's, loaded when a figure first uses it), where its numbers come from, and
 // 「表で見る」 and 「JSON をコピー」 under it. A block still being written shows as one being made; one that cannot be read
 // says why, with a table of what of it can be read, and the rest of the reply is drawn as ever. A part that throws while

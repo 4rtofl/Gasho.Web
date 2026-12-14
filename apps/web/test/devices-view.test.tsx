@@ -1,4 +1,5 @@
-// The devices screen (DevicesView): the working servers and browsers paired with the Gasho server.
+// The devices screen (DevicesView): the working servers and browsers paired with the Gasho server, as GET /api/devices
+// lists them, renamed and revoked from their cards' 「…」.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DeviceInfo } from "@gasho/protocol";
@@ -7,14 +8,22 @@ import { getAppState } from "@/lib/store";
 import { DevicesView } from "@/views/devices";
 import { connectHub, machine } from "./hub";
 
+const browsers = () => screen.getByRole("list", { name: "ブラウザ" });
+/** The items of the 「…」 of a working server's card or of a browser's row, opened. */
+async function menuOf(user: ReturnType<typeof userEvent.setup>, part: HTMLElement) {
+  await user.click(within(part).getByRole("button", { name: "その他の操作" }));
+  return within(await screen.findByRole("menu"));
+}
+
 test("opened while the Gasho server cannot be reached, the devices are read once the page connects to it again", async () => {
   const hub = await connectHub({ machines: [machine("m1", [])] });
   hub.drop();
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
   render(<DevicesView />);
-  expect(await screen.findByText("Gasho サーバーにつながりません。")).toBeTruthy();
-  vi.stubGlobal("fetch", async () => Response.json([{ id: "m1", kind: "machine", name: "macbook", createdAt: 0 }]));
+  expect(screen.getAllByText("Gasho サーバーにつながると出します。")).toHaveLength(2);
+  vi.stubGlobal("fetch", async () => Response.json([{ id: "b1", kind: "browser", name: "macbook", createdAt: 0 }]));
   await hub.reopen();
+  await hub.say({ type: "snapshot", machines: [machine("m1", [])], notifications: [], events: [] });
   expect(await screen.findByText("macbook")).toBeTruthy();
   expect(screen.queryByText("Gasho サーバーにつながりません。")).toBeNull();
 });
@@ -28,14 +37,14 @@ test("an answer cut off before its end is a failure: the screen says so and stay
   expect(screen.getByRole("heading", { name: "端末" })).toBeTruthy();
 });
 
-test("until the devices are read, the list says it is reading them; once reading them failed, it does not say there are none", async () => {
+test("until the devices are read, the list says it is reading them; once reading them failed, it does not list them", async () => {
   await connectHub({ machines: [machine("m1", [])] });
   let answer!: (r: Response) => void;
   vi.stubGlobal("fetch", () => new Promise<Response>((r) => (answer = r)));
   const { unmount } = render(<DevicesView />);
   expect(screen.getByText("読み込み中…")).toBeTruthy();
-  expect(screen.queryByText("登録済みの端末はありません。")).toBeNull();
-  answer(Response.json([{ id: "m1", kind: "machine", name: "macbook", createdAt: 0 }]));
+  expect(screen.queryByRole("list", { name: "ブラウザ" })).toBeNull();
+  answer(Response.json([{ id: "b1", kind: "browser", name: "macbook", createdAt: 0 }]));
   expect(await screen.findByText("macbook")).toBeTruthy();
   expect(screen.queryByText("読み込み中…")).toBeNull();
   unmount();
@@ -43,7 +52,7 @@ test("until the devices are read, the list says it is reading them; once reading
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
   render(<DevicesView />);
   expect(await screen.findByText("Gasho サーバーにつながりません。")).toBeTruthy();
-  expect(screen.queryByText("登録済みの端末はありません。")).toBeNull();
+  expect(screen.queryByRole("list", { name: "ブラウザ" })).toBeNull();
   expect(screen.queryByText("読み込み中…")).toBeNull();
 });
 
@@ -68,7 +77,7 @@ test("「名前を変更」は今の名前を選んだダイアログを開き�
   const user = userEvent.setup();
   await connectHub({ machines: [machine("m1", [])] });
   let failed = false;
-  const server = devicesServer([{ id: "m1", kind: "machine", name: "macbook", createdAt: 0 }], () => {
+  const server = devicesServer([{ id: "b1", kind: "browser", name: "macbook", createdAt: 0 }], () => {
     if (!failed) {
       failed = true;
       return Response.json({ error: "no such device" }, { status: 404 });
@@ -79,13 +88,16 @@ test("「名前を変更」は今の名前を選んだダイアログを開き�
   vi.stubGlobal("fetch", server.fetch);
   render(<DevicesView />);
 
+  const row = () => within(browsers()).getByRole("listitem", { name: /mac/ });
   // Esc closes it without asking the Gasho server.
-  await user.click(await screen.findByRole("button", { name: "名前を変更" }));
+  await within(await screen.findByRole("list", { name: "ブラウザ" })).findByText("macbook");
+  await user.click((await menuOf(user, row())).getByRole("menuitem", { name: "名前を変更" }));
+  await waitFor(() => expect(screen.getByRole("dialog", { name: "名前を変更" })).toBeTruthy());
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(server.sent).toEqual([]);
 
-  await user.click(screen.getByRole("button", { name: "名前を変更" }));
+  await user.click((await menuOf(user, row())).getByRole("menuitem", { name: "名前を変更" }));
   const dialog = screen.getByRole("dialog");
   const field = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "名前" });
   await waitFor(() => expect(document.activeElement).toBe(field));
@@ -99,7 +111,7 @@ test("「名前を変更」は今の名前を選んだダイアログを開き�
   await user.clear(field);
   await user.type(field, "  mac-mini  {Enter}");
   expect((await within(dialog).findByRole("alert")).textContent).toBe("エラー（404）：no such device");
-  expect(server.sent).toEqual([{ method: "PATCH", path: "/api/devices/m1", body: { name: "mac-mini" } }]);
+  expect(server.sent).toEqual([{ method: "PATCH", path: "/api/devices/b1", body: { name: "mac-mini" } }]);
   expect(screen.getByRole("dialog")).toBe(dialog);
 
   await user.keyboard("{Enter}");
@@ -110,7 +122,7 @@ test("「名前を変更」は今の名前を選んだダイアログを開き�
 
 test("「取り消す」は端末の名前と注意の文のダイアログで確かめてから取り消し、このブラウザを取り消すときはそう分かる文を出す", async () => {
   const user = userEvent.setup();
-  await connectHub({ machines: [machine("m1", [])] });
+  await connectHub({ machines: [machine("m1", [], { name: "macbook" })] });
   const server = devicesServer(
     [
       { id: "b1", kind: "browser", name: "iPhone", createdAt: 0, current: true },
@@ -123,11 +135,11 @@ test("「取り消す」は端末の名前と注意の文のダイアログで�
   );
   vi.stubGlobal("fetch", server.fetch);
   render(<DevicesView />);
-  await screen.findByText("macbook");
-  // Registered first first: this browser, then the working server.
-  const revokeOf = (i: number) => screen.getAllByRole("button", { name: "取り消す" })[i]!;
+  await screen.findByRole("list", { name: "ブラウザ" });
+  const revokeOf = async (part: HTMLElement) => user.click((await menuOf(user, part)).getByRole("menuitem", { name: "登録を取り消す" }));
+  const card = () => screen.getByRole("article", { name: "macbook" });
 
-  await user.click(revokeOf(1));
+  await revokeOf(card());
   let dialog = screen.getByRole("alertdialog");
   expect(within(dialog).getByRole("heading").textContent).toBe("working server「macbook」の登録を取り消しますか？");
   expect(within(dialog).getByText("取り消すと、もう一度登録するまで使えません。")).toBeTruthy();
@@ -135,13 +147,12 @@ test("「取り消す」は端末の名前と注意の文のダイアログで�
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(server.sent).toEqual([]);
 
-  await user.click(revokeOf(1));
+  await revokeOf(card());
   await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "登録を取り消す" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(server.sent).toEqual([{ method: "DELETE", path: "/api/devices/m1", body: {} }]);
-  expect(screen.queryByText("macbook")).toBeNull();
 
-  await user.click(revokeOf(0));
+  await revokeOf(within(browsers()).getByRole("listitem", { name: "iPhone" }));
   dialog = screen.getByRole("alertdialog");
   expect(within(dialog).getByRole("heading").textContent).toBe("このブラウザの登録を取り消しますか？");
   expect(within(dialog).getByText(/^いま開いているこのブラウザ（「iPhone」）です。/)).toBeTruthy();

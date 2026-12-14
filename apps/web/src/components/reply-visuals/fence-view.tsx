@@ -1,6 +1,6 @@
 // A fenced code block of Markdown, as both of the conversation's ways of drawing Claude's text draw it (MarkdownText in
 // components/markdown.tsx, MarkdownBlocks in components/ui/ai-response.tsx): a gasho-ui block of an agent's reply is
-// a figure while reply-visuals is on (VisualEnv); any other block is code, as before.
+// a figure (VisualEnv); any other block is code.
 import { CodeBlock } from "@/components/ui/ai-response";
 import { VISUAL_LANG } from "@/lib/reply-visuals/spec.ts";
 import { useVisualEnv } from "./env";

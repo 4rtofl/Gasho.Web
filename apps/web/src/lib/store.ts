@@ -32,7 +32,7 @@ import type {
   UsageAgent,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
-import { BETA_FEATURES, betaEnabled, SESSION_PAGING } from "./beta";
+import { BETA_FEATURES, betaEnabled } from "./beta";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageStaging, pageWebVersion } from "./hub-url.ts";
@@ -56,7 +56,7 @@ export interface TranscriptState {
   loading: boolean;
   error?: string;
   /**
-   * All the turns of the conversation, oldest first (the Beta feature session-paging): from the latest page read with
+   * All the turns of the conversation, oldest first (the pages, 4rtofl/Gasho.Epic#312): from the latest page read with
    * them, and each one told since (transcript.turn).
    */
   turns?: TranscriptTurn[];
@@ -107,7 +107,7 @@ export interface State {
   usage: Record<string, MachineUsage>;
   /**
    * …and of the accounts it named (machine.usage's agent and account), by usageKey: told once this page has asked for one
-   * (the Beta feature account-usage).
+   * (4rtofl/Gasho.Epic#500).
    */
   accountUsage: Record<string, MachineUsage>;
   /** The last year's tokens per day, by machine id: absent until the home screen has asked for them. */
@@ -1056,8 +1056,8 @@ export async function saveFile(
 function requestPage(machine: string, sessionId: string, before: number | undefined, limit = PAGE_SIZE): void {
   const key = transcriptKey(machine, sessionId);
   const cur = state.transcripts[key];
-  // The pages of session-paging list all the turns: the latest page brings them (older pages have them already).
-  const turns = before === undefined && betaEnabled(state.beta, SESSION_PAGING);
+  // The pages list all the turns: the latest page brings them (older pages have them already).
+  const turns = before === undefined;
   setTranscript(key, {
     entries: cur?.entries ?? [],
     start: cur?.start ?? 0,
@@ -1124,7 +1124,7 @@ export function showTranscript(machine: string, sessionId: string): () => void {
 /** Loads the latest page, or the page before what is loaded when `older` is true. */
 /**
  * `older`: reads the page before what is loaded. `from`: with it, reads back to this entry at once (as far as the Gasho
- * server reads at a time): a page of session-paging far back.
+ * server reads at a time): a page of the conversation far back.
  */
 export function loadTranscript(machine: string, sessionId: string, older = false, from?: number): void {
   const cur = state.transcripts[transcriptKey(machine, sessionId)];

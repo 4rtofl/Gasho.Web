@@ -71,7 +71,7 @@ test("a plugin shows a chat's conversation and sends to it with the SDK's Transc
   const hub = await connectHub({ machines: [machine("m1", [chat], { profiles: ["chat"] })], plugins: [info()] });
   render(<PluginPageView plugin="notes" page="chat" params={{ session: "c1" }} />);
   // The conversation is asked for, and what the session adds is sent to this page.
-  await waitFor(() => expect(hub.sent).toContainEqual({ type: "transcript.get", machine: "m1", sessionId: "c1", before: undefined, limit: expect.any(Number) }));
+  await waitFor(() => expect(hub.sent).toContainEqual({ type: "transcript.get", machine: "m1", sessionId: "c1", before: undefined, limit: expect.any(Number), turns: true }));
   expect(hub.sent).toContainEqual({ type: "transcript.watch", sessions: [{ machine: "m1", sessionId: "c1" }] });
   await hub.say({ type: "transcript.page", machine: "m1", sessionId: "c1", entries: [said("u1", "user", "こんにちは"), said("u2", "assistant", "**どうぞ**")], start: 0, total: 2 });
   expect(await screen.findByText("どうぞ")).toBeTruthy();

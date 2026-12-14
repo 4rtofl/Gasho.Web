@@ -1,7 +1,7 @@
-// The 「自動処理」 screen (4rtofl/Gasho.Epic#251), opened from the sidebar while the Beta feature github-automations is
-// enabled: the automations of each working server (made in a conversation with `gasho-daemon automation`), a switch to
-// pause or resume each, and what they started or let pass. gasho-daemon keeps them and runs them (docs/automations.md of
-// 4rtofl/Gasho.Hub); this screen only shows them and pauses them.
+// The 「自動処理」 screen (4rtofl/Gasho.Epic#251), opened from the sidebar: the automations of each working server (made
+// in a conversation with `gasho-daemon automation`), a switch to pause or resume each, and what they started or let pass.
+// gasho-daemon keeps them and runs them (docs/automations.md of 4rtofl/Gasho.Hub); this screen only shows them and
+// pauses them.
 import { Bot, Globe } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Automation, AutomationRun, MachineInfo } from "@gasho/protocol";
@@ -9,7 +9,6 @@ import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { conditionTexts, eventText, folderText, skipText, triggerText } from "@/lib/automations";
-import { betaEnabled, GITHUB_AUTOMATIONS, REVIEW_REQUEST_AUTOMATIONS } from "@/lib/beta";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
 import { sendCommand, useAppSelector } from "@/lib/store";
@@ -24,9 +23,7 @@ const RUNS = 100;
 const withAutomations = (machines: MachineInfo[]) => machines.filter((m): m is MachineInfo & { automations: Automation[] } => m.automations !== undefined);
 
 export function AutomationsView() {
-  const { enabled, requests, synced, all } = useAppSelector((s) => ({
-    enabled: betaEnabled(s.beta, GITHUB_AUTOMATIONS),
-    requests: betaEnabled(s.beta, REVIEW_REQUEST_AUTOMATIONS),
+  const { synced, all } = useAppSelector((s) => ({
     synced: s.synced,
     all: s.machines,
   }));
@@ -37,8 +34,6 @@ export function AutomationsView() {
       <h1 className="text-xl font-semibold tracking-tight">自動処理</h1>
       {!synced ? (
         <p className={NOTE}>読み込み中…</p>
-      ) : !enabled ? (
-        <p className={NOTE}>Beta 機能「GitHub の出来事で起動する自動処理」が有効なときに使えます。</p>
       ) : (
         <>
           <section aria-labelledby="automations-list" className="space-y-3">
@@ -49,7 +44,7 @@ export function AutomationsView() {
               <p className={NOTE}>自動処理はありません。セッションで「PR にレビューが付いたら /auto-review-triage を流して」のように頼むと作られます。</p>
             ) : (
               <ul className="space-y-3">
-                {machines.flatMap((m) => m.automations.map((a) => <AutomationCard key={`${m.id}/${a.id}`} machine={m} automation={a} showServer={many} requests={requests} />))}
+                {machines.flatMap((m) => m.automations.map((a) => <AutomationCard key={`${m.id}/${a.id}`} machine={m} automation={a} showServer={many} />))}
               </ul>
             )}
           </section>
@@ -60,8 +55,7 @@ export function AutomationsView() {
   );
 }
 
-/** `requests`: whether the Beta feature review-request-automations is enabled, without which one of a review requested starts nothing. */
-function AutomationCard({ machine: m, automation: a, showServer, requests }: { machine: MachineInfo; automation: Automation; showServer: boolean; requests: boolean }) {
+function AutomationCard({ machine: m, automation: a, showServer }: { machine: MachineInfo; automation: Automation; showServer: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const set = async (enabled: boolean) => {
@@ -116,9 +110,6 @@ function AutomationCard({ machine: m, automation: a, showServer, requests }: { m
         <dt className="text-muted-foreground">最後に動いた</dt>
         <dd>{a.lastRunAt ? relativeTime(a.lastRunAt) : "まだありません"}</dd>
       </dl>
-      {a.trigger.type === "reviewRequest" && !requests && (
-        <p className="text-xs text-amber-400">Beta 機能「レビューの依頼で起動する自動処理」が有効でないので、起動しません。</p>
-      )}
       {a.error && <p className="text-xs text-amber-400">{a.error}</p>}
       {error && <p className="text-xs text-red-400">{error}</p>}
     </li>

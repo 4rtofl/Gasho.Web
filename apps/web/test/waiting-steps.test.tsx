@@ -1,8 +1,8 @@
-// The steps beside a reply's card while the agent waits to go on (the Beta feature work-steps, 4rtofl/Gasho.Epic#734):
+// The steps beside a reply's card while the agent waits to go on (4rtofl/Gasho.Epic#734):
 // the card shows in place of the activity, says 「作業中 · HH:MM から」, and has the steps it wrote with set_steps beside
 // it (done, now with what it waits for and what it does then, to come), at its right or as a line over it that opens
-// the list; the steps carried from the turn before; and the turn as before while it works, with every step done, with
-// no steps and with the feature off. The pages' card (PageReplyCard) does the same.
+// the list; the steps carried from the turn before; and the turn as before while it works, with every step done and with
+// no steps. The pages' card (PageReplyCard) does the same.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
@@ -32,7 +32,7 @@ const call = (block: TranscriptBlock) => entry("assistant", [block]);
 const result = (toolUseId: string, content = "ok", isError = false) => entry("user", [{ type: "tool_result", toolUseId, content, isError }]);
 const wait = (id: string) => [call(bash(id, "gasho-daemon session wait --for 'sub PR のマージ' --then '報告する'")), result(id)];
 const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, start: 0, total: entries.length, loading: false });
-const on: ReplyCards = { model: "Opus 5.5", speaker: "Claude", activity: true, steps: true };
+const on: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 // 18:44 in the zone the test runs in.
 const at = new Date(2026, 11, 14, 18, 44).getTime();
 const awaiting = { for: "sub PR のマージ", then: "報告する", at };
@@ -109,7 +109,7 @@ test("a turn after a wait that waits again shows the steps carried from the turn
   expect(aside()!.querySelector('[aria-current="step"]')!.textContent).toContain("sub PR と必須のチェック");
 });
 
-test("while the agent works, with every step done, without steps and with the feature off, the turn shows as before", () => {
+test("while the agent works, with every step done and without steps, the turn shows as before", () => {
   // At its work: the activity with the steps, no card.
   const { rerender } = render(view(turn.slice(0, 5), on, live(), true));
   expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
@@ -127,12 +127,6 @@ test("while the agent works, with every step done, without steps and with the fe
   rerender(view(plain));
   expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
   expect(aside()).toBeNull();
-
-  // The feature off: the activity while it waits, no steps.
-  rerender(view(turn, { ...on, steps: false }));
-  expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
-  expect(aside()).toBeNull();
-  expect(line()).toBeNull();
 
   // Not waiting: the card, 「完了」, with no steps beside it.
   rerender(view(turn, on, live()));

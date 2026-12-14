@@ -1,9 +1,8 @@
-// The plugins screen (views/plugins.tsx): what is installed and what GashoPlugins offers, as a list or a grid of cards.
+// The plugins screen (views/plugins.tsx): what is installed and what GashoPlugins offers, as a grid of cards.
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import type { BetaInfo, CatalogPlugin, PluginCatalog, PluginInfo, PluginManifest } from "@gasho/protocol";
-import { PLUGINS_CARD_GRID } from "@/lib/beta";
+import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginManifest } from "@gasho/protocol";
 import { DESKTOP } from "@/lib/media";
 import { monogram } from "@/lib/plugins-grid";
 import { PluginsView } from "@/views/plugins";
@@ -22,7 +21,8 @@ test("the catalog cannot be read again while the page is not connected to the Ga
 
 test("before the Gasho server's first snapshot, the screen says it is loading the plugins, as a plugin's part does", async () => {
   render(<PluginsView />);
-  const installed = screen.getByRole("region", { name: "入れたもの" });
+  await userEvent.setup().click(screen.getByRole("tab", { name: /入れているもの/ }));
+  const installed = screen.getByRole("tabpanel");
   expect(installed.textContent).toContain("読み込み中…");
   expect(installed.textContent).not.toContain("まだプラグインは入っていません。");
   await connectHub();
@@ -40,35 +40,16 @@ test("the card of a plugin Gasho took in asks for it to be removed", async () =>
   });
   await connectHub({ plugins: [plugin("better-worktree-list", "Better WorktreeList"), plugin("notes", "メモ"), plugin("pondering", "Pondering")] });
   render(<PluginsView />);
-  const cards = screen.getByRole("region", { name: "入れたもの" }).querySelectorAll("li");
-  const noted = (name: string) => [...cards].find((c) => c.textContent?.includes(name))?.textContent?.includes("Gasho の本体に取り込みました。外してください。");
-  expect(cards).toHaveLength(3);
+  await userEvent.setup().click(screen.getByRole("tab", { name: /入れているもの/ }));
+  const card = (name: string) => screen.getByRole("button", { name: `${name} の詳細を開く` }).closest("li") as HTMLElement;
+  const noted = (name: string) => card(name).textContent?.includes("Gasho の本体に取り込みました。外してください。");
   expect(noted("Better WorktreeList")).toBe(true);
   expect(noted("Pondering")).toBe(true);
   expect(noted("メモ")).toBe(false);
 });
 
-// The grid of cards (the Beta feature plugins-card-grid, 4rtofl/Gasho.Epic#331, views/plugins-grid.tsx).
+// The grid of cards (4rtofl/Gasho.Epic#331, views/plugins-grid.tsx).
 describe("the grid of cards", () => {
-  const grid: BetaInfo = {
-    channel: "beta",
-    features: [
-      {
-        id: PLUGINS_CARD_GRID,
-        name: "カードの格子",
-        description: "",
-        epic: "4rtofl/Gasho.Epic#331",
-        status: "trial",
-        default: true,
-        requires: { web: "1.52.0" },
-        on: true,
-        chosen: false,
-        enabled: true,
-        missing: [],
-      },
-    ],
-    concluded: [],
-  };
   const installed = (id: string, name: string, manifest: Partial<PluginManifest> = {}, info: Partial<PluginInfo> = {}): PluginInfo => ({
     id,
     manifest: { id, name, version: "1.0.0", api: "1.8", ...manifest },
@@ -111,7 +92,7 @@ describe("the grid of cards", () => {
     ],
   };
   const open = async () => {
-    const hub = await connectHub({ plugins, beta: grid, machines: [machine("m1", [], { name: "mac" })] });
+    const hub = await connectHub({ plugins, machines: [machine("m1", [], { name: "mac" })] });
     render(<PluginsView />);
     await hub.say({ type: "plugin.catalog", catalog });
     return hub;
@@ -223,7 +204,6 @@ describe("the grid of cards", () => {
         installed("gone", "Gone"),
         installed("agent", "Agent", { daemon: { js: "daemon.js" } }, { daemon: { m1: { state: "old" } } }),
       ],
-      beta: grid,
       machines: [machine("m1")],
     });
     render(<PluginsView />);

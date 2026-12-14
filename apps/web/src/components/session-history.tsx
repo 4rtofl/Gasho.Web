@@ -1,7 +1,7 @@
 // The button before the session tabs: the worktree's past conversations, those Claude Code and Codex keep for its folder
 // that no session has open now, the latest first, each with its agent's mark as the tabs have it. Picking one opens it
-// again as a session started from Gasho: with the account it ran with, or one picked above the list (the Beta features
-// session-accounts and codex-account-servers).
+// again as a session started from Gasho: with the account it ran with, or one picked above the list
+// (4rtofl/Gasho.Epic#498, #499).
 import { History, LoaderCircle } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { accountChoiceName, pickableAccounts } from "@/lib/accounts";
 import { AGENT_NAME, sessionAgent, showsAgents } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
-import { resumeSession, useAccountPicking } from "@/lib/session-launch";
+import { resumeSession } from "@/lib/session-launch";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,6 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
   // Opened, with something to tell before going to it.
   const [notice, setNotice] = useState<{ sessionId: string; text: string }>();
   // The account picked for each agent's conversations; none: the one it ran with (gasho-daemon knows it, or the default).
-  const picking = useAccountPicking();
   const [accounts, setAccounts] = useState<Partial<Record<AgentKind, string>>>({});
   // An answer that comes once these tabs are gone (another session picked meanwhile) opens nothing.
   const shown = useRef(true);
@@ -56,7 +55,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
     setError(undefined);
     const agent = sessionAgent(c);
     const picked = accounts[agent];
-    const r = await resumeSession(machine.id, c.sessionId, pickableAccounts(machine, agent, picking).some((a) => a.id === picked) ? picked : undefined);
+    const r = await resumeSession(machine.id, c.sessionId, pickableAccounts(machine, agent).some((a) => a.id === picked) ? picked : undefined);
     if (!shown.current) return;
     setResuming(undefined);
     if (!r.ok || !r.sessionId) return setError(r.error ?? "会話を開き直せませんでした。");
@@ -77,7 +76,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
 
   // The agents of the conversations listed whose account can be picked, each with its accounts.
   const pickers = [...new Set((list ?? []).map(sessionAgent))].flatMap((agent) => {
-    const choices = pickableAccounts(machine, agent, picking);
+    const choices = pickableAccounts(machine, agent);
     return choices.length > 0 ? [{ agent, choices }] : [];
   });
 

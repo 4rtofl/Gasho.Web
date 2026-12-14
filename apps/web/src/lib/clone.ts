@@ -1,6 +1,6 @@
 // Cloning a GitHub repository onto a working server (repo.clone) and registering it (repo.register), so that the
-// sidebar lists it without a session having started there: what the clone dialogs (clone-repo-dialog.tsx and, for the
-// Beta feature clone-palette, clone-palette.tsx) send, and how it ended.
+// sidebar lists it without a session having started there: what the clone dialog (clone-palette.tsx) sends,
+// and how it ended.
 import type { CommandResult, MachineInfo } from "@gasho/protocol";
 import { CLONE_WAIT_MS } from "@/lib/folders";
 import { daemonAtLeast } from "@/lib/sessions";
@@ -23,7 +23,7 @@ export interface Unfinished {
   hint: string;
 }
 
-export const REGISTER_HINT = "絞り込みのメニューの「リポジトリを登録・解除…」から、このフォルダーを登録できます。";
+const REGISTER_HINT = "絞り込みのメニューの「リポジトリを登録・解除…」から、このフォルダーを登録できます。";
 
 /** How a clone ended. */
 export type CloneEnd =

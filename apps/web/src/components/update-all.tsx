@@ -1,4 +1,4 @@
-// 「すべて更新」, as the 端末 screen (its gasho-daemons, DaemonUpdates) and the plugins screen (its plugins, PluginsView)
+// 「すべて更新」, as the 端末 screen (its gasho-daemons, views/devices-cards.tsx) and the plugins screen (its plugins, PluginsView)
 // both have it: the button, with how many can be updated or which one is being updated; the dialog that asks first,
 // with what will be updated; and the runner that updates them one after another, going on past one that fails.
 import { ArrowUpCircle, LoaderCircle } from "lucide-react";

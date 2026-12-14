@@ -1,5 +1,4 @@
-// What both forms of the plugins screen use: the list (views/plugins.tsx) and the grid of cards (the Beta feature
-// plugins-card-grid, views/plugins-grid.tsx).
+// What the plugins screen (the grid of cards, views/plugins-grid.tsx) uses.
 import type { CatalogPlugin, PluginCatalog, PluginDaemonState, PluginInfo, PluginPermission } from "@gasho/protocol";
 import { ConfirmUpdateAll, useUpdateAll } from "@/components/update-all";
 import { ABSORBED_NOTE, isAbsorbed } from "@/lib/absorbed-plugins";
@@ -21,7 +20,7 @@ export const STATE: Record<PluginDaemonState, { label: string; className: string
 /** Adding or updating fetches the plugin's file first (the Gasho server gives up after 2 minutes). */
 export const INSTALL_WAIT_MS = 150_000;
 
-export const permissionsText = (permissions: readonly PluginPermission[] | undefined) =>
+const permissionsText = (permissions: readonly PluginPermission[] | undefined) =>
   permissions && permissions.length > 0 ? `権限：${permissions.map((p) => PERMISSION_NAMES[p] ?? p).join("、")}` : undefined;
 
 export const needsApi = (api: string) => `この Gasho では使えません（プラグインの API ${api} が要ります）。`;

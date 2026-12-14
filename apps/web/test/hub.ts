@@ -83,12 +83,16 @@ export interface Hub {
   reopen(): Promise<ClientToHub[]>;
 }
 
+/** The stand-in's HTTP: GET /api/devices lists none, and the rest is answered as GET /api/me. */
+const standIn: typeof globalThis.fetch = async (input) =>
+  new URL(String(input), location.href).pathname === "/api/devices" ? Response.json([]) : Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 });
+
 /**
  * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given).
- * `fetch` answers the page's HTTP requests in place of the stand-in's (which answers every one as GET /api/me).
+ * `fetch` answers the page's HTTP requests in place of the stand-in's (standIn).
  */
 export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
-  vi.stubGlobal("fetch", fetch ?? (async () => Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 })));
+  vi.stubGlobal("fetch", fetch ?? standIn);
   vi.stubGlobal("WebSocket", FakeSocket);
   await act(() => start());
   const socket = sockets.at(-1);
@@ -139,7 +143,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {},
 
 /**
  * The page's fetch (connectHub's `fetch`), with gasho-web answering /web/update with `web()` (a status and a body) and
- * recording the versions posted to it; anything else is answered as GET /api/me.
+ * recording the versions posted to it; anything else is answered as the stand-in does.
  */
 export function pageFetch(web: () => { status: number; body: unknown }, posted: unknown[]): typeof globalThis.fetch {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -151,7 +155,7 @@ export function pageFetch(web: () => { status: number; body: unknown }, posted: 
       const { status, body } = web();
       return Response.json(body, { status });
     }
-    return Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 });
+    return standIn(input, init);
   };
 }
 

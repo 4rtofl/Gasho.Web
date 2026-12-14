@@ -6,7 +6,6 @@ import { EditorView } from "@codemirror/view";
 import type { AgentDefault, AgentInfo, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import { AgentMark } from "@/components/agent-mark";
-import { DaemonUpdates } from "@/components/daemon-updates";
 import { LaunchMenu } from "@/components/launch-menu";
 import { PermissionRequests } from "@/components/permission-card";
 import {
@@ -21,11 +20,11 @@ import {
   ownModelSwitch,
   showsAgents,
 } from "@/lib/agents";
-import { setSettingsSectionOpen } from "@/lib/settings-sections";
 import { LaunchDialog } from "@/views/launch";
 import { SessionView } from "@/views/session";
-import { AgentDefaultsSection, DefaultAgentSection } from "@/views/settings";
+import { DevicesView } from "@/views/devices";
 import { connectHub, machine, session } from "./hub";
+import { renderCategory } from "./settings-category";
 
 const agy = (extra: Partial<AgentInfo> = {}): AgentInfo => ({
   status: "available",
@@ -130,22 +129,23 @@ test("before logging in, the form cannot pick Antigravity, and says how to log i
 });
 
 test("Antigravity can be the default agent, beside Claude Code and Codex", async () => {
-  const hub = await connectHub({ machines: [withAgy(agy(), { agents: { codex, antigravity: agy() } })], server: server("claude") });
+  const defaults = { ...server("claude"), agentDefaults: {} };
+  const hub = await connectHub({ machines: [withAgy(agy(), { agents: { codex, antigravity: agy() } })], server: defaults });
   const user = userEvent.setup();
-  const { unmount } = render(<DefaultAgentSection />);
-  await user.click(screen.getByRole("button", { name: "既定のエージェント" }));
-  expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code", "Codex", "Antigravity"]);
-  expect(screen.getByText(/選んだエージェントを使えない working server では、Claude Code を起動します。/)).toBeTruthy();
-  await user.click(screen.getByRole("radio", { name: "Antigravity" }));
+  const { unmount } = renderCategory("antigravity");
+  const on = () => screen.getByRole("switch", { name: "既定のエージェントにする" });
+  expect(screen.getByText(/Antigravity を使えない working server では、Claude Code を起動します。/)).toBeTruthy();
+  await user.click(on());
   expect(hub.sent.at(-1)).toMatchObject({ type: "defaultAgent.set", agent: "antigravity" });
   unmount();
 
   // Where only Antigravity is offered besides Claude Code, Codex is not.
-  await connectHub({ machines: [withAgy()], server: server("claude") });
-  render(<DefaultAgentSection />);
-  // The section stays open, as it was left.
-  expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code", "Antigravity"]);
-  expect(screen.getByText(/Antigravity を使えない working server では、Claude Code を起動します。/)).toBeTruthy();
+  await connectHub({ machines: [withAgy()], server: defaults });
+  const codexView = renderCategory("codex");
+  expect(screen.queryByRole("radiogroup", { name: "Codex の既定のモデル" })).toBeNull();
+  codexView.unmount();
+  renderCategory("antigravity");
+  expect(on()).toBeTruthy();
 });
 
 test("the mark of Antigravity is a stand-in of its initial, named for screen readers", () => {
@@ -279,42 +279,41 @@ const agyServer = (antigravity?: AgentDefault): ServerInfo => ({ ...server("clau
 
 test("Antigravity's default model and effort level are picked from its lists and saved; a model switched to keeps the effort level", async () => {
   const hub = await connectHub({ machines: [agySession("gemini-4-neon", "high")], server: agyServer() });
-  setSettingsSectionOpen("antigravity-defaults", true);
-  render(<AgentDefaultsSection agent="antigravity" />);
+  renderCategory("antigravity");
   const user = userEvent.setup();
-  expect(screen.getByRole("button", { name: /Antigravity の既定のモデルと Effort/ })).toBeTruthy();
-  const box = screen.getByRole<HTMLSelectElement>("combobox", { name: "Antigravity の既定のモデル" });
-  expect([...box.options].map((o) => o.textContent)).toEqual([
-    "Antigravity の既定（working server の Antigravity の設定のまま）",
+  const models = () => within(screen.getByRole("radiogroup", { name: "Antigravity の既定のモデル" }));
+  const efforts = () => within(screen.getByRole("radiogroup", { name: "Antigravity の既定の Effort" }));
+  expect(models().getAllByRole("radio").map((r) => r.textContent)).toEqual([
+    "既定working server の Antigravity の設定のまま",
     "Gemini 4 Neon",
     "Claude Sonnet 5.5",
     "Gemini Pro Orchestrator",
   ]);
   // Antigravity's own model may be any: the levels of every model listed.
-  expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([...["Low", "Medium", "High", "xHigh"].map((n) => expect.stringContaining(n)), "Antigravity の既定"]);
+  expect(efforts().getAllByRole("radio").map((r) => r.textContent)).toEqual(["既定", ...["Low", "Medium", "High", "xHigh"].map((n) => expect.stringContaining(n))]);
 
-  await user.selectOptions(box, "gemini-4-neon");
+  await user.click(models().getByRole("radio", { name: "Gemini 4 Neon" }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "agentDefault.set", agent: "antigravity", field: "model", value: "gemini-4-neon" });
   await hub.answer({ ok: true });
   await hub.say({ type: "server", server: agyServer({ model: "gemini-4-neon" }) });
-  await user.click(screen.getByRole("radio", { name: /xHigh/ }));
+  await user.click(efforts().getByRole("radio", { name: /xHigh/ }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "agentDefault.set", agent: "antigravity", field: "effort", value: "xhigh" });
   await hub.answer({ ok: true });
   await hub.say({ type: "server", server: agyServer({ model: "gemini-4-neon", effort: "xhigh" }) });
 
   // Claude Sonnet has no xhigh: the saved level stays, as gasho-daemon moves it to a near one at each launch.
   const before = hub.sent.length;
-  await user.selectOptions(box, "claude-sonnet-5-5");
+  await user.click(models().getByRole("radio", { name: "Claude Sonnet 5.5" }));
   expect(hub.sent.at(-1)).toMatchObject({ type: "agentDefault.set", agent: "antigravity", field: "model", value: "claude-sonnet-5-5" });
   await hub.answer({ ok: true });
   expect(hub.sent.slice(before).filter((c) => (c as { field?: string }).field === "effort")).toEqual([]);
   await hub.say({ type: "server", server: agyServer({ model: "claude-sonnet-5-5", effort: "xhigh" }) });
-  expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([...["Low", "Medium", "High", "xHigh"].map((n) => expect.stringContaining(n)), "Antigravity の既定"]);
+  expect(efforts().getAllByRole("radio").map((r) => r.textContent)).toEqual(["既定", ...["Low", "Medium", "High", "xHigh"].map((n) => expect.stringContaining(n))]);
   expect(screen.getByText("既定の Effort「xhigh」は、Claude Sonnet 5.5 にはありません。起動では、Claude Sonnet 5.5 の近い Effort に寄せます。")).toBeTruthy();
 
   // An Orchestrator model has no effort level.
   await hub.say({ type: "server", server: agyServer({ model: "gemini-pro-orchestrator", effort: "xhigh" }) });
-  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Antigravity の既定の Effort" })).toBeNull();
   expect(screen.getByText("Gemini Pro Orchestrator には Effort がありません。既定の Effort「xhigh」は使わずに起動します。")).toBeTruthy();
   await hub.say({ type: "server", server: agyServer({ model: "gemini-pro-orchestrator" }) });
   expect(screen.getByText("Gemini Pro Orchestrator には Effort がありません。")).toBeTruthy();
@@ -327,18 +326,19 @@ test("Antigravity's default model and effort level are picked from its lists and
 
 test("Antigravity's defaults wait for its list of models, and are not offered where Antigravity is not", async () => {
   const hub = await connectHub({ machines: [agySession("gemini-4-neon", "high", { operations: ["effort", "files", "skills"] })], server: agyServer() });
-  setSettingsSectionOpen("antigravity-defaults", true);
-  let view = render(<AgentDefaultsSection agent="antigravity" />);
+  let view = renderCategory("antigravity");
   expect(screen.getByText("Antigravity のセッションを開くと、Antigravity のモデルの一覧から選べます。")).toBeTruthy();
-  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Antigravity の既定の Effort" })).toBeNull();
   // Codex's are not shown for it.
   view.unmount();
-  view = render(<AgentDefaultsSection agent="codex" />);
-  expect(screen.queryByRole("combobox", { name: "Codex の既定のモデル" })).toBeNull();
+  view = renderCategory("codex");
+  expect(screen.queryByRole("radiogroup", { name: "Codex の既定のモデル" })).toBeNull();
+  view.unmount();
   // Once Antigravity is not offered, nor are its defaults.
+  renderCategory("antigravity");
+  expect(screen.getByRole("radiogroup", { name: "Antigravity の既定のモデル" })).toBeTruthy();
   await hub.say({ type: "machine", machine: machine("m", []) });
-  view.rerender(<AgentDefaultsSection agent="antigravity" />);
-  expect(screen.queryByRole("combobox", { name: "Antigravity の既定のモデル" })).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Antigravity の既定のモデル" })).toBeNull();
 });
 
 test("Antigravity's question is said to be Antigravity's, and its permission asks only allow or deny", async () => {
@@ -367,7 +367,7 @@ test("Antigravity's question is said to be Antigravity's, and its permission ask
   expect(screen.getByRole("button", { name: "拒否" }).getAttribute("title")).toBe("Antigravity に拒否を伝えます。Antigravity は、拒否されたことを受けて応答します");
 });
 
-test("the row of a working server says whether Antigravity can be used, and how to log in", async () => {
+test("the card of a working server says whether Antigravity can be used, and how to log in", async () => {
   await connectHub({
     machines: [
       machine("ok", [], { name: "Ok", daemonVersion: "1.24.1", agents: { antigravity: agy() } }),
@@ -375,11 +375,11 @@ test("the row of a working server says whether Antigravity can be used, and how 
     ],
     server: server("claude"),
   });
-  render(<DaemonUpdates />);
-  const row = (name: string) => screen.getByText(name, { selector: "span" }).closest("li")!;
-  expect(within(row("Ok")).getByText("Antigravity 1.5.26").parentElement?.textContent).toBe("Antigravity 1.5.26：使えます");
-  expect(within(row("Login")).getByText("Antigravity 1.5.26").parentElement?.textContent).toBe("Antigravity 1.5.26：ログインしていません");
-  expect(within(row("Login")).getByText("agy acp --login")).toBeTruthy();
+  render(<DevicesView />);
+  // It can be: its version only.
+  expect(agentLine("Ok").textContent).toBe("Antigravity1.5.26");
+  expect(agentLine("Login").textContent).toContain("Antigravity1.5.26ログインしていません");
+  expect(within(agentLine("Login")).getByText("agy acp --login")).toBeTruthy();
 });
 
 test("a gasho-daemon that knows Antigravity has none because agy is not found, or because the Gasho server is older than 1.27.2", () => {
@@ -401,25 +401,29 @@ const absent = [
   machine("old", [], { name: "Old", daemonVersion: "1.23.1", agents: {} }),
   machine("ts", [], { name: "Ts", daemonVersion: "0.41.0" }),
 ];
-const row = (name: string) => screen.getByText(name, { selector: "span" }).closest("li")!;
+/** The line of Antigravity on a working server's card, if there is one. */
+const agentLines = (name: string) =>
+  within(screen.getByRole("article", { name }))
+    .queryAllByRole("listitem")
+    .filter((li) => li.textContent?.startsWith("Antigravity"));
+const agentLine = (name: string) => agentLines(name)[0]!;
 
 test("with a Gasho server that relays Antigravity, a gasho-daemon that found no agy says how to set it up; an older one says nothing of it", async () => {
   await connectHub({ machines: absent, server: server("claude") });
-  render(<DaemonUpdates />);
+  render(<DevicesView />);
   // In a line: why, and what to do.
-  expect(within(row("None")).getByText(/agy が見つかりません/).textContent).toBe("Antigravity：agy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）");
-  expect(within(row("None")).queryByText(/Gasho サーバー/)).toBeNull();
-  expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
-  expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
+  expect(agentLine("None").textContent).toBe("Antigravityagy が見つかりません（PATH に置くか、GASHO_AGY_BIN で指します）");
+  expect(agentLine("None").textContent).not.toContain("Gasho サーバー");
+  expect(agentLines("Old")).toEqual([]);
+  expect(agentLines("Ts")).toEqual([]);
 });
 
 test("with a Gasho server older than 1.27.2, it does not say agy is not found, but to update the Gasho server", async () => {
   await connectHub({ machines: absent, server: server("claude", "1.27.1") });
-  render(<DaemonUpdates />);
-  expect(within(row("None")).queryByText(/agy が見つかりません/)).toBeNull();
-  expect(within(row("None")).getByText(/1\.27\.2 以降に更新すると使えます/).textContent).toBe("Antigravity：Gasho サーバーを 1.27.2 以降に更新すると使えます");
-  expect(within(row("Old")).queryByText(/Antigravity/)).toBeNull();
-  expect(within(row("Ts")).queryByText(/Antigravity/)).toBeNull();
+  render(<DevicesView />);
+  expect(agentLine("None").textContent).toBe("AntigravityGasho サーバーを 1.27.2 以降に更新すると使えます");
+  expect(agentLines("Old")).toEqual([]);
+  expect(agentLines("Ts")).toEqual([]);
 });
 
 test("session.launch names Antigravity, as it does Codex (from the screen and from a plugin's useLaunchSession alike)", () => {

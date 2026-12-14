@@ -1,6 +1,5 @@
 // The files the user attached to a message in a session's conversation (sent from Gasho: gasho-daemon saved them and
-// mentioned them as @path), as chips by their names; with the Beta feature attachment-thumbnails, an image as a small
-// picture of it (4rtofl/Gasho.Epic#328). A chip or a picture opens the file in a dialog when a plugin's attachment
+// mentioned them as @path), as chips by their names; an image as a small picture of it (4rtofl/Gasho.Epic#328). A chip or a picture opens the file in a dialog when a plugin's attachment
 // viewer (P23) shows its extension, or when it is an image, which Gasho shows zoomed (components/image-preview); the
 // viewer reads the file through the Gasho server (GET /media/…), as the files Claude sent are read.
 import { Paperclip, X } from "lucide-react";
@@ -9,11 +8,10 @@ import { useContext, useEffect, useState } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { AttachedImage } from "@/components/image-preview";
 import { SentFilesSource } from "@/components/sent-files";
-import { ATTACHMENT_THUMBNAILS } from "@/lib/beta";
 import { useFocusBack } from "@/lib/focus-back";
 import { isAttachedImage } from "@/lib/image-preview/images";
 import { mediaUrl } from "@/lib/sent-files";
-import { useAppSelector, useBetaFeature } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PluginAttachmentView, useAttachmentViewer } from "@/plugins/parts";
 
@@ -39,15 +37,14 @@ export function FileChip({ name, title }: { name: string; title?: string }) {
 /**
  * A file attached to a message, at `path` on the working server. It can be pressed only while a plugin's viewer shows
  * its extension or it is an image, and the file can be read (the session's working server is connected); then it opens
- * in that viewer, or in Gasho's view of an image. With the Beta feature attachment-thumbnails, an image is a small
- * picture of it, and its chip again when the image cannot be read (the file is gone).
+ * in that viewer, or in Gasho's view of an image. An image is a small picture of it, and its chip again when the image
+ * cannot be read (the file is gone).
  */
 export function AttachmentChip({ name, path }: { name: string; path: string }) {
   const source = useContext(SentFilesSource);
   const found = useAttachmentViewer(name);
   const machine = useAppSelector((s) => s.machines.find((m) => m.id === source?.machine));
   const session = machine?.sessions.find((s) => s.sessionId === source?.sessionId);
-  const thumbnails = useBetaFeature(ATTACHMENT_THUMBNAILS);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   // Read again once the Gasho server is connected again: it may have failed only because the server was away.
@@ -57,7 +54,7 @@ export function AttachmentChip({ name, path }: { name: string; path: string }) {
   const url = mediaUrl(machine.id, session.sessionId, path);
   return (
     <>
-      {thumbnails && isAttachedImage(name) && !failed ? (
+      {isAttachedImage(name) && !failed ? (
         <button type="button" title={`${path}（押すと表示）`} onClick={() => setOpen(true)} className={THUMBNAIL}>
           <img src={url} alt={name} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} className="size-full object-cover" />
         </button>

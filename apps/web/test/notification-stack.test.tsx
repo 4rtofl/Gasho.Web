@@ -29,7 +29,7 @@ test("「すべて既読」は、onDismissAll を渡したときに 1 件以上�
 
   rerender(<NotificationStack notifications={[]} onDismissAll={onDismissAll} />);
   expect(screen.queryByRole("button", { name: "すべて既読" })).toBeNull();
-  // Without onDismissAll (the Beta feature off), there is no button, however many there are.
+  // Without onDismissAll, there is no button, however many there are.
   rerender(<NotificationStack notifications={one} />);
   expect(screen.queryByRole("button", { name: "すべて既読" })).toBeNull();
 });

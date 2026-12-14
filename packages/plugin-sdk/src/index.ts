@@ -53,8 +53,8 @@ export interface SessionContext {
   /** This plugin's daemon part on the session's working server. */
   daemon: DaemonReadiness;
   /**
-   * Whether the session's screen has the place at the bottom of the latest reply's card (replyCardEnd, P24): true while
-   * Claude's replies show in cards there (the Beta feature ai-response-cards), and the parts of replyCardEnd then show.
+   * Whether the session's screen has the place at the bottom of the latest reply's card (replyCardEnd, P24): true where
+   * Claude's replies show in cards there, and the parts of replyCardEnd then show.
    * A part meant for one place or the other shows at the end of the conversation (conversationEnd) only without it.
    * Undefined on a screen of plugin API 1.28 or older, which has no such place. Plugin API 1.29.
    */
@@ -178,8 +178,8 @@ export interface ReplyCardEndProps {
 
 /**
  * A part at the bottom of the card of the latest reply in a session's conversation (P24), under its body and its
- * buttons: in the card of the latest turn, on the pages and in the conversation as a whole, while Claude's replies show
- * in cards (the Beta feature ai-response-cards; SessionContext.replyCardEnd says so). When the latest turn has no card
+ * buttons: in the card of the latest turn, on the pages and in the conversation as a whole, where Claude's replies show
+ * in cards (SessionContext.replyCardEnd says so). When the latest turn has no card
  * (a slash command's page, say), its parts show at the end of the conversation instead, just above those of
  * conversationEnd: with the cards on, a part of replyCardEnd always shows in one place. Plugin API 1.29.
  */
@@ -936,8 +936,8 @@ export interface MessageInputProps {
   placeholder?: string;
   /**
    * Plugin API 1.30: buttons of the model and the effort level left of the send button, as the session screen's chat box
-   * has (the effort level on a slider). They show only where Gasho has its Beta feature "just-chat-pickers" on, and only
-   * what the session's working server can switch (MachineInfo.features); elsewhere the box looks and works as without.
+   * has (the effort level on a slider). They show only what the session's working server can switch
+   * (MachineInfo.features); elsewhere the box looks and works as without.
    * The models are those its agent offers: for Claude Code those the working server read from /model
    * (MachineInfo.models; Opus, Fable, Sonnet and Haiku when it has none), never its default ("既定（おすすめ）"); for
    * Codex and Antigravity AgentInfo.models, and their effort levels those of the model picked (AgentModel.efforts).

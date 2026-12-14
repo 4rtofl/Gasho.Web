@@ -1,13 +1,12 @@
-// Claude's replies in cards, a turn to a card (the Beta feature ai-response-cards, 4rtofl/Gasho.Epic#361), in the
-// conversation and on the pages of session-paging: the card holds Claude's texts and sums up its tool calls, names the
+// Claude's replies in cards, a turn to a card (4rtofl/Gasho.Epic#361), in the conversation and on the pages
+// (4rtofl/Gasho.Epic#312): the card holds Claude's texts and sums up its tool calls, names the
 // model and the state, copies the turn's Markdown, and regenerates the latest turn by sending its message again.
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
+import type { TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { type ReplyCards, Transcript } from "@/components/transcript";
-import { AI_RESPONSE_CARDS, SESSION_PAGING } from "@/lib/beta";
 import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
 
@@ -44,8 +43,7 @@ const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, star
 const cardsOf = (onRegenerate?: ReplyCards["onRegenerate"]): ReplyCards => ({ model: "Opus 5.5", speaker: "Claude", onRegenerate });
 const cards = () => screen.getAllByRole("article", { name: "AI の返答" });
 
-test("a turn's texts and tool calls are in one card, with the model and its state; its activity, closed, opens the steps", async () => {
-  const user = userEvent.setup();
+test("a turn's texts are in one card, with the model and its state; its tool calls are not", () => {
   const entries = [
     said("user", "テストを流して"),
     said("assistant", "流します。"),
@@ -70,29 +68,21 @@ test("a turn's texts and tool calls are in one card, with the model and its stat
   // The table and the task list are drawn by the card.
   expect(within(first!).getByRole("table")).toBeTruthy();
   expect(within(first!).getAllByRole("checkbox")).toHaveLength(2);
-  // The calls and what Claude said on the way are in the activity, closed once the turn is done: it counts them, and
-  // opens them on a timeline, oldest first.
+  // The calls and what Claude said on the way showed in the activity while it worked: once the turn is done, only its
+  // answer (4rtofl/Gasho.Epic#548).
   expect(within(first!).queryByText("npm test")).toBeNull();
   expect(within(first!).queryByText("流します。")).toBeNull();
-  const activity = within(first!).getByRole("button", { name: /作業の流れ/ });
-  expect(activity.getAttribute("aria-expanded")).toBe("false");
-  expect(activity.textContent).toContain("4 件中 3 件完了");
-  expect(activity.textContent).toContain("エラー 1 件");
-  await user.click(activity);
-  expect(within(first!).getByText("流します。")).toBeTruthy();
-  expect(within(first!).getByText("npm test")).toBeTruthy();
-  expect(within(first!).getByText("npm run lint")).toBeTruthy();
   // The person's messages stay outside the cards.
   expect(within(first!).queryByText("テストを流して")).toBeNull();
 
   // The interrupted turn says so.
   expect(within(second!).getByRole("status").textContent).toBe("中断");
 
-  // While the session works, the latest turn is being generated, and its card shows before Claude writes.
+  // While the session works, the latest turn is its activity, in place of a card.
   const more = [...entries, said("user", "続けて")];
   rerender(<Transcript state={loaded(more)} onLoadOlder={() => {}} cards={cardsValue} working />);
-  expect(cards()).toHaveLength(3);
-  expect(within(cards()[2]!).getByRole("status").textContent).toContain("生成中");
+  expect(cards()).toHaveLength(2);
+  expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
   rerender(<Transcript state={loaded([...more, said("assistant", "API Error: 529 Overloaded")])} onLoadOlder={() => {}} cards={cardsValue} />);
   expect(within(cards()[2]!).getByRole("status").textContent).toBe("エラー");
 });
@@ -135,52 +125,34 @@ test("a message received is drawn into the latest card only: the earlier cards a
   for (let i = 0; i < 200; i++) entries.push(said("user", `指示 ${i}`), said("assistant", `返答 ${i}`), entry("assistant", [call(`t${i}`, "ls")]), result(`t${i}`, "ok"));
   // With the plugins' place at the bottom of the latest card, and the activity of every card (4rtofl/Gasho.Epic#471).
   const end = <p>候補</p>;
-  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} working />);
+  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} />);
   expect(cards()).toHaveLength(200);
   vi.mocked(AIResponse).mockClear();
   act(() => {
-    rerender(<Transcript state={loaded([...entries, said("assistant", "続き")])} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} working />);
+    rerender(<Transcript state={loaded([...entries, said("assistant", "続き")])} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} />);
   });
   expect(vi.mocked(AIResponse).mock.calls.length).toBe(1);
   expect(within(cards()[199]!).getByText("続き")).toBeTruthy();
 });
 
-const feature = (id: string): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#361",
-  status: "trial",
-  default: true,
-  requires: { web: "1.51.0" },
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-});
-
-test("the session screen shows the cards only with the Beta feature, and regenerating sends the message to the same session", async () => {
+test("the session screen of an agent without pages shows the cards, and regenerating sends the message to the same session", async () => {
   const user = userEvent.setup();
   location.hash = "#/s/m1/s1";
-  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", model: "Sonnet 5.5 (default)" })])] });
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", agent: "codex", model: "Sonnet 5.5 (default)" })])] });
   render(<App />);
   const entries = [said("user", "テストを足して"), said("assistant", "足しました。")];
   await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length });
-  await screen.findByText("足しました。");
-  expect(screen.queryByRole("article", { name: "AI の返答" })).toBeNull();
-
-  await hub.say({ type: "beta", beta: { channel: "beta", features: [feature(AI_RESPONSE_CARDS)], concluded: [] } });
   const card = await screen.findByRole("article", { name: "AI の返答" });
+  expect(within(card).getByText("足しました。")).toBeTruthy();
   expect(within(card).getByText("Sonnet 5.5")).toBeTruthy();
   await user.click(within(card).getByRole("button", { name: "返答を作り直す" }));
   expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "s1", text: "テストを足して" });
 });
 
-test("on the pages of session-paging, the answer is in a card that says the page's state; the latest page regenerates", async () => {
+test("on the pages, the answer is in a card that says the page's state; the latest page regenerates", async () => {
   const user = userEvent.setup();
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", model: "Opus 5.5" })])] });
-  await hub.say({ type: "beta", beta: { channel: "beta", features: [feature(SESSION_PAGING), feature(AI_RESPONSE_CARDS)], concluded: [] } });
   render(<App />);
   const entries = [
     said("user", "README を読んで", { uuid: "p1" }),
@@ -201,7 +173,6 @@ test("on the pages of session-paging, the answer is in a card that says the page
   // The page's state is in the card's header, not twice.
   expect(within(card).getByRole("status").textContent).toBe("確認");
   expect(screen.getAllByText("確認")).toHaveLength(1);
-  expect(within(card).getByRole("button", { name: /作業の流れ/ }).textContent).toContain("1 件中 1 件完了");
   await user.click(within(card).getByRole("button", { name: "返答を作り直す" }));
   expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "s1", text: "PR を作って" });
   // The message sent again begins a turn: its page is the newest at once.
@@ -224,10 +195,9 @@ const sendFile = (id: string, path: string, caption?: string): TranscriptBlock =
   sent: { files: [{ path, kind: "image" }], ...(caption ? { caption } : {}) },
 });
 
-test("the files Claude sent in a turn are in its card on the pages of session-paging, before and after the answer", async () => {
+test("the files Claude sent in a turn are in its card on the pages, before and after the answer", async () => {
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", model: "Opus 5.5" })])] });
-  await hub.say({ type: "beta", beta: { channel: "beta", features: [feature(SESSION_PAGING), feature(AI_RESPONSE_CARDS)], concluded: [] } });
   render(<App />);
   const entries = [
     said("user", "スクリーンショットを送って", { uuid: "p1" }),
@@ -252,8 +222,6 @@ test("the files Claude sent in a turn are in its card on the pages of session-pa
   const answer = within(card).getByText("送りました。");
   expect(sent[0]!.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(answer.compareDocumentPosition(sent[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  // Not among the tool calls of its activity.
-  expect(within(card).getByRole("button", { name: /作業の流れ/ }).textContent).toContain("1 件中 1 件完了");
 });
 
 test("the files Claude sent in a turn are in its card in the conversation", async () => {

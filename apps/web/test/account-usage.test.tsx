@@ -1,13 +1,12 @@
-// The usage limits of each account of Claude Code and Codex (the Beta feature account-usage, 4rtofl/Gasho.Epic#500): in
+// The usage limits of each account of Claude Code and Codex (4rtofl/Gasho.Epic#500): in
 // the rows of the accounts, beside the launch form's choices, and in a session's footer, those of its own account.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentAccount, BetaFeature, ClientToHub, MachineInfo, MachineUsage, PlanLimits, PlanUsage } from "@gasho/protocol";
+import type { AgentAccount, ClientToHub, MachineInfo, MachineUsage, PlanLimits, PlanUsage } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
 import { AccountsPanel } from "@/components/accounts";
 import { SessionFooter } from "@/components/session-footer";
 import { accountStatusLineLimits, accountUsageLine, accountUsageOf, sessionAccount } from "@/lib/account-usage";
-import { ACCOUNT_USAGE, SESSION_ACCOUNTS } from "@/lib/beta";
 import { getAppState, usageKey } from "@/lib/store";
 import { LaunchPanel } from "@/views/launch";
 import { connectHub, machine, session, type Hub } from "./hub";
@@ -15,29 +14,6 @@ import { connectHub, machine, session, type Hub } from "./hub";
 beforeEach(() => {
   location.hash = "";
 });
-
-const feature = (id: string, epic: string): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic,
-  status: "trial",
-  default: false,
-  requires: { web: "1.63.0", daemon: "1.63.0" },
-  on: true,
-  chosen: true,
-  enabled: true,
-  missing: [],
-});
-const featuresOn = (hub: Hub, ids: string[]) =>
-  hub.say({
-    type: "beta",
-    beta: {
-      channel: "beta",
-      features: ids.map((id) => feature(id, id === ACCOUNT_USAGE ? "4rtofl/Gasho.Epic#500" : "4rtofl/Gasho.Epic#498")),
-      concluded: [],
-    },
-  });
 
 const hour = 3_600_000;
 const home: AgentAccount = { id: "home", status: "available", email: "me@example.com", default: true };
@@ -128,7 +104,6 @@ test("machine.usage of an account is kept apart from the working server's, and g
 
 test("the accounts read each logged-in account's usage when they open, and show it in its row", async () => {
   const hub = await connectHub({ machines: [linux()] });
-  await featuresOn(hub, [ACCOUNT_USAGE]);
   render(<AccountsPanel />);
   expect(usageGets(hub).map(({ agent, account }) => `${agent}:${account}`)).toEqual(["claude:home", "claude:a1", "codex:home"]);
   expect(usageGets(hub)[0]).toMatchObject({ machine: "linux", maxAgeMs: 300_000 });
@@ -146,14 +121,9 @@ test("the accounts read each logged-in account's usage when they open, and show 
   expect(within(within(claude).getByRole("listitem", { name: "me@example.com" })).getByText("ログインし直してください。")).toBeTruthy();
 });
 
-test("off, or with a gasho-daemon that does not read each account's usage, the accounts read none and show none", async () => {
+test("with a gasho-daemon that does not read each account's usage, the accounts read none and show none", async () => {
   const hub = await connectHub({ machines: [linux({ canReadAccountUsage: undefined })], usage: { linux: { usage: plan(10, 20) } } });
   render(<AccountsPanel />);
-  await featuresOn(hub, [ACCOUNT_USAGE]);
-  await featuresOn(hub, []);
-  expect(usageGets(hub)).toEqual([]);
-  expect(screen.queryByText(/5時間/)).toBeNull();
-  await hub.say({ type: "machine", machine: linux() });
   expect(usageGets(hub)).toEqual([]);
   expect(screen.queryByText(/5時間/)).toBeNull();
 });
@@ -161,14 +131,8 @@ test("off, or with a gasho-daemon that does not read each account's usage, the a
 test("the launch form's accounts show their usage", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()], usage: { linux: { usage: plan(10, 20, { account: "home" }) } } });
-  await featuresOn(hub, [SESSION_ACCOUNTS]);
   render(<LaunchPanel onClose={() => {}} />);
   const picker = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "アカウント" });
-  // Without account-usage: as it was.
-  expect([...picker().options].map((o) => o.text)).toEqual(["me@example.com（既定）", "work@example.com"]);
-  expect(usageGets(hub)).toEqual([]);
-
-  await featuresOn(hub, [SESSION_ACCOUNTS, ACCOUNT_USAGE]);
   expect(usageGets(hub).map(({ agent, account }) => `${agent}:${account}`)).toEqual(["claude:home", "claude:a1"]);
   await hub.say({ type: "machine.usage", machine: "linux", agent: "claude", account: "a1", usage: { usage: plan(70, 80, { account: "a1" }) } });
   expect([...picker().options].map((o) => o.text)).toEqual(["me@example.com（既定） · 5時間 10% · 週 20%", "work@example.com · 5時間 70% · 週 80%"]);
@@ -188,7 +152,6 @@ const limitsButton = () => screen.getByRole("button", { name: /5時間の上限/
 
 test("a session's footer shows the limits of its own account, read with it", async () => {
   const hub = await connectHub({ machines: [footerMachine()], usage: { linux: { usage: plan(10, 20, { account: "home", at: 1 }) } } });
-  await featuresOn(hub, [SESSION_ACCOUNTS, ACCOUNT_USAGE]);
   const m = getAppState().machines[0] as MachineInfo;
   const view = render(<SessionFooter machine={m} session={m.sessions[0]!} />);
   // The default account's: read as before, told every page.
@@ -204,9 +167,8 @@ test("a session's footer shows the limits of its own account, read with it", asy
   expect(limitsButton().getAttribute("aria-label")).toMatch(/^5時間の上限 90%、週の上限（すべてのモデル） 60%/);
 });
 
-test("off, or with a gasho-daemon that does not read each account's usage, a session's footer shows the working server's limits", async () => {
+test("with a gasho-daemon that does not read each account's usage, a session's footer shows the working server's limits", async () => {
   const hub = await connectHub({ machines: [footerMachine({ canReadAccountUsage: undefined })], usage: { linux: { usage: plan(10, 20, { at: 1 }) } } });
-  await featuresOn(hub, [SESSION_ACCOUNTS, ACCOUNT_USAGE]);
   const m = getAppState().machines[0] as MachineInfo;
   render(<SessionFooter machine={m} session={m.sessions[0]!} />);
   expect(usageGets(hub)).toEqual([{ type: "usage.get", machine: "linux", maxAgeMs: 300_000 }]);

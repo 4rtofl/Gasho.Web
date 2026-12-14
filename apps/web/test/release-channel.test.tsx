@@ -1,17 +1,16 @@
 // The release channel (4rtofl/Gasho.Epic#261, Gasho.Web#130): the settings' 「Beta を有効にする」, asked before it is
-// turned Off, Stable's versions, and the 端末 screen's rows saying a program newer than Stable's stays as it is.
-import { render, screen, within } from "@testing-library/react";
+// turned Off, Stable's versions, and the 端末 screen saying a program newer than Stable's stays as it is.
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BetaInfo, LatestVersions, MachineInfo, ServerInfo, WebUpdateInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { DaemonUpdates } from "@/components/daemon-updates";
 import { ReleaseChannelSection } from "@/components/release-channel-settings";
-import { WebRowView } from "@/components/web-update-row";
 import { AHEAD_TEXT, STABLE_CONFIRM_LINES, daemonAhead, hubAhead, webAhead } from "@/lib/channel";
 import { webUpdateTo } from "@/lib/web-update";
 import { hubUpdateTo } from "@/lib/server-update";
 import { updateTo } from "@/lib/daemon-update";
+import { DevicesView } from "@/views/devices";
 import { connectHub, machine, pageFetch } from "./hub";
 
 const server = (extra: Partial<ServerInfo> = {}): ServerInfo => ({
@@ -169,7 +168,7 @@ test("on Stable the section says Stable's versions, and that a newer one running
 
 test("after turning it Off, the sidebar's 「Beta 機能」 goes away as the Gasho server sends the Beta features again", async () => {
   const user = userEvent.setup();
-  location.hash = "#/settings";
+  location.hash = "#/";
   render(<App />);
   const hub = await connectHub({
     server: server(),
@@ -177,7 +176,11 @@ test("after turning it Off, the sidebar's 「Beta 機能」 goes away as the Gas
     beta: beta("beta"),
   });
   expect(screen.getAllByText("Beta 機能").length).toBeGreaterThan(0);
-  await user.click(theSwitch());
+  // The switch is in the settings' 「バージョン」, whose sidebar is their categories.
+  act(() => {
+    location.hash = "#/settings/about";
+  });
+  await user.click(await screen.findByRole("switch", { name: "Beta を有効にする" }));
   await user.click(
     within(screen.getByRole("alertdialog")).getByRole("button", {
       name: "Off にする",
@@ -194,8 +197,11 @@ test("after turning it Off, the sidebar's 「Beta 機能」 goes away as the Gas
     server: server({ releaseChannel: "stable" }),
   });
   await hub.say({ type: "beta", beta: beta("stable") });
+  act(() => {
+    location.hash = "#/";
+  });
+  expect(await screen.findByRole("button", { name: "ホーム" })).toBeTruthy();
   expect(screen.queryByText("Beta 機能")).toBeNull();
-  location.hash = "#/";
 });
 
 test("on Stable no older version is offered as an update, and each program newer than Stable's says it stays", async () => {
@@ -226,7 +232,7 @@ test("on Stable no older version is offered as an update, and each program newer
   expect(webAhead({ ...web, channel: undefined })).toBe(false);
 });
 
-test("the 端末 screen says Stable's versions, and a row newer than Stable's that it stays as it is", async () => {
+test("the 端末 screen says that what runs newer than Stable's stays as it is, and offers none of Stable's as an update", async () => {
   await connectHub(
     {
       server: server({ releaseChannel: "stable" }),
@@ -247,52 +253,14 @@ test("the 端末 screen says Stable's versions, and a row newer than Stable's th
       [],
     ),
   );
-  render(<DaemonUpdates />);
-  expect(screen.getByText(/^Stable の今のバージョン：Gasho サーバー 1\.42\.0・gasho-daemon 1\.42\.0/)).toBeTruthy();
-  const rows = screen.getAllByText(AHEAD_TEXT);
-  // The Gasho server and the working server; gasho-web once /web/update is read.
-  expect(rows.length).toBeGreaterThanOrEqual(2);
-  await vi.waitFor(() => expect(screen.getAllByText(AHEAD_TEXT).length).toBe(3));
-  expect(screen.queryByRole("button", { name: /1\.42\.0 に更新/ })).toBeNull();
+  render(<DevicesView />);
+  const top = within(screen.getByRole("region", { name: "全体の状態" }));
+  expect(top.getByText("更新はありません")).toBeTruthy();
+  // Said once, at the top, for the Gasho server, the working server and gasho-web alike.
+  expect(top.getByText(new RegExp(`^${AHEAD_TEXT}`))).toBeTruthy();
+  await vi.waitFor(() => expect(screen.getByRole("article", { name: "Web" })).toBeTruthy());
+  expect(screen.getAllByText(new RegExp(AHEAD_TEXT))).toHaveLength(1);
+  for (const name of ["Gasho サーバー", "Web", "Linux"]) expect(within(screen.getByRole("article", { name })).queryByText("→ 1.42.0")).toBeNull();
+  expect(screen.queryByRole("button", { name: /すべて更新/ })).toBeNull();
 });
 
-test("the gasho-web row says it stays on Stable, and that it is the latest on Beta", () => {
-  const { unmount } = render(
-    <ul>
-      <WebRowView
-        info={{
-          version: "1.43.0",
-          canUpdate: true,
-          channel: "stable",
-          latest: { version: "1.42.0" },
-          ahead: true,
-        }}
-        now={Date.now()}
-        updated={false}
-        to={undefined}
-        back={undefined}
-        onUpdate={() => {}}
-      />
-    </ul>,
-  );
-  expect(screen.getByText(AHEAD_TEXT)).toBeTruthy();
-  unmount();
-  render(
-    <ul>
-      <WebRowView
-        info={{
-          version: "1.43.0",
-          canUpdate: true,
-          channel: "beta",
-          latest: { version: "1.43.0" },
-        }}
-        now={Date.now()}
-        updated={false}
-        to={undefined}
-        back={undefined}
-        onUpdate={() => {}}
-      />
-    </ul>,
-  );
-  expect(screen.getByText("最新のバージョンです。")).toBeTruthy();
-});

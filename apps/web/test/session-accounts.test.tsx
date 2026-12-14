@@ -1,15 +1,14 @@
-// The account a session of Claude Code runs with (the Beta feature session-accounts, 4rtofl/Gasho.Epic#498): picked when
+// The account a session of Claude Code runs with (4rtofl/Gasho.Epic#498): picked when
 // it is launched, forked or opened again, named on its tab and in its header, and asked about before it is logged out.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentAccount, BetaFeature, MachineInfo } from "@gasho/protocol";
+import type { AgentAccount, MachineInfo } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
 import { AccountsPanel } from "@/components/accounts";
 import { LaunchMenu } from "@/components/launch-menu";
 import { SessionActionDialog } from "@/components/session-menu";
 import { SessionHistory } from "@/components/session-history";
 import { SessionTabs } from "@/components/session-tabs";
-import { CODEX_ACCOUNT_SERVERS, SESSION_ACCOUNTS } from "@/lib/beta";
 import { worktreesByLastUse } from "@/lib/sessions";
 import { LaunchPanel } from "@/views/launch";
 import { SessionView } from "@/views/session";
@@ -18,21 +17,6 @@ import { connectHub, machine, session, type Hub } from "./hub";
 beforeEach(() => {
   location.hash = "";
 });
-
-const feature: BetaFeature = {
-  id: SESSION_ACCOUNTS,
-  name: "セッションごとにアカウントを選ぶ",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#498",
-  status: "trial",
-  default: false,
-  requires: { web: "1.60.0", daemon: "1.60.0" },
-  on: true,
-  chosen: true,
-  enabled: true,
-  missing: [],
-};
-const featureOn = (hub: Hub) => hub.say({ type: "beta", beta: { channel: "beta", features: [feature], concluded: [] } });
 
 const home: AgentAccount = { id: "home", status: "available", email: "me@example.com", default: true };
 const work: AgentAccount = { id: "a1", status: "available", email: "work@example.com", default: false };
@@ -54,9 +38,6 @@ test("the launch form picks the account beside the agent, and sends one only whe
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()] });
   render(<LaunchPanel onClose={() => {}} />);
-  // Off: as it was.
-  expect(screen.queryByRole("combobox", { name: "アカウント" })).toBeNull();
-  await featureOn(hub);
   const picker = screen.getByRole<HTMLSelectElement>("combobox", { name: "アカウント" });
   expect(picker.value).toBe("home");
   expect([...picker.options].map((o) => o.text)).toEqual(["me@example.com（既定）", "work@example.com"]);
@@ -71,7 +52,6 @@ test("the launch form picks the account beside the agent, and sends one only whe
 
 test("no account is offered by a gasho-daemon that cannot pick one, nor with a single account logged in", async () => {
   const hub = await connectHub({ machines: [linux({ canPickAccount: undefined })] });
-  await featureOn(hub);
   render(<LaunchPanel onClose={() => {}} />);
   expect(screen.queryByRole("combobox", { name: "アカウント" })).toBeNull();
   await hub.say({ type: "machine", machine: linux({ accounts: { claude: { accounts: [home, { ...work, status: "loginRequired" }] } } }) });
@@ -82,7 +62,6 @@ test("no account is offered by a gasho-daemon that cannot pick one, nor with a s
 
 test("the menu of a \"＋\" offers the other accounts of Claude Code", async () => {
   const hub = await connectHub({ machines: [linux()] });
-  await featureOn(hub);
   const onPick = vi.fn();
   render(
     <LaunchMenu machine={linux()} onPick={onPick}>
@@ -98,7 +77,6 @@ test("the menu of a \"＋\" offers the other accounts of Claude Code", async () 
 test("a fork runs with the session's account unless another is picked", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()] });
-  await featureOn(hub);
   const own = { ...tab, account: "a1" };
   render(<SessionActionDialog request={{ action: "fork", machine: linux(), session: own }} onClose={() => {}} />);
   const picker = screen.getByRole<HTMLSelectElement>("combobox", { name: "アカウント" });
@@ -115,7 +93,6 @@ test("a fork runs with the session's account unless another is picked", async ()
 test("a past conversation opens with the account it ran with, or the one picked above the list", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [linux()] });
-  await featureOn(hub);
   const [worktree] = worktreesByLastUse([linux()]);
   render(<SessionHistory worktree={worktree!} />);
   await user.click(screen.getByRole("button", { name: "過去の会話" }));
@@ -135,11 +112,9 @@ test("a past conversation opens with the account it ran with, or the one picked 
 
 test("a session's tab marks an account other than the default", async () => {
   const m = linux({ sessions: [tab, session("s2", { name: "仕事", cwd: "/repo", startedAt: 2, account: "a1" })] });
-  const hub = await connectHub({ machines: [m] });
+  await connectHub({ machines: [m] });
   const [worktree] = worktreesByLastUse([m]);
   render(<SessionTabs worktree={worktree!} current="s1" onAction={() => {}} onAskTrust={() => {}} />);
-  expect(screen.queryByRole("img", { name: "アカウント：work@example.com" })).toBeNull();
-  await featureOn(hub);
   const marked = screen.getByRole("img", { name: "アカウント：work@example.com" });
   expect(marked.closest("button")?.getAttribute("title")).toBe("仕事（work@example.com）");
   expect(screen.getAllByRole("img", { name: /^アカウント：/ })).toHaveLength(1);
@@ -150,8 +125,6 @@ test("a session's header names an account other than the default", async () => {
   const hub = await connectHub({ machines: [m] });
   render(<SessionView machine="linux" sessionId="s1" onSessionAction={() => {}} onAskTrust={() => {}} />);
   const header = screen.getByRole("banner");
-  expect(within(header).queryByText("work@example.com")).toBeNull();
-  await featureOn(hub);
   expect(within(header).getByText("work@example.com")).toBeTruthy();
   await hub.say({ type: "machine", machine: linux({ sessions: [{ ...tab, account: "home" }] }) });
   expect(within(header).queryByText("me@example.com")).toBeNull();
@@ -177,12 +150,7 @@ test("an account that sessions run with is logged out only once the person has s
   expect(within(claude).getByText("work@example.com をログアウトしました。")).toBeTruthy();
 });
 
-// Codex's accounts (the Beta feature codex-account-servers, 4rtofl/Gasho.Epic#499): one app-server per account.
-const codexOn = (hub: Hub) =>
-  hub.say({
-    type: "beta",
-    beta: { channel: "beta", features: [feature, { ...feature, id: CODEX_ACCOUNT_SERVERS, epic: "4rtofl/Gasho.Epic#499" }], concluded: [] },
-  });
+// Codex's accounts (4rtofl/Gasho.Epic#499): one app-server per account.
 const codexHome: AgentAccount = { id: "home", status: "available", email: "me@example.com", default: true };
 const codexWork: AgentAccount = { id: "c1", status: "available", email: "team@example.com", default: false };
 const withCodex = (extra: Partial<MachineInfo> = {}) =>
@@ -193,14 +161,11 @@ const withCodex = (extra: Partial<MachineInfo> = {}) =>
     ...extra,
   });
 
-test("a session of Codex picks its account only with codex-account-servers and gasho-daemon's canPickCodexAccount", async () => {
+test("a session of Codex picks its account only with gasho-daemon's canPickCodexAccount", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [withCodex()] });
-  await featureOn(hub);
   render(<LaunchPanel onClose={() => {}} />);
   await user.selectOptions(screen.getByRole("combobox", { name: "エージェント" }), "codex");
-  expect(screen.queryByRole("combobox", { name: "アカウント" })).toBeNull();
-  await codexOn(hub);
   const picker = screen.getByRole<HTMLSelectElement>("combobox", { name: "アカウント" });
   expect([...picker.options].map((o) => o.text)).toEqual(["me@example.com（既定）", "team@example.com"]);
   await hub.say({ type: "machine", machine: withCodex({ canPickCodexAccount: undefined }) });

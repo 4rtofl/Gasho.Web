@@ -7,7 +7,6 @@ import { ResizeHandle } from "@/components/resize-handle";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { PANEL_BUTTON, PanelBarContext } from "@/components/side-panel";
 import { ClonePalette } from "@/components/clone-palette";
-import { CloneRepoDialog } from "@/components/clone-repo-dialog";
 import { PartBoundary } from "@/components/error-boundary";
 import { CloneRepoButton, RegisterRepos, RepoFilter } from "@/components/repo-filter";
 import { ReposDialog } from "@/components/repos-dialog";
@@ -22,7 +21,7 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin, otherAccount } from "@/lib/accounts";
-import { betaEnabled, CLONE_PALETTE, GITHUB_AUTOMATIONS, PLUGIN_PAGE_POPOUT, SETTINGS_SIDEBAR, showsBeta } from "@/lib/beta";
+import { showsBeta } from "@/lib/beta";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -56,7 +55,7 @@ import {
   type ListedSession,
 } from "@/lib/session-list";
 import { foldParent, setNesting, useGroupingPrefs, useNestingPrefs, useSessionListPrefs } from "@/lib/session-list-prefs";
-import { useAccountPicking, useSessionLauncher } from "@/lib/session-launch";
+import { useSessionLauncher } from "@/lib/session-launch";
 import { appleBrowser, shortcutKeys, useShortcuts } from "@/lib/shortcuts";
 import {
   movedSession,
@@ -77,7 +76,7 @@ import {
   worktreeTitle,
   type WorktreeSessions,
 } from "@/lib/sessions";
-import { reloadToNewBuild, useAppSelector, useBetaFeature, useReadWhileOpen } from "@/lib/store";
+import { reloadToNewBuild, useAppSelector, useReadWhileOpen } from "@/lib/store";
 import { typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import {
@@ -108,7 +107,6 @@ import { LaunchDialog, type LaunchInitial } from "@/views/launch";
 import { PairView } from "@/views/pair";
 import { PluginsView } from "@/views/plugins";
 import { SessionState, SessionView } from "@/views/session";
-import { SettingsView } from "@/views/settings";
 import { SettingsNavView, SettingsSidebar } from "@/views/settings-nav";
 import { WorktreeView } from "@/views/worktree";
 
@@ -275,7 +273,7 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, betaShown, automationsShown } = useAppSelector((s) => ({
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, betaShown } = useAppSelector((s) => ({
     auth: s.auth,
     machines: s.machines,
     notifications: s.notifications,
@@ -287,12 +285,9 @@ export function App() {
     outdated: s.outdated,
     protocolMismatch: s.protocolMismatch,
     betaShown: showsBeta(s.beta),
-    automationsShown: betaEnabled(s.beta, GITHUB_AUTOMATIONS),
   }));
   // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
   const own = popout();
-  const popoutOn = useBetaFeature(PLUGIN_PAGE_POPOUT);
-  const clonePalette = useBetaFeature(CLONE_PALETTE);
   useLinksToGasho(own !== undefined);
   const ownName = own && (plugins.find((p) => p.id === own.plugin)?.manifest.name ?? own.plugin);
   useEffect(() => {
@@ -402,14 +397,12 @@ export function App() {
   // The category whose "＋" is starting a session, and what the dialog opens with when that did not work.
   const [launchingIn, setLaunchingIn] = useState<string>();
   const launchSession = useSessionLauncher();
-  const picking = useAccountPicking();
   const [launchInitial, setLaunchInitial] = useState<LaunchInitial>();
   useReadWhileOpen(route.name === "session" ? route.machine : undefined, route.name === "session" ? route.sessionId : undefined);
-  // The settings screen of the Beta feature settings-sidebar (4rtofl/Gasho.Epic#320): on a computer, the sidebar lists
-  // the settings' categories while it is open, and its 「戻る」 goes back to the screen it was opened from. What was
-  // searched for there is let go once it is left.
-  const settingsSidebar = useBetaFeature(SETTINGS_SIDEBAR);
-  const inSettings = settingsSidebar && desktop && route.name === "settings";
+  // The settings screen (4rtofl/Gasho.Epic#320): on a computer, the sidebar lists the settings' categories while it is
+  // open, and its 「戻る」 goes back to the screen it was opened from. What was searched for there is let go once it is
+  // left.
+  const inSettings = desktop && route.name === "settings";
   // The sidebar taken away with the pointer in it (「設定」 was pressed there) never tells that the pointer left it: the
   // order it held is let go, or it would stay held after the settings until the pointer went in and out again.
   useEffect(() => {
@@ -525,7 +518,7 @@ export function App() {
     if (!found) return [];
     const { m, s } = found;
     const background = m.connected ? (s.background?.length ?? 0) : 0;
-    const account = otherAccount(m, s, picking);
+    const account = otherAccount(m, s);
     return [
       {
         id: row.key,
@@ -813,8 +806,8 @@ export function App() {
         },
         // The plugins that the catalog has a newer version of, or no longer lists.
         { id: "plugins", label: "プラグイン", icon: <Puzzle />, badge: updateCount(plugins, catalog) + notInCatalog(plugins, catalog).size || undefined },
-        // While its Beta feature is enabled (4rtofl/Gasho.Epic#251).
-        ...(automationsShown ? [{ id: "automations", label: "自動処理", icon: <Bot /> }] : []),
+        // The automations (4rtofl/Gasho.Epic#251).
+        { id: "automations", label: "自動処理", icon: <Bot /> },
         // On the Beta channel only (4rtofl/Gasho.Epic#262): on Stable, every Beta feature is off.
         ...(betaShown ? [{ id: "beta", label: "Beta 機能", icon: <FlaskConical /> }] : []),
         { id: "settings", label: "設定", icon: <Settings /> },
@@ -1039,7 +1032,7 @@ export function App() {
             {onScreen && <SessionHeaderToggle className={cn("-mr-1", connected && "ml-auto")} />}
           </header>
         )}
-        {!own && popoutOn && desktop && route.name === "plugin" && <PopoutBar plugin={route.plugin} page={route.page} params={route.params} />}
+        {!own && desktop && route.name === "plugin" && <PopoutBar plugin={route.plugin} page={route.page} params={route.params} />}
         <div className="relative flex min-h-0 flex-1">
           {/* layoutScroll: the home screen's tiles slide to new places inside it, also while it scrolls. relative: an
               absolutely placed element with no placed parent of its own (an sr-only status line) is placed in here and
@@ -1048,7 +1041,7 @@ export function App() {
             <PartBoundary what="この画面" resetKey={shown}>
               {route.name === "home" && <HomeView />}
               {route.name === "devices" && <DevicesView />}
-              {route.name === "settings" && (settingsSidebar ? <SettingsNavView /> : <SettingsView />)}
+              {route.name === "settings" && <SettingsNavView />}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
               {route.name === "automations" && <AutomationsView />}
@@ -1143,16 +1136,12 @@ export function App() {
         onLaunched={() => setMobileOpen(false)}
       />
       <ReposDialog open={reposOpen} onClose={() => setReposOpen(false)} />
-      {clonePalette ? (
-        <ClonePalette
-          open={cloneOpen}
-          onClose={() => setCloneOpen(false)}
-          onCloned={showCloned}
-          onStartSession={(machine, folder) => openLaunch({ machine, folder })}
-        />
-      ) : (
-        <CloneRepoDialog open={cloneOpen} onClose={() => setCloneOpen(false)} onCloned={showCloned} />
-      )}
+      <ClonePalette
+        open={cloneOpen}
+        onClose={() => setCloneOpen(false)}
+        onCloned={showCloned}
+        onStartSession={(machine, folder) => openLaunch({ machine, folder })}
+      />
       {/* Out of the sidebar: its events do not reach the drawer, and closing the drawer does not take it away. */}
       {gassho && <GasshoOverlay from={gassho} logo={LOGO} href={SITE_URL} onClose={() => setGassho(null)} />}
     </div>

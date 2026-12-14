@@ -3,9 +3,9 @@
 // saved account new sessions use. An account that sessions run with is logged out only once the person has seen which
 // (gasho-daemon names them, CommandResult.inUse). One part, AccountsPanel, for the sidebar's アカウント popover (a
 // computer) and the #/accounts screen (a phone). A gasho-daemon that does not keep accounts says only whether its agents
-// are logged in, and what to run there to log in. With the Beta feature account-usage, where gasho-daemon reads them, each
-// logged-in account shows its plan's usage, read when the accounts open (4rtofl/Gasho.Epic#500). With the Beta feature
-// api-accounts, Claude Code's API connections show apart, by their names and models: they are added and removed on the
+// are logged in, and what to run there to log in. Where gasho-daemon reads them, each logged-in
+// account shows its plan's usage, read when the accounts open (4rtofl/Gasho.Epic#500). Claude Code's API connections
+// (4rtofl/Gasho.Epic#715) show apart, by their names and models: they are added and removed on the
 // working server, and are neither logged out, made the default, nor read the usage of here (4rtofl/Gasho.Epic#715).
 import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, Plug, X } from "lucide-react";
 import { Popover } from "radix-ui";
@@ -32,10 +32,8 @@ import {
 } from "@/lib/accounts";
 import { accountUsageLine, accountUsageOf, readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL } from "@/lib/agents";
-import { ACCOUNT_USAGE } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
-import { useAccountPicking } from "@/lib/session-launch";
-import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
 
@@ -47,8 +45,7 @@ const PRIMARY_BUTTON =
 /** Every working server's accounts, those connected first. */
 export function AccountsPanel() {
   const machines = useAppSelector((s) => s.machines, Object.is);
-  const accountUsage = useBetaFeature(ACCOUNT_USAGE);
-  useAccountUsageReads(machines.flatMap((m) => ACCOUNT_AGENTS.flatMap((agent) => usageTargets(m, agent, accountUsage))));
+  useAccountUsageReads(machines.flatMap((m) => ACCOUNT_AGENTS.flatMap((agent) => usageTargets(m, agent))));
   if (machines.length === 0) return <p className="px-1 py-2 text-sm text-muted-foreground">working server がまだありません。</p>;
   const shown = [...machines].sort((a, b) => Number(b.connected) - Number(a.connected));
   return (
@@ -117,7 +114,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
   const { accounts: all, login: told } = agentAccounts(m, agent);
   // The API connections are not logged in or out: what is done with the accounts is done with the others.
   const accounts = all.filter((a) => !a.api);
-  const apis = useAccountPicking().api ? all.filter((a) => a.api) : [];
+  const apis = all.filter((a) => a.api);
   // The login this screen started, until gasho-daemon's capabilities tell it, or it ends here, or the accounts listed
   // change without it (Codex's login is done once one more is listed).
   const [started, setStarted] = useState<{ login: AccountLogin; listed: string }>();
@@ -138,7 +135,7 @@ function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent:
     if (a) setDone(undefined);
   };
   const offline = !m.connected;
-  const usage = readsAccountUsage(m, useBetaFeature(ACCOUNT_USAGE));
+  const usage = readsAccountUsage(m);
   // A login shown here that is gone with one more account listed is done (Codex's, which no command answers).
   const shownLogin = useRef<{ id: string; count: number }>(undefined);
   useEffect(() => {

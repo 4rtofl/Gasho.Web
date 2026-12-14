@@ -1,5 +1,5 @@
-// The steps of an agent's work beside its reply's card while it waits to go on (the Beta feature work-steps,
-// 4rtofl/Gasho.Epic#734): the steps it wrote with set_steps (lib/work-steps.ts, as the activity puts them together while
+// The steps of an agent's work beside its reply's card while it waits to go on
+// (4rtofl/Gasho.Epic#734): the steps it wrote with set_steps (lib/work-steps.ts, as the activity puts them together while
 // it works, 4rtofl/Gasho.Epic#702), with no frame and no ground of their own. Where the conversation's box is wide, at
 // the right of the card, its first line level with the card's header; where it is not, a line over the card that opens
 // the list. Under the step now, what the agent waits for and what it does then (`gasho-daemon session wait`).

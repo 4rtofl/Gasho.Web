@@ -1,11 +1,9 @@
-// The images of Claude's Markdown in the conversation (the Beta feature reply-images, 4rtofl/Gasho.Epic#576): pictures
-// on the web and on the working server, in a card and out of one; a link to them without the feature, or when they
-// cannot be read.
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { BetaFeature, TranscriptEntry } from "@gasho/protocol";
+// The images of Claude's Markdown in the conversation (4rtofl/Gasho.Epic#576): pictures on the web and on the working
+// server, in a card and out of one (a plugin's conversation); a link to them when they cannot be read.
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { TranscriptEntry } from "@gasho/protocol";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type ReplyCards, Transcript } from "@/components/transcript";
-import { AI_RESPONSE_CARDS, BETA_FEATURES, REPLY_IMAGES } from "@/lib/beta";
 import { localImage } from "@/lib/reply-images";
 import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
@@ -37,20 +35,6 @@ describe("localImage", () => {
   });
 });
 
-const feature = (id: string): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#576",
-  status: "trial",
-  default: false,
-  requires: { web: "1.70.0" },
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-});
-
 const TEXT = [
   "Web: ![ウェブ](https://example.com/a.png)",
   "中: ![フォルダー](shots/b.png)",
@@ -67,22 +51,17 @@ const loaded: TranscriptState = { entries, start: 0, total: entries.length, load
 const source = { machine: "m1", sessionId: "s1", online: true };
 const cardsValue: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 
-async function open(features: string[], cards: boolean) {
+async function open(cards: boolean) {
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
-  await hub.say({ type: "beta", beta: { channel: "beta", features: features.map(feature), concluded: [] } });
   render(<Transcript state={loaded} onLoadOlder={() => {}} source={source} cards={cards ? cardsValue : undefined} />);
   return hub;
 }
 
-test("the screen says it knows reply-images", () => {
-  expect(BETA_FEATURES).toContain(REPLY_IMAGES);
-});
-
 for (const cards of [false, true]) {
-  const where = cards ? "in a card" : "in the conversation";
+  const where = cards ? "in a card" : "in a plugin's conversation";
 
-  test(`${where}, with reply-images, Claude's images show as pictures, and as links when they cannot be read`, async () => {
-    const hub = await open(cards ? [REPLY_IMAGES, AI_RESPONSE_CARDS] : [REPLY_IMAGES], cards);
+  test(`${where}, Claude's images show as pictures, and as links when they cannot be read`, async () => {
+    const hub = await open(cards);
     if (cards) expect(screen.getByRole("article", { name: "AI の返答" })).toBeTruthy();
 
     // On the web: loaded with no referrer.
@@ -105,7 +84,7 @@ for (const cards of [false, true]) {
     // Outside it: as the files Claude sent are read.
     expect(screen.getByRole("img", { name: "送った" }).getAttribute("src")).toContain(`/media/m1/s1?path=${encodeURIComponent("/tmp/c.png")}`);
 
-    // Not there, or not an image: a link, as without the feature.
+    // Not there, or not an image: a link.
     await hub.say({ type: "file", machine: "m1", sessionId: "s1", path: "gone.png", error: "ファイルがありません。" });
     expect(screen.getByText("画像：消えた")).toBeTruthy();
     expect(screen.getByText("画像：文書")).toBeTruthy();
@@ -121,14 +100,5 @@ for (const cards of [false, true]) {
       fireEvent.error(screen.getByRole("img", { name: "ウェブ" }));
     });
     expect(screen.getByText("画像：ウェブ").closest("a")?.getAttribute("href")).toBe("https://example.com/a.png");
-  });
-
-  test(`${where}, without reply-images, Claude's images are links, and nothing is read`, async () => {
-    const hub = await open(cards ? [AI_RESPONSE_CARDS] : [], cards);
-    const body = cards ? within(screen.getByRole("article", { name: "AI の返答" })) : screen;
-    expect(body.queryAllByRole("img").filter((e) => e.tagName === "IMG" || e.getAttribute("aria-busy"))).toHaveLength(0);
-    expect(body.getByText("画像：ウェブ").closest("a")?.getAttribute("href")).toBe("https://example.com/a.png");
-    expect(body.getByText("画像：フォルダー")).toBeTruthy();
-    expect(hub.sent.some((m) => m.type === "file.get")).toBe(false);
   });
 }

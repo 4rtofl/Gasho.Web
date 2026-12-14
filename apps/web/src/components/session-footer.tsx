@@ -12,7 +12,7 @@
 // The limits come from the status line of the working server's sessions (SessionInfo.limits) and from Claude Code's
 // get_usage, which gasho-daemon reads when a browser asks (usage.get): every 5 minutes while the footer is on screen,
 // every minute while the details are open. The newer of the two is shown; the models' weekly limits come only from
-// get_usage. With the Beta feature account-usage, where gasho-daemon reads each account's (4rtofl/Gasho.Epic#500), both
+// get_usage. Where gasho-daemon reads each account's (4rtofl/Gasho.Epic#500), both
 // are those of the session's own account: get_usage's read with it, and the status line of the sessions with it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
@@ -20,10 +20,8 @@ import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, SessionIn
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
 import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, sessionAccount } from "@/lib/account-usage";
 import { otherAccount } from "@/lib/accounts";
-import { ACCOUNT_USAGE } from "@/lib/beta";
 import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
-import { useAccountPicking } from "@/lib/session-launch";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
 import {
   clampPercent,
@@ -43,7 +41,7 @@ import {
   type LimitsView,
   type Tone,
 } from "@/lib/plan-usage";
-import { sendToHub, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendToHub, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginSessionFooter } from "@/plugins/parts";
@@ -85,12 +83,11 @@ function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean, nam
 const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
 
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  // A session of an API connection (the Beta feature api-accounts) has no Claude.ai plan to show the limits of.
-  const api = otherAccount(machine, session, useAccountPicking())?.api !== undefined;
+  // A session of an API connection (4rtofl/Gasho.Epic#715) has no Claude.ai plan to show the limits of.
+  const api = otherAccount(machine, session)?.api !== undefined;
   const claude = sessionAgent(session) === "claude" && !api;
   // The limits of the session's own account, where they are read per account; else the working server's, as before.
-  const accountUsage = useBetaFeature(ACCOUNT_USAGE);
-  const perAccount = claude && readsAccountUsage(machine, accountUsage);
+  const perAccount = claude && readsAccountUsage(machine);
   const account = perAccount ? sessionAccount(machine, session) : undefined;
   const named = namedAccount(machine, account);
   const { connected, me, memory, known } = useAppSelector((s) => ({

@@ -1,7 +1,6 @@
-// The activity while the agent works as the steps it wrote with set_steps, on easyui's Stepper (the Beta feature
-// work-steps, 4rtofl/Gasho.Epic#702): the header, the steps' states and their calls opened on a press, the step now
-// folded into a line, 「いまの様子」 while it waits, a turn after a wait going on with the steps before, and the activity
-// as before without a list or with the feature off.
+// The activity while the agent works as the steps it wrote with set_steps, on easyui's Stepper (4rtofl/Gasho.Epic#702):
+// the header, the steps' states and their calls opened on a press, the step now folded into a line, 「いまの様子」 while
+// it waits, a turn after a wait going on with the steps before, and the activity as before without a list.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
@@ -31,7 +30,7 @@ const setSteps = (id: string, ...steps: [string, Status][]): TranscriptEntry =>
 const call = (block: TranscriptBlock) => entry("assistant", [block]);
 const result = (toolUseId: string, content = "ok", isError = false) => entry("user", [{ type: "tool_result", toolUseId, content, isError }]);
 const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, start: 0, total: entries.length, loading: false });
-const on: ReplyCards = { model: "Opus 5.5", speaker: "Claude", activity: true, steps: true };
+const on: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 const live = (awaiting?: LiveTurnInfo["awaiting"]): LiveTurnInfo => ({ machineId: "m", connected: true, sessionId: "s", awaiting, background: [] });
 const view = (entries: TranscriptEntry[], cards: ReplyCards = on, info: LiveTurnInfo = live(), working = true) => (
   <LiveTurn.Provider value={info}>
@@ -170,13 +169,9 @@ test("a turn after a wait goes on with the steps of the turn before until it set
   expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
 });
 
-test("a turn with no set_steps, and the feature off, show the activity as before", () => {
+test("a turn with no set_steps shows the activity as before", () => {
   const plain = [said("user", "テスト"), call(bash("c1", "npm test"))];
-  const { rerender } = render(view(plain));
+  render(view(plain));
   expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
   expect(screen.queryByRole("region", { name: "作業の工程" })).toBeNull();
-
-  rerender(view(working, { ...on, steps: false }));
-  expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
-  expect(screen.queryByRole("list", { name: "作業の工程" })).toBeNull();
 });

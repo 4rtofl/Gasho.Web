@@ -1,4 +1,4 @@
-// The clone dialog of the Beta feature clone-palette (components/clone-palette.tsx).
+// The clone dialog (components/clone-palette.tsx).
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CloneableRepo, CommandResult, MachineInfo } from "@gasho/protocol";
