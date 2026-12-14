@@ -524,9 +524,12 @@ test("別のブラウザーからこの端末を取り消すと、登録の画�
     await other.addCookies([await hub.browserCookie("e2e-other")]);
     const otherPage = await other.newPage();
     await otherPage.goto("/#/devices");
-    await otherPage.getByRole("row").filter({ hasText: BROWSER }).getByRole("button", { name: "取り消す" }).click();
+    // The browser's line in the list of the browsers, and its 「…」.
+    const line = otherPage.getByRole("list", { name: "ブラウザ" }).getByRole("listitem", { name: BROWSER, exact: true });
+    await line.getByRole("button", { name: "その他の操作" }).click();
+    await otherPage.getByRole("menuitem", { name: "登録を取り消す", exact: true }).click();
     await otherPage.getByRole("alertdialog").getByRole("button", { name: "登録を取り消す" }).click();
-    await expect(otherPage.getByRole("row").filter({ hasText: BROWSER })).toHaveCount(0);
+    await expect(line).toHaveCount(0);
   } finally {
     await other.close();
   }
