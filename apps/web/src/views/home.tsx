@@ -62,6 +62,7 @@ import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
+import { PROMPT_TOOLS } from "@/lib/beta";
 import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState, useBetaFeature } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
@@ -725,7 +726,7 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   const branch = branchLabel(s);
   const effort = EFFORTS.find((e) => e.id === s.effort)?.name;
   // Fast mode is switched with the button of tools (the Beta feature prompt-tools).
-  const fast = useBetaFeature("prompt-tools") && s.fast;
+  const fast = useBetaFeature(PROMPT_TOOLS) && s.fast;
   const cost = formatCost(s.costUSD);
   return (
     <button

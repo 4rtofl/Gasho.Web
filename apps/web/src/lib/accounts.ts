@@ -1,12 +1,14 @@
 // The accounts of the agents on each working server (4rtofl/Gasho.Epic#161): what the sidebar's アカウント button and the
-// #/accounts screen show of them, and how long their commands are waited for.
+// #/accounts screen show of them, and how long their commands are waited for. With the Beta feature unified-accounts
+// (4rtofl/Gasho.Epic#777), one list for each working server of the accounts of Claude Code, Codex, Antigravity and the
+// API connections (UnifiedAccount).
 import type { AgentAccount, AgentAccounts, AgentKind, MachineAccounts, MachineInfo, SessionInfo } from "@gasho/protocol";
 
-/** An agent whose accounts Gasho manages: Claude Code or Codex. */
+/** An agent whose accounts Gasho manages: Claude Code, Codex, or (unified-accounts) Antigravity. */
 export type AccountAgent = keyof MachineAccounts;
 
-/** The agents whose accounts Gasho manages, in the order they are shown. */
-export const ACCOUNT_AGENTS: readonly AccountAgent[] = ["claude", "codex"];
+/** The agents whose accounts Gasho manages without unified-accounts (whose usage it reads), in the order they are shown. */
+export const ACCOUNT_AGENTS: readonly ("claude" | "codex")[] = ["claude", "codex"];
 
 /** account.login.start: gasho-daemon answers within 10 s, the Gasho server waits 20 s; this, a little longer. */
 export const LOGIN_START_WAIT_MS = 25_000;
@@ -17,15 +19,18 @@ export const DEFAULT_SET_WAIT_MS = 75_000;
 /** account.logout, account.login.cancel. */
 export const ACCOUNT_WAIT_MS = 30_000;
 
-/** What an account is called: an API connection's name, its address, or for one that does not tell it, where it is. */
-export function accountName(a: AgentAccount): string {
+/**
+ * What an account is called: an API connection's name, its address, or for one that does not tell it, where it is.
+ * With unified-accounts (`unified`), "home" is called as any other: it is not told apart.
+ */
+export function accountName(a: AgentAccount, unified = false): string {
   if (a.api) return a.api.name;
   if (a.email) return a.email;
-  return a.id === "home" ? "この機械の既存のログイン" : "アドレスの分からないアカウント";
+  return a.id === "home" && !unified ? "この機械の既存のログイン" : "アドレスの分からないアカウント";
 }
 
 /** What an account is called among those to pick from: an API connection, also by its model. */
-export const accountChoiceName = (a: AgentAccount): string => (a.api ? `${a.api.name} · ${a.api.model}` : accountName(a));
+export const accountChoiceName = (a: AgentAccount, unified = false): string => (a.api ? `${a.api.name} · ${a.api.model}` : accountName(a, unified));
 
 /** A plan as Claude Code (subscriptionType) and Codex (planType) name it, as people call it. */
 export function planLabel(plan: string | undefined): string | undefined {
@@ -40,7 +45,7 @@ export function sortedAccounts(accounts: readonly AgentAccount[]): AgentAccount[
 }
 
 /** The agents of a working server that the accounts screen shows: those installed, and those that have accounts. */
-export function accountAgents(m: MachineInfo): AccountAgent[] {
+export function accountAgents(m: MachineInfo): ("claude" | "codex")[] {
   return ACCOUNT_AGENTS.filter((agent) => m.agents?.[agent] !== undefined || m.accounts?.[agent] !== undefined);
 }
 
@@ -106,6 +111,75 @@ export function needsLogin(machines: readonly MachineInfo[]): boolean {
         const def = m.accounts?.[agent]?.accounts.find((a) => a.default);
         return (def?.status ?? m.agents?.[agent]?.status) === "loginRequired";
       }),
+  );
+}
+
+/** A kind of account in the one list of unified-accounts: an agent's, or an API connection (Claude Code's). */
+export type AccountProvider = "claude" | "codex" | "antigravity" | "api";
+
+/** The kinds, in the order the list and the + menu show them. */
+export const ACCOUNT_PROVIDERS: readonly AccountProvider[] = ["claude", "codex", "antigravity", "api"];
+
+export const PROVIDER_NAME: Record<AccountProvider, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", api: "API 接続" };
+
+/** How an account of the kind is added, in a word, under its name in the + menu. */
+export const PROVIDER_HOW: Record<AccountProvider, string> = {
+  claude: "ブラウザーでログインし、コードを貼る",
+  codex: "ブラウザーでデバイスコードを入れる",
+  antigravity: "Google でログインし、コードを貼る",
+  api: "URL・モデル・API キーで登録する",
+};
+
+/** The agent whose accounts the kind is among: an API connection is one of Claude Code's. */
+export const providerAgent = (p: AccountProvider): AccountAgent => (p === "api" ? "claude" : p);
+
+/** An account in the one list: of which agent and kind. */
+export interface UnifiedAccount {
+  agent: AccountAgent;
+  provider: AccountProvider;
+  account: AgentAccount;
+}
+
+/** The agents whose accounts the one list has. */
+const UNIFIED_AGENTS: readonly AccountAgent[] = ["claude", "codex", "antigravity"];
+
+/**
+ * A working server's accounts as the one list shows them: by kind (Claude Code, Codex, Antigravity, API 接続), the default
+ * first in each. "home" is listed as any other, and not while it is not logged in.
+ */
+export function unifiedAccounts(m: MachineInfo): UnifiedAccount[] {
+  const all = UNIFIED_AGENTS.flatMap((agent) =>
+    agentAccounts(m, agent)
+      .accounts.filter((a) => !(a.id === "home" && a.status === "loginRequired"))
+      .map((account): UnifiedAccount => ({ agent, provider: account.api ? "api" : agent, account })),
+  );
+  return all.sort((a, b) => ACCOUNT_PROVIDERS.indexOf(a.provider) - ACCOUNT_PROVIDERS.indexOf(b.provider) || Number(b.account.default) - Number(a.account.default));
+}
+
+/** Whether a working server's gasho-daemon adds accounts of the kind from Gasho (as its capabilities say). */
+export function addsProvider(m: MachineInfo, p: AccountProvider): boolean {
+  switch (p) {
+    case "claude":
+    case "codex":
+      return managesAccounts(m);
+    case "antigravity":
+      return m.canManageAntigravityAccounts === true;
+    case "api":
+      return m.canAddApiAccount === true;
+  }
+}
+
+/**
+ * needsLogin with unified-accounts: an account listed that is not logged in, on a connected working server ("home" is
+ * not listed while it is not). A gasho-daemon that does not keep accounts: one of its agents not logged in.
+ */
+export function needsLoginUnified(machines: readonly MachineInfo[]): boolean {
+  return machines.some((m) =>
+    !m.connected
+      ? false
+      : managesAccounts(m)
+        ? unifiedAccounts(m).some((u) => u.account.status === "loginRequired")
+        : accountAgents(m).some((agent) => m.agents?.[agent]?.status === "loginRequired"),
   );
 }
 

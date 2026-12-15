@@ -43,6 +43,7 @@ import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
+import { PROMPT_TOOLS, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import {
   loadTranscript,
   sendCommand,
@@ -79,6 +80,7 @@ export function SessionView({
   onSessionAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
+  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   // Not drawn again for what this session does not show: the memory of the working servers, the hooks' events, other
   // conversations.
   const { m, t, agents } = useAppSelector((st) => ({
@@ -208,7 +210,7 @@ export function SessionView({
                     title={account.api ? `このセッションの API 接続（${account.api.model}）` : "このセッションのアカウント（既定でないもの）"}
                   >
                     <CircleUserRound className="size-3 shrink-0" />
-                    <span className="max-w-56 truncate">{accountName(account)}</span>
+                    <span className="max-w-56 truncate">{accountName(account, unifiedAccounts)}</span>
                   </span>
                 )}
               </p>
@@ -507,7 +509,7 @@ function Composer({
   } = picks;
   // The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). Without it,
   // ultracode is in the effort menu and fast mode is not offered.
-  const promptTools = useBetaFeature("prompt-tools");
+  const promptTools = useBetaFeature(PROMPT_TOOLS);
   const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = otherAccount(machine, s)?.api;

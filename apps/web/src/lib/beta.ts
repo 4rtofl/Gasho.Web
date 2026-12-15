@@ -7,11 +7,26 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
 /**
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
- *
- * - prompt-tools: the button of tools beside the effort level in a session's chat box, which turns ultracode and fast
- *   mode on and off (4rtofl/Gasho.Epic#780). Off: ultracode stays in the effort menu, and fast mode is not offered.
  */
-export const BETA_FEATURES: readonly string[] = ["prompt-tools"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools"];
+
+/**
+ * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
+ * (4rtofl/Gasho.Epic#768, lib/sidebar-items.ts).
+ */
+export const SIDEBAR_ITEMS = "sidebar-items";
+
+/**
+ * The accounts as one list for each working server, Antigravity's and the API connections among them, added from its
+ * + by a dialog for each kind, and Antigravity's own mark in its colors (4rtofl/Gasho.Epic#777).
+ */
+export const UNIFIED_ACCOUNTS = "unified-accounts";
+
+/**
+ * The button of tools beside the effort level in a session's chat box, which turns ultracode and fast mode on and off
+ * (4rtofl/Gasho.Epic#780). Off: ultracode stays in the effort menu, and fast mode is not offered.
+ */
+export const PROMPT_TOOLS = "prompt-tools";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

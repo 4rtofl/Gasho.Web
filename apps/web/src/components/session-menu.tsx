@@ -15,7 +15,8 @@ import { go, parseHash } from "@/lib/route";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { daemonAtLeast, tabAfterRemoval, workRemovalStops, worktreeId, worktreesByLastUse } from "@/lib/sessions";
-import { getAppState, sendCommand, subscribeAppState, useAppState } from "@/lib/store";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { getAppState, sendCommand, subscribeAppState, useAppState, useBetaFeature } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { useSessionListMode } from "@/plugins/session-list";
@@ -168,6 +169,7 @@ interface DialogProps {
 
 /** Renaming a session, or forking it under a new name. */
 function NameDialog({ request: { action, machine, session }, onClose }: DialogProps) {
+  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const back = useFocusBack();
   const fork = action === "fork";
   const namedIn = sessionAgent(session) === "codex" ? "Codex にも" : "公式アプリにも";
@@ -294,7 +296,7 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.id === own ? `${accountChoiceName(a)}（元のセッションと同じ）` : accountChoiceName(a)}
+                        {a.id === own ? `${accountChoiceName(a, unifiedAccounts)}（元のセッションと同じ）` : accountChoiceName(a, unifiedAccounts)}
                       </option>
                     ))}
                   </select>
