@@ -4,8 +4,8 @@
 
 // What the chat box of each session holds, kept while Gasho is open: going to another screen and back (another
 // session, the home screen, or a panel on a phone) finds the box as it was left. That is the text being written, the
-// files attached, the texts sent before (↑ recalls them), the model, effort and ultracode picked to switch when
-// sending, and the messages sent whose result never came. Kept in memory only: reloading the page starts afresh.
+// files attached, the texts sent before (↑ recalls them), the model, effort, ultracode and fast mode picked to switch
+// when sending, and the messages sent whose result never came. Kept in memory only: reloading the page starts afresh.
 import { useCallback, useEffect, useSyncExternalStore, type RefObject } from "react";
 import type { EffortLevel, SessionModel } from "@gasho/protocol";
 import { createPromptDraft, type PromptDraftStore } from "@/components/ui/prompt-input";
@@ -17,6 +17,7 @@ export interface Picks {
   model?: SessionModel;
   effort?: EffortLevel;
   ultracode?: boolean;
+  fast?: boolean;
   /** For a session of an agent with its own models (Codex): one of them, and one of its effort levels. */
   agentModel?: string;
   agentEffort?: string;

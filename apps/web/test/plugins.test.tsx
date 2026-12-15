@@ -166,6 +166,7 @@ test("a plugin switches the session's effort level with what it sends, and hears
   expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", sessionId: "s1", text: "見直して", effort: "max", via: "notes" });
   expect(hub.commands().at(-1)).not.toHaveProperty("model");
   expect(hub.commands().at(-1)).not.toHaveProperty("ultracode");
+  expect(hub.commands().at(-1)).not.toHaveProperty("fast");
   await hub.answer({ ok: true, queued: true });
   expect(screen.getByText("送りました（待ち）")).toBeTruthy();
 

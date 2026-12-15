@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Controls next to the model picker of the chat box (PromptInput's `actions`) of a session started from Gasho: the
-// effort level, with ultracode in the same menu, and the button that shows or hides the list of the work running in
-// the background. What is picked in the menu is switched (for this session only) when the next message is sent. The
-// SDK's MessageInput picks the effort level on a slider instead (EffortSlider).
-import { Check, ChevronDown, Gauge, LoaderCircle, Workflow } from "lucide-react";
+// effort level, the tools (ultracode and fast mode; with the Beta feature prompt-tools, 4rtofl/Gasho.Epic#780, and in
+// the effort menu without it) and the button that shows or hides the list of the work running in the background.
+// What is picked in the menus is switched (for this session only) when the next message is sent. The SDK's
+// MessageInput picks the effort level on a slider instead (EffortSlider).
+import { Check, ChevronDown, Gauge, LoaderCircle, SlidersHorizontal, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { DropdownMenu, Popover, Slider } from "radix-ui";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type PointerEvent } from "react";
 import type { EffortLevel, SessionModel } from "@gasho/protocol";
 import { cn } from "@/lib/utils";
 
@@ -62,11 +63,35 @@ function PendingDot() {
   return <span aria-hidden className="absolute top-1.5 right-1 size-1.5 rounded-full bg-amber-400" />;
 }
 
-/** Ultracode in the effort menu: what the session uses, and what is picked for the next message. */
-export interface UltracodeChoice {
+/** A switch of a menu (ultracode, fast mode): what the session uses, and what is picked for the next message. */
+export interface ToggleChoice {
   value: boolean;
   current: boolean;
   onChange: (on: boolean) => void;
+}
+
+/** Ultracode in the effort menu (without the Beta feature prompt-tools). */
+export type UltracodeChoice = ToggleChoice;
+
+/**
+ * The open state of a menu whose button a touch opens on a tap, not when the finger lands: swiping the toolbar
+ * sideways must only scroll it. The button takes `trigger`.
+ */
+function useTapToOpen() {
+  const [open, setOpen] = useState(false);
+  const touch = useRef(false);
+  const trigger = {
+    onPointerDown: (e: PointerEvent) => {
+      touch.current = e.pointerType !== "mouse";
+      // Keeps Radix from opening the menu now.
+      if (touch.current) e.preventDefault();
+    },
+    onClick: () => {
+      if (touch.current) setOpen((o) => !o);
+      touch.current = false;
+    },
+  };
+  return { open, setOpen, trigger };
 }
 
 /**
@@ -94,9 +119,7 @@ export function EffortPicker({
   const ultraPending = ultracode !== undefined && ultracode.value !== ultracode.current;
   const pending = effortPending || ultraPending;
   const titleId = useId();
-  const [open, setOpen] = useState(false);
-  // A touch opens the menu on a tap, not when the finger lands: swiping the toolbar sideways must only scroll it.
-  const touch = useRef(false);
+  const { open, setOpen, trigger } = useTapToOpen();
   const label = `Effort：${selected?.name ?? "不明"}${ultraOn ? "・Ultracode オン" : ""}${pending ? "（送るときに切り替えます）" : ""}`;
   return (
     // Not modal: a modal menu would lock the page's scrolling under the floating chat box.
@@ -105,15 +128,7 @@ export function EffortPicker({
         <button
           type="button"
           disabled={disabled}
-          onPointerDown={(e) => {
-            touch.current = e.pointerType !== "mouse";
-            // Keeps Radix from opening the menu now.
-            if (touch.current) e.preventDefault();
-          }}
-          onClick={() => {
-            if (touch.current) setOpen((o) => !o);
-            touch.current = false;
-          }}
+          {...trigger}
           aria-label={label}
           title={pending ? "送るときに切り替えます" : ultracode ? "Effort と Ultracode" : "Effort"}
           className={cn(BUTTON, "data-[state=open]:bg-white/[0.07] data-[state=open]:text-neutral-100")}
@@ -158,27 +173,116 @@ export function EffortPicker({
           {ultracode && (
             <>
               <DropdownMenu.Separator className="mx-1 my-1.5 h-px bg-white/[0.08]" />
-              <DropdownMenu.CheckboxItem
-                checked={ultracode.value}
-                onCheckedChange={(on) => ultracode.onChange(on)}
-                // Stays open: the effort level can be picked after it.
-                onSelect={(e) => e.preventDefault()}
-                className={ITEM}
-              >
-                <Workflow aria-hidden className={cn("size-4 shrink-0", ultracode.value ? "text-violet-300" : "text-neutral-500")} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium text-neutral-100">Ultracode</span>
-                    {ultracode.current && <NowBadge on />}
-                  </span>
-                  <span className="block text-[12px] text-neutral-500">
-                    {ultraPending ? "送るときに切り替えます" : "どの作業も複数のエージェントで進める（このセッションだけ）"}
-                  </span>
-                </span>
-                <SwitchLook on={ultracode.value} />
-              </DropdownMenu.CheckboxItem>
+              {/* Stays open: the effort level can be picked after it. */}
+              <ToolItem tool={ULTRACODE} choice={ultracode} />
             </>
           )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+/** A tool of the tools menu: its name, icon and color while on, and what it does. */
+interface Tool {
+  name: string;
+  icon: LucideIcon;
+  /** The icon's color while on (on the button and in the menu), and the switch's. */
+  iconOn: string;
+  switchOn: string;
+  description: string;
+}
+
+const ULTRACODE: Tool = {
+  name: "Ultracode",
+  icon: Workflow,
+  iconOn: "text-violet-300",
+  switchOn: "bg-violet-500",
+  description: "どの作業も複数のエージェントで進める（このセッションだけ）",
+};
+
+const FAST: Tool = {
+  name: "Fast",
+  icon: Zap,
+  iconOn: "text-cyan-300",
+  switchOn: "bg-cyan-500",
+  description: "出力を速くする（このセッションだけ。使用量のクレジットを使う）",
+};
+
+/** A tool's switch in a menu, which stays open when it is turned over. */
+function ToolItem({ tool, choice }: { tool: Tool; choice: ToggleChoice }) {
+  const Icon = tool.icon;
+  return (
+    <DropdownMenu.CheckboxItem
+      checked={choice.value}
+      onCheckedChange={(on) => choice.onChange(on)}
+      onSelect={(e) => e.preventDefault()}
+      className={ITEM}
+    >
+      <Icon aria-hidden className={cn("size-4 shrink-0", choice.value ? tool.iconOn : "text-neutral-500")} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="font-medium text-neutral-100">{tool.name}</span>
+          {choice.current && <NowBadge on />}
+        </span>
+        <span className="block text-[12px] text-neutral-500">{choice.value !== choice.current ? "送るときに切り替えます" : tool.description}</span>
+      </span>
+      <SwitchLook on={choice.value} color={tool.switchOn} />
+    </DropdownMenu.CheckboxItem>
+  );
+}
+
+/**
+ * The tools of the session (the Beta feature prompt-tools, 4rtofl/Gasho.Epic#780): a button with a menu of switches,
+ * ultracode and fast mode, of those given. The button shows the ones on, and a dot while one differs from what the
+ * session uses. Nothing when neither is given.
+ */
+export function ToolsPicker({ ultracode, fast, disabled }: { ultracode?: ToggleChoice; fast?: ToggleChoice; disabled?: boolean }) {
+  const titleId = useId();
+  const { open, setOpen, trigger } = useTapToOpen();
+  const tools = [
+    ...(ultracode ? [{ tool: ULTRACODE, choice: ultracode }] : []),
+    ...(fast ? [{ tool: FAST, choice: fast }] : []),
+  ];
+  if (tools.length === 0) return null;
+  const on = tools.filter((t) => t.choice.value);
+  const pending = tools.some((t) => t.choice.value !== t.choice.current);
+  const label = `ツール${on.length > 0 ? `：${on.map((t) => t.tool.name).join("・")} オン` : ""}${pending ? "（送るときに切り替えます）" : ""}`;
+  return (
+    // Not modal: a modal menu would lock the page's scrolling under the floating chat box.
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          {...trigger}
+          aria-label={label}
+          title={pending ? "送るときに切り替えます" : tools.map((t) => t.tool.name).join(" と ")}
+          className={cn(BUTTON, "data-[state=open]:bg-white/[0.07] data-[state=open]:text-neutral-100")}
+        >
+          <SlidersHorizontal className="size-4 shrink-0" />
+          {on.map(({ tool }) => (
+            <tool.icon key={tool.name} aria-hidden className={cn("size-3.5 shrink-0", tool.iconOn)} />
+          ))}
+          <ChevronDown className="hidden size-3.5 shrink-0 sm:block" />
+          {pending && <PendingDot />}
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          side="top"
+          align="start"
+          sideOffset={8}
+          collisionPadding={12}
+          aria-labelledby={titleId}
+          className="z-[100] w-72 rounded-2xl bg-popover p-1.5 text-sm shadow-xl ring-1 ring-white/[0.1]"
+        >
+          <DropdownMenu.Label id={titleId} className="px-2.5 pt-1 pb-1.5 text-xs text-neutral-500">
+            ツール
+          </DropdownMenu.Label>
+          {tools.map(({ tool, choice }) => (
+            <ToolItem key={tool.name} tool={tool} choice={choice} />
+          ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -302,12 +406,12 @@ function NowBadge({ on }: { on?: boolean }) {
   return <span className="rounded-full bg-white/[0.08] px-1.5 py-px text-[10.5px] text-neutral-400">{on ? "いまオン" : "いま"}</span>;
 }
 
-/** A switch drawn in a menu item, which itself is the checkbox (menuitemcheckbox). */
-function SwitchLook({ on }: { on: boolean }) {
+/** A switch drawn in a menu item, which itself is the checkbox (menuitemcheckbox), in `color` while on. */
+function SwitchLook({ on, color }: { on: boolean; color: string }) {
   return (
     <span
       aria-hidden
-      className={cn("inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150", on ? "bg-violet-500" : "bg-white/[0.12]")}
+      className={cn("inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150", on ? color : "bg-white/[0.12]")}
     >
       <span className={cn("size-4 rounded-full bg-white shadow-sm transition-transform duration-150", on ? "translate-x-4" : "translate-x-0")} />
     </span>

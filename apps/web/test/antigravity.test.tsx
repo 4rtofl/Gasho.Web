@@ -70,7 +70,7 @@ test("a session of Antigravity can do what its operations say, and none of Claud
   const s = session("a", { agent: "antigravity" });
   expect(canDo(m, s, "files")).toBe(true);
   expect(canDo(m, s, "skills")).toBe(true);
-  for (const op of ["fork", "shell", "background", "ultracode"] as const) expect(canDo(m, s, op)).toBe(false);
+  for (const op of ["fork", "shell", "background", "ultracode", "fast"] as const) expect(canDo(m, s, op)).toBe(false);
 });
 
 test("the menu of a \"＋\" offers Claude Code, Codex and Antigravity, and says why one cannot be picked", async () => {
