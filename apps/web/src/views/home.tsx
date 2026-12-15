@@ -12,6 +12,8 @@
 import { motion, useTransform } from "framer-motion";
 import {
   CalendarDays,
+  Camera,
+  ChevronDown,
   CircleArrowUp,
   CircleDot,
   CircleStop,
@@ -23,11 +25,20 @@ import {
   FolderPlus,
   FolderX,
   GitFork,
+  Grab,
   GripHorizontal,
   Hand,
+  Hourglass,
+  Keyboard,
   Layers,
+  Command,
   MemoryStick,
+  Monitor,
+  MonitorSmartphone,
   Moon,
+  Mouse,
+  MousePointer2,
+  MousePointerClick,
   Pencil,
   Pin,
   Plus,
@@ -41,6 +52,7 @@ import {
   ShieldCheck,
   Trash2,
   Zap,
+  ZoomIn,
   type LucideIcon,
   SquareTerminal,
 } from "lucide-react";
@@ -68,7 +80,7 @@ import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
-import { PROMPT_TOOLS } from "@/lib/beta";
+import { PROMPT_TOOLS, SENJU } from "@/lib/beta";
 import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState, useBetaFeature } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
@@ -174,6 +186,7 @@ function openSession(machine: string, sessionId: string): void {
 export function HomeView() {
   const { machines, memory, notifications, operations, sent: sentAt, server } = useAppState();
   const now = useNow();
+  const senju = useBetaFeature(SENJU);
   const [launching, setLaunching] = useState(false);
 
   const rows = useMemo<Row[]>(
@@ -350,7 +363,7 @@ export function HomeView() {
       size: "medium",
       content: (
         <Tile title="最近の操作" icon={<CircleDot className="size-4" />}>
-          <Operations operations={operations} machines={machines} now={now} />
+          <Operations operations={operations} machines={machines} now={now} screen={senju} />
         </Tile>
       ),
     },
@@ -819,22 +832,158 @@ const OPERATION_ICONS: Record<string, LucideIcon> = {
 };
 
 /**
+ * The calls of a session's screen tools (gasho-daemon's record of each, Gasho:screen.<command>, 4rtofl/Gasho.Epic#782),
+ * shown while the Beta feature senju is enabled, with their icons. Their summary is "<the Senju's name>: <the command> →
+ * <what came of it>", or the command alone for those of no Senju (devices, wait).
+ */
+const SCREEN_ICONS: Record<string, LucideIcon> = {
+  "Gasho:screen.screenshot": Camera,
+  "Gasho:screen.zoom": ZoomIn,
+  "Gasho:screen.click": MousePointerClick,
+  "Gasho:screen.type_text": Keyboard,
+  "Gasho:screen.key": Command,
+  "Gasho:screen.scroll": Mouse,
+  "Gasho:screen.move": MousePointer2,
+  "Gasho:screen.drag": Grab,
+  "Gasho:screen.devices": MonitorSmartphone,
+  "Gasho:screen.wait": Hourglass,
+};
+
+const isScreen = (e: MachineHookEvent): boolean => Object.hasOwn(SCREEN_ICONS, e.event);
+
+/** A row of 「最近の操作」: one record, or the calls of a session's screen tools one after another, the latest first. */
+export type OperationRow = { kind: "one"; event: MachineHookEvent } | { kind: "screen"; events: MachineHookEvent[] };
+
+/**
+ * The rows of 「最近の操作」, the latest first, at most `count`: the records shown (the screen tools' only when `screen`),
+ * and those of the screen tools that follow one another in a session, with no other record shown between them, as one
+ * row. One call alone is a row of its own.
+ */
+export function operationRows(operations: readonly MachineHookEvent[], screen: boolean, count = OPERATIONS_SHOWN): OperationRow[] {
+  const rows: OperationRow[] = [];
+  for (let i = operations.length - 1; i >= 0; i--) {
+    const e = operations[i]!;
+    if (screen && isScreen(e)) {
+      const last = rows.at(-1);
+      const run = last?.kind === "screen" ? last.events : last?.kind === "one" && isScreen(last.event) ? [last.event] : undefined;
+      if (run && run[0]!.machine === e.machine && run[0]!.sessionId === e.sessionId) {
+        rows[rows.length - 1] = { kind: "screen", events: [...run, e] };
+        continue;
+      }
+    } else if (!Object.hasOwn(OPERATION_ICONS, e.event)) continue;
+    if (rows.length === count) break;
+    rows.push({ kind: "one", event: e });
+  }
+  return rows;
+}
+
+/** The Senju a screen tool's call was for: its summary up to the first ": "; none for devices and wait. */
+const screenDevice = (e: MachineHookEvent): string | undefined => {
+  const summary = e.summary ?? "";
+  const at = summary.indexOf(": ");
+  return at > 0 ? summary.slice(0, at) : undefined;
+};
+
+/**
+ * A row of calls in words: 「画面の操作 3 回・モックの Senju」, 「画面の操作 3 回・モックの Senju ほか」 when they were for
+ * more than one Senju (the one of the latest call named, as its time is shown), 「画面の操作 3 回」 when for none.
+ * `events` are the latest first.
+ */
+export function screenRunText(events: readonly MachineHookEvent[]): string {
+  const devices = [...new Set(events.flatMap((e) => screenDevice(e) ?? []))];
+  const what = `画面の操作 ${events.length} 回`;
+  if (devices.length === 0) return what;
+  return `${what}・${devices[0]}${devices.length > 1 ? " ほか" : ""}`;
+}
+
+/**
  * What Gasho was asked to do lately: starting, forking, renaming and removing sessions, instructions and stops, the
  * folders made and repositories cloned to start sessions in, the repositories registered and taken off, the worktrees
- * removed, and the files saved or made in sessions' folders (the Gasho server's records).
+ * removed, and the files saved or made in sessions' folders (the Gasho server's records); with `screen` (the Beta
+ * feature senju), the calls of sessions' screen tools too, those following one another in a session as one row, which
+ * opens to show each.
  */
-function Operations({ operations, machines, now }: { operations: MachineHookEvent[]; machines: MachineInfo[]; now: number }) {
-  const items = operations
-    .filter((e) => Object.hasOwn(OPERATION_ICONS, e.event))
-    .slice(-OPERATIONS_SHOWN)
-    .reverse();
-  if (items.length === 0) return <p className="text-sm text-muted-foreground">まだ操作はありません。</p>;
+function Operations({ operations, machines, now, screen }: { operations: MachineHookEvent[]; machines: MachineInfo[]; now: number; screen: boolean }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const rows = operationRows(operations, screen);
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">まだ操作はありません。</p>;
+  const sessionOf = (e: MachineHookEvent) => {
+    const m = machines.find((x) => x.id === e.machine);
+    return { m, s: m?.sessions.find((x) => x.sessionId === e.sessionId) };
+  };
   return (
     <ol className="space-y-0.5">
-      {items.map((e, i) => {
-        const m = machines.find((x) => x.id === e.machine);
-        const s = m?.sessions.find((x) => x.sessionId === e.sessionId);
-        const Icon = OPERATION_ICONS[e.event] ?? Send;
+      {rows.map((row, i) => {
+        if (row.kind === "screen") {
+          const latest = row.events[0]!;
+          // By its first call, which stays while more come: an open row stays open.
+          const first = row.events.at(-1)!;
+          const key = `${first.machine}-${first.sessionId}-${first.at}`;
+          const { s } = sessionOf(latest);
+          const expanded = open.has(key);
+          const toggle = () =>
+            setOpen((o) => {
+              const next = new Set(o);
+              if (!next.delete(key)) next.add(key);
+              return next;
+            });
+          return (
+            <li key={key}>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={toggle}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.04]"
+              >
+                <Monitor className="mt-0.5 size-3.5 shrink-0 text-neutral-500" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-foreground">{screenRunText(row.events)}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {s ? sessionLabel(s) : "終了したセッション"} · {relativeTime(latest.at, now)}
+                  </span>
+                </span>
+                <ChevronDown className={cn("mt-0.5 size-3.5 shrink-0 text-neutral-500 transition-transform", !expanded && "-rotate-90")} aria-hidden />
+              </button>
+              {expanded && (
+                // Every call is there, however many: past a few, they scroll within the tile.
+                <ol aria-label={screenRunText(row.events)} className="ml-6 max-h-72 overflow-y-auto border-l border-white/[0.06] pl-1">
+                  {row.events.map((e, j) => {
+                    const Icon = SCREEN_ICONS[e.event] ?? Monitor;
+                    const { m, s } = sessionOf(e);
+                    const body = (
+                      <>
+                        <Icon className="mt-0.5 size-3.5 shrink-0 text-neutral-500" />
+                        <span className="min-w-0 flex-1">
+                          {/* Wrapped, not cut: what came of the call is at its end. */}
+                          <span className="block text-sm break-words text-foreground">{operationText(e)}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{relativeTime(e.at, now)}</span>
+                        </span>
+                      </>
+                    );
+                    return (
+                      <li key={`${e.at}-${j}`}>
+                        {s && m ? (
+                          <button
+                            type="button"
+                            onClick={() => openSession(m.id, s.sessionId)}
+                            className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1 text-left hover:bg-white/[0.04]"
+                          >
+                            {body}
+                          </button>
+                        ) : (
+                          <div className="flex items-start gap-2.5 px-2 py-1">{body}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </li>
+          );
+        }
+        const e = row.event;
+        const { m, s } = sessionOf(e);
+        const Icon = OPERATION_ICONS[e.event] ?? SCREEN_ICONS[e.event] ?? Send;
         const what = operationText(e);
         // A launch's session is not known yet, a removed one is gone, and a folder or a clone has none: these show the
         // working server instead.
@@ -876,6 +1025,8 @@ function Operations({ operations, machines, now }: { operations: MachineHookEven
 
 /** One record in words: the instruction's text, or what was done. The device that asked is left out. */
 export function operationText(e: MachineHookEvent): string {
+  // A screen tool's call (gasho-daemon's own words): as it is.
+  if (isScreen(e)) return e.summary ?? "";
   const summary = (e.summary ?? "").replace(/\s*\(by [^)]*\)\s*$/, "");
   // The plugins (docs/plugins.md): "Name [on]", "Name：where", "Name：label = value", "Name：what was done".
   if (e.event === "Gasho:plugin.enable") {
