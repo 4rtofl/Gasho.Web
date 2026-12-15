@@ -601,6 +601,14 @@ export function setWorktreeName(machine: string, path: string, name: string, tim
   return askServer((id) => ({ type: "worktree.name", requestId: id, machine, path, ...(given ? { name: given } : {}) }), timeoutMs);
 }
 
+/**
+ * Changes the order of the sidebar's items and the plugins' items in 「その他のツール」, for every browser (both empty:
+ * the default). lib/sidebar-items.ts makes them.
+ */
+export function setSidebarItems(order: string[], hidden: string[], timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((id) => ({ type: "sidebarItems.set", requestId: id, order, hidden }), timeoutMs);
+}
+
 /** Adds a heading of 「手で決めた状態」 at the end, for every browser; the result's headingId is the new heading's. */
 export function addHeading(title: string, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((id) => ({ type: "heading.add", requestId: id, title }), timeoutMs);

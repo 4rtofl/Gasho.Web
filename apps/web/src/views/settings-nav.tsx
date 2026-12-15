@@ -9,6 +9,7 @@ import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Square
 import type { ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
+import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PushSettingsSection } from "@/components/push-settings";
 import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { EFFORTS } from "@/components/session-controls";
@@ -72,6 +73,10 @@ export function useSettingsCategories(): SettingsCategory[] {
   const codex = useAgentDefaults("codex");
   const antigravity = useAgentDefaults("antigravity");
   const headings = server?.headings;
+  // The order of the sidebar's items (Beta feature sidebar-items): its row says how many are shown and put away.
+  const sidebarIds = useSidebarEntries().map((e) => e.id);
+  const sidebarPrefs = useSidebarItemsPrefs();
+  const sidebarHidden = sidebarLayout(sidebarIds, sidebarPrefs).hidden.length;
   const plugins = usePluginsWithSettings();
   const tag = (a: AgentKind) => (agent.current === a ? "既定" : undefined);
   const agentRow = (id: "codex" | "antigravity", d: typeof codex, icon: LucideIcon, tile: string): SettingsCategory[] =>
@@ -110,8 +115,20 @@ export function useSettingsCategories(): SettingsCategory[] {
       : []),
     ...agentRow("codex", codex, Code2, "bg-emerald-700"),
     ...agentRow("antigravity", antigravity, Code2, "bg-indigo-600"),
-    ...(headings
-      ? [{ id: "sidebar" as const, name: "サイドバー", icon: PanelLeft, tile: "bg-violet-600", value: `worktree の見出し ${headings.length === 0 ? "なし" : `${headings.length} 個`}`, scope: "server" as const }]
+    ...(headings || sidebarPrefs
+      ? [
+          {
+            id: "sidebar" as const,
+            name: "サイドバー",
+            icon: PanelLeft,
+            tile: "bg-violet-600",
+            value: sidebarPrefs
+              ? `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`
+              : `worktree の見出し ${headings!.length === 0 ? "なし" : `${headings!.length} 個`}`,
+            scope: "server" as const,
+            words: sidebarPrefs ? "サイドバーの項目 並べ替え 隠す その他のツール" : undefined,
+          },
+        ]
       : []),
     ...(plugins.length > 0
       ? [
@@ -276,7 +293,12 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
     case "antigravity":
       return <AgentDefaults agent={id} />;
     case "sidebar":
-      return <HeadingSettingsSection />;
+      return (
+        <>
+          <SidebarItemsSection />
+          <HeadingSettingsSection />
+        </>
+      );
     case "plugins":
       return <PluginSettingsSections />;
     case "about":

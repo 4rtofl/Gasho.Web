@@ -8,7 +8,13 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["unified-accounts"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts"];
+
+/**
+ * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
+ * (4rtofl/Gasho.Epic#768, lib/sidebar-items.ts).
+ */
+export const SIDEBAR_ITEMS = "sidebar-items";
 
 /**
  * The accounts as one list for each working server, Antigravity's and the API connections among them, added from its

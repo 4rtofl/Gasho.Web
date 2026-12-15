@@ -1,10 +1,11 @@
 import { motion } from "framer-motion";
-import { AppWindow, ArrowDown, ArrowUp, BookOpen, Bot, CircleUserRound, FlaskConical, FolderGit2, Home, KeyRound, ListRestart, LoaderCircle, PanelLeft, Plus, Puzzle, Settings, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, Ellipsis, FolderGit2, ListRestart, LoaderCircle, PanelLeft, Plus, Settings, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import { GasshoOverlay } from "@/components/gassho";
 import { ResizeHandle } from "@/components/resize-handle";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
+import { MORE_TOOLS, MoreToolsMenu, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PANEL_BUTTON, PanelBarContext } from "@/components/side-panel";
 import { ClonePalette } from "@/components/clone-palette";
 import { PartBoundary } from "@/components/error-boundary";
@@ -21,7 +22,8 @@ import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
 import { needsLogin, needsLoginUnified, otherAccount } from "@/lib/accounts";
-import { betaEnabled, showsBeta, UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { betaEnabled, UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { totalBadge } from "@/lib/sidebar-items";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -93,7 +95,6 @@ import {
 import { launchFolders, nestCategories, nestWorktrees, shownWhileFolded, worktreeParents } from "@/lib/worktree-nesting";
 import { PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, clampPanelWidth, defaultPanelWidth, panelOverlays, usePanelWidth } from "@/lib/widths";
 import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView, usePluginBadges } from "@/plugins/parts";
-import { usePluginRegistry } from "@/plugins/registry";
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/worktree-groupings";
 import { AutomationsView } from "@/views/automations";
@@ -273,7 +274,7 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, betaShown, unifiedAccounts } = useAppSelector((s) => ({
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, unifiedAccounts } = useAppSelector((s) => ({
     auth: s.auth,
     machines: s.machines,
     notifications: s.notifications,
@@ -284,7 +285,6 @@ export function App() {
     server: s.server,
     outdated: s.outdated,
     protocolMismatch: s.protocolMismatch,
-    betaShown: showsBeta(s.beta),
     unifiedAccounts: betaEnabled(s.beta, UNIFIED_ACCOUNTS),
   }));
   // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
@@ -342,9 +342,12 @@ export function App() {
   const desktop = useMediaQuery(DESKTOP);
   // A panel takes a phone's screen: its heading goes into the top bar, in this place (see SidePanel).
   const [panelBar, setPanelBar] = useState<HTMLElement | null>(null);
-  // The plugins' web parts (docs/plugins.md): their sidebar items and the badges their hooks give.
-  const { parts } = usePluginRegistry();
+  // The sidebar's items (Gasho's and the plugins', docs/plugins.md) and the badges the plugins' hooks give, in the
+  // order set on the settings screen, with the plugins' items put away in 「その他のツール」 (Beta feature
+  // sidebar-items; none while it is off or with an older Gasho server).
+  const entries = useSidebarEntries();
   const badges = usePluginBadges();
+  const sidebarPrefs = useSidebarItemsPrefs();
   // Every worktree with sessions is kept, so that it stays in the sidebar once they are gone.
   const remembered = useRememberedWorktrees();
   const ownWorktrees = useMemo(() => worktreesByLastUse(machines), [machines]);
@@ -444,13 +447,7 @@ export function App() {
         ? worktreeKey(route.machine, route.path)
         : undefined;
   // The plugins' sidebar items: between ホーム and 端末, in the plugins' order. Each opens a page of its plugin.
-  const pluginItems = parts.flatMap(({ info, def }) =>
-    (def.sidebar ?? []).map((item) => {
-      const Icon = item.icon;
-      const id = `plugin:${info.id}:${item.id}`;
-      return { id, label: item.label, icon: <Icon />, badge: badges.get(id), plugin: info.id, page: item.page };
-    }),
-  );
+  const pluginItems = entries.flatMap((e) => (e.plugin ? [{ id: e.id, label: e.label, icon: e.icon, badge: badges.get(e.id), plugin: e.plugin.id, page: e.plugin.page }] : []));
   // A list narrowed to other repositories would not show the one just cloned.
   const showCloned = (machine: string, path: string) => {
     if (narrowed.length > 0) setRepoKeys([...repoKeys, worktreeKey(machine, path)]);
@@ -793,29 +790,63 @@ export function App() {
     groups,
     groupSort: { onReorder: (ids) => changeListPrefs((p) => withCategoryOrder(p, ids)) },
   };
+  // The items at the top of the sidebar, in their default order (lib/sidebar-items), each with its badge.
+  const badgeOf = (id: string): string | number | undefined => {
+    switch (id) {
+      case "home":
+        return unread || undefined;
+      // gasho-daemon on a working server, or the Gasho server itself, can be updated.
+      case "devices":
+        return machines.some((m) => updateToTell(m, latest)) || hubUpdateToTell(server, latest) ? "更新" : undefined;
+      // The plugins that the catalog has a newer version of, or no longer lists.
+      case "plugins":
+        return updateCount(plugins, catalog) + notInCatalog(plugins, catalog).size || undefined;
+      default:
+        return badges.get(id);
+    }
+  };
+  // ホーム, the plugins' items, 端末, プラグイン, 自動処理 (4rtofl/Gasho.Epic#251) and, on the Beta channel only, Beta 機能
+  // (4rtofl/Gasho.Epic#262), in the order set; those put away are left out, and 「その他のツール」 lists them.
+  const topItems = new Map(entries.map((e): [string, SidebarItem] => [e.id, { id: e.id, label: e.label, icon: e.icon, badge: badgeOf(e.id) }]));
+  const { arranged, hidden } = sidebarLayout([...topItems.keys()], sidebarPrefs);
+  const settingsItems: SidebarItem[] = [
+    { id: "settings", label: "設定", icon: <Settings /> },
+    // A phone's: a computer has the アカウント button at the sidebar's foot.
+    ...(desktop ? [] : [{ id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: (unifiedAccounts ? needsLoginUnified : needsLogin)(machines) ? "要ログイン" : undefined }]),
+  ];
+  // A pick of its dropdown (which closes itself) closes a phone's drawer too.
+  const pickMore = (open: () => void) => {
+    setMobileOpen(false);
+    open();
+  };
+  const moreItems: SidebarItem[] =
+    hidden.length === 0
+      ? []
+      : [
+          {
+            id: MORE_TOOLS,
+            label: "その他のツール",
+            icon: <Ellipsis />,
+            badge: totalBadge(hidden.map((id) => topItems.get(id)?.badge)),
+            opensMenu: true,
+            wrap: (button) => (
+              <MoreToolsMenu
+                items={hidden.map((id) => {
+                  const item = topItems.get(id)!;
+                  const plugin = entries.find((e) => e.id === id)?.plugin;
+                  return { id, label: item.label, icon: item.icon, badge: item.badge, note: plugin ? `${plugin.name} プラグイン` : "" };
+                })}
+                onPick={(id) => pickMore(() => openItem(id))}
+                onSettings={() => pickMore(() => go({ name: "settings", category: "sidebar" }))}
+                side={desktop ? "right" : "bottom"}
+              >
+                {button}
+              </MoreToolsMenu>
+            ),
+          },
+        ];
   const sections: SidebarSection[] = [
-    {
-      items: [
-        { id: "home", label: "ホーム", icon: <Home />, badge: unread || undefined },
-        ...pluginItems.map(({ id, label, icon, badge }) => ({ id, label, icon, badge })),
-        {
-          id: "devices",
-          label: "端末",
-          icon: <KeyRound />,
-          // gasho-daemon on a working server, or the Gasho server itself, can be updated.
-          badge: machines.some((m) => updateToTell(m, latest)) || hubUpdateToTell(server, latest) ? "更新" : undefined,
-        },
-        // The plugins that the catalog has a newer version of, or no longer lists.
-        { id: "plugins", label: "プラグイン", icon: <Puzzle />, badge: updateCount(plugins, catalog) + notInCatalog(plugins, catalog).size || undefined },
-        // The automations (4rtofl/Gasho.Epic#251).
-        { id: "automations", label: "自動処理", icon: <Bot /> },
-        // On the Beta channel only (4rtofl/Gasho.Epic#262): on Stable, every Beta feature is off.
-        ...(betaShown ? [{ id: "beta", label: "Beta 機能", icon: <FlaskConical /> }] : []),
-        { id: "settings", label: "設定", icon: <Settings /> },
-        // A phone's: a computer has the アカウント button at the sidebar's foot.
-        ...(desktop ? [] : [{ id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: (unifiedAccounts ? needsLoginUnified : needsLogin)(machines) ? "要ログイン" : undefined }]),
-      ],
-    },
+    { items: [...arranged.filter((id) => !hidden.includes(id)).map((id) => topItems.get(id)!), ...moreItems, ...settingsItems] },
     listMode.kind === "gasho" ? worktreeSection : categorySection,
   ];
   const activeId =
@@ -828,6 +859,8 @@ export function App() {
         : route.name === "plugin"
         ? (pluginItems.find((i) => i.plugin === route.plugin && i.page.id === route.page)?.id ?? "")
         : route.name;
+  // A page put away in 「その他のツール」 shows that one as the open one.
+  const shownActiveId = hidden.includes(activeId) ? MORE_TOOLS : activeId;
   // A row of the sidebar opened (pressed, moved to with ⌥⌘↑↓, or picked from ⌘K).
   const openItem = (id: string) => {
     if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "beta" || id === "automations" || id === "accounts") return go({ name: id });
@@ -911,7 +944,8 @@ export function App() {
     { id: "launch", group: "操作", label: "新しいセッション…", icon: <Plus />, run: () => openLaunch() },
     { id: "repos", group: "操作", label: "リポジトリを登録・解除…", icon: <FolderGit2 />, run: () => setReposOpen(true) },
     { id: "clone", group: "操作", label: "リポジトリを clone…", icon: <BookOpen />, run: () => setCloneOpen(true) },
-    ...sections[0]!.items.map((i) => ({ id: `page:${i.id}`, group: "ページ", label: i.label, icon: i.icon, run: () => openItem(i.id) })),
+    // Those put away in 「その他のツール」 too, in the order set.
+    ...[...arranged.map((id) => topItems.get(id)!), ...settingsItems].map((i) => ({ id: `page:${i.id}`, group: "ページ", label: i.label, icon: i.icon, run: () => openItem(i.id) })),
     ...worktrees.map((w) => ({
       id: `worktree:${w.id}`,
       group: "worktree",
@@ -954,7 +988,7 @@ export function App() {
       ) : (
         <Sidebar
           sections={sections}
-          activeId={activeId}
+          activeId={shownActiveId}
           onActiveChange={openItem}
           collapsed={collapsed}
           onCollapsedChange={setCollapsed}
