@@ -17,7 +17,7 @@ main のルールセットは、PR に次のチェックを求めます。すべ
 - `install.sh (darwin-arm64)`
 - `install.sh (linux-x64)`
 - `test`
-- `typecheck`
+- `typecheck`（`reuse lint` も流す。下の「著作権とライセンスの表示」）
 - `update (darwin-arm64)`
 - `update (linux-x64)`
 - `web:build`
@@ -32,6 +32,7 @@ PR を出す前に、次を流します。Node.js 24 以上と、`go/go.mod` の
 # typecheck・test・web:build
 npm ci
 npm run typecheck
+pipx run reuse==6.3.0 lint
 npm test
 npm run web:build
 
@@ -52,3 +53,12 @@ mkdir -p dist/releases && cp -R dist/release dist/releases/0.1.0
 node scripts/next-release.ts 0.1.1
 t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/share GASHO_WEB_PORT=17740 sh scripts/check-update.sh dist/releases 0.1.0 0.1.1
 ```
+
+## 著作権とライセンスの表示
+
+全てのファイルに、[REUSE](https://reuse.software/) の形で著作権とライセンスを書きます。CI の `typecheck` が `reuse lint` で確かめ、表示の無いファイルがあると落ちます。
+
+- ファイルを足したら、先頭に表示を入れます: `pipx run reuse==6.3.0 annotate --copyright 4rtofl --year <今年> --license MPL-2.0 <ファイル>`
+- コメントを書けないファイル（JSON・画像・lock ファイルなど）と、作ったまま置くファイル（生成物・テストの fixture）は、`REUSE.toml` に書きます
+- 第三者が作ったもの（フォント・音・絵・取り込んだ部品のコード）は、元の著作者とライセンスで書き、そのライセンスの本文を `LICENSES/` に置きます（`pipx run reuse==6.3.0 download <SPDX の ID>`）
+- `reuse` は libmagic でファイルの文字コードを読みます。macOS では、先に `brew install libmagic` を入れます

@@ -39,6 +39,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ${{ matrix.script }}
+      # Every file says its copyright and license (REUSE: https://reuse.software/; REUSE.toml for the files that cannot
+      # hold a comment). In the required check typecheck, so that no ruleset changes.
+      - if: matrix.script == 'typecheck'
+        run: pipx run reuse==6.3.0 lint
 
   go:
     name: go
