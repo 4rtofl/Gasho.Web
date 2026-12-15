@@ -1,0 +1,208 @@
+// The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
+// (4rtofl/Gasho.Epic#768, Beta feature sidebar-items): the card 「サイドバーの項目」 of 設定 › サイドバー, the sidebar that
+// follows it, and the dropdown of 「その他のツール」. As before while the feature is off and with an older Gasho server.
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { BetaFeature, BetaInfo, ClientToHub, PluginInfo, ServerInfo, SidebarItemsPrefs } from "@gasho/protocol";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "@/App";
+import { connectHub } from "./hub";
+
+const feature = (enabled: boolean): BetaFeature => ({
+  id: "sidebar-items",
+  name: "サイドバーの項目の並べ替えとその他のツール",
+  description: "",
+  epic: "4rtofl/Gasho.Epic#768",
+  status: "trial",
+  default: true,
+  requires: {},
+  on: enabled,
+  chosen: false,
+  enabled,
+  missing: [],
+});
+const beta = (enabled = true): BetaInfo => ({ channel: "beta", features: [feature(enabled)], concluded: [] });
+
+const kit: PluginInfo = {
+  id: "kit",
+  manifest: { id: "kit", name: "Kit", version: "1.0.0", api: "1.23", web: { js: "web.js" }, permissions: [] },
+  dev: false,
+  enabled: true,
+  hash: "h1",
+  web: { js: "/test/sidebar-plugin.ts" },
+  values: {},
+  shared: {},
+};
+
+const server = (sidebarItems?: SidebarItemsPrefs): ServerInfo => ({ version: "1.60.0", update: { canUpdate: true }, headings: [], ...(sidebarItems ? { sidebarItems } : {}) });
+
+const nav = () => screen.getByRole("navigation", { name: "メニュー" });
+/** The names of the items at the top of the sidebar, up to 「設定」. */
+const topItems = () => {
+  const names = within(nav())
+    .getAllByRole("button")
+    .map((b) => b.textContent ?? "");
+  return names.slice(0, names.indexOf("設定") + 1);
+};
+const sent = (sentAll: ClientToHub[]) => sentAll.filter((m) => m.type === "sidebarItems.set").map((m) => (m.type === "sidebarItems.set" ? { order: m.order, hidden: m.hidden } : null));
+
+beforeEach(() => {
+  localStorage.clear();
+  location.hash = "#/";
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+test("the sidebar follows the order set, puts the hidden items away, and 「その他のツール」 opens them", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await connectHub({ beta: beta(), plugins: [kit], server: server({ order: ["devices", "home", "plugins", "automations", "beta"], hidden: ["plugin:kit:review", "plugin:gone:x"] }) });
+  await within(nav()).findByRole("button", { name: "チャット" });
+  // The plugin's items, not in the order set, follow ホーム; the hidden one is out, its badge on 「その他のツール」.
+  await waitFor(() => expect(topItems()).toEqual(["端末", "ホーム", "チャット", "プラグイン", "自動処理", "Beta 機能", "その他のツール2", "設定"]));
+  const more = within(nav()).getByRole("button", { name: /^その他のツール/ });
+  expect(more.getAttribute("aria-haspopup")).toBe("menu");
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+
+  await user.click(more);
+  const menu = await screen.findByRole("menu", { name: "その他のツール" });
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+  expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["レビューKit プラグイン2", "サイドバーの項目を設定する"]);
+  // Nothing opened by opening the menu.
+  expect(location.hash).toBe("#/");
+
+  await user.click(within(menu).getByRole("menuitem", { name: /^レビュー/ }));
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(location.hash).toBe("#/p/kit/review");
+  expect(await screen.findByText("レビューのページ")).toBeTruthy();
+  // The page put away shows as 「その他のツール」 open.
+  expect(within(nav()).getByRole("button", { name: /^その他のツール/ }).getAttribute("aria-current")).toBe("page");
+
+  // Esc closes the menu; 「サイドバーの項目を設定する」 goes to 設定 › サイドバー.
+  await user.click(within(nav()).getByRole("button", { name: /^その他のツール/ }));
+  await screen.findByRole("menu");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  await user.click(within(nav()).getByRole("button", { name: /^その他のツール/ }));
+  await user.click(await screen.findByRole("menuitem", { name: "サイドバーの項目を設定する" }));
+  expect(location.hash).toBe("#/settings/sidebar");
+});
+
+test("the menu goes with ↓ and Enter, and ⌘K's pages still list the hidden items, in the order set", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await connectHub({ beta: beta(), plugins: [kit], server: server({ order: ["plugin:kit:review", "home", "plugin:kit:chat", "devices", "plugins", "automations", "beta"], hidden: ["plugin:kit:review"] }) });
+  const more = await within(nav()).findByRole("button", { name: /^その他のツール/ });
+  more.focus();
+  await user.keyboard("{Enter}");
+  const menu = await screen.findByRole("menu");
+  await waitFor(() => expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]));
+  await user.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "サイドバーの項目を設定する" }));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+  await user.keyboard("{Control>}k{/Control}");
+  const palette = await screen.findByRole("dialog");
+  const pages = within(palette).getByRole("group", { name: "ページ" });
+  expect(within(pages).getAllByRole("option").map((o) => o.textContent)).toEqual(["レビュー", "ホーム", "チャット", "端末", "プラグイン", "自動処理", "Beta 機能", "設定"]);
+});
+
+test("with no item hidden there is no 「その他のツール」, and while the feature is off or the Gasho server keeps no order, the sidebar is as before", async () => {
+  render(<App />);
+  const hub = await connectHub({ beta: beta(), plugins: [kit], server: server({ order: ["devices", "home", "plugin:kit:chat", "plugin:kit:review", "plugins", "automations", "beta"], hidden: [] }) });
+  await waitFor(() => expect(topItems()).toContain("レビュー2"));
+  expect(topItems()).toEqual(["端末", "ホーム", "チャット", "レビュー2", "プラグイン", "自動処理", "Beta 機能", "設定"]);
+  await hub.say({ type: "beta", beta: beta(false) });
+  await hub.say({ type: "server", server: server({ order: ["devices", "home", "plugin:kit:chat", "plugin:kit:review", "plugins", "automations", "beta"], hidden: ["plugin:kit:chat"] }) });
+  await waitFor(() => expect(topItems()).toEqual(["ホーム", "チャット", "レビュー2", "端末", "プラグイン", "自動処理", "Beta 機能", "設定"]));
+  await hub.say({ type: "beta", beta: beta() });
+  await waitFor(() => expect(topItems()[0]).toBe("端末"));
+  await hub.say({ type: "server", server: server() });
+  await waitFor(() => expect(topItems()).toEqual(["ホーム", "チャット", "レビュー2", "端末", "プラグイン", "自動処理", "Beta 機能", "設定"]));
+});
+
+test("設定 › サイドバー's card moves an item with ↑↓, puts a plugin's item away, goes back to the default, and sends each change at once", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/settings/sidebar";
+  render(<App />);
+  const hub = await connectHub({ beta: beta(), plugins: [kit], server: server({ order: ["plugin:gone:x"], hidden: [] }) });
+  const card = (await screen.findByRole("heading", { name: /^サイドバーの項目/ })).closest("section")!;
+  // Where it is kept, beside the category's heading (the card's and 「worktree の見出し」's are the same).
+  expect(screen.getByRole("heading", { level: 1, name: "サイドバー" }).parentElement?.textContent).toContain("どのブラウザでも同じ");
+  const list = () => within(card).getByRole("list", { name: "サイドバーの項目の並び" });
+  const rows = () => within(list()).getAllByRole("listitem").map((r) => r.textContent);
+  await waitFor(() => expect(rows()).toHaveLength(7));
+  expect(rows()).toEqual(["ホームGasho の項目", "チャットKit プラグイン", "レビューKit プラグイン", "端末Gasho の項目", "プラグインGasho の項目", "自動処理Gasho の項目", "Beta 機能Gasho の項目"]);
+  // A switch on the plugins' items only; the fixed rows under them; nothing to go back to yet.
+  expect(within(list()).getAllByRole("switch").map((s) => s.getAttribute("aria-label"))).toEqual(["チャットをサイドバーに出す", "レビューをサイドバーに出す"]);
+  expect(within(card).getByRole("list", { name: "いつも最後に置く項目" }).textContent).toBe("その他のツール隠した項目が無いときは出ません設定いつも最後に置きます");
+  expect(within(card).queryByRole("button", { name: "はじめの並びに戻す" })).toBeNull();
+  expect(within(list()).getByRole("button", { name: "ホームを上へ" })).toHaveProperty("disabled", true);
+
+  await user.click(within(list()).getByRole("button", { name: "端末を上へ" }));
+  // Shown at once, the whole order sent (the id no screen shows kept), and read out.
+  expect(rows()[2]).toBe("端末Gasho の項目");
+  expect(sent(hub.sent).at(-1)).toEqual({ order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations", "beta", "plugin:gone:x"], hidden: [] });
+  expect(screen.getByText("端末を 3 番目にしました")).toBeTruthy();
+  await hub.answer({ ok: true });
+  await hub.say({ type: "server", server: server({ order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations", "beta", "plugin:gone:x"], hidden: [] }) });
+  expect(rows()[2]).toBe("端末Gasho の項目");
+
+  await user.click(within(list()).getByRole("switch", { name: "チャットをサイドバーに出す" }));
+  expect(sent(hub.sent).at(-1)).toEqual({ order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations", "beta", "plugin:gone:x"], hidden: ["plugin:kit:chat"] });
+  expect(rows()[1]).toBe("チャットKit プラグイン・「その他のツール」に入っています");
+  expect(screen.getByText("チャットを隠しました。「その他のツール」から開けます")).toBeTruthy();
+  expect(within(card).getByRole("list", { name: "いつも最後に置く項目" }).textContent).toContain("隠した 1 個が入っています");
+  await hub.answer({ ok: true });
+
+  await user.click(within(card).getByRole("button", { name: "はじめの並びに戻す" }));
+  expect(sent(hub.sent).at(-1)).toEqual({ order: [], hidden: [] });
+  expect(rows()[1]).toBe("チャットKit プラグイン");
+  expect(rows()[3]).toBe("端末Gasho の項目");
+  expect(screen.getByText("はじめの並びに戻しました")).toBeTruthy();
+  expect(within(card).queryByRole("button", { name: "はじめの並びに戻す" })).toBeNull();
+});
+
+test("a change the Gasho server refuses goes back, and says so", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/settings/sidebar";
+  render(<App />);
+  const hub = await connectHub({ beta: beta(), plugins: [kit], server: server({ order: [], hidden: [] }) });
+  const card = (await screen.findByRole("heading", { name: /^サイドバーの項目/ })).closest("section")!;
+  await within(card).findByRole("switch", { name: "レビューをサイドバーに出す" });
+  await user.click(within(card).getByRole("button", { name: "プラグインを下へ" }));
+  expect(within(card).getAllByRole("listitem")[5]?.textContent).toBe("プラグインGasho の項目");
+  await hub.answer({ ok: false, error: "多すぎます" });
+  await waitFor(() => expect(within(card).getAllByRole("listitem")[4]?.textContent).toBe("プラグインGasho の項目"));
+  expect(within(card).getByText("保存できませんでした：多すぎます")).toBeTruthy();
+});
+
+test("the card is not shown while the feature is off, nor with a Gasho server that keeps no order", async () => {
+  location.hash = "#/settings/sidebar";
+  render(<App />);
+  const hub = await connectHub({ beta: beta(false), plugins: [kit], server: server({ order: [], hidden: [] }) });
+  expect(await screen.findByRole("heading", { name: /^worktree の見出し/ })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: /^サイドバーの項目/ })).toBeNull();
+  await hub.say({ type: "beta", beta: beta() });
+  expect(await screen.findByRole("heading", { name: /^サイドバーの項目/ })).toBeTruthy();
+  await hub.say({ type: "server", server: server() });
+  await waitFor(() => expect(screen.queryByRole("heading", { name: /^サイドバーの項目/ })).toBeNull());
+});
+
+test("on a phone, 「その他のツール」 is in the drawer, and what is picked opens and closes the drawer", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+  const user = userEvent.setup();
+  render(<App />);
+  await connectHub({ beta: beta(), plugins: [kit], server: server({ order: [], hidden: ["plugin:kit:chat"] }) });
+  await user.click(screen.getByRole("button", { name: "サイドバーを開く" }));
+  const drawer = screen.getByRole("dialog", { name: "サイドバー" });
+  await user.click(await within(drawer).findByRole("button", { name: /^その他のツール/ }));
+  // The drawer stays open with the menu.
+  expect(screen.getByRole("dialog", { name: "サイドバー" })).toBeTruthy();
+  await user.click(await screen.findByRole("menuitem", { name: /^チャット/ }));
+  expect(location.hash).toBe("#/p/kit/chat");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "サイドバー" })).toBeNull());
+});
