@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The agents that run sessions (Claude Code, Codex, Antigravity): what the screen calls them, what a session of each can
 // do, and which one a new session starts with.
 import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo, ServerInfo } from "@gasho/protocol";

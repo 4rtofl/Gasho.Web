@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The categories of the settings on the settings screen (4rtofl/Gasho.Epic#320), the words
 // each is found by, and what is typed in 「設定を探す」, which the sidebar and a phone's list share while the settings
 // are open.

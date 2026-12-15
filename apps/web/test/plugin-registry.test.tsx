@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Loading the plugins' web parts (src/plugins/registry.ts), as the Gasho server announces their versions.
 import { render, screen } from "@testing-library/react";
 import type { PluginInfo } from "@gasho/protocol";

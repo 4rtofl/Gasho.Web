@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // "複数のリポジトリ…" in the session header: a popup listing the repositories inside the session's folder.
 // Picking one opens it on GitHub.
 import { ExternalLink } from "lucide-react";

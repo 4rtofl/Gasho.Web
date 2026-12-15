@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's worktrees in the categories of a plugin's grouping (docs/plugins.md, P18). The groupings of the loaded
 // plugins are offered in the menu of the list, and the one picked is kept in this browser (lib/session-list-prefs).
 // Its hook runs once, out of sight (PluginWorktreeGroupingProbe, beside P17's), in its plugin's scope and error

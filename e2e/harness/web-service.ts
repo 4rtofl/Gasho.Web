@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-web as install.sh installs it, for the tests of its update from the 端末 screen (HubOptions.webService), and
 // beside the Go Gasho server of the tests of its updates (HubOptions.service: since gasho-hub 1.2.0, gasho-web serves
 // the screen, hub-service-go.ts), in the form of scripts/check-update.sh:

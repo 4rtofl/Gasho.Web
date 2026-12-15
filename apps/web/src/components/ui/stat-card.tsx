@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Stat Card (easyui.site/components/stat-card): a KPI tile with a count-up number, a delta pill and a
 // scrubbable sparkline. Taken with its helpers from chart-primitives and dashboard-chart-utils, and changed for
 // Gasho: the delta pill shows only when there is a period to compare with, the sparkline only when there is a trend

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The release channel (4rtofl/Gasho.Epic#261, Gasho.Web#130): the settings' 「Beta を有効にする」, asked before it is
 // turned Off, Stable's versions, and the 端末 screen saying a program newer than Stable's stays as it is.
 import { act, render, screen, within } from "@testing-library/react";

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's shared chart primitives (the registry's chart-primitives), for the parts of reply-visuals' figures: taken as
 // EasyUI ships them, but the dark surface is Gasho's background (bg-background).
 import {

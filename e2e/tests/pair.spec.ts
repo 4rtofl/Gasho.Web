@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Registering a browser on the screen: the registration screen of a browser not registered, its code and name, the codes
 // the Gasho server refuses and how often it lets one try, the name it starts with, and a Gasho server that is down.
 import { DatabaseSync } from "node:sqlite";

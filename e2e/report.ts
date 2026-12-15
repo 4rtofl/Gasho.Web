@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // After a failed run of the end-to-end tests on GitHub Actions (.github/workflows/e2e.yml): an issue (label bug) for
 // each test that failed, with the run's URL. A test that has an open issue already gets a comment on it instead, so
 // that a test failing day after day stays one issue. Reads Playwright's JSON report (e2e/results.json); a run that

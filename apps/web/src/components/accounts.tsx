@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The accounts of Claude Code and Codex on each working server (4rtofl/Gasho.Epic#161): who is logged in, logging in
 // (the page to open, then Claude Code's code typed here, or Codex's device code waited for), logging out, and which
 // saved account new sessions use. An account that sessions run with is logged out only once the person has seen which

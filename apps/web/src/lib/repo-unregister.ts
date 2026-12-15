@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Taking a repository off a working server's registered ones (repo.unregister) from the heading of a grouping's
 // category that stands for it (docs/plugins.md, P18): whether it can be, and what the sidebar lists of it once it is.
 // Its folders and files stay; so do its sessions, and with them their worktrees' rows (no longer registered). The

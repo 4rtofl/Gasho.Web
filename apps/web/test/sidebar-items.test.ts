@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The order of the sidebar's items and the plugins' items put away in 「その他のツール」 (4rtofl/Gasho.Epic#768,
 // lib/sidebar-items): how the saved order is laid out, what is saved when an item moves, and the badge they share.
 import assert from "node:assert/strict";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the 「自動処理」 screen says of an automation and of its runs (4rtofl/Gasho.Epic#251; docs/automations.md of
 // 4rtofl/Gasho.Hub): its event, the conditions on it, its folder, and what a run started or why it let the event pass.
 import type { Automation, AutomationDay, AutomationEvent, AutomationRun, AutomationSkip, AutomationTrigger } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What a part of the screen shows in its place once it threw while drawing, so that the rest goes on: the whole screen
 // (main.tsx), the sidebar, the main screen and a panel (App.tsx, components/ui/sidebar.tsx), and each row of a
 // conversation (components/transcript.tsx). Only throws while drawing reach these; those of event handlers and of what

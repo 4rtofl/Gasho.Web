@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the line at the end of a session's conversation (components/pondering.tsx) shows of the work going on: from the
 // start of the work and the tokens written by then, as the Gasho server keeps them (SessionInfo.work). Pondering 1.0.2
 // took them from this browser (localStorage) and from guesses; those are left out (4rtofl/Gasho.Epic#220).

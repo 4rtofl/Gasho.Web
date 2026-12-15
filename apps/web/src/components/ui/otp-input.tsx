@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's OTP Input (easyui.site/components/otp-input, MIT): one box for each character, which moves to the next box
 // as a character goes in, back with Backspace and across with ← →, and bounces the box filled. Changed for Gasho's
 // registration code (ABCD-EF23): it takes the 31 characters of the Gasho server's codeAlphabet, lower case made upper

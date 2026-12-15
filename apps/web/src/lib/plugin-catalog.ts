@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The catalog of GashoPlugins (docs/plugins.md, P10) as the plugins screen and the sidebar use it: which installed
 // plugins it has a newer version of, and which it no longer lists.
 import type { CatalogPlugin, PluginCatalog, PluginInfo } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Gasho server as `gasho-hub service install` installs it, for the tests of its updates (HubOptions.service): the
 // installed package's JavaScript (gasho.ts) under made-up versions, with this checkout's screen built for each version
 // as its web/ (as the release of gasho-hub builds it), each in its folder of a layout in the test's folder (as

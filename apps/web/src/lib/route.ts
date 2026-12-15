@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Hash routes, so the hub can serve the app from any path without server-side routing.
 import { useSyncExternalStore } from "react";
 import { showInGasho, showsHere } from "./popout.ts";

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Undo Toast (easyui.site/components/undo-toast): a notice at the bottom of the screen with 「元に戻す」 and a
 // bar that counts down; the pointer on it (or the focus in it) stops the count. Changed for Gasho: what was done is
 // done by the caller once the count ends (onExpire, also when × is pressed), or never if 「元に戻す」 is pressed (onUndo;

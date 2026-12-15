@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Claude's replies in cards, a turn to a card (4rtofl/Gasho.Epic#361), in the conversation and on the pages
 // (4rtofl/Gasho.Epic#312): the card holds Claude's texts and sums up its tool calls, names the
 // model and the state, copies the turn's Markdown, and regenerates the latest turn by sending its message again.

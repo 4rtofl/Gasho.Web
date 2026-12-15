@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The skills and custom commands of each session, for the "/" list of its chat box. Read from the working server when
 // the list opens (session.skills) and kept while Gasho is open; read again when the list opens a minute later, so that
 // a skill added meanwhile is there the next time.

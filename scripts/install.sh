@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # Installs gasho-web, the screen of Gasho, which it serves (port 7740) beside gasho-hub, the Gasho server:
 #
 #   curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh

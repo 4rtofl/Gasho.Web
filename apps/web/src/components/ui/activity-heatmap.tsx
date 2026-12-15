@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Activity Heatmap (easyui.site/components/activity-heatmap, MIT): a contribution calendar with one cell per
 // day, keyboard navigation and a tooltip. Taken with the Tooltip of its chart-primitives, and changed for Gasho: only
 // the calendar mode, the texts are Japanese, numbers go through `format`, the levels are a blue ramp for each theme

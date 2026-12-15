@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The API connections added on a working server as accounts of Claude Code (4rtofl/Gasho.Epic#715): picked to start a session by their names and models, named in the session's
 // header, whose chat box shows their model in place of Claude Code's, and shown apart on the accounts screen.
 import { EditorView } from "@codemirror/view";

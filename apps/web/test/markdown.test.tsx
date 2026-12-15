@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskToggle } from "@gasho/plugin-sdk";
 import { expect, test } from "vitest";

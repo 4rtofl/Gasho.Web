@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The size of the conversation's text on the session screen, picked on the settings screen: the size of the body
 // text in px, the conversation's other text (times, tool calls, code) following in the same proportion. Kept in this
 // browser's localStorage, so a phone and a computer each keep their own; a private window or blocked storage keeps it

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The web parts of the plugins installed on the Gasho server (docs/plugins.md). An enabled plugin's web.js is loaded
 // with import() (and its web.css, limited to its parts) from the Gasho server, where its URL holds the hash of its files; when the
 // Gasho server announces a new hash, the new version is loaded beside the old one and takes its place once it loaded

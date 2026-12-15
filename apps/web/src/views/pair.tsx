@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { KeyRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { OtpInput } from "@/components/ui/otp-input";

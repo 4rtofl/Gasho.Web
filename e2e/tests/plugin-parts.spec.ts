@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What a plugin adds to Gasho's screen (docs/plugins.md): the sidebar's item and badge (P1), a page (P2), the session
 // header's items (P3), a panel (P4), a home tile (P6), the end of the conversation (P13), the line under the chat box
 // (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23), the bottom of the latest

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Antigravity (agy acp, 4rtofl/Gasho.Epic#79), the third agent beside Claude Code and Codex: picked from a "＋"'s menu
 // and the launch form, its sessions marked and named as its own, and what to do where it cannot be used. First with a
 // fake gasho-daemon that says what it has; then with the Rust gasho-daemon, which runs the fake agy (harness/bin/agy.ts,

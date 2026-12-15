@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // ctx.exec of a daemon part run as `node daemon.js` (host.ts), as gasho-daemon's own exec.ts runs it for its
 // plugin-host: no shell and no terminal; gh and git fail rather than wait for input.
 import { spawn } from "node:child_process";

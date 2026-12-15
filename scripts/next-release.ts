@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Builds a release of this source under another version, for the checks of the update (scripts/check-update.sh), as
 // Gasho.Hub's scripts/next-release.ts does: a copy of the source with its version changed (version.ts) (nothing here is
 // changed or committed) is built for this machine (native.ts) and packed (pack.ts) with the screen of apps/web/dist

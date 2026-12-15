@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The calls of plugins' web parts to their daemon parts (docs/plugins.md, P7). useRequest keeps each result while the
 // page is open, shared by every part that asks the same (a home tile and a panel read one list), keeps the last result
 // when a call fails (when a part shown calls again: request-entry.ts), and calls again when the connection to the Gasho

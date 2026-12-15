@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Split Button (easyui.site/components/split-button): one pill holding the main action and, past a line, a ▾
 // that opens the other actions. Changed for Gasho: the menu is Radix DropdownMenu in the look of Gasho's menus (its
 // keys, focus and placement), an action can be shown as dangerous; two looks, bordered and, for an update, the accent;

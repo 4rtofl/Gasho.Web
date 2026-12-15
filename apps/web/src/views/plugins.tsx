@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugins screen (docs/plugins.md, P9), opened from "プラグイン" in the sidebar: the plugins installed on the Gasho
 // server, whether each is enabled (a switch), how its daemon part stands on each working server (it runs on every one
 // while the plugin is enabled), and why it cannot be used when it cannot; and the plugins of GashoPlugins (its catalog,

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 「自動処理」 screen (4rtofl/Gasho.Epic#251), opened from the sidebar: the automations of each working server (made
 // in a conversation with `gasho-daemon automation`), a switch to pause or resume each, and what they started or let pass.
 // gasho-daemon keeps them and runs them (docs/automations.md of 4rtofl/Gasho.Hub); this screen only shows them and

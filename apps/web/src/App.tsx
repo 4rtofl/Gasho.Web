@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { motion } from "framer-motion";
 import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, Ellipsis, FolderGit2, ListRestart, LoaderCircle, PanelLeft, Plus, Settings, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";

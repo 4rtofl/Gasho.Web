@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The accounts as one list for each working server (the Beta feature unified-accounts, 4rtofl/Gasho.Epic#777): the rows
 // by kind and the default first, "home" as any other, the 「…」 of a row, the + and its dialogs, and a gasho-daemon that
 // does not add a kind. Antigravity's mark in its colors with the feature, the stand-in without.

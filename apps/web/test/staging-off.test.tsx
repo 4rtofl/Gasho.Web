@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Not on a staging (gasho-web without GASHO_STAGING): nothing of it shows, and a dropped connection is made again as
 // before. (hub-url reads /web/config.json once per page: a file of its own.)
 import { render } from "@testing-library/react";

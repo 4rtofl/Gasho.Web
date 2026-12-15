@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Antigravity (agy acp, 4rtofl/Gasho.Epic#79): a third agent beside Claude Code and Codex. Where it is offered, how it
 // is picked, what its sessions show, and what to do when it cannot be used.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

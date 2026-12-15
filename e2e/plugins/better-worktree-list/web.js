@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A stand-in for Better WorktreeList (4rtofl/Gasho.Plugins), whose groupings Gasho took in (4rtofl/Gasho.Epic#219):
 // Gasho does not load it. Were it loaded, the menu would offer its groupings beside Gasho's, and they would show
 // headings of their own.

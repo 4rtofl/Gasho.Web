@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Where an image lies in its box, as zooming and dragging move it (lib/image-preview/zoom.ts), and the images of a
 // folder the arrows go through (lib/image-preview/images.ts): the tests come from the Image Preview plugin 1.1.0.
 import assert from "node:assert/strict";

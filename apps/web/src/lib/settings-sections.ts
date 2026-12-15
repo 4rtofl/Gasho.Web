@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Which sections of the settings screen are open in this browser; all are folded at first. Kept in localStorage by
 // their keys, so a phone and a computer each keep their own; a private window or blocked storage keeps them for this
 // page view only.

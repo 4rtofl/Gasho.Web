@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Plugins for the tests: a folder of a plugin's built files (gasho-plugin.json, web.js, …), put in the Gasho server's
 // plugins folder while it runs, as `gasho-hub plugin add` does (a link, or a copy), or released as GashoPlugins' Actions
 // do (a .tgz and its entry of the catalog, which the fake gh hands out). The Gasho server watches its plugins folder, so

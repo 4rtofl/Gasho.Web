@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The folders of the launcher: the names a new folder or a clone may have and the folder a clone goes into, as
 // gasho-daemon decides them (folders.ts of gasho-daemon), and the folders offered to start a session in.
 

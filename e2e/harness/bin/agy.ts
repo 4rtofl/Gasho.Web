@@ -1,4 +1,9 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The fake agy (Antigravity CLI), which gasho-daemon runs as GASHO_AGY_BIN (fakes.ts). It answers `agy --version` and
 // `agy models` (0 when logged in, 1 when not: how gasho-daemon tells), and runs as `agy acp`: the Agent Client Protocol
 // (v1, one JSON-RPC message a line on stdin and stdout) in the shapes agy 1.5.26 gave (4rtofl/Gasho.Daemon#130,

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The home screen's tile of the working servers' memory: for each, its name, the share in use and how much that is. The
 // level is told in words as well as by color. An offline server shows no old value, and one whose gasho-daemon does not
 // tell its memory says so.

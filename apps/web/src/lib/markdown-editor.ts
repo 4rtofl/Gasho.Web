@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The chat box's editor (CodeMirror 6) shows Markdown formatted as it is typed, as Obsidian does: the marks (`**`, "`",
 // "# ", "> ", a link's "](url)") are hidden, and shown again on what the cursor is in or next to. Only how the text
 // looks changes: what is sent is the Markdown as typed. Tables, images and raw HTML stay as typed.

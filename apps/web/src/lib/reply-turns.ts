@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Claude's replies as cards, a turn to a card (4rtofl/Gasho.Epic#361): what the
 // conversation shows from one message the person sent to the next goes in one card, its tool calls summed up at the
 // end of it. Here: how the rows of the conversation are put into turns, and what a card says of its turn.

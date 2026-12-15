@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # Publishes gasho-web to the GitHub Releases of this repository from the commit the main of 4rtofl/Gasho.Epic points to
 # (its gitlink of Gasho.Web, 4rtofl/Gasho.Epic#232), never from the head of main: a pull request merged here is released
 # once a pull request of Gasho.Epic moves the gitlink to it. scripts/release.ts decides the version, when the series of

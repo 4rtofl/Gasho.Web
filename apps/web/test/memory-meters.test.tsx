@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { MemoryMeters, memoryLevel, memoryPercent } from "@/components/memory-meters";

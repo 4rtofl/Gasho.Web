@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The files Claude sent to the person (a tool call's `sent`, Claude Code's SendUserFile): where the browser reads
 // or downloads them, what each file is called, and which of them are shown as they are.
 import type { SentFile } from "@gasho/protocol";

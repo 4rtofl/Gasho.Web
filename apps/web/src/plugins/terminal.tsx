@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The SDK's Terminal (plugin API 1.22): the terminal of a session's folder, a login shell that gasho-daemon keeps
 // running, drawn with xterm.js (terminal-view.ts, loaded when a terminal is first drawn). Keys go to the shell as they
 // are typed; the screen's own shortcuts and the panel's Esc leave them alone. On a phone, a row of keys above it sends

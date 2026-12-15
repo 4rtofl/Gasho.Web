@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Which of the page's elements text is written in (typingIn), where a Mac's Ctrl+B moves the cursor. The parts that
 // need no page are in text-input.test.ts.
 import { expect, test } from "vitest";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The clone dialog (4rtofl/Gasho.Epic#335): one box where the repository, the folder it goes into and its name are
 // picked in turn, each kept as a chip at the box's left (its × goes back to it); then the clone and the registration as
 // they go (lib/clone.ts), and what can be done next.

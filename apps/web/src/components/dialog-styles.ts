@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The look of Gasho's dialogs (Radix Dialog and AlertDialog): a dimmed backdrop and a centred panel that scrolls when
 // it is taller than the screen (a phone with its keyboard open), clear of an iPhone's status bar, with the buttons below. And of its menus (Radix
 // ContextMenu and DropdownMenu).

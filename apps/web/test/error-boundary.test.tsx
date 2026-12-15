@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A part of the screen that throws while drawing, or data the screen cannot draw, leaves the rest of the screen usable
 // (4rtofl/Gasho.Epic#46).
 import { render, screen, within } from "@testing-library/react";

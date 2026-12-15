@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the scenarios of starting a session, the worktree screen and registering repositories share: the plugin that
 // brings the sidebar's "新しいセッション" and the categories' "＋" (P17), the sidebar of a computer or of a phone, the
 // fake daemon's answers to a launch, and the Enter that confirms what a Japanese input method converts.

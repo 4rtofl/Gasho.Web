@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The screen's keyboard shortcuts: which one a key press is, and how its keys are written beside an action.
 //
 // On a Mac they use ⌘, with ⌥ for those that Chrome and macOS leave free (⌥⌘↑↓, not ⌘↑↓, which move the cursor in the

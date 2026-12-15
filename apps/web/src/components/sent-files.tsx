@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Files Claude sent to the person (Claude Code's SendUserFile), in the conversation: the images and videos as they
 // are, the other files by their names, to download. They are read from the working server through the Gasho server
 // (GET /media/…) when they are shown or downloaded, so they give what the files hold now. A picture opens larger in a

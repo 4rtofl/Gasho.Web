@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Scroll Progress Navigation (easyui.site/components/scroll-progress-nav): a floating pill that names the
 // section being read, and opens the list of the sections to scroll to. Its phone layout is taken, and changed for
 // Gasho: the page says which section is being read (`activeId`) and scrolls to the one picked (`onSectionClick`); the

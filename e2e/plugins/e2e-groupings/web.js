@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's worktrees in categories of the plugin's (P18): by the start of the branch (feat/, fix/); the others go
 // in Gasho's "その他". localStorage "e2e-groupings.mode" makes the hook throw ("throw") or answer anew each time it is
 // called ("churn").

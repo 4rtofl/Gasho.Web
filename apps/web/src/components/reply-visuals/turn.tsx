@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Where the figures of replies are drawn (4rtofl/Gasho.Epic#647): the conversation says which turn a reply is
 // in (VisualTurnOf), and an agent's reply draws its gasho-ui blocks as figures (ReplyVisuals).
 import { useContext, useMemo, useState, type ReactNode } from "react";

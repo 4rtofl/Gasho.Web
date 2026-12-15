@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What a figure of a reply (4rtofl/Gasho.Epic#647) is drawn with: the colours of its
 // series, and whether the Markdown it is in draws figures at all, and how.
 import { createContext, useContext, useSyncExternalStore } from "react";

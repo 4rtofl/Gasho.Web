@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 /** `.dark` at the start of the text, as the class "dark" (not `.darker`, nor Tailwind's `.dark\:text-sky-400`). */
 const DARK = /^\.dark(?![\w\\-]|[^\x00-\x7f])/;
 /** `:root`, `html` or `body` at the start of a compound selector: the elements every part is drawn inside. */

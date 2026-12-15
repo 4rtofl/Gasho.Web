@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The footer of a session's screen (4rtofl/Gasho#298): one line at the bottom of the session's column with the
 // connection to the Gasho server and this browser's name, the memory of the session's working server, the plugins'
 // parts (P21), the session's context window, and the Claude.ai plan's usage limits. Pressing the context window or a

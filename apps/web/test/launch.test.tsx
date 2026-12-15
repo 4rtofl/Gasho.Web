@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The form that starts a session (views/launch.tsx).
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

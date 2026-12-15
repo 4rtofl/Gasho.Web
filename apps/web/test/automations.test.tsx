@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 「自動処理」 screen (4rtofl/Gasho.Epic#251): the sidebar's item, the list of each working server's automations, pausing one, and the runs with the sessions they started.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

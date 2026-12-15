@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What a session is working on, for the plugins (useSessionActivity, plugin API 1.2): since when, and with which tool.
 // It is read from Claude Code's hooks that gasho-daemon passes on (Gasho's screen keeps the latest ones of all
 // sessions) and from the session's conversation, when it is loaded.

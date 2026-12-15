@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Where the image lies in the stage (the box it is shown in), and how zooming and dragging move it. In the stage's
 // pixels: the image's top left corner (x, y), and how many of them one pixel of the image takes (scale).
 // From the Image Preview plugin 1.1.0 (4rtofl/Gasho.Epic#222), which Gasho took in.

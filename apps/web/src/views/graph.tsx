@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Branch graph of the repository a session works in: its branches and the latest commits of all of them. A panel of
 // the session (see SidePanel).
 import { ChevronRight, Cloud, ExternalLink, GitBranch, RefreshCw } from "lucide-react";

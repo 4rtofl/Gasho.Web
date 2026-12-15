@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // An image of Claude's Markdown in the conversation (`![説明](…)`), shown as a picture (4rtofl/Gasho.Epic#576): one on
 // the web as GitHubMarkdown's WebImage loads it (webImageSrc, no referrer), one on the working server read from the
 // session (lib/reply-images.ts). When it cannot be read or is not an image, it is a link to it (`fallback`).

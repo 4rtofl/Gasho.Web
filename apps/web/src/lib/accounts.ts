@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The accounts of the agents on each working server (4rtofl/Gasho.Epic#161): what the sidebar's アカウント button and the
 // #/accounts screen show of them, and how long their commands are waited for. With the Beta feature unified-accounts
 // (4rtofl/Gasho.Epic#777), one list for each working server of the accounts of Claude Code, Codex, Antigravity and the

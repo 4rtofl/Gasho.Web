@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { useEffect, useState } from "react";
 
 /** Re-renders every `intervalMs` so relative times stay current. */

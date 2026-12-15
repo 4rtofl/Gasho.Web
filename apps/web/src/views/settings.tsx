@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sections and hooks of the settings that the settings screen (views/settings-nav, 4rtofl/Gasho.Epic#320) draws:
 // the size of the conversation's text on the session screen, with a sample of a conversation to see it by; the default
 // agent, and each agent's default model and effort level, which are the Gasho server's, the same for every browser; the

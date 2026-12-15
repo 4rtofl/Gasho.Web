@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The release channel (4rtofl/Gasho.Epic#261): Beta, the latest releases (the default), or Stable, the set of them raised
 // by hand (4rtofl/Gasho.Epic's stable.json). The Gasho server keeps it, the same for every browser, and looks the
 // latest versions up on it; gasho-web looks its own up on it too. No version is taken back on Stable: a program newer

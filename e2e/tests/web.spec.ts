@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-web beside gasho-hub (harness/web.ts): the screen is served by gasho-web and connects to gasho-hub on its own
 // port (/web/config.json), and gasho-web's /web/update answers the browser gasho-hub knows (its cookie, passed to
 // gasho-hub's /api/me). Run when gasho-web serves the screen: with the Go gasho-hub, or GASHO_E2E_WEB=on.

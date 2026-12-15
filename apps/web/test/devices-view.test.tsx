@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The devices screen (DevicesView): the working servers and browsers paired with the Gasho server, as GET /api/devices
 // lists them, renamed and revoked from their cards' 「…」.
 import { render, screen, waitFor, within } from "@testing-library/react";

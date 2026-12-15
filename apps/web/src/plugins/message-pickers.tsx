@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The buttons of the model and the effort level in the SDK's MessageInput (`pickers`, plugin API 1.30,
 // 4rtofl/Gasho.Epic#649): the same model picker as the session screen's chat box, and the effort
 // level on a slider (EffortSlider). What is picked is kept per session with the session screen's picks (lib/drafts),

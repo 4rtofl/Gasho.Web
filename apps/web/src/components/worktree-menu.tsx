@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What can be done to a worktree from its row in the sidebar (Gasho's list, and a grouping's categories): give it a
 // name to show in place of its branch, or remove it with the sessions in it. The menu opens with a right-click (a long
 // press on a touch screen, the context menu key on a keyboard), as a session's does (session-menu). Each item opens a

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The frame of a session's panel (the branch graph, the files, a plugin's panel), and of a plugin's page's panel (P19).
 // On a computer it sits at the right of the session (or the page) and closes with its × button or Esc; on a phone it
 // takes the screen, and its heading (a link back, the title, the buttons) goes into the screen's top bar (see

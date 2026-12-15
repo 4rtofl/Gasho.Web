@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A plugin's page in a window of its own (4rtofl/Gasho.Epic#316): a popup without the sidebar, opened from the bar over
 // the page. The window's name says which page it is for, so that it is found again (pressed twice, the page's window
 // comes to the front rather than a second one opening), and so that the page knows, from its start and after a reload,

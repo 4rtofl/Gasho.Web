@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { render, screen, within } from "@testing-library/react";
 import type { GitCommit, GitGraph } from "@gasho/protocol";
 import { expect, test } from "vitest";

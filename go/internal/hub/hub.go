@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package hub is what gasho-web asks of gasho-hub, the Gasho server: whether a browser is registered (its cookie, as
 // the browser sent it to gasho-web, passed to gasho-hub's /api/me), the protocol gasho-hub speaks (/api/health), which
 // a version of gasho-web's screen needs at least (4rtofl/Gasho.Epic#4), and its release channel (/api/health too,

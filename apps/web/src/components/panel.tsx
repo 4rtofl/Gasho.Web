@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The look of the panels above the chat box (the work running in the background, Claude's questions): EasyUI's panels
 // (the model picker, the slash menu), with a heading row, rows with a tile on their left, and quiet buttons.
 import { type HTMLMotionProps, motion, useReducedMotion } from "framer-motion";

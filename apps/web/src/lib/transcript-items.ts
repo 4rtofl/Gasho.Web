@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the conversation shows, in order. Claude Code records each tool call and each result as an entry of its
 // own, so an agent that calls one tool after another fills the screen with folds; tool calls that come in a row
 // (Bash, Read, Edit, ... mixed) are shown together, as one item. A command run in Claude Code's shell mode ("!") and

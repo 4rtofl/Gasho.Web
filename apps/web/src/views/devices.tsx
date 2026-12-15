@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen: the browsers and working servers registered with the Gasho server, the registration code, and the
 // updates of the Gasho server, gasho-web and each working server's gasho-daemon (4rtofl/Gasho.Epic#337), in the form of
 // views/devices-cards.tsx.

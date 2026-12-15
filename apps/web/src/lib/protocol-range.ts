@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Which gasho-hub this build of the screen works with: the range of gasho-hub's protocol (the integer its /api/health
 // tells) the screen speaks. gasho-hub and gasho-web are installed and updated each on its own, so the page compares
 // them when it opens, and says which of the two to update when they do not go together. The 端末 screen and its

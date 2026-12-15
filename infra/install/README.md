@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # gasho-web-install
 
 `https://gasho.4rtofl.org/web/` から gasho-web のリリースを返す Cloudflare Worker（#8、4rtofl/Gasho.Epic#4）。4rtofl/Gasho.Daemon の `infra/install`（`/daemon/` を返す `gasho-daemon-install`）・4rtofl/Gasho.Hub の `infra/install`（`/hub/` を返す `gasho-hub-install`）と同じ形で、リリースの置き場を持つこのリポジトリが、自分の Worker を持つ。ファイルの本体は、このリポジトリの GitHub Releases（tag は `web-v<版>`。`.github/workflows/release.yml`）に置き、この Worker が返す。install.sh（`scripts/install.sh`）・gasho-web の更新と最新版の確認（`go/internal/release`）には、この URL だけを教える（`GASHO_WEB_RELEASES` の既定 `https://gasho.4rtofl.org/web`）。置き場を変えるときは、この Worker（`wrangler.jsonc` の `vars.RELEASES` と `src/install.ts`）だけを直し、出した gasho-web は作り直さない。

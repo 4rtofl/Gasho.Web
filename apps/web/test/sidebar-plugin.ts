@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A plugin's web part with two sidebar items, for the tests of the sidebar's order and 「その他のツール」
 // (sidebar-items.test.tsx): 「チャット」, and 「レビュー」 with a badge of 2. Loaded as the screen loads any (registry.ts).
 import type { GashoSdk } from "@gasho/plugin-sdk";

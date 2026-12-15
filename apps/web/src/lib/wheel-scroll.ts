@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A row that scrolls across (the tabs above a session, components/session-tabs) turned by a mouse's wheel: turned down,
 // it scrolls right; turned up, left. A trackpad's swipe across and Shift with the wheel already scroll it, and are left
 // to the browser; so is a wheel the row cannot take, when it does not overflow or is at the end it would go to.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The accounts as one list for each working server (the Beta feature unified-accounts, 4rtofl/Gasho.Epic#777), in the
 // sidebar's アカウント popover (a computer) and on #/accounts (a phone). A row for each account of Claude Code, Codex
 // and Antigravity and each API connection, by kind and the default first, with its kind's mark, plan and usage; "home"

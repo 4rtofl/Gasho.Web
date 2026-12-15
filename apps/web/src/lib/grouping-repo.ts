@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // 「リポジトリごと」, one of Gasho's own groupings of the sidebar's worktrees (lib/worktree-groupings): one category per
 // repository on each working server, and one per working server for the folders outside a repository (「リポジトリの外」).
 // The context gives the worktrees the one used last first, then those without sessions, so the categories come out in

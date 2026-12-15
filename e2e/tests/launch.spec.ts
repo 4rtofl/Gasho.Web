@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Starting a new session from the form, on the home screen (under "新しいセッション") and in the dialog of the sidebar's
 // "新しいセッション", which the plugin's session list brings: the working servers it offers, the folder, the name, a new
 // folder and a clone, what an older gasho-daemon lacks, the wait, a folder Claude Code does not trust yet, and a start

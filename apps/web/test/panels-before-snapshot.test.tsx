@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The panels beside a session (the branch graph, a folder, a file), opened by their URL as the page loads.
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";

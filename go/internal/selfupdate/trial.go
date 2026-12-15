@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package selfupdate updates gasho-web from the screen (/web/update), as gasho-hub updates itself (hub.update,
 // 4rtofl/Gasho.Hub go/internal/selfupdate). Each version is installed in a folder of its own (install.Layout) and the
 // service runs the one `current` links to. An update installs the new version beside the running one (from the

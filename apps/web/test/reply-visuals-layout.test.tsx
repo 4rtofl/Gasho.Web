@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Where a figure's hidden parts are placed (4rtofl/Gasho.Web#229): the frame of a figure, and of a block that cannot
 // be read, is a placed box, so what is absolutely placed in it (the sr-only tables and lines) stays in it, whatever
 // screen it is in; and no table is sr-only itself, since a table cannot be smaller than its cells and is not 1px.

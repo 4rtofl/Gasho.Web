@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A fenced code block of Markdown, as both of the conversation's ways of drawing Claude's text draw it (MarkdownText in
 // components/markdown.tsx, MarkdownBlocks in components/ui/ai-response.tsx): a gasho-ui block of an agent's reply is
 // a figure (VisualEnv); any other block is code.

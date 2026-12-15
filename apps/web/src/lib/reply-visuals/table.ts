@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A figure as a table: what 「表で見る」 shows under it. A block that fails the check is a table too, of what of it can be
 // read (looseTable): its numbers are not lost.
 import { currencyDigits, formatters } from "./format.ts";

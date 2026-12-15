@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The footer of the session screen (4rtofl/Gasho#298): the connection and this browser's name, the working server's
 // memory, the context window and the plan's usage limits (Claude.ai's in a session of Claude Code, those of the plan
 // Codex uses in a session of Codex), the details they open, and on an iPhone, the footer right under the chat box

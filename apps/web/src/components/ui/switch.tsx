@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A toggle switch (Radix Switch, role "switch"): on and off for one thing, which goes into effect at once. It has no
 // text of its own: give it an aria-label (and a title), or a <label> that names what it turns on.
 import { Switch as SwitchPrimitive } from "radix-ui";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Putting the items of a list, a row or a grid in another order: dragging them with a mouse, a finger or a pen, or
 // moving them with the keyboard. While dragging, the item follows the pointer and the others make room for it (they
 // slide with framer-motion's layout animation); near the ends of the list, row or page, it scrolls; Esc puts

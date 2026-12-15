@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The GitHub repositories that the working servers' gh can clone, for the clone dialog (clone-palette.tsx).
 // Read from each working server when the dialog opens (repo.cloneable) and kept while Gasho is open; read again when it
 // opens a minute later, so that a repository made meanwhile is there the next time.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho's own grouping 「手で決めた状態」 of the sidebar's worktrees (lib/grouping-manual, taken in from the plugin
 // Worktree Status, 4rtofl/Gasho.Epic#221): the headings the person makes on the settings screen, and the worktrees
 // dragged under them, which the Gasho server keeps for every browser (ServerInfo.headings, MachineInfo.worktreeHeadings,

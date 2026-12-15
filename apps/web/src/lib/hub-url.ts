@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Where the page reaches gasho-hub: its REST calls (/api/), its WebSocket (/ws/client), the plugins' files (/plugins/)
 // and the media (/media/). gasho-web serves the page and tells, in /web/config.json, the gasho-hub it goes with, which
 // is another origin (another port at least): the page then reaches gasho-hub there directly, with its cookie

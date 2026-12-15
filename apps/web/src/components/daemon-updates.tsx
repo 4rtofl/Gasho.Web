@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen's section for updates: the Gasho server's own version (hub.update, its row first), gasho-web's
 // (/web/update, web-update-row.tsx) and each working server's gasho-daemon (daemon.update), the latest ones published,
 // and each update with what it will do, its steps while it runs, and why one cannot be updated from here; and

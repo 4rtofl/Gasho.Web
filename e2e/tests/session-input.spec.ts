@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Through the whole way: a registered browser opens the home screen, opens a session of a working server, and sends it
 // an instruction, which reaches gasho-daemon; the conversation gasho-daemon then sends is shown.
 import { fakeSession, textEntry } from "../harness/index.ts";

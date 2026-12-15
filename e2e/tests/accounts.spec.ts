@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The accounts of Claude Code and Codex on each working server (4rtofl/Gasho.Epic#161): on a computer from the
 // sidebar's アカウント button (its popover), on a phone from アカウント under 設定 (#/accounts). Logging in, switching
 // the default, and a gasho-daemon that does not keep accounts. With the Beta feature unified-accounts

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Work that Claude Code runs in the background for a session (SessionInfo.background): shells, monitors, subagents
 // and workflows that Claude started, which run on after its turn has ended. Listed above the chat box while something
 // runs, each with a button that stops it the way Claude Code's own list of background tasks does (session.stopTask);

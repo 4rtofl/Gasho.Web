@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package service keeps gasho-web running beside gasho-hub, in the same way and with files of its own: a systemd user
 // service on Linux (~/.config/systemd/user/gasho-web.service), a launchd agent on macOS
 // (~/Library/LaunchAgents/local.gasho.web.plist), as gasho-hub's (4rtofl/Gasho.Hub go/internal/service). They run

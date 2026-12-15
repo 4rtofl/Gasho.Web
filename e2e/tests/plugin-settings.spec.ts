@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A plugin's settings (docs/plugins.md P5): the settings screen makes an input for each setting of gasho-plugin.json
 // (a checkbox, a choice, a number, a text), and keeps the value for this browser only (scope "browser", localStorage)
 // or on the Gasho server for every browser (scope "server"). The plugin's own part under the inputs (definePlugin's

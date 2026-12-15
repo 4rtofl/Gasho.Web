@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # The end-to-end tests against the Go Gasho server (gasho-hub 1.x of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
 # 4rtofl/Gasho.Daemon), each built from its repository (gasho-hub from the commit that merged 4rtofl/Gasho.Hub#121, whose
 # form of updates the tests follow: docs/install.md and scripts/check-update.sh of it, the same as of 1.2.0; which gives

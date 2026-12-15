@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Gasho server itself (ServerInfo): updating it from Gasho (hub.update), and what a page does once the Gasho server
 // serves another build of the screen than its own (after an update, or a clone's npm run web:build): it reloads, unless
 // something not sent or not saved is being written in it, which reloading would lose; then a band says so.

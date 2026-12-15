@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The logo's easter egg (lib/gassho.ts): the 🙏 comes from the sidebar's logo to the middle of a dimmed screen.
 // Pressed and held anywhere (or the space or Enter key held), its two halves, its hands, part to the sides, trembling
 // ("ゴゴゴゴゴ") more as they part, and reach the screen's edges after HOLD_TO_EDGE_MS; let go, they come back together

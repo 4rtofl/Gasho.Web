@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The first version of a plugin that the test replaces while the screen is open (hot reload).
 const { modules } = globalThis.__gasho;
 const h = modules.react.createElement;

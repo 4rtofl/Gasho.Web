@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Claude Code's shell mode: an input that starts with "!" is run as a shell command in the session's folder, not sent
 // to Claude. Claude Code records the command and what it printed as two user messages, once the command has ended:
 // "<bash-input>ls</bash-input>", then "<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>" (a command that

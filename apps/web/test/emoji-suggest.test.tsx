@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The lists above the chat box: the emoji of a ":" and a name typed after a space (4rtofl/Gasho.Epic#241), and the "/"
 // commands, which draw their rows the same way.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";

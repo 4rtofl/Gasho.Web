@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What this browser keeps of the sidebar's lists in categories. Of the session list of a plugin (P17): the orders the
 // person dragged the categories and their sessions into, and the folded categories (lib/session-list), one localStorage
 // key per plugin; and which plugin's list was shown last, so that the next page waits for it rather than showing the

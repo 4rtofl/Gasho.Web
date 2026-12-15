@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The widths of the sidebar and of a session's side panel on a computer, changed by dragging their edges. Kept in this
 // browser's localStorage, so each computer keeps its own; a private window or blocked storage keeps them for this page
 // view only.
