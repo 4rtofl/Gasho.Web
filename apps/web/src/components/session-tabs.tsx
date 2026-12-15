@@ -11,6 +11,10 @@
 // sidebar (P17, hideSessionTabs), the sessions' tabs and their "＋" are left out: the sidebar has them. Above the tabs,
 // the conversations open in the worktree outside Gasho, if any (see outside-sessions). At the right end, while a
 // session is open, the button that hides or shows its header (on a phone, it is in the top bar).
+// While the Beta feature session-tab-pin is enabled, the menu also pins a tab (as Chrome does): the pinned tabs come
+// first, with their status and agent only (the name shows on hover and in the menu), without their "×", and are dragged
+// among themselves only. gasho-daemon keeps which are pinned, for every screen; their order is this browser's, as the
+// others'. A tab pinned goes after the tabs pinned, and one unpinned before the others.
 import { motion } from "framer-motion";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +24,7 @@ import { LaunchMenu } from "@/components/launch-menu";
 import { OutsideSessions } from "@/components/outside-sessions";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { SessionHistory } from "@/components/session-history";
-import { removeSession, SessionContextMenu, sessionActionsUnavailable, type SessionActionRequest } from "@/components/session-menu";
+import { pinSession, removeSession, SessionContextMenu, sessionActionsUnavailable, type SessionActionRequest } from "@/components/session-menu";
 import { StatusDot } from "@/components/status-badge";
 import { accountName, otherAccount } from "@/lib/accounts";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
@@ -31,8 +35,8 @@ import { go, type WorktreeView } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
-import { useSortable } from "@/lib/sortable";
-import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { useSortable, type Sortable } from "@/lib/sortable";
+import { SESSION_TAB_PIN, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useWheelScroll } from "@/lib/wheel-scroll";
@@ -102,6 +106,7 @@ export function SessionTabs({
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
   const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
+  const pinTabs = useBetaFeature(SESSION_TAB_PIN);
   const { machine, sessions } = worktree;
   const active = useRef<HTMLDivElement>(null);
   // A mouse's wheel scrolls the tabs across, when more of them than fit (lib/wheel-scroll).
@@ -123,15 +128,85 @@ export function SessionTabs({
   const started = sessions.map((s) => s.sessionId);
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   const [savedOrder, saveOrder] = useSavedOrder(TAB_ORDER_KEY + worktree.id);
-  const sort = useSortable({
-    ids: arrangeTabs(started, savedOrder),
-    mode: "row",
-    onCommit: (ids) => saveOrder(sameOrder(ids, started) ? undefined : rememberSessions(ids, savedOrder)),
-    label: (id) => {
-      const s = byId.get(id);
-      return s ? sessionLabel(s) : id;
-    },
-  });
+  const isPinned = (id: string) => pinTabs && byId.get(id)?.pinned === true;
+  const pinnedFirst = (ids: readonly string[]) => [...ids.filter(isPinned), ...ids.filter((id) => !isPinned(id))];
+  const arranged = arrangeTabs(started, savedOrder);
+  const pinnedIds = arranged.filter(isPinned);
+  const otherIds = arranged.filter((id) => !isPinned(id));
+  const commit = (ids: string[]) => saveOrder(sameOrder(ids, pinnedFirst(started)) ? undefined : rememberSessions(ids, savedOrder));
+  const label = (id: string) => {
+    const s = byId.get(id);
+    return s ? sessionLabel(s) : id;
+  };
+  // Two lists dragged apart: a pinned tab never goes among the others, nor one of those among the pinned.
+  const pinnedSort = useSortable({ ids: pinnedIds, mode: "row", onCommit: (ids) => commit([...ids, ...otherIds]), label });
+  const sort = useSortable({ ids: otherIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...ids]), label });
+  const pin = (id: string, pinned: boolean) => {
+    // Pinned, it goes after the tabs pinned; unpinned, before the others: in both, between them. Saved as it is: compared
+    // with the order of the tabs started, the tab would still be pinned or not as before gasho-daemon tells otherwise.
+    const rest = arranged.filter((x) => x !== id);
+    saveOrder(rememberSessions([...rest.filter(isPinned), id, ...rest.filter((x) => !isPinned(x))], savedOrder));
+    void pinSession(machine.id, id, pinned);
+  };
+  const tab = (id: string, list: Sortable) => {
+    const s = byId.get(id);
+    if (!s) return null;
+    const open = s.sessionId === current;
+    const p = list.item(id);
+    const pinned = isPinned(id);
+    const account = otherAccount(machine, s);
+    return (
+      <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction} onPin={pinTabs ? (on) => pin(id, on) : undefined}>
+        {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
+        <motion.div
+          ref={(el: HTMLDivElement | null) => {
+            p.ref(el);
+            if (open) active.current = el;
+          }}
+          layout={p.layout}
+          transition={p.transition}
+          style={p.style}
+          onPointerDown={(e) => {
+            if (e.pointerType === "mouse") list.start(id, e);
+          }}
+          className={cn(
+            "relative flex h-9 max-w-56 shrink-0 items-center text-xs transition-colors",
+            "after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full",
+            open ? "text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
+            list.dragging && list.active === id && "rounded-md bg-background shadow-lg ring-1 ring-border",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (!open) go({ name: "session", machine: machine.id, sessionId: s.sessionId });
+            }}
+            aria-current={open ? "page" : undefined}
+            // A pinned tab shows no name: the button is still called by it.
+            aria-label={pinned ? sessionLabel(s) : undefined}
+            title={account ? `${sessionLabel(s)}（${accountName(account, unifiedAccounts)}）` : sessionLabel(s)}
+            className={cn("flex h-full min-w-0 items-center gap-2", pinned ? "px-2.5" : "pr-1 pl-2.5")}
+          >
+            <StatusDot {...sessionDot(machine, s, unread)} />
+            {(marks || pinned) && <AgentMark agent={sessionAgent(s)} />}
+            {!pinned && account && <AccountMark account={account} />}
+            {!pinned && <span className="truncate">{sessionLabel(s)}</span>}
+            {/* Work Claude started that runs on in the background (listed above the chat box, where it can be stopped). */}
+            {!pinned && machine.connected && s.background?.length ? (
+              <LoaderCircle
+                role="img"
+                aria-label={`バックグラウンドで ${s.background.length} 件実行中`}
+                className="size-3 shrink-0 animate-spin text-sky-400 motion-reduce:animate-none"
+              >
+                <title>{`バックグラウンドで ${s.background.length} 件実行中`}</title>
+              </LoaderCircle>
+            ) : null}
+          </button>
+          {!pinned && <CloseTabButton machine={machine} session={s} onAction={onAction} />}
+        </motion.div>
+      </SessionContextMenu>
+    );
+  };
 
   return (
     <>
@@ -146,63 +221,8 @@ export function SessionTabs({
           className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-2 [scrollbar-width:none] md:px-4 [&::-webkit-scrollbar]:hidden"
         >
           <SessionHistory worktree={worktree} />
-          {!hidden &&
-            sort.order.map((id) => {
-              const s = byId.get(id);
-              if (!s) return null;
-              const open = s.sessionId === current;
-              const p = sort.item(id);
-              const account = otherAccount(machine, s);
-              return (
-                <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction}>
-                  {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
-                  <motion.div
-                    ref={(el: HTMLDivElement | null) => {
-                      p.ref(el);
-                      if (open) active.current = el;
-                    }}
-                    layout={p.layout}
-                    transition={p.transition}
-                    style={p.style}
-                    onPointerDown={(e) => {
-                      if (e.pointerType === "mouse") sort.start(id, e);
-                    }}
-                    className={cn(
-                      "relative flex h-9 max-w-56 shrink-0 items-center text-xs transition-colors",
-                      "after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full",
-                      open ? "text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
-                      sort.dragging && sort.active === id && "rounded-md bg-background shadow-lg ring-1 ring-border",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!open) go({ name: "session", machine: machine.id, sessionId: s.sessionId });
-                      }}
-                      aria-current={open ? "page" : undefined}
-                      title={account ? `${sessionLabel(s)}（${accountName(account, unifiedAccounts)}）` : sessionLabel(s)}
-                      className="flex h-full min-w-0 items-center gap-2 pr-1 pl-2.5"
-                    >
-                      <StatusDot {...sessionDot(machine, s, unread)} />
-                      {marks && <AgentMark agent={sessionAgent(s)} />}
-                      {account && <AccountMark account={account} />}
-                      <span className="truncate">{sessionLabel(s)}</span>
-                      {/* Work Claude started that runs on in the background (listed above the chat box, where it can be stopped). */}
-                      {machine.connected && s.background?.length ? (
-                        <LoaderCircle
-                          role="img"
-                          aria-label={`バックグラウンドで ${s.background.length} 件実行中`}
-                          className="size-3 shrink-0 animate-spin text-sky-400 motion-reduce:animate-none"
-                        >
-                          <title>{`バックグラウンドで ${s.background.length} 件実行中`}</title>
-                        </LoaderCircle>
-                      ) : null}
-                    </button>
-                    <CloseTabButton machine={machine} session={s} onAction={onAction} />
-                  </motion.div>
-                </SessionContextMenu>
-              );
-            })}
+          {!hidden && pinnedSort.order.map((id) => tab(id, pinnedSort))}
+          {!hidden && sort.order.map((id) => tab(id, sort))}
           {!hidden && (
             <LaunchMenu machine={machine} onPick={(agent, account) => void launch(agent, account)}>
               <button
@@ -224,7 +244,7 @@ export function SessionTabs({
             </p>
           )}
           <p className="sr-only" aria-live="polite">
-            {sort.announcement}
+            {pinnedSort.announcement || sort.announcement}
           </p>
         </motion.nav>
         {/* Outside the tabs, so it stays in view however far they scroll. */}
