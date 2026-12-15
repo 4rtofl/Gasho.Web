@@ -90,15 +90,33 @@ function Progress({ steps }: { steps: readonly PlanStep[] }) {
   );
 }
 
-/** The steps at the right of the card: no frame, the heading level with the card's header (24px down its padding, sm:p-6 of AIResponse). */
+/**
+ * The steps at the right of the card: no frame, the heading level with the card's header (24px down its padding, sm:p-6
+ * of AIResponse). Once the card's top has gone over the top of the conversation's box, they stick to it (4rtofl/Gasho.Web#247)
+ * and go with the card down to its bottom (the row of CardWithSteps), their heading 8px under the pill at the top
+ * (ScrollProgressNav: 6px down, a line of 20px at the conversation's text size). At most as tall as the box leaves
+ * between there and where the blur over the chat box begins, 40px over it (--transcript-height and
+ * --transcript-footer-height, set by Transcript): what does not fit scrolls in the list.
+ */
 function StepsAside({ steps, awaiting, className }: { steps: readonly PlanStep[]; awaiting: SessionAwaiting; className?: string }) {
   return (
-    <aside aria-label="作業工程" data-waiting-steps="aside" className={cn("w-[300px] shrink-0 pt-6", className)}>
-      <div className="mb-3 flex items-baseline gap-2">
+    <aside
+      aria-label="作業工程"
+      data-waiting-steps="aside"
+      className={cn(
+        "sticky top-[calc(20px*var(--chat-scale,1)_-_10px)] w-[300px] shrink-0 flex-col pt-6",
+        "max-h-[calc(var(--transcript-height,100dvh)_-_var(--transcript-footer-height,0px)_-_20px*var(--chat-scale,1)_-_30px)]",
+        className,
+      )}
+    >
+      <div className="mb-0.5 flex shrink-0 items-baseline gap-2">
         <h3 className="text-[length:calc(13px*var(--chat-scale,1))] font-semibold text-foreground">作業工程</h3>
         <Progress steps={steps} />
       </div>
-      <StepsList steps={steps} awaiting={awaiting} />
+      {/* 10px more on every side (and as much less outside it), so that the ring's pulse, twice its size, is not cut. */}
+      <div data-waiting-steps-scroll="" className="-mx-2.5 -mb-2.5 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-2.5">
+        <StepsList steps={steps} awaiting={awaiting} />
+      </div>
     </aside>
   );
 }
@@ -156,7 +174,7 @@ export function CardWithSteps({ steps, awaiting, children }: { steps: readonly P
     <div data-card-with-steps="" className="flex flex-col gap-2 @min-[1000px]/chat:-mr-[min(324px,calc((100cqw_-_768px)/2_+_8px))] @min-[1000px]/chat:flex-row @min-[1000px]/chat:items-start @min-[1000px]/chat:gap-6">
       <StepsLine steps={steps} awaiting={awaiting} className="@min-[1000px]/chat:hidden" />
       <div className="min-w-0 flex-1">{children}</div>
-      <StepsAside steps={steps} awaiting={awaiting} className="hidden @min-[1000px]/chat:block" />
+      <StepsAside steps={steps} awaiting={awaiting} className="hidden @min-[1000px]/chat:flex" />
     </div>
   );
 }

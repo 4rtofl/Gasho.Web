@@ -5,7 +5,8 @@ import type { Page } from "@playwright/test";
 import type { SessionInfo, TranscriptEntry } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, type GashoHub } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
-import { entry, openSession, SESSION_ID, toolCall } from "./session-helpers.ts";
+import { frames } from "./home-sidebar.ts";
+import { entry, openSession, scrollConversation, SESSION_ID, toolCall } from "./session-helpers.ts";
 
 async function open(page: Page, hub: GashoHub, session: Partial<SessionInfo>, transcript: TranscriptEntry[]): Promise<FakeDaemon> {
   const d = await openSession(page, hub, { session: { worktree: { path: "/work/gasho", repo: "/work/gasho", branch: "main" }, ...session }, transcript });
@@ -245,6 +246,87 @@ test.describe("待つあいだは AI Response と作業工程", () => {
     d.append(SESSION_ID, [entry("user", [{ type: "text", text: "チェックが通りました" }]), entry("assistant", [{ type: "tool_use", id: "toolu_next", name: "Bash", input: JSON.stringify({ command: "gh pr view" }) }])]);
     await expect(main.getByRole("region", { name: "作業中" })).toBeVisible();
     await expect(aside).toHaveCount(0);
+  });
+
+  // 4rtofl/Gasho.Web#247: a long answer and more steps than the box has room for.
+  test("幅が広ければ、カードの上端を過ぎると工程が上端に貼り付いてついてきて、入力欄に隠れずに中だけスクロールし、カードの下端を過ぎると一緒に流れる", async ({ page, hub }, info) => {
+    test.skip(info.project.name !== "chromium", "工程がカードの右に出るのは、会話の箱が 1000px 以上のときだけ");
+    await page.setViewportSize({ width: 1600, height: 760 });
+    const many = Array.from({ length: 14 }, (_, i): [string, "pending" | "in_progress" | "completed"] => [`工程 ${i + 1}`, i < 6 ? "completed" : i === 6 ? "in_progress" : "pending"]);
+    const answer = Array.from({ length: 70 }, (_, i) => `段落 ${i + 1}：起票を済ませ、実装は別のセッションに任せました。`).join("\n\n");
+    await open(page, hub, { status: "idle", awaiting: { for: "sub PR のチェック", then: "自動マージを見届ける", at } }, [
+      entry("user", [{ type: "text", text: "Issue を立てて実装を任せて" }]),
+      ...steps(...many),
+      said(answer),
+      ...toolCall("Bash", { command: "gasho-daemon session wait --for 'sub PR のチェック' --then '自動マージを見届ける'" }, "ok"),
+    ]);
+    const main = page.getByRole("main");
+    const card = main.getByRole("article", { name: "AI の返答" });
+    const aside = main.getByRole("complementary", { name: "作業工程" });
+    const heading = aside.getByRole("heading", { name: "作業工程" });
+    const list = aside.locator("[data-waiting-steps-scroll]");
+    await expect(aside).toBeVisible();
+    await expect(card.getByText("段落 70：")).toBeAttached();
+
+    // The conversation's box, the row of the card and the steps, and the chat box's footer, as the screen has them now.
+    const rows = page.locator(".chat-text");
+    const scroller = rows.locator("xpath=ancestor::div[contains(@class, 'overflow-y-auto')][1]");
+    const footer = rows.locator("xpath=following-sibling::div[1]");
+    const row = main.locator("[data-card-with-steps]");
+    const boxes = async () => {
+      const [b, f, r, c, a, h, s] = await Promise.all([scroller, footer, row, card.locator("header"), aside, heading, list].map((l) => l.boundingBox()));
+      return { box: b!, footer: f!, row: r!, header: c!, aside: a!, heading: h!, list: s! };
+    };
+    // Scrolls the conversation so that the card's top is `by` px under the box's top (over it when negative).
+    const cardTopAt = async (by: number) => {
+      await scroller.evaluate((el, by) => {
+        const card = el.querySelector("[data-card-with-steps]")!;
+        el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - by;
+      }, by);
+      // The scroll's frame: what sticks has moved.
+      await frames(page);
+    };
+    const shot = (name: string) => page.screenshot({ path: info.outputPath(`waiting-steps-sticky-${name}.png`) });
+
+    // Before it sticks: the heading level with the card's header, as before.
+    await cardTopAt(40);
+    let b = await boxes();
+    expect(Math.abs(b.header.y + b.header.height / 2 - (b.heading.y + b.heading.height / 2))).toBeLessThan(6);
+    expect(b.aside.y).toBeGreaterThan(b.box.y + 30);
+    await shot("before");
+
+    // The card's top over the box's top: the steps at its top, 10px down (the heading 34px), under the pill at the top
+    // and over the chat box's blur; what does not fit scrolls in the list, the heading staying.
+    await cardTopAt(-800);
+    b = await boxes();
+    expect(Math.abs(b.aside.y - (b.box.y + 10))).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.heading.y - (b.box.y + 34))).toBeLessThanOrEqual(2);
+    const pill = main.getByRole("button", { name: /^送った文：/ });
+    await expect(pill).toBeVisible();
+    const p = (await pill.boundingBox())!;
+    expect(b.heading.y).toBeGreaterThanOrEqual(p.y + p.height + 6);
+    // Over the blur over the chat box, 40px over it.
+    expect(b.aside.y + b.aside.height).toBeLessThanOrEqual(b.footer.y - 40 + 1);
+    expect(b.aside.y + b.aside.height).toBeGreaterThan(b.footer.y - 60);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight + 40)).toBe(true);
+    await expect(aside.locator('[aria-current="step"]')).toBeInViewport();
+    await shot("stuck");
+    const last = aside.locator("li").last();
+    await expect(last).not.toBeInViewport({ ratio: 1 });
+    await list.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await heading.boundingBox())!.y - (b.box.y + 34))).toBeLessThanOrEqual(2);
+
+    // At the end of the conversation the card's bottom (48px over the chat box) is over where the steps' bottom would
+    // stick (40px over it): they go up with it, their bottom at its bottom.
+    await scrollConversation(page, "bottom");
+    await frames(page);
+    b = await boxes();
+    expect(Math.abs(b.aside.y + b.aside.height - (b.row.y + b.row.height))).toBeLessThanOrEqual(1);
+    expect(b.aside.y).toBeLessThan(b.box.y + 10 - 4);
+    await shot("bottom");
   });
 
   test("reduced motion の設定では、いまの工程の輪が点滅しない", async ({ page, hub }) => {
