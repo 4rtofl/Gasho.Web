@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { motion } from "framer-motion";
-import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, Ellipsis, FolderGit2, ListRestart, LoaderCircle, PanelLeft, Plus, Settings, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, Ellipsis, FolderGit2, ListRestart, LoaderCircle, PanelLeft, Plus, Settings, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import { GasshoOverlay } from "@/components/gassho";
@@ -103,6 +103,8 @@ import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/worktree-groupings";
 import { AutomationsView } from "@/views/automations";
+import { ReactionsView } from "@/views/reactions";
+import { ReactionsIcon, ReactionsStack, useReactionsShown } from "@/components/reactions-sidebar";
 import { BetaView } from "@/views/beta";
 import { DevicesView } from "@/views/devices";
 import { MISMATCH_TEXT } from "@/lib/protocol-range";
@@ -356,6 +358,8 @@ export function App() {
   // order set on the settings screen, with the plugins' items put away in 「その他のツール」 (Beta feature
   // sidebar-items; none while it is off or with an older Gasho server).
   const entries = useSidebarEntries();
+  // The automations are Reactions (4rtofl/Gasho.Epic#823): the sidebar has them in place of 自動処理.
+  const reactions = useReactionsShown();
   const badges = usePluginBadges();
   const sidebarPrefs = useSidebarItemsPrefs();
   // Every worktree with sessions is kept, so that it stays in the sidebar once they are gone.
@@ -861,8 +865,20 @@ export function App() {
             ),
           },
         ];
+  // The Reactions (4rtofl/Gasho.Epic#823), between the items and the worktrees: their AvatarStack, or one icon in the
+  // icon-only sidebar. Its title opens the Reactions screen.
+  const reactionsSection: SidebarSection | undefined = reactions
+    ? {
+        title: "Reactions",
+        onTitleClick: () => go({ name: "automations" }),
+        titleCurrent: route.name === "automations",
+        items: [{ id: "automations", label: "Reactions", icon: <ReactionsIcon /> }],
+        body: <ReactionsStack onOpen={() => setMobileOpen(false)} />,
+      }
+    : undefined;
   const sections: SidebarSection[] = [
     { items: [...arranged.filter((id) => !hidden.includes(id)).map((id) => topItems.get(id)!), ...moreItems, ...settingsItems] },
+    ...(reactionsSection ? [reactionsSection] : []),
     listMode.kind === "gasho" ? worktreeSection : categorySection,
   ];
   const activeId =
@@ -961,7 +977,13 @@ export function App() {
     { id: "repos", group: "操作", label: "リポジトリを登録・解除…", icon: <FolderGit2 />, run: () => setReposOpen(true) },
     { id: "clone", group: "操作", label: "リポジトリを clone…", icon: <BookOpen />, run: () => setCloneOpen(true) },
     // Those put away in 「その他のツール」 too, in the order set.
-    ...[...arranged.map((id) => topItems.get(id)!), ...settingsItems].map((i) => ({ id: `page:${i.id}`, group: "ページ", label: i.label, icon: i.icon, run: () => openItem(i.id) })),
+    ...[...arranged.map((id) => topItems.get(id)!), ...(reactionsSection?.items ?? []), ...settingsItems].map((i) => ({
+      id: `page:${i.id}`,
+      group: "ページ",
+      label: i.label,
+      icon: i.id === "automations" && reactions ? <Smile /> : i.icon,
+      run: () => openItem(i.id),
+    })),
     ...worktrees.map((w) => ({
       id: `worktree:${w.id}`,
       group: "worktree",
@@ -1095,7 +1117,7 @@ export function App() {
               {route.name === "settings" && <SettingsNavView />}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
-              {route.name === "automations" && <AutomationsView />}
+              {route.name === "automations" && (reactions ? <ReactionsView route={route} /> : <AutomationsView />)}
               {route.name === "accounts" && <AccountsView />}
               {/* The page stays where it is while its panel opens beside it, so it keeps its state and its scroll. */}
               {route.name === "plugin" && (desktop || !pagePanel) && <PluginPageView plugin={route.plugin} page={route.page} params={route.params} />}

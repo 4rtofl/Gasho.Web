@@ -15,7 +15,8 @@ import type { LoadedEntry } from "./transcript-page.ts";
  * Claude waits for the person's answer (a permission, a question). none: one without a title (from before the titles,
  * or one Haiku could not title).
  */
-export type TurnState = "done" | "ask" | "progress" | "work" | "wait" | "none";
+/** `post`: not a turn, but a post among them (a Reaction's run in its conversation, 4rtofl/Gasho.Epic#823). */
+export type TurnState = "done" | "ask" | "progress" | "work" | "wait" | "none" | "post";
 
 export const TURN_COLORS: Record<TurnState, string> = {
   done: "#56d364",
@@ -24,6 +25,7 @@ export const TURN_COLORS: Record<TurnState, string> = {
   work: "#e3b341",
   progress: "#e3b341",
   none: "#8a8a93",
+  post: "#79c0ff",
 };
 
 export const TURN_LABELS: Record<TurnState, string> = {
@@ -33,6 +35,7 @@ export const TURN_LABELS: Record<TurnState, string> = {
   work: "作業中",
   progress: "途中",
   none: "",
+  post: "投稿",
 };
 
 /** Turns told one by one (transcript.turn) join the list: one of the same instruction, or starting at the same entry, is replaced. */

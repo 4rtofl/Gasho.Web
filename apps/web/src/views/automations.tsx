@@ -69,7 +69,8 @@ function AutomationCard({ machine: m, automation: a, showServer }: { machine: Ma
     setBusy(false);
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
   };
-  const conditions = conditionTexts(a.trigger);
+  // A draft of the Reactions screen (4rtofl/Gasho.Epic#823) has no event, folder nor prompt yet.
+  const conditions = a.trigger ? conditionTexts(a.trigger) : [];
   return (
     <li className={CARD} aria-label={a.name}>
       <div className="flex items-start justify-between gap-3">
@@ -87,12 +88,12 @@ function AutomationCard({ machine: m, automation: a, showServer }: { machine: Ma
               </Badge>
             )}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{triggerText(a.trigger)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{a.trigger ? triggerText(a.trigger) : "作りかけ（いつ何をするかは、まだ決まっていません）"}</p>
           {conditions.length > 0 && <p className="text-xs text-muted-foreground">条件：{conditions.join("、")}</p>}
         </div>
         <Switch
           checked={a.enabled}
-          disabled={busy || !m.connected}
+          disabled={busy || !m.connected || a.draft}
           onCheckedChange={(on) => void set(on)}
           aria-label={`${a.name} を有効にする`}
           title={a.enabled ? "有効" : "停止中"}
@@ -100,11 +101,15 @@ function AutomationCard({ machine: m, automation: a, showServer }: { machine: Ma
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">フォルダー</dt>
-        <dd className={a.folder.type === "path" ? "font-mono" : undefined}>{folderText(a)}</dd>
-        <dt className="text-muted-foreground">送る文</dt>
-        <dd>
-          <pre className="font-mono whitespace-pre-wrap">{a.prompt}</pre>
-        </dd>
+        <dd className={a.folder?.type === "path" ? "font-mono" : undefined}>{folderText(a)}</dd>
+        {a.prompt !== undefined && (
+          <>
+            <dt className="text-muted-foreground">送る文</dt>
+            <dd>
+              <pre className="font-mono whitespace-pre-wrap">{a.prompt}</pre>
+            </dd>
+          </>
+        )}
         {showServer && (
           <>
             <dt className="text-muted-foreground">working server</dt>

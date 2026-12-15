@@ -965,6 +965,7 @@ export function ReplyCard({
   copyText,
   prompt,
   end,
+  actions,
   latest = false,
   children,
 }: {
@@ -981,6 +982,8 @@ export function ReplyCard({
   copyText: () => string;
   prompt?: string;
   end?: ReactNode;
+  /** More buttons after copy and regenerate (a Reaction's post: 「セッションを開く」). */
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   const [error, setError] = useState<string>();
@@ -1012,7 +1015,7 @@ export function ReplyCard({
       {still && (
         <BackgroundList machineId={still.machineId} connected={still.connected} sessionId={still.sessionId} tasks={still.background} title="動き続けているもの" className="mt-3" />
       )}
-      <AIResponseActions className="pt-2" />
+      <AIResponseActions className="pt-2">{actions}</AIResponseActions>
       {error && <p className="mt-1 text-xs break-words text-red-400">再生成できませんでした：{error}</p>}
       {end !== undefined && (
         <div data-reply-card-end="" className="mt-2 flex flex-col gap-3 border-t border-border/60 pt-3 empty:hidden">

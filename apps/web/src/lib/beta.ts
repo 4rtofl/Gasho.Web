@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -51,6 +51,13 @@ export const SENJU = "senju";
  * only, and without their "×". gasho-daemon keeps which are pinned, the same for every screen.
  */
 export const SESSION_TAB_PIN = "session-tab-pin";
+
+/**
+ * The automations as Reactions (4rtofl/Gasho.Epic#823): the sidebar's AvatarStack of them in place of its item
+ * 「自動処理」, and the Reactions screen, a list and the conversation of each, where what it does is decided and what it
+ * did is posted. Off, and with a gasho-daemon that does not tell canReactions: the item 「自動処理」 and its screen.
+ */
+export const REACTIONS = "reactions";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

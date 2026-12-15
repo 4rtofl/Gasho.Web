@@ -987,9 +987,11 @@ export const AIResponseToolsSummary: React.FC<AIResponseToolsSummaryProps> = ({ 
 
 export interface AIResponseActionsProps {
   className?: string;
+  /** Gasho: more buttons after copy and regenerate (a Reaction's post opens its session). */
+  children?: React.ReactNode;
 }
 
-export const AIResponseActions: React.FC<AIResponseActionsProps> = ({ className }) => {
+export const AIResponseActions: React.FC<AIResponseActionsProps> = ({ className, children }) => {
   const { copied, copyContent, onRegenerate, onFeedback, feedback, status } = useAIResponseContext();
   const busy = status === "streaming" || status === "generating";
 
@@ -1031,6 +1033,7 @@ export const AIResponseActions: React.FC<AIResponseActionsProps> = ({ className 
           </button>
         </>
       )}
+      {children}
     </div>
   );
 };

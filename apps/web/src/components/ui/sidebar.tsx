@@ -16,7 +16,9 @@
 // for a category of the settings), what stays under the header can be given (`subheader`, the settings' search), and
 // items can be selected together (`selected`,
 // `onShiftClick`, for the worktrees pressed with Shift), and items can be nested under an item, which folds them (`nest`,
-// for the worktrees started from a worktree), and the active item scrolls into view when it changes. ⌘B is one of the
+// for the worktrees started from a worktree), and the active item scrolls into view when it changes, and a section's
+// title can be a button and the full sidebar can show something else in place of its items (`onTitleClick`, `body`, for
+// the Reactions' AvatarStack). ⌘B is one of the
 // screen's shortcuts (lib/shortcuts): ⌥⌘B and ⇧⌘B are left to the browser. Only the items of the
 // last section scroll, under the rest (the other sections and that section's title), which stays, as the list of
 // conversations does under the top row in EasyUI's Chat (with Data Table's shadow under it once scrolled). What the
@@ -160,6 +162,15 @@ export type SidebarSection = {
    * too), and moved past a heading with Alt+↑/↓. A drop in the same group still goes to that group's `sort`.
    */
   itemMove?: (move: SidebarMove) => void;
+  /** Gasho: the title is a button that opens what the section is of (the Reactions screen), in the full sidebar. */
+  onTitleClick?: () => void;
+  /** Gasho: …and what it opens is open: the title shows brighter. */
+  titleCurrent?: boolean;
+  /**
+   * Gasho: what the full sidebar shows in place of the section's items (the Reactions' AvatarStack); the icon-only one
+   * shows the items.
+   */
+  body?: React.ReactNode;
 };
 
 const SidebarContext = React.createContext<{
@@ -1021,7 +1032,24 @@ function Panel({
           <div className="mx-2.5 my-2 h-px bg-neutral-200 dark:bg-neutral-800" />
         ) : (
           <div className="flex items-center gap-1 pb-1 pl-2.5 pr-1 pt-4">
-            <p className="min-w-0 flex-1 truncate text-xs text-neutral-400 dark:text-neutral-500">{section.title}</p>
+            {section.onTitleClick ? (
+              <button
+                type="button"
+                onClick={() => {
+                  section.onTitleClick?.();
+                  onNavigate?.();
+                }}
+                aria-current={section.titleCurrent ? "page" : undefined}
+                className={cn(
+                  "min-w-0 flex-1 truncate rounded text-left text-xs outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:text-white",
+                  section.titleCurrent ? "text-neutral-900 dark:text-white" : "text-neutral-400 dark:text-neutral-500"
+                )}
+              >
+                {section.title}
+              </button>
+            ) : (
+              <p className="min-w-0 flex-1 truncate text-xs text-neutral-400 dark:text-neutral-500">{section.title}</p>
+            )}
             {section.tools}
             {/* Changes the list in place: the drawer stays open to show it. */}
             {section.secondaryAction && <SectionAction action={section.secondaryAction} />}
@@ -1047,7 +1075,9 @@ function Panel({
 
   const renderItems = (section: SidebarSection) => (
     <>
-      {section.sort ? (
+      {section.body !== undefined && !collapsed ? (
+        section.body
+      ) : section.sort ? (
         <SortableItems items={section.items} sort={section.sort} onSorting={onSorting}>
           {renderItem}
         </SortableItems>

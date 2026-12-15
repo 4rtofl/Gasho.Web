@@ -52,6 +52,15 @@ export function wholeOrder(saved: readonly string[], arranged: readonly string[]
 }
 
 /**
+ * The saved order with the items `all` has put in it where the sidebar would show them (an item the screen does not show
+ * now, but would: 自動処理 while the automations are Reactions, 4rtofl/Gasho.Epic#823). Saved from there, a move keeps
+ * them where they are, for when they show again.
+ */
+export function keptOrder(saved: readonly string[], all: readonly string[]): string[] {
+  return wholeOrder(saved, arrangeItems(all, saved));
+}
+
+/**
  * The item `id` of `arranged` moved to `to`: the order shown then, and the whole order to save. Moved up, the item goes
  * right before the one now under it; moved down, right after the one now over it (an id not shown between them stays
  * on its side), as GPUI saves it.

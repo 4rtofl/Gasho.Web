@@ -8,6 +8,8 @@
 // the turns (the newest on the right), and a list looks one up.
 // The pages follow the turns gasho-daemon lists (lib/turns.ts); a page whose entries are not loaded loads older pages.
 // An instruction sent while Claude is stopped is the newest page at once, until its turn comes (lib/pending's sentPage).
+// The conversation of a Reaction (4rtofl/Gasho.Epic#823) has its runs among the turns, by time, as pages of their own
+// (`posts`): blue among the ticks.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, List, LoaderCircle } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -51,8 +53,41 @@ import {
   typedSkill,
   withoutMarkLine,
 } from "@/lib/turns";
+import { interleave } from "@/lib/reactions";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+
+/** A post among the pages (4rtofl/Gasho.Epic#823): a run of a Reaction, in the conversation that defines it. */
+export interface PagePost {
+  id: string;
+  /** When it was posted (ms): where it goes among the turns. */
+  at: number;
+  /** When its work ended (ms), for its tick's preview. */
+  endAt?: number;
+  /** Its work goes on: its tick pulses as a turn's at work. */
+  working: boolean;
+  /** Its heading, in its tick's preview and in the list of the pages. */
+  heading: string;
+  /** What it was for (its event), under the heading. */
+  note: string;
+  /** Its page; `n`: its number among the pages. */
+  render: (n: number) => ReactNode;
+}
+
+/** What the uuid of a post's place among the turns begins with: its tick's preview says no 「あなた」. */
+const POST_UUID = "post:";
+
+/** A post as a turn, for the ticks and the list. */
+const postTurn = (p: PagePost): TranscriptTurn => ({
+  index: -1,
+  uuid: `${POST_UUID}${p.id}`,
+  ts: new Date(p.at).toISOString(),
+  ...(p.endAt !== undefined ? { endTs: new Date(p.endAt).toISOString() } : {}),
+  prompt: p.note,
+  title: { text: p.heading, state: "done", by: "haiku" },
+});
+
+const NO_POSTS: readonly PagePost[] = [];
 
 /** What the chat box shows and does for the pages (see Composer). */
 export interface Paging {
@@ -108,6 +143,10 @@ export function SessionPages({
   selection: shownBySelection,
   cards,
   cardEnd,
+  posts = NO_POSTS,
+  focusPost,
+  empty,
+  firstPlaceholder,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
@@ -127,6 +166,14 @@ export function SessionPages({
   /** What comes at the end of the latest page (the plugins' parts at the end of the conversation). */
   end?: ReactNode;
   selection?: (selection: TrackedSelection, close: () => void) => ReactNode;
+  /** Pages of their own among the turns, by time (a Reaction's runs, 4rtofl/Gasho.Epic#823). */
+  posts?: readonly PagePost[];
+  /** The post whose page shows, when it changes (one opened from the records). */
+  focusPost?: string;
+  /** What shows while there is no page, in place of 「まだ会話がありません」. */
+  empty?: ReactNode;
+  /** The chat box's placeholder while there is no page. */
+  firstPlaceholder?: string;
 }) {
   const key = transcriptKey(machine.id, s.sessionId);
   const operations = useAppSelector((st) => st.operations);
@@ -137,7 +184,13 @@ export function SessionPages({
   const sent = usePending(key);
   const page = listedTurns ? sentPage(sent, listedTurns) : undefined;
   const turns = useMemo(() => (listedTurns && page ? [...listedTurns, sentTurn(page)] : listedTurns), [listedTurns, page]);
-  const last = (turns?.length ?? 0) - 1;
+  const lastTurn = (turns?.length ?? 0) - 1;
+  // The pages: the turns, and the posts among them by time. `pageTurns`: each as a turn, for the ticks and the list.
+  const order = useMemo(() => (turns ? interleave(turns.map((t) => timeOf(t.ts)), posts.map((p) => p.at)) : undefined), [turns, posts]);
+  const pageTurns = useMemo(() => order?.map((o) => (o.kind === "turn" ? turns![o.i]! : postTurn(posts[o.i]!))), [order, turns, posts]);
+  const last = (order?.length ?? 0) - 1;
+  // The page of the turn `i`.
+  const pageOfTurn = (i: number): number => order?.findIndex((o) => o.kind === "turn" && o.i === i) ?? -1;
   // The page shown: undefined follows the latest turn.
   const [at, setAt] = useState<number>();
   const [dir, setDir] = useState(0);
@@ -151,8 +204,24 @@ export function SessionPages({
     setDir(1);
     setListOpen(false);
   }
+  // A post asked for shows once its page is known, and again whenever another is asked for.
+  const [focused, setFocused] = useState<string>();
+  if (focusPost && focusPost !== focused && order) {
+    const j = order.findIndex((o) => o.kind === "post" && posts[o.i]!.id === focusPost);
+    if (j >= 0) {
+      setFocused(focusPost);
+      setAt(j === last ? undefined : j);
+      setDir(0);
+      setListOpen(false);
+    }
+  }
   const cur = at === undefined || at > last ? last : Math.max(0, at);
   const latest = cur === last;
+  const shownPage = order?.[cur];
+  // The turn of the page shown (none for a post), and whether it is the latest turn.
+  const curTurn = shownPage?.kind === "turn" ? shownPage.i : undefined;
+  const latestTurn = curTurn !== undefined && curTurn === lastTurn;
+  const post = shownPage?.kind === "post" ? posts[shownPage.i] : undefined;
   // The latest turn and what it was when the person left it: the pill says when it has ended since.
   const [away, setAway] = useState<{ uuid: string; state: TurnState }>();
   const article = useRef<HTMLDivElement>(null);
@@ -162,9 +231,13 @@ export function SessionPages({
 
   // The page of an instruction just sent is at work from the start.
   const paged = page !== undefined;
+  const turnStates = useMemo(
+    () => (turns ?? []).map((t, i): TurnState => (paged && i === lastTurn ? "work" : turnState(t, i === lastTurn, s.status))),
+    [turns, lastTurn, s.status, paged],
+  );
   const states = useMemo(
-    () => (turns ?? []).map((t, i): TurnState => (paged && i === last ? "work" : turnState(t, i === last, s.status))),
-    [turns, last, s.status, paged],
+    () => (order ?? []).map((o): TurnState => (o.kind === "turn" ? turnStates[o.i]! : posts[o.i]!.working ? "work" : "post")),
+    [order, turnStates, posts],
   );
   useLayoutEffect(() => {
     if (!shownSent) return;
@@ -180,15 +253,15 @@ export function SessionPages({
   const listsSkills = canDo(machine, s, "skills") && machine.canListSkills === true;
   useEffect(() => {
     if (listsSkills && machine.connected) loadSkills(machine.id, s.sessionId);
-  }, [listsSkills, machine.connected, machine.id, s.sessionId, last]);
+  }, [listsSkills, machine.connected, machine.id, s.sessionId, lastTurn]);
   const skillList = useSkills(machine.id, s.sessionId).list;
   const skills = useMemo(() => (listsSkills && skillList ? skillIndex(skillList) : undefined), [listsSkills, skillList]);
   const go = (i: number) => {
-    if (!turns || turns.length === 0) return;
+    if (!pageTurns || pageTurns.length === 0) return;
     const j = Math.max(0, Math.min(last, i));
     if (j === cur) return;
     setDir(j < cur ? -1 : 1);
-    if (latest && j !== last) setAway({ uuid: turns[last]!.uuid, state: states[last]! });
+    if (latest && j !== last) setAway({ uuid: pageTurns[last]!.uuid, state: states[last]! });
     setAt(j === last ? undefined : j);
     setListOpen(false);
     if (j === last) moved.current = Date.now();
@@ -203,14 +276,17 @@ export function SessionPages({
   useEffect(() => {
     if (state && !state.loading && !state.askedTurns && machine.connected) loadTranscript(machine.id, s.sessionId);
   }, [state, machine.connected, machine.id, s.sessionId]);
-  const entries = turns && turns.length > 0 ? turnEntries(turns, cur, state?.entries ?? [], state?.start ?? 0) : [];
+  const entries = turns && curTurn !== undefined ? turnEntries(turns, curTurn, state?.entries ?? [], state?.start ?? 0) : [];
   // The latest page goes on with the steps of the pages before (4rtofl/Gasho.Epic#702): their entries, as far as they
   // are loaded.
   const loadedEntries = state?.entries;
   const loadedStart = state?.start ?? 0;
-  const earlier = useMemo(() => (latest && turns ? pagesBefore(turns, cur, loadedEntries ?? [], loadedStart) : undefined), [latest, turns, cur, loadedEntries, loadedStart]);
+  const earlier = useMemo(
+    () => (latestTurn && turns && curTurn !== undefined ? pagesBefore(turns, curTurn, loadedEntries ?? [], loadedStart) : undefined),
+    [latestTurn, turns, curTurn, loadedEntries, loadedStart],
+  );
   // The page's entries are older than what is loaded: the pages before are read, back to them.
-  const from = entries === undefined ? turns?.[cur]?.index : undefined;
+  const from = entries === undefined && curTurn !== undefined ? turns?.[curTurn]?.index : undefined;
   useEffect(() => {
     if (from !== undefined && state && !state.loading && !state.error) loadTranscript(machine.id, s.sessionId, true, from);
   }, [from, state, machine.id, s.sessionId]);
@@ -260,22 +336,26 @@ export function SessionPages({
   // Asked for with its turns, the conversation came without: gasho-daemon lists none for it (a Codex session's).
   if ((s.agent ?? "claude") !== "claude" || (state && !state.loading && state.askedTurns && !state.turns)) return <>{fallback}</>;
 
-  const total = turns?.length ?? 0;
-  const turn = turns?.[cur];
-  const liveState = states[last];
+  const total = order?.length ?? 0;
+  const turn = curTurn !== undefined ? turns?.[curTurn] : undefined;
+  // The latest turn's state is the session's; the latest page may be a post after it.
+  const liveState = turnStates[lastTurn];
+  const liveTurnPage = pageOfTurn(lastTurn) + 1;
   const queuedNext = (s.queuedInputs ?? []).filter((w) => w.next).length;
   const working = liveState === "work" || liveState === "wait";
   const placeholder = working
     ? latest
       ? "割り込んで指示する"
-      : `送ると ${total} 件目の作業に届きます`
-    : latest || total === 0
-      ? "続けて指示する"
-      : `送ると ${total + 1} 件目になり、最新へ移ります`;
+      : `送ると ${liveTurnPage} 件目の作業に届きます`
+    : total === 0 && firstPlaceholder
+      ? firstPlaceholder
+      : latest || total === 0
+        ? "続けて指示する"
+        : `送ると ${total + 1} 件目になり、最新へ移ります`;
   const top =
-    turns && turns.length > 0 ? (
+    pageTurns && pageTurns.length > 0 ? (
       <PageControls
-        turns={turns}
+        turns={pageTurns}
         states={states}
         cur={cur}
         queuedNext={queuedNext}
@@ -288,13 +368,13 @@ export function SessionPages({
   const paging: Paging = {
     top,
     placeholder,
-    prefix: latest || !turns ? "" : `${total} 件目 · `,
+    prefix: latestTurn || !turns ? "" : `${liveTurnPage} 件目 · `,
     keys,
     nextNumber: total + 1,
     newPage: turns !== undefined && !working,
     onSent: () => go(Number.MAX_SAFE_INTEGER),
   };
-  const pill = !latest && turns ? pillLabel(turns, last, liveState, away) : undefined;
+  const pill = !latest && pageTurns ? pillLabel(pageTurns, last, states[last], away) : undefined;
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col">
@@ -326,8 +406,8 @@ export function SessionPages({
             </p>
           ) : state.error && !turns ? (
             <p className="text-center text-sm break-words text-red-400">会話を読み込めませんでした：{state.error}</p>
-          ) : !turn ? (
-            <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>
+          ) : !turn && !post ? (
+            (empty ?? <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>)
           ) : (
             // By its place, not its turn: the page of an instruction just sent turns into its turn's without moving.
             <motion.article
@@ -338,25 +418,29 @@ export function SessionPages({
             >
               {/* The figures of its replies (reply-visuals): those of a turn seen at its work come in with motion. */}
               <VisualTurnOf generating={states[cur] === "work" || states[cur] === "wait"}>
-                {page && latest ? (
-                  <SentPage n={cur + 1} turn={turn} message={page} />
+                {post ? (
+                  post.render(cur + 1)
+                ) : page && latestTurn ? (
+                  <SentPage n={cur + 1} turn={turn!} message={page} />
                 ) : (
                   <PageView
                     machine={machine}
                     session={s}
                     turns={turns!}
-                    i={cur}
+                    i={curTurn!}
+                    n={cur + 1}
+                    numberOf={(i) => pageOfTurn(i) + 1}
                     state={states[cur]!}
                     entries={entries}
-                    start={turn.index}
+                    start={turn!.index}
                     source={source}
                     operations={operations}
-                    onGo={go}
+                    onGo={(i) => go(pageOfTurn(i))}
                     skills={skills}
                     cards={pageCards}
-                    latest={latest}
+                    latest={latestTurn}
                     earlier={earlier}
-                    cardEnd={latest ? cardEnd : undefined}
+                    cardEnd={latestTurn ? cardEnd : undefined}
                   />
                 )}
               </VisualTurnOf>
@@ -442,6 +526,8 @@ function PageView({
   session: s,
   turns,
   i,
+  n,
+  numberOf,
   state,
   entries,
   start,
@@ -457,7 +543,10 @@ function PageView({
   machine: MachineInfo;
   session: SessionInfo;
   turns: readonly TranscriptTurn[];
+  /** The turn's index among the turns; `n`: its page's number, and `numberOf` another turn's (posts are among them). */
   i: number;
+  n: number;
+  numberOf: (i: number) => number;
   state: TurnState;
   entries: ReturnType<typeof turnEntries>;
   start: number;
@@ -500,11 +589,11 @@ function PageView({
     <div className="text-[length:calc(16px*var(--chat-scale,1))] leading-[1.8] text-foreground/90">
       <div className="mb-1 flex flex-wrap items-center gap-2.5">
         <span className="text-[13px] text-muted-foreground">
-          {i + 1} 件目 · あなた{turn.ts ? ` · ${clockTime(turn.ts)}` : ""}
+          {n} 件目 · あなた{turn.ts ? ` · ${clockTime(turn.ts)}` : ""}
         </span>
         {before && turnState(before, false, undefined) === "ask" && (
           <button type="button" onClick={() => onGo(i - 1)} className="min-h-7 text-[13px] text-sky-300 hover:underline">
-            {i} 件目の確認への答え
+            {numberOf(i - 1)} 件目の確認への答え
           </button>
         )}
       </div>
@@ -558,7 +647,7 @@ function PageView({
             )}
           </PageReplyCard>
           {uses.length > 0 && !live && !awaiting && <UsedSkills uses={uses} />}
-          {state === "ask" && next && <AnswerLink next={next} i={i} onGo={onGo} />}
+          {state === "ask" && next && <AnswerLink next={next} i={i} n={numberOf(i + 1)} onGo={onGo} />}
         </>
       ) : (
         <>
@@ -631,7 +720,7 @@ function CardHeading({ turn }: { turn: TranscriptTurn }) {
 }
 
 /** The button to the page that answers what this one asks. */
-function AnswerLink({ next, i, onGo }: { next: TranscriptTurn; i: number; onGo: (i: number) => void }) {
+function AnswerLink({ next, i, n, onGo }: { next: TranscriptTurn; i: number; n: number; onGo: (i: number) => void }) {
   return (
     <button
       type="button"
@@ -639,7 +728,7 @@ function AnswerLink({ next, i, onGo }: { next: TranscriptTurn; i: number; onGo: 
       className="mt-4 inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border border-sky-900 bg-sky-950/60 px-3.5 text-sm text-sky-200 hover:bg-sky-950"
     >
       <span className="truncate">
-        この確認への答え: 「{next.prompt}」（{i + 2} 件目）
+        この確認への答え: 「{next.prompt}」（{n} 件目）
       </span>
       <ChevronRight className="size-3.5 shrink-0" />
     </button>
@@ -823,7 +912,7 @@ function TickPreview({ turn, n, state, at }: { turn: TranscriptTurn; n: number; 
         {n} 件目{TURN_LABELS[state] ? ` · ${TURN_LABELS[state]}` : ""} · {clockTime(turn.ts)} → {turn.endTs ? clockTime(turn.endTs) : "…"}
       </p>
       <p className="mb-1 text-sm leading-normal font-medium text-foreground">{headingOf(turn)}</p>
-      <p className="line-clamp-2 text-xs leading-normal text-muted-foreground">あなた: {turn.prompt}</p>
+      <p className="line-clamp-2 text-xs leading-normal text-muted-foreground">{turn.uuid.startsWith(POST_UUID) ? turn.prompt : `あなた: ${turn.prompt}`}</p>
     </motion.div>,
     document.body,
   );
