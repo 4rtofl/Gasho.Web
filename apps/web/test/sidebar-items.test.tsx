@@ -4,7 +4,8 @@
 
 // The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
 // (4rtofl/Gasho.Epic#768, Beta feature sidebar-items): the card 「サイドバーの項目」 of 設定 › サイドバー, the sidebar that
-// follows it, and the dropdown of 「その他のツール」. As before while the feature is off and with an older Gasho server.
+// follows it, and the dropdown of 「その他のツール」. As before while the feature is off. The Gasho server sends no order
+// while it is the default (4rtofl/Gasho.Web#280): that is the default, with the card.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BetaFeature, BetaInfo, ClientToHub, PluginInfo, ServerInfo, SidebarItemsPrefs } from "@gasho/protocol";
@@ -39,6 +40,8 @@ const kit: PluginInfo = {
 };
 
 const server = (sidebarItems?: SidebarItemsPrefs): ServerInfo => ({ version: "1.60.0", update: { canUpdate: true }, headings: [], ...(sidebarItems ? { sidebarItems } : {}) });
+/** A Gasho server that tells no worktree headings and no order: nobody has changed them. */
+const bare = (): ServerInfo => ({ version: "1.60.0", update: { canUpdate: true } });
 
 const nav = () => screen.getByRole("navigation", { name: "メニュー" });
 /** The names of the items at the top of the sidebar, up to 「設定」. */
@@ -114,7 +117,7 @@ test("the menu goes with ↓ and Enter, and ⌘K's pages still list the hidden i
   expect(within(pages).getAllByRole("option").map((o) => o.textContent)).toEqual(["レビュー", "ホーム", "チャット", "端末", "プラグイン", "自動処理", "Beta 機能", "設定"]);
 });
 
-test("with no item hidden there is no 「その他のツール」, and while the feature is off or the Gasho server keeps no order, the sidebar is as before", async () => {
+test("with no item hidden there is no 「その他のツール」, while the feature is off the sidebar is as before, and with no order sent it is in the default order", async () => {
   render(<App />);
   const hub = await connectHub({ beta: beta(), plugins: [kit], server: server({ order: ["devices", "home", "plugin:kit:chat", "plugin:kit:review", "plugins", "automations", "beta"], hidden: [] }) });
   await waitFor(() => expect(topItems()).toContain("レビュー2"));
@@ -184,7 +187,7 @@ test("a change the Gasho server refuses goes back, and says so", async () => {
   expect(within(card).getByText("保存できませんでした：多すぎます")).toBeTruthy();
 });
 
-test("the card is not shown while the feature is off, nor with a Gasho server that keeps no order", async () => {
+test("the card is not shown while the feature is off, and stays with a Gasho server that sends no order (the default)", async () => {
   location.hash = "#/settings/sidebar";
   render(<App />);
   const hub = await connectHub({ beta: beta(false), plugins: [kit], server: server({ order: [], hidden: [] }) });
@@ -193,7 +196,73 @@ test("the card is not shown while the feature is off, nor with a Gasho server th
   await hub.say({ type: "beta", beta: beta() });
   expect(await screen.findByRole("heading", { name: /^サイドバーの項目/ })).toBeTruthy();
   await hub.say({ type: "server", server: server() });
-  await waitFor(() => expect(screen.queryByRole("heading", { name: /^サイドバーの項目/ })).toBeNull());
+  const card = screen.getByRole("heading", { name: /^サイドバーの項目/ }).closest("section")!;
+  await waitFor(() => expect(within(card).getAllByRole("listitem")[0]?.textContent).toBe("ホームGasho の項目"));
+  expect(within(card).getByRole("list", { name: "サイドバーの項目の並び" }).textContent).toContain("レビューKit プラグイン");
+});
+
+test("with the feature on and no order sent, 設定 lists 「サイドバー」 with no worktree headings, and a change in its card shows in the sidebar at once", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const hub = await connectHub({ beta: beta(), plugins: [kit], server: bare() });
+  await within(nav()).findByRole("button", { name: "チャット" });
+  await user.click(within(nav()).getByRole("button", { name: "設定" }));
+  const row = within(nav()).getByRole("button", { name: /^サイドバー/ });
+  expect(row.textContent).toContain("項目 7 個・隠した 0 個");
+  await user.click(row);
+  expect(location.hash).toBe("#/settings/sidebar");
+  const card = (await screen.findByRole("heading", { name: /^サイドバーの項目/ })).closest("section")!;
+  expect(screen.queryByRole("heading", { name: /^worktree の見出し/ })).toBeNull();
+  const rows = () => within(within(card).getByRole("list", { name: "サイドバーの項目の並び" })).getAllByRole("listitem").map((r) => r.textContent);
+  await waitFor(() => expect(rows()).toHaveLength(7));
+
+  // Before the Gasho server answers: shown at once, and sent.
+  await user.click(within(card).getByRole("button", { name: "端末を上へ" }));
+  expect(rows()[2]).toBe("端末Gasho の項目");
+  expect(sent(hub.sent)).toEqual([{ order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations", "beta"], hidden: [] }]);
+  await user.click(within(card).getByRole("switch", { name: "チャットをサイドバーに出す" }));
+  expect(sent(hub.sent).at(-1)).toEqual({ order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations", "beta"], hidden: ["plugin:kit:chat"] });
+  expect(within(nav()).getByRole("button", { name: /^サイドバー/ }).textContent).toContain("項目 6 個・隠した 1 個");
+  await user.click(screen.getByRole("button", { name: "戻る" }));
+  await waitFor(() => expect(topItems()).toEqual(["ホーム", "端末", "レビュー2", "プラグイン", "自動処理", "Beta 機能", "その他のツール", "設定"]));
+
+  await hub.answer({ ok: true });
+  await hub.answer({ ok: true });
+  await hub.say({ type: "server", server: { ...bare(), sidebarItems: { order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations", "beta"], hidden: ["plugin:kit:chat"] } } });
+  expect(topItems()).toEqual(["ホーム", "端末", "レビュー2", "プラグイン", "自動処理", "Beta 機能", "その他のツール", "設定"]);
+});
+
+test("after 「はじめの並びに戻す」 the Gasho server sends no order, and the card stays, in the default order", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/settings/sidebar";
+  render(<App />);
+  const hub = await connectHub({ beta: beta(), plugins: [kit], server: { ...bare(), sidebarItems: { order: ["devices"], hidden: ["plugin:kit:review"] } } });
+  const card = (await screen.findByRole("heading", { name: /^サイドバーの項目/ })).closest("section")!;
+  await user.click(await within(card).findByRole("button", { name: "はじめの並びに戻す" }));
+  expect(sent(hub.sent).at(-1)).toEqual({ order: [], hidden: [] });
+  await hub.answer({ ok: true });
+  await hub.say({ type: "server", server: bare() });
+  const rows = () => within(within(card).getByRole("list", { name: "サイドバーの項目の並び" })).getAllByRole("listitem").map((r) => r.textContent);
+  await waitFor(() => expect(rows()).toEqual(["ホームGasho の項目", "チャットKit プラグイン", "レビューKit プラグイン", "端末Gasho の項目", "プラグインGasho の項目", "自動処理Gasho の項目", "Beta 機能Gasho の項目"]));
+  expect(screen.getByRole("heading", { name: /^サイドバーの項目/ })).toBeTruthy();
+  expect(within(card).queryByRole("button", { name: "はじめの並びに戻す" })).toBeNull();
+
+  // Changed again from there: shown at once.
+  await user.click(within(card).getByRole("button", { name: "端末を上へ" }));
+  expect(rows()[2]).toBe("端末Gasho の項目");
+});
+
+test("while the feature is off, a Gasho server with no order and no worktree headings has no 「サイドバー」 in 設定", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await connectHub({ beta: beta(false), plugins: [kit], server: bare() });
+  await within(nav()).findByRole("button", { name: "チャット" });
+  await user.click(within(nav()).getByRole("button", { name: "設定" }));
+  expect(within(nav()).getByRole("button", { name: /^表示/ })).toBeTruthy();
+  expect(within(nav()).queryByRole("button", { name: /^サイドバー/ })).toBeNull();
+  location.hash = "#/settings/sidebar";
+  await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: "サイドバー" })).toBeNull());
+  expect(screen.queryByRole("heading", { name: /^サイドバーの項目/ })).toBeNull();
 });
 
 test("on a phone, 「その他のツール」 is in the drawer, and what is picked opens and closes the drawer", async () => {

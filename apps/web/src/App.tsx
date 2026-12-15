@@ -356,7 +356,7 @@ export function App() {
   const [panelBar, setPanelBar] = useState<HTMLElement | null>(null);
   // The sidebar's items (Gasho's and the plugins', docs/plugins.md) and the badges the plugins' hooks give, in the
   // order set on the settings screen, with the plugins' items put away in 「その他のツール」 (Beta feature
-  // sidebar-items; none while it is off or with an older Gasho server).
+  // sidebar-items; none while it is off).
   const entries = useSidebarEntries();
   // The automations are Reactions (4rtofl/Gasho.Epic#823): the sidebar has them in place of 自動処理.
   const reactions = useReactionsShown();

@@ -79,9 +79,9 @@ function useAllSidebarEntries(): SidebarEntry[] {
   ];
 }
 
-// A change sent and not yet back from the Gasho server, shown meanwhile; with what the server had then, so that it
-// goes once the server sends anything else.
-let pending: { prefs: SidebarItemsPrefs; base: SidebarItemsPrefs } | null = null;
+// A change sent and not yet back from the Gasho server, shown meanwhile; with what the server had then (undefined: the
+// default, which it does not send), so that it goes once the server sends anything else.
+let pending: { prefs: SidebarItemsPrefs; base: SidebarItemsPrefs | undefined } | null = null;
 const pendingListeners = new Set<() => void>();
 const setPending = (p: typeof pending) => {
   pending = p;
@@ -93,21 +93,23 @@ const subscribePending = (l: () => void) => {
 };
 
 /**
- * The order and the hidden items the sidebar follows: undefined while the Beta feature is off, or from a Gasho server
- * that keeps none (an older one): then the sidebar is as it was, and the settings have no card.
+ * The order and the hidden items the sidebar follows: undefined while the Beta feature is off (then the sidebar is as it
+ * was, and the settings have no card). The Gasho server sends none while they are the default (nobody has changed them,
+ * or they went back to it: docs/sidebar-items.md of 4rtofl/Gasho.Hub), so none sent is the default: a Gasho server that
+ * tells of the feature keeps them.
  */
 export function useSidebarItemsPrefs(): SidebarItemsPrefs | undefined {
   const on = useBetaFeature(SIDEBAR_ITEMS);
   const saved = useAppSelector((s) => s.server?.sidebarItems, Object.is);
   const sent = useSyncExternalStore(subscribePending, () => pending);
-  if (!on || !saved) return undefined;
-  return sent && sent.base === saved ? sent.prefs : saved;
+  if (!on) return undefined;
+  if (sent && sent.base === saved) return sent.prefs;
+  return saved ?? DEFAULT_PREFS;
 }
 
 /** Sends a new order and hidden items to the Gasho server, shown at once; what was there comes back if it refuses. */
 export function saveSidebarItems(prefs: SidebarItemsPrefs): Promise<CommandResult> {
-  const base = getAppState().server?.sidebarItems;
-  if (base) setPending({ prefs, base });
+  setPending({ prefs, base: getAppState().server?.sidebarItems });
   return setSidebarItems(prefs.order, prefs.hidden).then((r) => {
     if (!r.ok && pending?.prefs === prefs) setPending(null);
     return r;
@@ -135,7 +137,7 @@ const RESET =
 /**
  * 設定 › サイドバー's card 「サイドバーの項目」: the items, dragged or moved with ↑↓ into another order, and a switch on each
  * plugin's item that puts it away in 「その他のツール」. Every change is sent at once. Not shown while the Beta feature is
- * off, nor with an older Gasho server.
+ * off.
  */
 export function SidebarItemsSection() {
   const entries = useSidebarEntries();
