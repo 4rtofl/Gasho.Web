@@ -28,6 +28,8 @@ import type {
   PluginInfo,
   PushInfo,
   ReleaseChannel,
+  SenjuInfo,
+  SenjuPolicy,
   ServerInfo,
   SessionCommand,
   SessionInfo,
@@ -162,6 +164,11 @@ export interface State {
   push?: PushInfo;
   /** The Beta features, as the Gasho server tells this page of them (absent from one older than them). */
   beta?: BetaInfo;
+  /**
+   * The Senjus, as the Gasho server last told them (snapshot's `senju`, then senju): absent while the Beta feature
+   * senju is disabled, and from an older Gasho server.
+   */
+  senju?: SenjuInfo[];
 }
 
 const PAGE_SIZE = 80;
@@ -563,6 +570,11 @@ export function useBetaFeature(id: string): boolean {
   return useAppSelector((s) => betaEnabled(s.beta, id));
 }
 
+/** Changes what a Senju lets sessions do without asking (senju.policy.set), for every browser and gasho-daemon. */
+export function setSenjuPolicy(device: string, policy: SenjuPolicy, timeoutMs = 20_000): Promise<CommandResult> {
+  return askServer((requestId) => ({ type: "senju.policy.set", requestId, device, policy }), timeoutMs);
+}
+
 /**
  * Changes the release channel (4rtofl/Gasho.Epic#261), for every browser: the Gasho server sends the new server, the
  * Beta features again (none enabled on Stable) and the latest versions of the channel.
@@ -845,12 +857,16 @@ function handle(m: HubToClient): void {
         catalog: m.catalog,
         latest: m.latest,
         beta: m.beta,
+        senju: m.senju,
         synced: true,
       });
       // After the lists: a page that reloads itself does so once it knows what it is in.
       takeServer(m.server);
       break;
     }
+    case "senju":
+      update({ senju: m.devices });
+      break;
     case "latest":
       update({ latest: m.latest });
       break;

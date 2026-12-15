@@ -93,6 +93,9 @@ function defaultAnswer(d: FakeDaemon, msg: HubToDaemon): Answer {
     case "terminal.close":
     case "terminal.end":
     case "terminal.redraw":
+    // The Senjus' screens (the Beta feature senju): a fake daemon has no screen tools.
+    case "screen.result":
+    case "senju":
       return undefined;
     default:
       // The commands of sessions, folders and repositories.

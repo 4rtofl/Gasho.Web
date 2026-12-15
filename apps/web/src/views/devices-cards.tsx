@@ -8,6 +8,8 @@
 // to its previous version, rename it, revoke its registration) is in its card's 「…」; a card says something only when
 // something is to be done about it (lib/devices-cards.ts). Registering is the 「＋」 by the sections' headings. The
 // updates themselves, and their dialogs, are the screen's before it (daemon-updates.tsx, web-update-row.tsx).
+// With the Beta feature senju, a card for each Senju (gasho-senju) too: how it stands, the session that operates it,
+// and its policy, picked from four (SenjuCard).
 import {
   ArrowUp,
   Check,
@@ -19,6 +21,7 @@ import {
   Laptop,
   LoaderCircle,
   Monitor,
+  MonitorSmartphone,
   Plus,
   RefreshCw,
   Server,
@@ -30,7 +33,7 @@ import {
 } from "lucide-react";
 import { AlertDialog, Dialog, DropdownMenu, Tabs } from "radix-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { DeviceInfo, MachineInfo, PairingCode } from "@gasho/protocol";
+import type { DeviceInfo, MachineInfo, PairingCode, SenjuInfo, SenjuPolicy } from "@gasho/protocol";
 import { CommandLine } from "@/components/command-line";
 import { ConfirmServerUpdate, ConfirmUpdate, HUB_ITEM, WEB_ITEM, type DeviceUpdates } from "@/components/daemon-updates";
 import { RenameDialog, RevokeDialog, type DeviceAction } from "@/components/device-dialogs";
@@ -59,9 +62,11 @@ import {
 } from "@/lib/devices-cards";
 import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
+import { SENJU } from "@/lib/beta";
 import { useRoute } from "@/lib/route";
+import { PLATFORM_TEXT, policyOf, POLICIES, screenSessionName, senjuState, STATE_TEXT } from "@/lib/senju";
 import { hubChangesUrl, hubUpdateTo } from "@/lib/server-update";
-import { checkLatest, useAppState } from "@/lib/store";
+import { checkLatest, setSenjuPolicy, useAppState, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
 import { webChangesUrl, webGoBackTo, webUpdateTo } from "@/lib/web-update";
@@ -91,7 +96,8 @@ type Asking =
   | DeviceAction;
 
 export function DevicesCards({ list, updates }: { list: DeviceList; updates: DeviceUpdates }) {
-  const { machines, latest, connected, server, synced } = useAppState();
+  const { machines, latest, connected, server, synced, senju } = useAppState();
+  const senjuEnabled = useBetaFeature(SENJU);
   const now = useNow(5000);
   const { devices, error, reload } = list;
   const { web, started, all, hubTo, webInfo, webTo, count, queue, markStarted } = updates;
@@ -251,6 +257,24 @@ export function DevicesCards({ list, updates }: { list: DeviceList; updates: Dev
           </div>
         )}
       </section>
+
+      {senjuEnabled && (
+        <section className="flex flex-col gap-2.5">
+          <SectionHeading title="Senju" />
+          {!connected ? (
+            <p className={NOTE_BOX}>Gasho サーバーにつながると出します。</p>
+          ) : !senju || senju.length === 0 ? (
+            <p className={NOTE_BOX}>Senju はまだありません</p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {senju.map((s) => {
+                const device = devices?.find((d) => d.id === s.id) ?? { id: s.id, kind: "senju" as const, name: s.name, createdAt: 0 };
+                return <SenjuCard key={s.id} senju={s} now={now} machines={machines} items={deviceItems(device)} />;
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="flex flex-col gap-2.5">
         <SectionHeading title="ブラウザ" add="ブラウザを登録" disabled={!connected} onAdd={() => setRegistering("browser")} />
@@ -538,6 +562,99 @@ function MachineCard({ machine: m, now, mark, notes, items }: { machine: Machine
           ))}
         </ul>
       )}
+    </article>
+  );
+}
+
+const SENJU_DOT = { ready: "bg-emerald-400", offline: "bg-neutral-600", stopped: "bg-red-400", needsHuman: "bg-amber-400" } as const;
+
+/**
+ * A Senju's card: whether it is connected, stopped or waits for the person (its words), the session that operates it,
+ * and its policy, which the Gasho server keeps and tells every browser and gasho-daemon again once changed.
+ */
+function SenjuCard({ senju: s, now, machines, items }: { senju: SenjuInfo; now: number; machines: MachineInfo[]; items: MenuItem[] }) {
+  const state = senjuState(s);
+  const policy = policyOf(s);
+  const [sending, setSending] = useState<SenjuPolicy>();
+  const [error, setError] = useState<string>();
+  const parts = [
+    state === "offline" ? `オフライン・${relativeTime(s.lastSeen, now)}` : STATE_TEXT[state],
+    ...(s.platform && PLATFORM_TEXT[s.platform] ? [PLATFORM_TEXT[s.platform]] : []),
+  ];
+  const choose = async (p: SenjuPolicy) => {
+    if (p === policy || sending) return;
+    setSending(p);
+    setError(undefined);
+    const res = await setSenjuPolicy(s.id, p);
+    setSending(undefined);
+    if (!res.ok) setError(res.error ?? "変えられませんでした。");
+  };
+  const notes: CardNote[] = [
+    ...(state === "stopped" ? [{ tone: "warn" as const, text: "止めるスイッチが入っています。画面の道具の呼び出しはすべて断り、許可も消えました。" }] : []),
+    ...(s.connected && s.needsHuman ? [{ tone: "warn" as const, text: s.needsHuman }] : []),
+  ];
+  return (
+    <article aria-label={s.name} className={CARD}>
+      <CardHeader
+        icon={MonitorSmartphone}
+        name={s.name}
+        sub={
+          <p className="flex min-w-0 items-center gap-1.5">
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", SENJU_DOT[state])} />
+            <span className="min-w-0">
+              {parts.join("・")}
+              {s.version && (
+                <>
+                  ・<span className="font-mono">gasho-senju {s.version}</span>
+                </>
+              )}
+            </span>
+          </p>
+        }
+        items={items}
+      />
+      <Notes notes={notes} />
+      {s.operator && (
+        <p className="border-t border-border/60 px-4 py-2 text-[13px] text-muted-foreground">
+          操作しているセッション：<span className="text-foreground/90">{screenSessionName(s.operator, machines)}</span>
+        </p>
+      )}
+      <fieldset className="border-t border-border/60 px-4 pt-2.5 pb-3.5">
+        <legend className="sr-only">セッションに許すこと</legend>
+        <p aria-hidden className="mb-2 text-xs text-muted-foreground">
+          セッションに許すこと
+        </p>
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {POLICIES.map((p) => (
+            <label
+              key={p.id}
+              className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2 has-[:checked]:border-primary/70 has-[:checked]:bg-primary/[0.06] has-[:disabled]:cursor-default has-[:disabled]:opacity-60"
+            >
+              <input
+                type="radio"
+                name={`policy-${s.id}`}
+                value={p.id}
+                checked={(sending ?? policy) === p.id}
+                disabled={sending !== undefined}
+                onChange={() => void choose(p.id)}
+                className="mt-1 accent-primary"
+              />
+              <span className="min-w-0">
+                <span className="block text-[13px] font-medium">
+                  {p.label}
+                  {p.id === "ask" && <span className="ml-1.5 text-xs font-normal text-muted-foreground">既定</span>}
+                </span>
+                <span className="block text-xs text-muted-foreground">{p.note}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {error && (
+          <p role="alert" className="mt-2 text-xs text-red-400">
+            {error}
+          </p>
+        )}
+      </fieldset>
     </article>
   );
 }

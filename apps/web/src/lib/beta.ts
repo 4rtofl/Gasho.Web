@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -39,6 +39,12 @@ export const PROMPT_TOOLS = "prompt-tools";
  * is pressed, and its row says 「削除中」 until gasho-daemon answers. Off: the dialog stays open until then.
  */
 export const WORKTREE_REMOVE_BACKGROUND = "worktree-remove-background";
+
+/**
+ * The screens of Senjus (gasho-senju, 4rtofl/Gasho.Epic#782): the questions of a session's screen tools, a session's
+ * grants of them on its card, and each Senju on the 端末 screen with its policy. Off: none of them is shown.
+ */
+export const SENJU = "senju";
 
 /**
  * Pinning a session's tab from its menu (4rtofl/Gasho.Epic#800): pinned tabs come first, with their status and agent
