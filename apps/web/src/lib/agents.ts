@@ -152,7 +152,7 @@ export function agentProblem(machine: MachineInfo, agent: AgentKind): string | u
   const status = machine.agents?.[agent]?.status;
   if (status === "available") return undefined;
   // Qwen Code is "logged in" once a model is written in its settings: it said it had none when a session started.
-  if (status === "loginRequired" && agent === "qwen") return `${machine.name} の ~/.qwen/settings.json に、使うモデルを書くと使えます。`;
+  if (status === "loginRequired" && agent === "qwen") return `${machine.name} の ~/.qwen/ に、使うモデルと API キーを設定すると使えます。`;
   return status === "loginRequired"
     ? `${machine.name} で ${AGENT_LOGIN_COMMAND[agent]} を実行すると使えます。`
     : `${machine.name} の ${AGENT_NAME[agent]} の状態を確かめられません。`;
