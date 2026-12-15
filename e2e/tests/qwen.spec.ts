@@ -68,6 +68,6 @@ test.describe("偽の gasho-daemon", () => {
     await page.getByRole("main").getByRole("button", { name: "新しいセッション", exact: true }).click();
     const dialog = page.getByRole("main");
     await expect(dialog.getByRole("combobox", { name: /^エージェント/ }).getByRole("option", { name: "Qwen Code" })).toHaveJSProperty("disabled", true);
-    await expect(dialog.getByText("linux の ~/.qwen/settings.json に、使うモデルを書くと使えます。")).toBeVisible();
+    await expect(dialog.getByText("linux の ~/.qwen/ に、使うモデルと API キーを設定すると使えます。")).toBeVisible();
   });
 });

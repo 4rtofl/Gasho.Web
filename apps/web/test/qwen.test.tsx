@@ -38,7 +38,7 @@ test("Qwen Code is started where its gasho-daemon tells it, and its missing mode
   expect(launchAgentFor(withQwen(), "qwen")).toBe("qwen");
   expect(launchAgentFor(machine("m", [], { canLaunch: true }), "qwen")).toBe("claude");
   expect(launchAgentField("qwen")).toEqual({ agent: "qwen" });
-  expect(agentProblem(withQwen(qwen({ status: "loginRequired" })), "qwen")).toBe("Linux の ~/.qwen/settings.json に、使うモデルを書くと使えます。");
+  expect(agentProblem(withQwen(qwen({ status: "loginRequired" })), "qwen")).toBe("Linux の ~/.qwen/ に、使うモデルと API キーを設定すると使えます。");
   // gasho-daemon moves a Claude Code effort level to the nearest the model has, as Antigravity's does.
   expect(adjustsEffort("qwen")).toBe(true);
   expect(agentLines(withQwen(), undefined).map((l) => [l.name, l.version, l.state])).toEqual([["Qwen Code", "0.30.0", "ok"]]);
