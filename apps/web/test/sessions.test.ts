@@ -174,6 +174,23 @@ test("a chat (profile \"chat\") is in no list: no worktree, no tab, no outside s
   );
 });
 
+test("a Reaction's conversation (automationId) is in no list either, also while the Beta feature is off", () => {
+  const app = { path: "/src/app", repo: "/src/app", branch: "main" };
+  const mac = machine("mac", [
+    session("a", { cwd: "/src/app", worktree: app }),
+    session("chat", { cwd: "/src/app", worktree: app, automationId: "x1" }),
+    session("outside", { cwd: "/src/app", worktree: app, automationId: "x2", managed: undefined, pid: 100 }),
+  ]);
+  assert.deepEqual(
+    shownSessions(mac).map((s) => s.sessionId),
+    ["a"],
+  );
+  assert.deepEqual(
+    worktreesByLastUse([mac]).map((w) => `${w.label}: ${w.sessions.map((s) => s.sessionId).join(",")} / ${w.outside.map((s) => s.sessionId).join(",")}`),
+    ["main: a / "],
+  );
+});
+
 test("a registered repository's other worktrees follow those with sessions, and git's list decides which remembered ones stay", () => {
   const app = { path: "/src/app", repo: "/src/app", branch: "main" };
   const mac: MachineInfo = {

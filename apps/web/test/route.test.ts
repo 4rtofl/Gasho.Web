@@ -19,6 +19,9 @@ test("routes survive a round trip through the URL, including a session's panel a
     { name: "beta" },
     { name: "beta", feature: "session-paging" },
     { name: "automations" },
+    { name: "automations", runs: true },
+    { name: "automations", machine: "m 1", id: "a/1" },
+    { name: "automations", machine: "m1", id: "a1", run: "r?1" },
     { name: "session", machine: "m1", sessionId: "s/1" },
     { name: "session", machine: "m1", sessionId: "s1", panel: { kind: "graph" } },
     { name: "session", machine: "m1", sessionId: "s1", panel: { kind: "graph", repo: "org/web app" } },
@@ -106,6 +109,8 @@ test("the files panel keeps a folder's or a file's path in the URL, slashes and 
 test("a panel opened or closed, a section scrolled to, or a Beta feature's detail stays on the page; another session or plugin page is another page", () => {
   const session: Route = { name: "session", machine: "m", sessionId: "s" };
   assert.equal(pageOf({ ...session, panel: { kind: "files", path: "src" } }), pageOf(session));
+  // The Reactions screen keeps its list while another conversation, or the records, opens in it.
+  assert.equal(pageOf({ name: "automations", machine: "m1", id: "a1", run: "r1" }), pageOf({ name: "automations", runs: true }));
   assert.notEqual(pageOf({ ...session, sessionId: "t" }), pageOf(session));
   const page: Route = { name: "plugin", plugin: "kanban", page: "board", params: { repo: "a" } };
   assert.equal(pageOf({ ...page, panel: { id: "card", params: { n: "1" } } }), pageOf(page));

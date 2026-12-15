@@ -4,6 +4,7 @@
 
 // What the 「自動処理」 screen says of an automation and of its runs (4rtofl/Gasho.Epic#251; docs/automations.md of
 // 4rtofl/Gasho.Hub): its event, the conditions on it, its folder, and what a run started or why it let the event pass.
+// The Reactions screen (4rtofl/Gasho.Epic#823) says the same of them, and of a run from its ▷ (`manual`).
 import type { Automation, AutomationDay, AutomationEvent, AutomationRun, AutomationSkip, AutomationTrigger } from "@gasho/protocol";
 
 const REVIEW_STATES: Record<string, string> = { approved: "承認", changes_requested: "変更の要求", commented: "コメント" };
@@ -38,10 +39,17 @@ export function conditionTexts(t: AutomationTrigger): string[] {
   return out;
 }
 
-/** Where its session starts. */
-export const folderText = (a: Automation): string => (a.folder.type === "path" ? a.folder.path : "PR のブランチの worktree");
+/** Where its session starts (a draft has no folder yet). */
+export const folderText = (a: Pick<Automation, "folder">): string => (!a.folder ? "まだ決まっていません" : a.folder.type === "path" ? a.folder.path : "PR のブランチの worktree");
 
-const KINDS: Record<AutomationEvent["kind"], string> = { review: "レビュー", checks: "CI の終了", comment: "コメント", schedule: "時刻", reviewRequest: "レビューの依頼" };
+const KINDS: Record<AutomationEvent["kind"], string> = {
+  review: "レビュー",
+  checks: "CI の終了",
+  comment: "コメント",
+  schedule: "時刻",
+  reviewRequest: "レビューの依頼",
+  manual: "今すぐ動かした",
+};
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -50,6 +58,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * on whose pull request: 「レビューの依頼 #12 直す（alice への依頼・bob の PR）」.
  */
 export function eventText(e: AutomationEvent): string {
+  if (e.kind === "manual") return KINDS.manual;
   if (e.kind === "schedule") return `${KINDS.schedule} ${pad(new Date(e.at).getHours())}:${pad(new Date(e.at).getMinutes())}`;
   const what = [KINDS[e.kind], e.number !== undefined ? `#${e.number}` : undefined, e.title].filter(Boolean).join(" ");
   const detail =

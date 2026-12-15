@@ -6,7 +6,7 @@
 // lib/sidebar-items): how the saved order is laid out, what is saved when an item moves, and the badge they share.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeItems, changedFromDefault, hiddenItems, moveItem, movedItem, totalBadge, wholeOrder, withHidden } from "../src/lib/sidebar-items.ts";
+import { arrangeItems, changedFromDefault, hiddenItems, keptOrder, movedItem, moveItem, totalBadge, wholeOrder, withHidden } from "../src/lib/sidebar-items.ts";
 
 const ITEMS = ["home", "plugin:chat:chat", "devices", "plugins", "automations", "beta"];
 
@@ -60,4 +60,15 @@ test("「その他のツール」's badge sums the numbers, or shows a word when
   assert.equal(totalBadge([undefined, "更新"]), "更新");
   assert.equal(totalBadge([1, "更新"]), 1);
   assert.equal(totalBadge([undefined, ""]), undefined);
+});
+
+test("an item not shown now keeps its place in the order saved, also when it was not in it (自動処理 while the automations are Reactions)", () => {
+  const all = ["home", "devices", "plugins", "automations", "beta"];
+  const shown = ["home", "devices", "plugins", "beta"];
+  // Not saved: it goes where the sidebar would show it, and a move keeps it there.
+  assert.deepEqual(keptOrder([], all), all);
+  assert.deepEqual(moveItem(keptOrder([], all), shown, "beta", 0).order, ["beta", "home", "devices", "plugins", "automations"]);
+  assert.deepEqual(moveItem(keptOrder([], all), shown, "plugins", 0).order, ["plugins", "home", "devices", "automations", "beta"]);
+  // Saved: it stays where it was.
+  assert.deepEqual(moveItem(keptOrder(["automations", "home", "devices", "plugins", "beta"], all), shown, "beta", 0).order, ["automations", "beta", "home", "devices", "plugins"]);
 });

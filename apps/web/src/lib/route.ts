@@ -90,8 +90,13 @@ export type Route =
    * is shown beside the list (#/beta/<feature>).
    */
   | { name: "beta"; feature?: string }
-  /** The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. */
-  | { name: "automations" }
+  /**
+   * The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. As the
+   * Reactions screen (4rtofl/Gasho.Epic#823): the conversation of the automation `id` of the working server `machine`
+   * (#/automations/<machine>/<id>), with its post of the run `run` shown (?run=<id>); the records of the runs (`runs`,
+   * #/automations/runs); without them, the conversation opened last.
+   */
+  | { name: "automations"; machine?: string; id?: string; run?: string; runs?: true }
   /** The agents' accounts on each working server (a phone's; a computer has the sidebar's popover). */
   | { name: "accounts" }
   /**
@@ -119,6 +124,16 @@ export function parseHash(hash: string): Route {
   const feature = hash.match(/^#\/beta\/([a-z][a-z0-9-]*)$/);
   if (feature?.[1]) return { name: "beta", feature: feature[1] };
   if (hash === "#/automations") return { name: "automations" };
+  if (hash === "#/automations/runs") return { name: "automations", runs: true };
+  const reaction = hash.match(/^#\/automations\/([^/?]+)\/([^/?]+)(?:\?run=([^&]+))?$/);
+  if (reaction?.[1] && reaction[2]) {
+    try {
+      const at = { name: "automations" as const, machine: decodeURIComponent(reaction[1]), id: decodeURIComponent(reaction[2]) };
+      return reaction[3] ? { ...at, run: decodeURIComponent(reaction[3]) } : at;
+    } catch {
+      return { name: "automations" };
+    }
+  }
   if (hash === "#/accounts") return { name: "accounts" };
   // A plugin's page, a plugin's panel of a session and a plugin's screen of a worktree: …/p/<plugin>/<id>, with the
   // params as the query.
@@ -203,7 +218,12 @@ export function hrefOf(r: Route): string {
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
   if (r.name === "beta") return r.feature ? `#/beta/${r.feature}` : "#/beta";
-  if (r.name === "automations") return "#/automations";
+  if (r.name === "automations") {
+    if (r.runs) return "#/automations/runs";
+    if (!r.machine || !r.id) return "#/automations";
+    const base = `#/automations/${encodeURIComponent(r.machine)}/${encodeURIComponent(r.id)}`;
+    return r.run ? `${base}?run=${encodeURIComponent(r.run)}` : base;
+  }
   if (r.name === "accounts") return "#/accounts";
   if (r.name === "plugin") {
     const page = `#/p/${encodeURIComponent(r.plugin)}/${encodeURIComponent(r.page)}`;
@@ -237,6 +257,8 @@ export function hrefOf(r: Route): string {
 export function pageOf(r: Route): string {
   if (r.name === "devices") return hrefOf({ name: "devices" });
   if (r.name === "beta") return hrefOf({ name: "beta" });
+  // The Reactions screen keeps its list while another conversation opens in it.
+  if (r.name === "automations") return hrefOf({ name: "automations" });
   if (r.name === "plugin") return hrefOf({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });
   if (r.name === "session") return hrefOf({ name: "session", machine: r.machine, sessionId: r.sessionId });
   return hrefOf(r);

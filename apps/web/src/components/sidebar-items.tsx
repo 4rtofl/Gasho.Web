@@ -13,6 +13,7 @@ import { Bot, ChevronDown, ChevronUp, Ellipsis, FlaskConical, GripVertical, Home
 import { DropdownMenu } from "radix-ui";
 import { cloneElement, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE } from "@/components/panel";
+import { useReactionsShown } from "@/components/reactions-sidebar";
 import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { SIDEBAR_ITEMS, showsBeta } from "@/lib/beta";
@@ -22,6 +23,7 @@ import {
   arrangeItems,
   changedFromDefault,
   hiddenItems,
+  keptOrder,
   moveItem,
   movedItem,
   withHidden,
@@ -45,9 +47,20 @@ export interface SidebarEntry {
 
 /**
  * The items, in their default order: ホーム, the plugins' items (in the plugins' order), 端末, プラグイン, 自動処理, and
- * Beta 機能 on the Beta channel. 「設定」 is not among them: it is always last.
+ * Beta 機能 on the Beta channel. 「設定」 is not among them: it is always last. While the automations are Reactions
+ * (4rtofl/Gasho.Epic#823), 自動処理 is not among them either: the sidebar has the Reactions' AvatarStack in its place, and
+ * the settings do not list it (its place in the saved order stays, for when they are not).
  */
 export function useSidebarEntries(): SidebarEntry[] {
+  const all = useAllSidebarEntries();
+  const reactions = useReactionsShown();
+  return reactions ? all.filter((e) => e.id !== AUTOMATIONS) : all;
+}
+
+const AUTOMATIONS = "automations";
+
+/** The items, 自動処理 also while the automations are Reactions: where the saved order keeps it. */
+function useAllSidebarEntries(): SidebarEntry[] {
   const { parts } = usePluginRegistry();
   const betaShown = useAppSelector((s) => showsBeta(s.beta));
   const plugins = parts.flatMap(({ info, def }) =>
@@ -61,7 +74,7 @@ export function useSidebarEntries(): SidebarEntry[] {
     ...plugins,
     { id: "devices", label: "端末", icon: <KeyRound /> },
     { id: "plugins", label: "プラグイン", icon: <Puzzle /> },
-    { id: "automations", label: "自動処理", icon: <Bot /> },
+    { id: AUTOMATIONS, label: "自動処理", icon: <Bot /> },
     ...(betaShown ? [{ id: "beta", label: "Beta 機能", icon: <FlaskConical /> }] : []),
   ];
 }
@@ -126,6 +139,7 @@ const RESET =
  */
 export function SidebarItemsSection() {
   const entries = useSidebarEntries();
+  const allIds = useAllSidebarEntries().map((e) => e.id);
   const prefs = useSidebarItemsPrefs();
   const [open, setOpen] = useSettingsSectionOpen("sidebar-items");
   const [error, setError] = useState<string>();
@@ -145,7 +159,8 @@ export function SidebarItemsSection() {
     mode: "list",
     onCommit: (next) => {
       const moved = movedItem(arranged, next);
-      if (prefs && moved) save({ order: moveItem(prefs.order, arranged, moved.id, moved.to).order, hidden: prefs.hidden });
+      // 自動処理, not listed while the automations are Reactions, stays where it is.
+      if (prefs && moved) save({ order: moveItem(keptOrder(prefs.order, allIds), arranged, moved.id, moved.to).order, hidden: prefs.hidden });
     },
     label,
     describe: (id, order) => `${label(id)}を ${order.indexOf(id) + 1} 番目にしました`,

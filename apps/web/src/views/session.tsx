@@ -14,7 +14,7 @@ import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { PermissionRequests } from "@/components/permission-card";
-import { type Paging, SessionPages } from "@/components/session-pages";
+import { type PagePost, type Paging, SessionPages } from "@/components/session-pages";
 import { Pondering } from "@/components/pondering";
 import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
@@ -67,22 +67,41 @@ import { DESKTOP, useMediaQuery } from "@/lib/media";
 import type { LaunchInitial } from "@/views/launch";
 
 /**
+ * A session's conversation shown in another screen's place (the conversation of a Reaction, 4rtofl/Gasho.Epic#823):
+ * without the session's tabs, header and footer, with `posts` among its pages.
+ */
+export interface SessionEmbed {
+  posts: readonly PagePost[];
+  /** The post whose page shows, when it changes. */
+  focusPost?: string;
+  /** What shows while there is no page. */
+  empty?: ReactNode;
+  /** The chat box's placeholder while there is no page. */
+  firstPlaceholder?: string;
+}
+
+const NO_ACTION = () => undefined;
+
+/**
  * `panel`: the panel open beside the session (a computer), if any; its link in the header shows as open.
  * `onSessionAction`: an item picked from a tab's menu (rename, fork, remove); the app opens its dialog.
  * `onAskTrust`: Claude Code asks whether to trust the worktree's folder; the app opens its dialog.
+ * `embed`: shown in another screen's place (SessionEmbed), which has neither.
  */
 export function SessionView({
   machine,
   sessionId,
   panel,
-  onSessionAction,
-  onAskTrust,
+  onSessionAction = NO_ACTION,
+  onAskTrust = NO_ACTION,
+  embed,
 }: {
   machine: string;
   sessionId: string;
   panel?: SessionPanel;
-  onSessionAction: (request: SessionActionRequest) => void;
-  onAskTrust: (initial: LaunchInitial) => void;
+  onSessionAction?: (request: SessionActionRequest) => void;
+  onAskTrust?: (initial: LaunchInitial) => void;
+  embed?: SessionEmbed;
 }) {
   const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   // Not drawn again for what this session does not show: the memory of the working servers, the hooks' events, other
@@ -108,8 +127,8 @@ export function SessionView({
   useEffect(() => closeSmallSessionHeader(), [machine, sessionId]);
   const worktree = s && worktreeId(machine, s);
   useEffect(() => {
-    if (worktree && shown) rememberOpened(worktree, sessionId);
-  }, [worktree, shown, sessionId]);
+    if (worktree && shown && !embed) rememberOpened(worktree, sessionId);
+  }, [worktree, shown, sessionId, embed]);
   // Where the files Claude sent in the conversation are read from.
   const online = m?.connected === true;
   const source = useMemo(() => ({ machine, sessionId, online }), [machine, sessionId, online]);
@@ -195,8 +214,8 @@ export function SessionView({
     <LiveTurn.Provider value={live}>
     <BackgroundInConversation>
     <div className="flex h-full flex-col">
-      <SessionTabs worktree={worktreesByLastUse([m]).find((w) => w.id === worktree)!} current={sessionId} onAction={onSessionAction} onAskTrust={onAskTrust} />
-      {headerShown && (
+      {!embed && <SessionTabs worktree={worktreesByLastUse([m]).find((w) => w.id === worktree)!} current={sessionId} onAction={onSessionAction} onAskTrust={onAskTrust} />}
+      {headerShown && !embed && (
         <header className="shrink-0 space-y-2 border-b border-border px-4 py-3 md:px-6">
           <BackLink />
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -326,12 +345,16 @@ export function SessionView({
             selection={selection}
             cards={cards}
             cardEnd={cardEnd}
+            posts={embed?.posts}
+            focusPost={embed?.focusPost}
+            empty={embed?.empty}
+            firstPlaceholder={embed?.firstPlaceholder}
           />
         ) : (
           transcript
         )}
       </div>
-      <SessionFooter machine={m} session={s} />
+      {!embed && <SessionFooter machine={m} session={s} />}
     </div>
     </BackgroundInConversation>
     </LiveTurn.Provider>
