@@ -751,7 +751,10 @@ export type AgentDefaults = Partial<Record<AgentKind, AgentDefault>>;
  * (.credentials.json, auth.json) are never sent: only who it is, its plan and whether it is logged in.
  */
 export interface AgentAccount {
-  /** "home": the login of ~/.claude or ~/.codex, which is always listed. Another: one added from Gasho (a random id). */
+  /**
+   * "home": the login of ~/.claude, ~/.codex or ~/.gemini (Antigravity's), which is always listed. Another: one added
+   * from Gasho (a random id).
+   */
   id: string;
   status: AgentStatus;
   email?: string;
@@ -775,7 +778,10 @@ export interface AccountLogin {
   url: string;
   /** Codex's device code, which the page asks for. */
   userCode?: string;
-  /** Claude Code: the code the page shows after the login is typed into Gasho (account.login.code). */
+  /**
+   * Claude Code and Antigravity: the code the page shows after the login (Antigravity's authorization code) is typed
+   * into Gasho (account.login.code).
+   */
   needsCode: boolean;
   /** ms since the epoch. */
   startedAt: number;
@@ -789,8 +795,11 @@ export interface AgentAccounts {
   login?: AccountLogin;
 }
 
-/** The accounts of the agents of a working server: Claude Code's and Codex's only. */
-export type MachineAccounts = { claude?: AgentAccounts; codex?: AgentAccounts };
+/**
+ * The accounts of the agents of a working server: Claude Code's, Codex's, and Antigravity's (canManageAntigravityAccounts,
+ * 4rtofl/Gasho.Epic#777).
+ */
+export type MachineAccounts = { claude?: AgentAccounts; codex?: AgentAccounts; antigravity?: AgentAccounts };
 
 /** A working server: a machine that runs Claude Code and gasho-daemon. */
 export interface MachineInfo {
@@ -872,6 +881,15 @@ export interface MachineInfo {
   canPickAccount?: boolean;
   /** …and a session of Codex (one app-server per account, 4rtofl/Gasho.Epic#499). */
   canPickCodexAccount?: boolean;
+  /**
+   * Whether gasho-daemon keeps Antigravity's accounts: answers account.* with `agent: "antigravity"` and sends
+   * `accounts.antigravity` (4rtofl/Gasho.Epic#777). Absent from an older one.
+   */
+  canManageAntigravityAccounts?: boolean;
+  /** …and starts a session of Antigravity with one of them other than the default (session.launch, session.fork, session.resume's `account`). */
+  canPickAntigravityAccount?: boolean;
+  /** Whether gasho-daemon adds an API connection sent from Gasho (account.api.add, 4rtofl/Gasho.Epic#777). Absent from an older one. */
+  canAddApiAccount?: boolean;
   /**
    * Whether gasho-daemon reads the usage limits of each saved account of Claude Code and Codex (usage.get's agent,
    * account, 4rtofl/Gasho.Epic#500). Absent from an older one: the Gasho server refuses
@@ -1782,6 +1800,12 @@ export type DaemonToHub =
       canPickAccount?: boolean;
       /** …and for Codex. */
       canPickCodexAccount?: boolean;
+      /** Answers account.* for Antigravity, and sends accounts.antigravity. */
+      canManageAntigravityAccounts?: boolean;
+      /** Takes session.launch, session.fork and session.resume's `account` for Antigravity. */
+      canPickAntigravityAccount?: boolean;
+      /** Answers account.api.add. */
+      canAddApiAccount?: boolean;
       /** Answers usage.get with agent and account. */
       canReadAccountUsage?: boolean;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
@@ -2360,16 +2384,21 @@ export type SessionCommand =
    */
   | { type: "worktree.remove"; path: string; branch?: string; force?: boolean; pushed?: string[]; via?: string }
   /**
-   * Starts the login of a new account of the agent (canManageAccounts): answered once its URL is known, with `login`
+   * Starts the login of a new account of the agent (canManageAccounts; Antigravity's, canManageAntigravityAccounts):
+   * answered once its URL is known, with `login`
    * (gasho-daemon gives up after 10 s). Codex's login ends by itself once the person has logged in: the next
    * capabilities show it (its `login` gone, one more account).
    */
   | { type: "account.login.start"; agent: AgentKind }
-  /** Claude Code: the code its page showed after the login. Answered once the login is done or has failed (up to 30 s). */
+  /**
+   * Claude Code and Antigravity: the code its page showed after the login. Answered once the login is done or has
+   * failed (up to 30 s).
+   */
   | { type: "account.login.code"; loginId: string; code: string }
   | { type: "account.login.cancel"; loginId: string }
   /**
    * Logs an account out. One added from Gasho leaves the list; "home" stays, not logged in. A default one gives way to "home".
+   * An API connection (`agent: "claude"`) is removed, with its key.
    * An account that a session runs with (running or hibernated) is not logged out without `force`: the result names
    * those sessions (`inUse`). A gasho-daemon older than the accounts of sessions (4rtofl/Gasho.Epic#498) logs out at once.
    */
@@ -2379,6 +2408,16 @@ export type SessionCommand =
    * as they are; Codex's app-server starts again, and the turns of its sessions under way stop (`stoppedTurns`).
    */
   | { type: "account.default.set"; agent: AgentKind; account: string }
+  /**
+   * Adds an API connection as an account of Claude Code (canAddApiAccount, 4rtofl/Gasho.Epic#777), checked as
+   * `gasho-daemon account add-api` checks it: a name of 1 to 64 characters and a model of 1 to 200, neither with control
+   * characters; an https URL, or an http one of this machine, a private address or Tailscale, with no user name nor
+   * password in it. `contextTokens`: the tokens of the model's context, when told. `key`: its API key, which the Gasho
+   * server keeps nowhere and puts in no log, error nor what it relays to other browsers; gasho-daemon keeps it as the
+   * keys of the other API connections. Answered with the id of the account added (`account`); its name and model come in
+   * the next capabilities (accounts.claude).
+   */
+  | { type: "account.api.add"; name: string; url: string; model: string; contextTokens?: number; key: string }
   /**
    * Pauses an automation (`enabled: false`) or resumes it (canAutomations). Resumed, it starts on the events from then
    * on only (Automation.activeSince).
@@ -2448,6 +2487,8 @@ export interface CommandResult {
   stoppedTurns?: number;
   /** account.logout without `force`: not logged out, because these sessions run with the account (their ids). */
   inUse?: string[];
+  /** account.api.add: the id of the API connection added (an AgentAccount's id in accounts.claude). */
+  account?: string;
   /** automation.runs: the records, the latest first. */
   automationRuns?: AutomationRun[];
 }

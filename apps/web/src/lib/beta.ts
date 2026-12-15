@@ -6,10 +6,15 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
 
 /**
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
- * screen is listed here, and its code asks useBetaFeature whether it is enabled. None now: the 23 features of the list
- * were made regular features (4rtofl/Gasho.Epic#750).
+ * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = [];
+export const BETA_FEATURES: readonly string[] = ["unified-accounts"];
+
+/**
+ * The accounts as one list for each working server, Antigravity's and the API connections among them, added from its
+ * + by a dialog for each kind, and Antigravity's own mark in its colors (4rtofl/Gasho.Epic#777).
+ */
+export const UNIFIED_ACCOUNTS = "unified-accounts";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
