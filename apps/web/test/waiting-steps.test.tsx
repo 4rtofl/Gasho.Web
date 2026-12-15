@@ -6,13 +6,13 @@
 // the card shows in place of the activity, says 「作業中 · HH:MM から」, and has the steps it wrote with set_steps beside
 // it (done, now with what it waits for and what it does then, to come), at its right or as a line over it that opens
 // the list; the steps carried from the turn before; and the turn as before while it works, with every step done and with
-// no steps. The pages' card (PageReplyCard) does the same.
+// no steps; on the pages of each agent alike.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import type { SessionInfo, TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { LiveTurn, type LiveTurnInfo, PageReplyCard, type ReplyCards, Transcript } from "@/components/transcript";
-import type { TranscriptState } from "@/lib/store";
+import { LiveTurn, type LiveTurnInfo, PageReplyCard, type ReplyCards } from "@/components/transcript";
+import { openPages } from "./pages";
 
 beforeEach(() => {
   const media = window.matchMedia.bind(window);
@@ -35,17 +35,14 @@ const setSteps = (id: string, ...steps: [string, Status][]): TranscriptEntry =>
 const call = (block: TranscriptBlock) => entry("assistant", [block]);
 const result = (toolUseId: string, content = "ok", isError = false) => entry("user", [{ type: "tool_result", toolUseId, content, isError }]);
 const wait = (id: string) => [call(bash(id, "gasho-daemon session wait --for 'sub PR のマージ' --then '報告する'")), result(id)];
-const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, start: 0, total: entries.length, loading: false });
 const on: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 // 18:44 in the zone the test runs in.
 const at = new Date(2026, 11, 14, 18, 44).getTime();
 const awaiting = { for: "sub PR のマージ", then: "報告する", at };
 const live = (a?: LiveTurnInfo["awaiting"]): LiveTurnInfo => ({ machineId: "m", connected: true, sessionId: "s", awaiting: a, background: [] });
-const view = (entries: TranscriptEntry[], cards: ReplyCards = on, info: LiveTurnInfo = live(awaiting), working = false) => (
-  <LiveTurn.Provider value={info}>
-    <Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cards} working={working} />
-  </LiveTurn.Provider>
-);
+/** The session screen on the conversation, its latest page shown; the session waits to go on unless `session` says otherwise. */
+let opened = 0;
+const view = (entries: TranscriptEntry[], session: Partial<SessionInfo> = { awaiting }) => openPages(entries, { session, sessionId: `v${++opened}` });
 const aside = () => document.querySelector<HTMLElement>('[data-waiting-steps="aside"]');
 const line = () => document.querySelector<HTMLElement>('[data-waiting-steps="line"]');
 const card = () => screen.getByRole("article", { name: "AI の返答" });
@@ -60,8 +57,8 @@ const turn = [
   ...wait("w1"),
 ];
 
-test("while the agent waits with steps not done, the card shows with the steps at its right, not the activity", () => {
-  render(view(turn));
+test("while the agent waits with steps not done, the card shows with the steps at its right, not the activity", async () => {
+  await view(turn);
   expect(screen.queryByRole("region", { name: "作業中" })).toBeNull();
   expect(card().textContent).toContain("実装は別のセッションに任せました。");
   expect(within(card()).getByRole("status").textContent).toBe("作業中 · 18:44 から");
@@ -84,12 +81,12 @@ test("while the agent waits with steps not done, the card shows with the steps a
   expect(steps.className).not.toMatch(/\bborder\b|\bbg-/);
 });
 
-test("the steps at the right stick under the pill at the top, no taller than the room over the chat box, and scroll in their list; the line does not stick", () => {
-  render(view(turn));
+test("the steps at the right stick under the pill at the top, no taller than the room over the chat box, and scroll in their list; the line does not stick", async () => {
+  await view(turn);
   const steps = aside()!;
   expect(steps.className).toMatch(/(^|\s)sticky(\s|$)/);
   expect(steps.className).toContain("top-[calc(20px*var(--chat-scale,1)_-_10px)]");
-  expect(steps.className).toMatch(/max-h-\[calc\(var\(--transcript-height,100dvh\)_-_var\(--transcript-footer-height,0px\)/);
+  expect(steps.className).toContain("max-h-[calc(var(--transcript-height,100dvh)_-_20px*var(--chat-scale,1)_-_30px)]");
   // The heading stays; the list scrolls.
   const scroll = steps.querySelector<HTMLElement>("[data-waiting-steps-scroll]")!;
   expect(within(scroll).getByRole("list", { name: "作業工程" })).toBeTruthy();
@@ -99,7 +96,7 @@ test("the steps at the right stick under the pill at the top, no taller than the
 });
 
 test("where the box is narrow, a line over the card says the step now and opens the list on a press", async () => {
-  render(view(turn));
+  await view(turn);
   const row = line()!;
   expect(row.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const button = within(row).getByRole("button", { name: /作業工程 3 \/ 4/ });
@@ -118,36 +115,36 @@ test("where the box is narrow, a line over the card says the step now and opens 
   expect(within(row).queryByRole("list")).toBeNull();
 });
 
-test("a turn after a wait that waits again shows the steps carried from the turn before", () => {
+test("a turn after a wait that waits again shows the steps carried from the turn before", async () => {
   const next = [...turn, said("user", "CI が終わりました"), call(bash("c2", "gh pr view")), result("c2"), said("assistant", "まだマージ待ちです。"), ...wait("w2")];
-  render(view(next));
-  const card = () => screen.getAllByRole("article", { name: "AI の返答" }).at(-1)!;
+  await view(next);
+  expect(screen.getByText("2 / 2")).toBeTruthy();
   expect(card().textContent).toContain("まだマージ待ちです。");
   expect(aside()!.textContent).toContain("3 / 4");
   expect(aside()!.querySelector('[aria-current="step"]')!.textContent).toContain("sub PR と必須のチェック");
 });
 
-test("while the agent works, with every step done and without steps, the turn shows as before", () => {
+test("while the agent works, with every step done and without steps, the turn shows as before", async () => {
   // At its work: the activity with the steps, no card.
-  const { rerender } = render(view(turn.slice(0, 5), on, live(), true));
+  await view(turn.slice(0, 5), { status: "busy" });
   expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
   expect(screen.queryByRole("article", { name: "AI の返答" })).toBeNull();
   expect(aside()).toBeNull();
 
   // Every step done: the activity while it waits, as before.
   const done = [...turn.slice(0, -2), setSteps("s2", ["親の Issue を起票", "completed"], ["自動マージ", "completed"]), result("s2"), ...wait("w2")];
-  rerender(view(done));
+  await view(done);
   expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
   expect(aside()).toBeNull();
 
   // No set_steps: the activity while it waits.
   const plain = [said("user", "待って"), call(bash("c1", "ls")), result("c1"), ...wait("w1")];
-  rerender(view(plain));
+  await view(plain);
   expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
   expect(aside()).toBeNull();
 
   // Not waiting: the card, 「完了」, with no steps beside it.
-  rerender(view(turn, on, live()));
+  await view(turn, {});
   expect(within(card()).getByRole("status").textContent).toBe("完了");
   expect(aside()).toBeNull();
 });

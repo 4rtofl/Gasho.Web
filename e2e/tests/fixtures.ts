@@ -43,8 +43,16 @@ export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions; groupin
   },
 });
 
-/** The session's chat box: the editor's text field (named "シェルのコマンド" in shell mode, "メッセージ" otherwise). */
-export const chatBox = (page: Page) => page.locator('[aria-placeholder="Agent への指示を入力…"]');
+/**
+ * The session's chat box: the editor's text field (named "シェルのコマンド" in shell mode, "メッセージ" otherwise), by
+ * its placeholder: 「Agent への指示を入力…」 while the conversation shows as a whole (a gasho-daemon that lists no
+ * turns), and on the latest of its pages, 「続けて指示する」, or while the agent works, 「割り込んで指示する」 (Codex:
+ * 「作業のあとに送る指示」).
+ */
+export const chatBox = (page: Page) =>
+  page.locator(
+    ["Agent への指示を入力…", "続けて指示する", "割り込んで指示する", "作業のあとに送る指示"].map((p) => `[aria-placeholder="${p}"]`).join(", "),
+  );
 
 /**
  * The editor of a text field such as chatBox's: its text (the Markdown as typed) and where its cursor is. CodeMirror

@@ -99,8 +99,8 @@ function Progress({ steps }: { steps: readonly PlanStep[] }) {
  * of AIResponse). Once the card's top has gone over the top of the conversation's box, they stick to it (4rtofl/Gasho.Web#247)
  * and go with the card down to its bottom (the row of CardWithSteps), their heading 8px under the pill at the top
  * (ScrollProgressNav: 6px down, a line of 20px at the conversation's text size). At most as tall as the box leaves
- * between there and where the blur over the chat box begins, 40px over it (--transcript-height and
- * --transcript-footer-height, set by Transcript): what does not fit scrolls in the list.
+ * between there and where the blur over the chat box under the box begins, 40px over it (--transcript-height, set by
+ * SessionPages): what does not fit scrolls in the list.
  */
 function StepsAside({ steps, awaiting, className }: { steps: readonly PlanStep[]; awaiting: SessionAwaiting; className?: string }) {
   return (
@@ -109,7 +109,7 @@ function StepsAside({ steps, awaiting, className }: { steps: readonly PlanStep[]
       data-waiting-steps="aside"
       className={cn(
         "sticky top-[calc(20px*var(--chat-scale,1)_-_10px)] w-[300px] shrink-0 flex-col pt-6",
-        "max-h-[calc(var(--transcript-height,100dvh)_-_var(--transcript-footer-height,0px)_-_20px*var(--chat-scale,1)_-_30px)]",
+        "max-h-[calc(var(--transcript-height,100dvh)_-_20px*var(--chat-scale,1)_-_30px)]",
         className,
       )}
     >

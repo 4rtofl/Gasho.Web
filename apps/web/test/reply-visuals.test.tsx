@@ -11,10 +11,11 @@ import { describe, expect, test, vi } from "vitest";
 import { MarkdownText } from "@/components/markdown";
 import { VisualEnv, type VisualEnvValue } from "@/components/reply-visuals/env";
 import { FenceView } from "@/components/reply-visuals/fence-view";
-import { type ReplyCards, Transcript } from "@/components/transcript";
+import { Transcript } from "@/components/transcript";
 import { MarkdownBlocks, parseMarkdown } from "@/components/ui/ai-response";
 import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
+import { openPages } from "./pages";
 
 // A part that throws while drawing: its table is shown in its place.
 vi.mock("@/components/ui/funnel-chart", () => ({
@@ -44,11 +45,15 @@ const entries = (reply: string, earlier = "前の返答です。"): TranscriptEn
 ];
 const stateOf = (list: TranscriptEntry[]): TranscriptState => ({ entries: list, start: 0, total: list.length, loading: false });
 const source = { machine: "m1", sessionId: "s1", online: true };
-const cardsValue: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 
+/** The latest page of the session screen, with its card; or a plugin's conversation (Transcript), with none. */
 async function open({ cards, reply = REPLY, earlier, working = false }: { cards: boolean; reply?: string; earlier?: string; working?: boolean }) {
+  if (cards) {
+    await openPages(entries(reply, earlier), { session: { cwd: "/repo", ...(working ? { status: "busy" } : {}) } });
+    return { container: document.body };
+  }
   await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
-  return render(<Transcript state={stateOf(entries(reply, earlier))} working={working} onLoadOlder={() => {}} source={source} cards={cards ? cardsValue : undefined} />);
+  return render(<Transcript state={stateOf(entries(reply, earlier))} working={working} onLoadOlder={() => {}} source={source} />);
 }
 
 const figures = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>("[data-reply-visual]")].map((f) => f.dataset.replyVisual);

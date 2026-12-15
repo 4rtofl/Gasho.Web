@@ -58,7 +58,6 @@ import {
   webPart,
   type CardNote,
   type Mark,
-  type Part,
   type Summary,
 } from "@/lib/devices-cards";
 import { useFocusBack } from "@/lib/focus-back";

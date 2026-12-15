@@ -189,6 +189,8 @@ export function SessionView({
         <PluginAnswerSelection machine={m} session={s} selection={sel} onClose={close} />
       )
     : undefined;
+  // The conversation as a whole, without the cards, for a gasho-daemon or Gasho server that gives no turns (one of before
+  // the pages; for Codex and Antigravity, one of before 4rtofl/Gasho.Daemon#264): see SessionPages' `fallback`.
   const transcript = (
     <Transcript
       key={`${machine}/${sessionId}`}
@@ -205,8 +207,6 @@ export function SessionView({
       }
       source={source}
       selection={selection}
-      cards={cards}
-      cardEnd={cardEnd}
     />
   );
 
@@ -332,27 +332,23 @@ export function SessionView({
         </header>
       )}
       <div className="min-h-0 flex-1">
-        {sessionAgent(s) === "claude" ? (
-          <SessionPages
-            key={`${machine}/${sessionId}`}
-            machine={m}
-            session={s}
-            state={t}
-            source={source}
-            composer={(p) => <Composer machine={m} session={s} transcript={t} paging={p} pending={pending} />}
-            fallback={transcript}
-            end={<PluginConversationEnd machine={m} session={s} />}
-            selection={selection}
-            cards={cards}
-            cardEnd={cardEnd}
-            posts={embed?.posts}
-            focusPost={embed?.focusPost}
-            empty={embed?.empty}
-            firstPlaceholder={embed?.firstPlaceholder}
-          />
-        ) : (
-          transcript
-        )}
+        <SessionPages
+          key={`${machine}/${sessionId}`}
+          machine={m}
+          session={s}
+          state={t}
+          source={source}
+          composer={(p) => <Composer machine={m} session={s} transcript={t} paging={p} pending={pending} />}
+          fallback={transcript}
+          end={<PluginConversationEnd machine={m} session={s} />}
+          selection={selection}
+          cards={cards}
+          cardEnd={cardEnd}
+          posts={embed?.posts}
+          focusPost={embed?.focusPost}
+          empty={embed?.empty}
+          firstPlaceholder={embed?.firstPlaceholder}
+        />
       </div>
       {!embed && <SessionFooter machine={m} session={s} />}
     </div>
@@ -471,7 +467,8 @@ function toBase64(file: File): Promise<string> {
  * in it is kept per session (see lib/drafts), and a message sent shows in the conversation at once (see lib/pending).
  * `transcript`: what is loaded of the conversation. `paging`: the pages' (4rtofl/Gasho.Epic#312) row of
  * ticks and the like; the box then lists what was sent and waits (`pending`, the session's queuedInputs) and takes the
- * place of what is typed with what Claude asks.
+ * place of what is typed with what the agent asks. Without it, the box of the conversation as a whole (SessionPages'
+ * `fallback`, for a gasho-daemon or Gasho server that gives no turns).
  */
 function Composer({
   machine,
@@ -910,13 +907,16 @@ function WaitingInputs({
       })),
   ];
   let n = nextNumber;
+  // One not typed as an instruction of its own: Claude Code's waits for a confirmation to be answered; Antigravity's
+  // (sent while it comes back from hibernation or switches its effort level) goes into the work the one before begins.
+  const joins = sessionAgent(s) === "claude" ? "確認に答えたら届きます" : "前の指示の作業に加わります";
   for (const w of queued ?? []) {
     rows.push({
       key: w.id,
       id: w.id,
       text: w.text,
       files: w.files,
-      note: w.next ? `作業が終わったら送ります · ${n++} 件目になります` : "確認に答えたら届きます",
+      note: w.next ? `作業が終わったら送ります · ${n++} 件目になります` : joins,
     });
   }
   if (rows.length === 0) return null;
