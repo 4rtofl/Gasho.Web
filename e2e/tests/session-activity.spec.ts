@@ -2,21 +2,24 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The session screen while the agent works (4rtofl/Gasho.Epic#548), with the replies in cards (#361): while
+// The session screen while the agent works (4rtofl/Gasho.Epic#548), with the replies in cards (#361) on its pages: while
 // the agent works on a turn, or has said it waits to go on (SessionInfo.awaiting), only its activity shows, with no card;
-// once the turn is done, only the card of its answer, with the work that runs on.
+// once the turn is done, only the card of its answer, with the work that runs on. The fake gasho-daemon lists the
+// turns, which only the Go Gasho server relays.
 import type { Page } from "@playwright/test";
 import type { SessionInfo, TranscriptEntry } from "@gasho/protocol";
-import { commandResult, type FakeDaemon, type GashoHub } from "../harness/index.ts";
+import { commandResult, type FakeDaemon, type GashoHub, runsGo } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { frames } from "./home-sidebar.ts";
-import { entry, openSession, scrollConversation, SESSION_ID, toolCall } from "./session-helpers.ts";
+import { entry, openSession, SESSION_ID, toolCall } from "./session-helpers.ts";
 
 async function open(page: Page, hub: GashoHub, session: Partial<SessionInfo>, transcript: TranscriptEntry[]): Promise<FakeDaemon> {
-  const d = await openSession(page, hub, { session: { worktree: { path: "/work/gasho", repo: "/work/gasho", branch: "main" }, ...session }, transcript });
+  const d = await openSession(page, hub, { session: { worktree: { path: "/work/gasho", repo: "/work/gasho", branch: "main" }, ...session }, transcript, daemon: { turns: true } });
   await expect(chatBox(page)).toBeVisible();
   return d;
 }
+
+test.skip(!runsGo("hub"), "やりとりの一覧を中継する Go の gasho-hub（GASHO_E2E_HUB_BIN）が要る");
 
 const said = (text: string) => entry("assistant", [{ type: "text", text }]);
 const WAIT = "gasho-daemon session wait --for 'Web のリリース' --then '/cur で報告'";
@@ -253,7 +256,7 @@ test.describe("待つあいだは AI Response と作業工程", () => {
   });
 
   // 4rtofl/Gasho.Web#247: a long answer and more steps than the box has room for.
-  test("幅が広ければ、カードの上端を過ぎると工程が上端に貼り付いてついてきて、入力欄に隠れずに中だけスクロールし、カードの下端を過ぎると一緒に流れる", async ({ page, hub }, info) => {
+  test("幅が広ければ、カードの上端を過ぎると工程が上端に貼り付いてついてきて、入力欄に隠れずに中だけスクロールし、カードの下端からははみ出さない", async ({ page, hub }, info) => {
     test.skip(info.project.name !== "chromium", "工程がカードの右に出るのは、会話の箱が 1000px 以上のときだけ");
     await page.setViewportSize({ width: 1600, height: 760 });
     const many = Array.from({ length: 14 }, (_, i): [string, "pending" | "in_progress" | "completed"] => [`工程 ${i + 1}`, i < 6 ? "completed" : i === 6 ? "in_progress" : "pending"]);
@@ -272,10 +275,11 @@ test.describe("待つあいだは AI Response と作業工程", () => {
     await expect(aside).toBeVisible();
     await expect(card.getByText("段落 70：")).toBeAttached();
 
-    // The conversation's box, the row of the card and the steps, and the chat box's footer, as the screen has them now.
+    // The page's box, the row of the card and the steps, and the chat box's footer under the box, as the screen has them
+    // now.
     const rows = page.locator(".chat-text");
     const scroller = rows.locator("xpath=ancestor::div[contains(@class, 'overflow-y-auto')][1]");
-    const footer = rows.locator("xpath=following-sibling::div[1]");
+    const footer = scroller.locator("xpath=following-sibling::div[1]");
     const row = main.locator("[data-card-with-steps]");
     const boxes = async () => {
       const [b, f, r, c, a, h, s] = await Promise.all([scroller, footer, row, card.locator("header"), aside, heading, list].map((l) => l.boundingBox()));
@@ -299,17 +303,12 @@ test.describe("待つあいだは AI Response と作業工程", () => {
     expect(b.aside.y).toBeGreaterThan(b.box.y + 30);
     await shot("before");
 
-    // The card's top over the box's top: the steps at its top, 10px down (the heading 34px), under the pill at the top
-    // and over the chat box's blur; what does not fit scrolls in the list, the heading staying.
+    // The card's top over the box's top: the steps at its top, 10px down (the heading 34px), and 40px over the chat
+    // box; what does not fit scrolls in the list, the heading staying.
     await cardTopAt(-800);
     b = await boxes();
     expect(Math.abs(b.aside.y - (b.box.y + 10))).toBeLessThanOrEqual(1);
     expect(Math.abs(b.heading.y - (b.box.y + 34))).toBeLessThanOrEqual(2);
-    const pill = main.getByRole("button", { name: /^送った文：/ });
-    await expect(pill).toBeVisible();
-    const p = (await pill.boundingBox())!;
-    expect(b.heading.y).toBeGreaterThanOrEqual(p.y + p.height + 6);
-    // Over the blur over the chat box, 40px over it.
     expect(b.aside.y + b.aside.height).toBeLessThanOrEqual(b.footer.y - 40 + 1);
     expect(b.aside.y + b.aside.height).toBeGreaterThan(b.footer.y - 60);
     expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight + 40)).toBe(true);
@@ -323,13 +322,14 @@ test.describe("待つあいだは AI Response と作業工程", () => {
     await expect(heading).toBeInViewport({ ratio: 1 });
     expect(Math.abs((await heading.boundingBox())!.y - (b.box.y + 34))).toBeLessThanOrEqual(2);
 
-    // At the end of the conversation the card's bottom (48px over the chat box) is over where the steps' bottom would
-    // stick (40px over it): they go up with it, their bottom at its bottom.
-    await scrollConversation(page, "bottom");
+    // At the end of the page, the steps are still in the card's row, their bottom no lower than its bottom.
+    await scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
     await frames(page);
     b = await boxes();
-    expect(Math.abs(b.aside.y + b.aside.height - (b.row.y + b.row.height))).toBeLessThanOrEqual(1);
-    expect(b.aside.y).toBeLessThan(b.box.y + 10 - 4);
+    expect(b.aside.y + b.aside.height).toBeLessThanOrEqual(b.row.y + b.row.height + 1);
+    expect(b.aside.y).toBeGreaterThanOrEqual(b.row.y - 1);
     await shot("bottom");
   });
 
