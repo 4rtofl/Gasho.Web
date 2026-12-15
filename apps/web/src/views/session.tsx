@@ -165,8 +165,8 @@ export function SessionView({
   // not change, so that the latest card is not drawn again for it.
   const cardEndParts = useReplyCardEndParts();
   const cardEnd = useMemo(
-    () => (cards && cardEndParts && m && s ? <PluginReplyCardEnd machine={m} session={s} /> : undefined),
-    [cards, cardEndParts, m, s],
+    () => (cardEndParts && m && s ? <PluginReplyCardEnd machine={m} session={s} /> : undefined),
+    [cardEndParts, m, s],
   );
 
   if (!m || !s || !shown) return <SessionNotShown machine={m} machineId={machine} sessionId={sessionId} listed={s !== undefined} />;

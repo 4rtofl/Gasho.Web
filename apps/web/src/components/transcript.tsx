@@ -951,7 +951,7 @@ function WorkingTurn({
 
 /**
  * A card of Claude's reply: the header with the session's model, the turn's state and `timestamp`, `heading` (the
- * page's, in bold), the activity of its `steps`, `children` (its body), copy (the Markdown of Claude's texts) and
+ * page's, in bold), `children` (its body), copy (the Markdown of Claude's texts) and
  * regenerate (`prompt` sent again, when given), and `end` at its bottom (the plugins' parts of the latest card, P24). A
  * failure to regenerate is said under the buttons.
  */
@@ -961,7 +961,6 @@ export function ReplyCard({
   statusLabel,
   timestamp,
   heading,
-  steps,
   copyText,
   prompt,
   end,
@@ -971,14 +970,13 @@ export function ReplyCard({
 }: {
   cards: ReplyCards;
   status: ReplyStatus;
-  /** The latest turn's card: with `activity` (ReplyCards), it shows the work that runs on once the turn is done. */
+  /** The latest turn's card: it shows the work that runs on once the turn is done. */
   latest?: boolean;
   /** What the header says in place of the status's own words. */
   statusLabel?: string;
   /** When the turn ended and how long it took ("15:07 · 40 分"), at the right of the header. */
   timestamp?: string;
   heading?: ReactNode;
-  steps: ReplyStep[];
   copyText: () => string;
   prompt?: string;
   end?: ReactNode;
@@ -1050,8 +1048,8 @@ export function PageReplyCard({
   entries: readonly LoadedEntry[];
   answers?: readonly LoadedEntry[];
   /**
-   * With `steps` (ReplyCards), the entries of the pages before, oldest first, as far as they are loaded: the latest
-   * page goes on with the steps of the one before when it waited with steps not done.
+   * The entries of the pages before, oldest first, as far as they are loaded: the latest page goes on with the steps of
+   * the one before when it waited with steps not done.
    */
   before?: readonly (readonly LoadedEntry[])[];
   /** The latest page's card: see ReplyCard. */
@@ -1089,7 +1087,6 @@ export function PageReplyCard({
       statusLabel={waiting && awaiting ? waitingLabel(awaiting) : statusLabel}
       timestamp={waiting ? undefined : timestamp}
       heading={heading}
-      steps={steps}
       copyText={copyText}
       prompt={prompt}
       end={end}
@@ -1164,12 +1161,12 @@ const TurnCard = memo(
             </WorkingTurn>
           ) : waiting && awaiting ? (
             <CardWithSteps steps={waiting} awaiting={awaiting}>
-              <ReplyCard cards={cards} status={status} latest={latest} statusLabel={waitingLabel(awaiting)} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+              <ReplyCard cards={cards} status={status} latest={latest} statusLabel={waitingLabel(awaiting)} copyText={copyText} prompt={prompt} end={end}>
                 {body.length > 0 && <Rows items={body} />}
               </ReplyCard>
             </CardWithSteps>
           ) : (
-            <ReplyCard cards={cards} status={status} latest={latest} steps={steps} copyText={copyText} prompt={prompt} end={end}>
+            <ReplyCard cards={cards} status={status} latest={latest} copyText={copyText} prompt={prompt} end={end}>
               {body.length > 0 && <Rows items={body} />}
             </ReplyCard>
           )}
