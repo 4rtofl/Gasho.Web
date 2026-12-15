@@ -59,7 +59,7 @@ export interface SettingsCategory {
 
 /** The heading over the agents' categories, while nothing is searched for. */
 const AGENTS_HEADING = "新しいセッションの既定";
-const AGENTS: readonly SettingsCategoryId[] = ["claude", "codex", "antigravity"];
+const AGENTS: readonly SettingsCategoryId[] = ["claude", "codex", "antigravity", "qwen"];
 
 /** What a row says of an agent's default model and effort level: both its own, the agent's own default. */
 const defaultsText = (agent: AgentKind, model: string | undefined, effort: string | undefined) =>
@@ -76,6 +76,7 @@ export function useSettingsCategories(): SettingsCategory[] {
   const effort = useDefaultEffort();
   const codex = useAgentDefaults("codex");
   const antigravity = useAgentDefaults("antigravity");
+  const qwen = useAgentDefaults("qwen");
   const headings = server?.headings;
   // The order of the sidebar's items (Beta feature sidebar-items): its row says how many are shown and put away.
   const sidebarIds = useSidebarEntries().map((e) => e.id);
@@ -83,7 +84,7 @@ export function useSettingsCategories(): SettingsCategory[] {
   const sidebarHidden = sidebarLayout(sidebarIds, sidebarPrefs).hidden.length;
   const plugins = usePluginsWithSettings();
   const tag = (a: AgentKind) => (agent.current === a ? "既定" : undefined);
-  const agentRow = (id: "codex" | "antigravity", d: typeof codex, icon: LucideIcon, tile: string): SettingsCategory[] =>
+  const agentRow = (id: "codex" | "antigravity" | "qwen", d: typeof codex, icon: LucideIcon, tile: string): SettingsCategory[] =>
     d.shown
       ? [
           {
@@ -119,6 +120,7 @@ export function useSettingsCategories(): SettingsCategory[] {
       : []),
     ...agentRow("codex", codex, Code2, "bg-emerald-700"),
     ...agentRow("antigravity", antigravity, Code2, "bg-indigo-600"),
+    ...agentRow("qwen", qwen, Code2, "bg-violet-700"),
     ...(headings || sidebarPrefs
       ? [
           {
@@ -295,6 +297,7 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
       return <ClaudeDefaults />;
     case "codex":
     case "antigravity":
+    case "qwen":
       return <AgentDefaults agent={id} />;
     case "sidebar":
       return (

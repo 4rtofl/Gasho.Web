@@ -42,9 +42,9 @@ export const EFFORTS: { id: EffortLevel; name: string; description: string }[] =
   { id: "max", name: "Max", description: "いちばんじっくり考える" },
 ];
 
-/** Codex's effort levels that Claude Code does not have, named as EFFORTS are. */
+/** Codex's and Qwen Code's effort levels that Claude Code does not have, named as EFFORTS are. */
 const OTHER_EFFORTS: EffortChoice[] = [
-  { id: "none", name: "None", description: "考えずに答える" },
+  { id: "none", name: "思考なし", description: "考えずに答える" },
   { id: "minimal", name: "Minimal", description: "ほとんど考えずに答える" },
   { id: "ultra", name: "Ultra", description: "いちばんじっくり考え、作業を自動で分けて進める" },
 ];

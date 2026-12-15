@@ -7,7 +7,7 @@
 // are open.
 import { useSyncExternalStore } from "react";
 
-export type SettingsCategoryId = "display" | "notify" | "claude" | "codex" | "antigravity" | "sidebar" | "plugins" | "about";
+export type SettingsCategoryId = "display" | "notify" | "claude" | "codex" | "antigravity" | "qwen" | "sidebar" | "plugins" | "about";
 
 /** The names of the settings in each category, which it is found by besides its own name and what its row says. */
 export const CATEGORY_WORDS: Record<SettingsCategoryId, string> = {
@@ -16,6 +16,7 @@ export const CATEGORY_WORDS: Record<SettingsCategoryId, string> = {
   claude: "既定のエージェント モデル Effort Opus Fable Sonnet Haiku",
   codex: "既定のエージェント モデル Effort",
   antigravity: "既定のエージェント モデル Effort",
+  qwen: "既定のエージェント モデル Effort 思考なし",
   sidebar: "worktree の見出し 手で決めた状態",
   plugins: "プラグインの設定",
   about: "バージョン gasho-hub gasho-daemon gasho-web プラグインの API コピー Beta を有効にする Stable チャネル 更新",
