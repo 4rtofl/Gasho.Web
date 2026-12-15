@@ -97,6 +97,7 @@ import {
   type PendingMove,
 } from "@/lib/worktree-groupings";
 import { launchFolders, nestCategories, nestWorktrees, shownWhileFolded, worktreeParents } from "@/lib/worktree-nesting";
+import { useRemovingWorktrees } from "@/lib/worktree-remove";
 import { PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, clampPanelWidth, defaultPanelWidth, panelOverlays, usePanelWidth } from "@/lib/widths";
 import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView, usePluginBadges } from "@/plugins/parts";
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
@@ -314,6 +315,11 @@ export function App() {
   const [sessionAction, setSessionAction] = useState<SessionActionRequest | null>(null);
   // What was picked from a worktree row's menu (rename, remove); its dialog is open meanwhile.
   const [worktreeAction, setWorktreeAction] = useState<WorktreeActionRequest | null>(null);
+  // The removals asked again (those removed in the background that had changes), each shown once the dialogs before it
+  // have closed.
+  const [worktreeAsks, setWorktreeAsks] = useState<WorktreeActionRequest[]>([]);
+  // The worktrees being removed in the background: their rows say so.
+  const removingWorktrees = useRemovingWorktrees();
   // The repository whose category's menu (P18, a category's `repo`) is taking it off its working server.
   const [repoAction, setRepoAction] = useState<RepoActionRequest | null>(null);
   // The worktrees' rows selected together (pressed with Shift), and the row pressed last without it, which a range of
@@ -629,7 +635,13 @@ export function App() {
     tip: w.name ? worktreeOrigin(w) : undefined,
     description: line === undefined ? [w.repo, machines.length > 1 ? w.machine.name : undefined].filter(Boolean).join(" · ") || undefined : line || undefined,
     icon: <StatusDot {...worktreeDot(w, unreadOnes)} />,
-    badge: !w.machine.connected ? "オフライン" : w.sessions.some((s) => s.status === "waiting") ? "確認" : undefined,
+    badge: removingWorktrees.has(w.id)
+      ? "削除中"
+      : !w.machine.connected
+        ? "オフライン"
+        : w.sessions.some((s) => s.status === "waiting")
+          ? "確認"
+          : undefined,
     selected: selectedShown.has(w.id),
     onShiftClick: () => selectRange(w.id),
     wrap: (button: ReactElement) => (
@@ -1157,7 +1169,11 @@ export function App() {
             : undefined
         }
       />
-      <WorktreeActionDialog request={worktreeAction} onClose={() => setWorktreeAction(null)} />
+      <WorktreeActionDialog
+        request={worktreeAction ?? worktreeAsks[0] ?? null}
+        onClose={() => (worktreeAction ? setWorktreeAction(null) : setWorktreeAsks((asks) => asks.slice(1)))}
+        onAsk={(request) => setWorktreeAsks((asks) => [...asks, request])}
+      />
       {!own && (
         <>
           <Shortcuts on={{ palette: () => setPaletteOpen((o) => !o), next: () => moveTo(1), previous: () => moveTo(-1), remove: removeOpen }} />
