@@ -349,10 +349,7 @@ test("画像: ホイールで拡大・縮小し、ドラッグで動かし、「
   });
 });
 
-// test.fixme: the conversation's pages (session-pages.tsx, its useEffect on keydown) take ← → on window in the capture
-// phase, flip the page and stopImmediatePropagation: the image's preview never hears them, and the URL stays on b.png
-// (4 times out of 4 in Chromium). Left to be put right in the screen.
-test.fixme("画像: ← → で、同じフォルダーの前と後の画像に移る", async ({ page, hub, isMobile }) => {
+test("画像: ← → で、同じフォルダーの前と後の画像に移る", async ({ page, hub, isMobile }) => {
   test.skip(isMobile, "キーボードは、コンピューターの幅で見る");
   const d = await sessionDaemon(hub);
   const f = folderOf(d);
@@ -362,11 +359,16 @@ test.fixme("画像: ← → で、同じフォルダーの前と後の画像に�
   await page.goto(sessionUrl(d, "/file/shots/b.png"));
   const preview = page.getByRole("group", { name: "b.png のプレビュー" });
   await expect(preview.getByRole("img", { name: "b.png" })).toBeVisible();
+  // Its folder is read: the arrows are there.
+  await expect(preview.getByText("2 / 3")).toBeVisible();
   await preview.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/\/file\/shots\/c\.png$/);
+  // The next image's view takes the focus, for the next key.
+  await expect(page.getByRole("group", { name: "c.png のプレビュー" })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(page).toHaveURL(/\/file\/shots\/b\.png$/);
+  await expect(page.getByRole("group", { name: "b.png のプレビュー" })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(page).toHaveURL(/\/file\/shots\/a\.png$/);
 });

@@ -84,6 +84,12 @@ const overScreen = (t: EventTarget | null, screen: HTMLElement | null): boolean 
   return layer !== null && !(screen?.contains(layer) ?? false);
 };
 
+/**
+ * A key the part with the focus says it takes (aria-keyshortcuts: the image's preview of the file panel, its ← → to the
+ * images before and after it) is that part's: the page shown stays (4rtofl/Gasho.Epic#758).
+ */
+const takenBy = (t: EventTarget | null, key: string): boolean => t instanceof Element && t.closest(`[aria-keyshortcuts~="${key}"]`) !== null;
+
 /** The list of the chat box's skills or emoji is open: Esc closes it first. */
 const suggestionsOpen = (): boolean => document.querySelector('[role="listbox"][aria-label="スキル"], [role="listbox"][aria-label="絵文字"]') !== null;
 
@@ -230,6 +236,7 @@ export function SessionPages({
         return;
       }
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (takenBy(e.target, e.key)) return;
       if (editable(e.target)) {
         const box = footer.current?.contains(e.target) && e.target.closest(".cm-editor");
         const draft = promptDraft(key).get();

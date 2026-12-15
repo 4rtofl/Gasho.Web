@@ -259,6 +259,33 @@ test("on an earlier page, Esc closes the palette opened over it and the page sta
   expect(screen.getByText("2 / 3")).toBeTruthy();
 });
 
+test("while the image's preview of the file panel has the focus, ← → go to the images before and after it, not to the pages; closed, they flip the pages again (4rtofl/Gasho.Epic#758)", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/s/m1/s1/file/shots/b.png";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業" })])] });
+  render(<App />);
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length, turns });
+  await screen.findByText("3 / 3");
+  const png = (path: string) => ({ path, size: 250_000, mtime: 1, image: { mime: "image/png", data: "iVBORw0KGgo=" }, writable: true });
+  await hub.say({ type: "file", machine: "m1", sessionId: "s1", path: "shots/b.png", file: png("shots/b.png") });
+  const dir = ["a.png", "b.png", "c.png"].map((name) => ({ name, kind: "file" as const, size: 1 }));
+  await hub.say({ type: "dir", machine: "m1", sessionId: "s1", path: "shots", dir: { path: "shots", entries: dir, truncated: false } });
+  const preview = screen.getByRole("group", { name: "b.png のプレビュー" });
+  expect(screen.getByText("2 / 3")).toBeTruthy();
+
+  act(() => preview.focus());
+  await user.keyboard("{ArrowLeft}");
+  expect(location.hash).toBe("#/s/m1/s1/file/shots/a.png");
+  // The page shown is still the latest one.
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "PR を作るか確認" })).toBeTruthy();
+
+  await user.click(within(screen.getByRole("region", { name: "a.png" })).getByRole("button", { name: "閉じる" }));
+  expect(screen.queryByRole("group", { name: /のプレビュー$/ })).toBeNull();
+  await user.keyboard("{ArrowLeft}");
+  expect(screen.getByRole("heading", { name: /テストを 3 件足した/ })).toBeTruthy();
+});
+
 // The skills used, as tags of their names (4rtofl/Gasho.Epic#322).
 const SKILLS = [
   { name: "impl-review", description: "実装報告書とブランチの差分を読み直し、PR を出してよいかを判定する。" },
