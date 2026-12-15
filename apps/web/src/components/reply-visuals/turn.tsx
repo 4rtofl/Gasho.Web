@@ -5,6 +5,8 @@
 // Where the figures of replies are drawn (4rtofl/Gasho.Epic#647): the conversation says which turn a reply is
 // in (VisualTurnOf), and an agent's reply draws its gasho-ui blocks as figures (ReplyVisuals).
 import { useContext, useMemo, useState, type ReactNode } from "react";
+import { useBetaFeature } from "@/lib/store";
+import { REPLY_DATA_TABLE } from "@/lib/reply-visuals/spec.ts";
 import { VisualEnv, VisualTurn, type VisualTurnValue } from "./env";
 
 /**
@@ -28,9 +30,10 @@ export function VisualTurnOf({ generating, children }: { generating: boolean; ch
   return <VisualTurn.Provider value={useVisualTurn(generating)}>{children}</VisualTurn.Provider>;
 }
 
-/** An agent's reply: its gasho-ui blocks are figures. */
+/** An agent's reply: its gasho-ui blocks are figures (data-table among them while reply-data-table is On). */
 export function ReplyVisuals({ children }: { children: ReactNode }) {
   const turn = useContext(VisualTurn);
-  const value = useMemo(() => ({ enabled: true, ...turn }), [turn]);
+  const dataTable = useBetaFeature(REPLY_DATA_TABLE);
+  const value = useMemo(() => ({ enabled: true, dataTable, ...turn }), [turn, dataTable]);
   return <VisualEnv.Provider value={value}>{children}</VisualEnv.Provider>;
 }
