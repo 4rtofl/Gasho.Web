@@ -17,7 +17,6 @@ import { useReactionsShown } from "@/components/reactions-sidebar";
 import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { SIDEBAR_ITEMS, showsBeta } from "@/lib/beta";
-import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import {
   DEFAULT_PREFS,
   arrangeItems,
@@ -143,7 +142,6 @@ export function SidebarItemsSection() {
   const entries = useSidebarEntries();
   const allIds = useAllSidebarEntries().map((e) => e.id);
   const prefs = useSidebarItemsPrefs();
-  const [open, setOpen] = useSettingsSectionOpen("sidebar-items");
   const [error, setError] = useState<string>();
   const [said, setSaid] = useState("");
   const ids = entries.map((e) => e.id);
@@ -184,8 +182,6 @@ export function SidebarItemsSection() {
       title="サイドバーの項目"
       scope="server"
       description="ドラッグか ↑↓ で並べ替えます。プラグインが足した項目は、スイッチを切るとサイドバーから隠れ、「設定」の上の「その他のツール」から開けます。"
-      open={open}
-      onOpenChange={setOpen}
       actions={
         changed ? (
           <button type="button" onClick={reset} className={RESET}>

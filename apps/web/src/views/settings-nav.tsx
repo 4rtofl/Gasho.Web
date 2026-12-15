@@ -8,7 +8,7 @@
 // screen shows the content of the one picked. On a phone the screen lists them first, and a category's content goes
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
 // sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
-// each as on the screen of one page, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
+// each that folds, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
 import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, SquareTerminal, Type, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
@@ -17,7 +17,7 @@ import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsP
 import { PushSettingsSection } from "@/components/push-settings";
 import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { EFFORTS } from "@/components/session-controls";
-import { FlatSettings, ScopeChip, SettingsCard, type SettingsScope } from "@/components/settings-section";
+import { CategoryScopes, ScopeChip, SettingsCard, type SettingsScope } from "@/components/settings-section";
 import { AnimatedTabs } from "@/components/ui/animated-tabs";
 import { IOSSearchBar } from "@/components/ui/ios-search-bar";
 import { Sidebar, useSidebar, type SidebarSection } from "@/components/ui/sidebar";
@@ -253,7 +253,7 @@ function SidebarTop({ none }: { none: boolean }) {
 }
 
 /** The screen of the settings: a category's content, or, on a phone, the list of the categories first. */
-export function SettingsNavView() {
+export function SettingsView() {
   const route = useRoute();
   const desktop = useMediaQuery(DESKTOP);
   const categories = useSettingsCategories();
@@ -275,9 +275,9 @@ export function SettingsNavView() {
         <h1 className="text-xl font-semibold tracking-tight">{shown.name}</h1>
         {shown.scope && <ScopeChip scope={shown.scope} />}
       </div>
-      <FlatSettings scopes={!shown.scope}>
+      <CategoryScopes shown={!shown.scope}>
         <CategoryContent id={shown.id} />
-      </FlatSettings>
+      </CategoryScopes>
     </div>
   );
 }
