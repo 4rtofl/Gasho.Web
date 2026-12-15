@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The Gasho server (gasho-hub) and gasho-daemon the end-to-end tests run: the packages published from 4rtofl/Gasho
-// (GitHub Packages), of the versions of the commit Gasho.Web was moved from (README.md), installed by npm in
-// e2e/.gasho/<hub|daemon>-<version>/ before the tests start (installGasho, the global setup of playwright.config.ts).
-// npm reads the registry of @4rtofl and its token from the user's ~/.npmrc.
+// The Gasho server (gasho-hub) and gasho-daemon the end-to-end tests run: the packages published from
+// 4rtofl/Gasho.Legacy (GitHub Packages), of the versions of the commit Gasho.Web was moved from (README.md), installed
+// by npm in e2e/.gasho/<hub|daemon>-<version>/ before the tests start (installGasho, the global setup of
+// playwright.config.ts). npm reads the registry of @4rtofl and its token from the user's ~/.npmrc.
 //
 // - GASHO_E2E_HUB_VERSION, GASHO_E2E_DAEMON_VERSION: another published version.
 // - GASHO_E2E_HUB_CLI, GASHO_E2E_DAEMON_CLI: a script Node.js runs in place of the package's lib/cli.js, such as
-//   apps/hub/src/cli.ts or apps/daemon/src/cli.ts of a clone of 4rtofl/Gasho, to try changes not published yet.
+//   apps/hub/src/cli.ts or apps/daemon/src/cli.ts of a clone of 4rtofl/Gasho.Legacy, to try changes not published yet.
 // - GASHO_E2E_HUB_BIN, GASHO_E2E_DAEMON_BIN: a program run as it is in place of the package, the Go gasho-hub (1.x) of
 //   4rtofl/Gasho.Hub (go build ./cmd/gasho-hub in its go/) or the Rust gasho-daemon of 4rtofl/Gasho.Daemon (laid out
 //   as its release's tarball: gasho-daemon, gasho-terminal-host and claude-plugin/ in one folder). Wins over *_CLI.
@@ -21,7 +21,7 @@ import { GASHO_DIR, isolatedEnv } from "./process.ts";
 
 export type GashoApp = "hub" | "daemon";
 
-/** The versions published from 4rtofl/Gasho at the commit Gasho.Web was moved from. */
+/** The versions published from 4rtofl/Gasho.Legacy at the commit Gasho.Web was moved from. */
 export const PINNED_VERSIONS: Readonly<Record<GashoApp, string>> = { hub: "0.28.1", daemon: "0.41.0" };
 
 export const GASHO_PACKAGES: Readonly<Record<GashoApp, string>> = { hub: "@4rtofl/gasho-hub", daemon: "@4rtofl/gasho-daemon" };
@@ -148,7 +148,7 @@ export function claudePluginDir(): string {
   return fs.realpathSync(runsRust("daemon") ? path.join(path.dirname(cli), "claude-plugin") : path.join(path.dirname(cli), "..", "claude-plugin"));
 }
 
-/** Whether `app` runs from a clone of 4rtofl/Gasho (its TypeScript run as is, which GASHO_E2E_*_CLI gives). */
+/** Whether `app` runs from a clone of 4rtofl/Gasho.Legacy (its TypeScript run as is, which GASHO_E2E_*_CLI gives). */
 export function runsFromClone(app: GashoApp): boolean {
   return cliGiven(app)?.endsWith(".ts") ?? false;
 }

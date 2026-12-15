@@ -15,10 +15,10 @@ const sdk = path.resolve(import.meta.dirname, "..");
 const repo = path.resolve(sdk, "../..");
 
 /**
- * What gasho-daemon's plugin-host (plugin-host.ts in 4rtofl/Gasho, as of gasho-daemon 0.41.0) does with a daemon.js:
- * forked with Node.js's IPC channel (at fd 3), it imports daemon.js on "init" and takes its default export, runs
- * `start`, answers a "call" with what the method returned, and runs `stop` on "stop" before it ends. Only what the test
- * below needs of it: a session's repo(), and no gh nor events.
+ * What gasho-daemon's plugin-host (plugin-host.ts in 4rtofl/Gasho.Legacy, as of gasho-daemon 0.41.0) does with a
+ * daemon.js: forked with Node.js's IPC channel (at fd 3), it imports daemon.js on "init" and takes its default export,
+ * runs `start`, answers a "call" with what the method returned, and runs `stop` on "stop" before it ends. Only what the
+ * test below needs of it: a session's repo(), and no gh nor events.
  */
 const PLUGIN_HOST = `
 import path from "node:path";

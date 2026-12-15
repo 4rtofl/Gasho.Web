@@ -5,8 +5,8 @@
 // What the footer of a session's screen shows of the context window and the Claude.ai plan's usage limits, worked out
 // apart from React so that it can be tested: the tone of a share, which limits to show (those gasho-daemon read with
 // get_usage, those the status line reported, or both), and how numbers and times are written. Taken over from the
-// usage plugin of GashoPlugins (4rtofl/Gasho#298). A session of Codex shows the limits of the plan Codex uses instead
-// (4rtofl/Gasho.Epic#56).
+// usage plugin of GashoPlugins (4rtofl/Gasho.Legacy#298). A session of Codex shows the limits of the plan Codex uses
+// instead (4rtofl/Gasho.Epic#56).
 import type { CodexLimits, MachineInfo, PlanLimits, PlanUsage, PlanUsageWindow } from "@gasho/protocol";
 
 /** How a share looks: as the text around it, then amber from 70%, then red from 90%. */

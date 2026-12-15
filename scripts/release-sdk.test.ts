@@ -195,7 +195,7 @@ test("plan releases the SDK when the build tools it takes from the screen change
   assert.deepEqual([plan.release?.version, plan.release?.pulls], ["1.4.1", [17]]);
 });
 
-test("plan counts from a version on GitHub Packages newer than the last tag (published from 4rtofl/Gasho), as 1.33.0 → 1.34.0", () => {
+test("plan counts from a version on GitHub Packages newer than the last tag (published from 4rtofl/Gasho.Legacy), as 1.33.0 → 1.34.0", () => {
   const r = releaseRepo({ tag: "plugin-sdk-v1.32.1", published: ["1.32.0", "1.32.1", "1.33.0"] });
   // Nothing changed since the tag: nothing to release, even though GitHub Packages has a newer version.
   const none = r.ok("plan");

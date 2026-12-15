@@ -11,7 +11,7 @@ import type { CommandResult, DirEntry, DirListing, FileContent, GitCommit, GitGr
 import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, type GashoHub } from "../harness/index.ts";
 
 // What gasho-daemon takes of a file written (MAX_TEXT_BYTES, relPathProblem and fileNameProblem of files.ts in
-// 4rtofl/Gasho, as of gasho-daemon 0.41.0).
+// 4rtofl/Gasho.Legacy, as of gasho-daemon 0.41.0).
 /** A text file's size, at most (bytes). */
 const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_PATH = 4096;

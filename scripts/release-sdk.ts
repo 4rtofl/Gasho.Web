@@ -2,14 +2,15 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Publishes the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, as 4rtofl/Gasho's scripts/release.ts did until
-// it moved here (4rtofl/Gasho.Epic#98): the SDK jobs of .github/workflows/release.yml run it, only while the Actions
-// variable SDK_RELEASE is true. As gasho-web's release.ts, it releases only from the commit the main of 4rtofl/Gasho.Epic
-// points to (its gitlink of Gasho.Web, gitlink.ts: $GASHO_GITLINK_URL changes where it is read), never from the head of
-// main (4rtofl/Gasho.Epic#232); when the gitlink cannot be read, the plan stops. The SDK is released when what goes into
-// it (SOURCES) changed from its last tag (plugin-sdk-v<version>) to the gitlink's commit; without any tag yet, it is
-// released at the version in the gitlink's source. When the last tag is not an ancestor of the gitlink's commit, or the
-// commit is from before releases came from the gitlink (it has no gitlink.ts), nothing is released and the plan ends well.
+// Publishes the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, as 4rtofl/Gasho.Legacy's scripts/release.ts
+// did until it moved here (4rtofl/Gasho.Epic#98): the SDK jobs of .github/workflows/release.yml run it, only while the
+// Actions variable SDK_RELEASE is true. As gasho-web's release.ts, it releases only from the commit the main of
+// 4rtofl/Gasho.Epic points to (its gitlink of Gasho.Web, gitlink.ts: $GASHO_GITLINK_URL changes where it is read),
+// never from the head of main (4rtofl/Gasho.Epic#232); when the gitlink cannot be read, the plan stops. The SDK is
+// released when what goes into it (SOURCES) changed from its last tag (plugin-sdk-v<version>) to the gitlink's commit;
+// without any tag yet, it is released at the version in the gitlink's source. When the last tag is not an ancestor of
+// the gitlink's commit, or the commit is from before releases came from the gitlink (it has no gitlink.ts), nothing is
+// released and the plan ends well.
 //
 // Versions are x.y.z, counted apart from the series of gasho-web (versions.json). x is fixed: the plugin API's major (1).
 // y goes up for a new feature and z for a fix; z goes back to 0 when y goes up. A release is a feature when a pull
@@ -19,8 +20,9 @@
 // gitlink's commit and pushes only the tag.
 //
 // The version counts up from the newest of the last tag here and the versions on GitHub Packages: 1.33.0 was published
-// from 4rtofl/Gasho after its history came here, so it has no tag here (the last one is plugin-sdk-v1.32.1). What changed
-// is still told from the last tag. A version already on GitHub Packages is never published again: the plan stops.
+// from 4rtofl/Gasho.Legacy after its history came here, so it has no tag here (the last one is plugin-sdk-v1.32.1).
+// What changed is still told from the last tag. A version already on GitHub Packages is never published again: the plan
+// stops.
 //
 //   node scripts/release-sdk.ts plan      what to release, and the tag not published yet (also fine to run by hand)
 //   node scripts/release-sdk.ts apply     writes the new version into the source, for the build
@@ -162,7 +164,7 @@ async function makePlan(): Promise<Plan> {
     if (namedAs(showIfThere(tag, NAME_FILE), NAME)) pending.push(tag);
     else console.log(`::warning::${tag} was made before ${NAME} took its name; it is not published`);
   }
-  // A version published without a tag here (from 4rtofl/Gasho, before the SDK moved) counts as the last one.
+  // A version published without a tag here (from 4rtofl/Gasho.Legacy, before the SDK moved) counts as the last one.
   const latest = newest(published);
   const from = latest && compareVersions(latest, tagged) > 0 ? latest : tagged;
   if (from !== tagged) console.log(`SDK: ${NAME}@${from} on GitHub Packages is newer than ${tag}; counting from it`);

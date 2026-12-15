@@ -70,11 +70,11 @@ test("the inputs to send and the permission requests an update would affect are 
     ],
   });
   assert.deepEqual(pendingWork(m), { inputs: 2, requests: 1 });
-  assert.equal(changesUrl("0.15.0", "0.16.0"), "https://github.com/4rtofl/Gasho/compare/daemon-v0.15.0...daemon-v0.16.0");
+  assert.equal(changesUrl("0.15.0", "0.16.0"), "https://github.com/4rtofl/Gasho.Legacy/compare/daemon-v0.15.0...daemon-v0.16.0");
 });
 
-test("the changes of gasho-daemon are 4rtofl/Gasho's for 0.x, Gasho.Daemon's for 1.x and later, and the newer release's between them", () => {
-  assert.equal(changesUrl("0.40.0", "0.41.0"), "https://github.com/4rtofl/Gasho/compare/daemon-v0.40.0...daemon-v0.41.0");
+test("the changes of gasho-daemon are 4rtofl/Gasho.Legacy's for 0.x, Gasho.Daemon's for 1.x and later, and the newer release's between them", () => {
+  assert.equal(changesUrl("0.40.0", "0.41.0"), "https://github.com/4rtofl/Gasho.Legacy/compare/daemon-v0.40.0...daemon-v0.41.0");
   assert.equal(changesUrl("1.0.2", "1.1.0"), "https://github.com/4rtofl/Gasho.Daemon/compare/daemon-v1.0.2...daemon-v1.1.0");
   assert.equal(changesUrl("1.9.0", "2.0.0"), "https://github.com/4rtofl/Gasho.Daemon/compare/daemon-v1.9.0...daemon-v2.0.0");
   // Going back within the Rust versions.

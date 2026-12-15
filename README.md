@@ -6,24 +6,24 @@ SPDX-License-Identifier: MPL-2.0
 
 # Gasho.Web
 
-[Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）、プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）と gasho-daemon は、4rtofl/Gasho に残っている。
+[Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）、プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）は 4rtofl/Gasho.Hub に、gasho-daemon は 4rtofl/Gasho.Daemon にある（もとは、どれも旧モノレポの 4rtofl/Gasho.Legacy にあった）。
 
 | 場所 | 中身 |
 |---|---|
 | `apps/web` | Gasho の画面（React と Vite）。Gasho サーバーが配る |
 | `go` | gasho-web：ビルドした画面を返して常駐する Go のプログラム（4rtofl/Gasho.Epic#4 で作っている。下を参照） |
 | `packages/plugin-sdk` | プラグインを書くための SDK。型、Gasho の部品、ビルドのコマンド（`gasho-plugin build`） |
-| `packages/protocol` | 画面・Gasho サーバー・gasho-daemon がやりとりする型。4rtofl/Gasho の `packages/protocol` の写し（下を参照） |
+| `packages/protocol` | 画面・Gasho サーバー・gasho-daemon がやりとりする型。4rtofl/Gasho.Legacy の `packages/protocol` の写し（下を参照） |
 | `e2e` | Playwright の E2E テスト。公開済みの gasho-hub と gasho-daemon を起動して、ビルドした画面を Chromium と WebKit で操作する |
 
 ## Gasho から移したこと
 
-4rtofl/Gasho の main の `3cbef57854c286c84fca5d03974444d7735f223f`（2026-12-03）から、`apps/web`・`packages/plugin-sdk`・`packages/protocol`・`e2e` と、ワークスペースに要るルートのファイル（`package.json`・`package-lock.json`・`tsconfig.base.json`・`.gitignore`）を、`git filter-repo` で履歴ごと移した（4rtofl/Gasho.Web#2、4rtofl/Gasho.Epic#2）。
+旧モノレポ 4rtofl/Gasho.Legacy の main の `3cbef57854c286c84fca5d03974444d7735f223f`（2026-12-03）から、`apps/web`・`packages/plugin-sdk`・`packages/protocol`・`e2e` と、ワークスペースに要るルートのファイル（`package.json`・`package-lock.json`・`tsconfig.base.json`・`.gitignore`）を、`git filter-repo` で履歴ごと移した（4rtofl/Gasho.Web#2、4rtofl/Gasho.Epic#2）。
 
 - 移した履歴は、このリポジトリの最初のコミット（`69d60dd`、LICENSE だけ）の上につないだ。LICENSE は Gasho と同じ MPL 2.0 なので、Gasho からは持ってきていない
-- コミットの文の `#123` は Gasho の Issue と PR を指すので、`4rtofl/Gasho#123` に書き換えた
+- コミットの文の `#123` は Gasho の Issue と PR を指すので、`4rtofl/Gasho#123` に書き換えた。旧モノレポはいまの 4rtofl/Gasho.Legacy なので、コミットの文（直せない）にあるこの形は `4rtofl/Gasho.Legacy#123` に読み替える
 - SDK の公開のタグ（`plugin-sdk-v*`）も持ってきた
-- `packages/protocol` は写しで、4rtofl/Gasho の `packages/protocol` を正とする。届け方が 4rtofl/Gasho.Hub#1 で決まったら、それに置き換える
+- `packages/protocol` は写しで、4rtofl/Gasho.Legacy の `packages/protocol` を正とする。届け方が 4rtofl/Gasho.Hub#1 で決まったら、それに置き換える
 - 「端末」の画面は、gasho-daemon を Rust 版（1.x、4rtofl/Gasho.Daemon）だけを前提に案内する（4rtofl/Gasho.Web#22）。登録と入れ直しのコマンドは `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh`（登録は後ろに `-s -- --server <Gasho サーバーの URL> --code <コード>`）、1.x どうしの変更は 4rtofl/Gasho.Daemon の `daemon-v<版>` の比較を開く。TypeScript 版（0.x）の working server には 1.x への「更新」ボタンを出さず（npm に 1.x は無い）、install.sh のコマンドを出す
 
 ## 開発
@@ -118,7 +118,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 版は `go/internal/version/version.go` の `var Version = "x.y.z"` の 1 行に書き、`scripts/version.ts` が読み書きする。PR では変えない。リリースはビルドのときだけ版を書き込み、main には commit しないので、main の版は古いままでよい（タグが優先）。
 
-リリースは `.github/workflows/release.yml`（起動したときだけ流れる。workflow_dispatch。4rtofl/Gasho の `infra/release-trigger` の Worker が15分ごとに起動する）が `scripts/release.ts` で作る。main の先頭からではなく、4rtofl/Gasho.Epic の main の submodule `Gasho.Web` が指すコミット（gitlink）からだけ出す（4rtofl/Gasho.Epic#232）。このリポジトリの main に PR が入っても、Gasho.Epic の PR がマージされて gitlink が進むまでは出ない。下の版の決まりで次の版があれば、gitlink のコミットにタグ（`web-v<版>`）を打ってタグだけを push し、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。main にはコミットを push しない。
+リリースは `.github/workflows/release.yml`（起動したときだけ流れる。workflow_dispatch。4rtofl/Gasho.Epic の `infra/release-trigger` の Worker が15分ごとに起動する。Worker のソースは 4rtofl/Gasho.Epic#813 で Gasho.Epic に移した）が `scripts/release.ts` で作る。main の先頭からではなく、4rtofl/Gasho.Epic の main の submodule `Gasho.Web` が指すコミット（gitlink）からだけ出す（4rtofl/Gasho.Epic#232）。このリポジトリの main に PR が入っても、Gasho.Epic の PR がマージされて gitlink が進むまでは出ない。下の版の決まりで次の版があれば、gitlink のコミットにタグ（`web-v<版>`）を打ってタグだけを push し、「gasho-web <版>」のリリースに tarball・manifest.json・install.sh を載せる。main にはコミットを push しない。
 
 - gitlink：`https://api.github.com/repos/4rtofl/Gasho.Epic/contents/Gasho.Web` の `.sha` から読む（`scripts/gitlink.ts`。環境変数 `GASHO_GITLINK_URL` に http(s) の URL か、40 桁の sha か `{"sha": "..."}` を書いたファイルの file: の URL を入れると、そこから読む）。読めなければ何も出さずに止まる
 - 変わったか・リリースに入れる PR は、前のタグから gitlink のコミットまでで見る。前のタグが gitlink のコミットの祖先でないとき（移行のときなど）と、gitlink のコミットが gitlink から出す前のもの（`scripts/gitlink.ts` が無い）のときは、何も出さずに成功で終わり、次の起動を待つ
@@ -139,25 +139,25 @@ PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.ym
 
 ### プラグインの SDK の公開
 
-プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）は、このリポジトリの `.github/workflows/release.yml` の `sdk-plan`・`sdk` のジョブが、`scripts/release-sdk.ts` で GitHub Packages に公開する（4rtofl/Gasho.Epic#98。1.33.0 までは 4rtofl/Gasho から公開していた）。gasho-web のジョブのあとに流れ、gasho-web と同じく Gasho.Epic の main の gitlink のコミットから出す（gitlink が読めなければ止まり、前のタグが gitlink の祖先でなければ何も出さない）。gasho-web の公開とは別のジョブなので、SDK のジョブが落ちても gasho-web の公開は変わらず、次の起動も止まらない。
+プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）は、このリポジトリの `.github/workflows/release.yml` の `sdk-plan`・`sdk` のジョブが、`scripts/release-sdk.ts` で GitHub Packages に公開する（4rtofl/Gasho.Epic#98。1.33.0 までは 4rtofl/Gasho.Legacy から公開していた）。gasho-web のジョブのあとに流れ、gasho-web と同じく Gasho.Epic の main の gitlink のコミットから出す（gitlink が読めなければ止まり、前のタグが gitlink の祖先でなければ何も出さない）。gasho-web の公開とは別のジョブなので、SDK のジョブが落ちても gasho-web の公開は変わらず、次の起動も止まらない。
 
 - 出すか：SDK に入るもの（`packages/plugin-sdk`・`packages/protocol/src`・`tsconfig.base.json`、それに SDK の `package.json` に写す `apps/web/package.json` のビルドの道具の版）が、前のタグ（`plugin-sdk-v<版>`）から gitlink のコミットまでで変わったときだけ出す。変わっていなければ何も出さない
 - 版：gasho-web の系列（`versions.json`）とは別に数える。x はプラグインの API の major（1）で固定。前のタグから gitlink のコミットまでに入った PR に `enhancement` のラベルがあるか、プラグインの API の版（`packages/plugin-sdk/src/exports.js` の `PLUGIN_API`）が変わったら y を上げて z を 0 に、ほかは z を上げる
-- 起点：このリポジトリの最新の `plugin-sdk-v*` のタグと、GitHub Packages の公開済みの最新の版の、新しいほうから数える。4rtofl/Gasho から移した履歴のタグは 1.32.1 までで、1.33.0 は移したあとに 4rtofl/Gasho から出たので、最初の公開は 1.33.0 から数えて 1.34.0 になる（PLUGIN_API が 1.21 から 1.22 に上がったので y を上げる）。何が変わったかは、タグから見る
+- 起点：このリポジトリの最新の `plugin-sdk-v*` のタグと、GitHub Packages の公開済みの最新の版の、新しいほうから数える。4rtofl/Gasho.Legacy から移した履歴のタグは 1.32.1 までで、1.33.0 は移したあとに 4rtofl/Gasho.Legacy から出たので、最初の公開は 1.33.0 から数えて 1.34.0 になる（PLUGIN_API が 1.21 から 1.22 に上がったので y を上げる）。何が変わったかは、タグから見る
 - 公開済みの版と同じ版は出さない：出す版が GitHub Packages にあれば、plan が止まる
 - 版は PR では変えない。公開するときに `packages/plugin-sdk/package.json` と `package-lock.json` にビルドのためだけに書き（commit しない。main の版は古いままでよい）、gitlink のコミットに打ったタグだけを `RELEASE_DEPLOY_KEY` で push してから、`npm publish` する。タグを push したあとで公開に失敗したときは、次の起動がそのタグのコミットに版を書き込んで公開する
 
 SDK のジョブは、Actions の変数 `SDK_RELEASE` が `true` のときだけ流れる。`true` でないあいだは、plan は SDK を見にいかず、GitHub Packages にも問い合わせない。公開を始めるときは、人が次の順でする。
 
 1. GitHub Packages の `@4rtofl/gasho-plugin-sdk` の「Package settings」→「Manage Actions access」に、4rtofl/Gasho.Web を Write で足す（このリポジトリの `GITHUB_TOKEN` で版の一覧を読み、公開するため）
-2. 4rtofl/Gasho の `release.yml` から SDK の公開が外れた（4rtofl/Gasho#401 がマージされた）のを確かめる。同じパッケージを 2 つのリポジトリから出さないため
+2. 4rtofl/Gasho.Legacy の `release.yml` から SDK の公開が外れた（4rtofl/Gasho.Legacy#401 がマージされた）のを確かめる。同じパッケージを 2 つのリポジトリから出さないため
 3. このリポジトリの Actions の変数 `SDK_RELEASE` を `true` にする。次の起動（15分ごと。急ぐなら Release を手で起動する）で、SDK に入るものが変わっていれば公開する
 
 手元で何が出るかを見るときは `node scripts/release-sdk.ts plan`（GitHub Packages を読める npm の設定と `gh` が要る。何も書き換えない）。
 
 ### E2E テスト
 
-E2E は、4rtofl/Gasho から公開済みの `@4rtofl/gasho-hub` と `@4rtofl/gasho-daemon`（GitHub Packages）を起動する。初回だけ、GitHub Packages から入れられるようにし、ブラウザーを入れる。
+E2E は、4rtofl/Gasho.Legacy から公開済みの `@4rtofl/gasho-hub` と `@4rtofl/gasho-daemon`（GitHub Packages）を起動する。初回だけ、GitHub Packages から入れられるようにし、ブラウザーを入れる。
 
 ```bash
 gh auth refresh -s read:packages
@@ -173,7 +173,7 @@ npm run e2e -- --project chromium   # Chromium だけ。後ろに Playwright の
 
 - 起動する版は、移したときの Gasho の版（gasho-hub 0.28.1、gasho-daemon 0.41.0）に固定している（`e2e/harness/gasho.ts`）。テストの始めに `e2e/.gasho/` へ npm で入れる
 - 別の版で流すときは `GASHO_E2E_HUB_VERSION`・`GASHO_E2E_DAEMON_VERSION` に版を入れる
-- まだ公開していない Gasho の変更で流すときは、`GASHO_E2E_HUB_CLI`・`GASHO_E2E_DAEMON_CLI` に、Node.js で動かすファイル（4rtofl/Gasho の clone の `apps/hub/src/cli.ts`・`apps/daemon/src/cli.ts`）を入れる
+- まだ公開していない Gasho の変更で流すときは、`GASHO_E2E_HUB_CLI`・`GASHO_E2E_DAEMON_CLI` に、Node.js で動かすファイル（4rtofl/Gasho.Legacy の clone の `apps/hub/src/cli.ts`・`apps/daemon/src/cli.ts`）を入れる
 - テストごとに `/tmp/ge2e-*` に置き場を作り、Gasho サーバーを 127.0.0.1 の空いているポートで起動する。ふだん使う Gasho サーバー・gasho-daemon・Claude Code の設定と会話には触れない
 
 #### Go 版の gasho-hub・Rust 版の gasho-daemon で流す

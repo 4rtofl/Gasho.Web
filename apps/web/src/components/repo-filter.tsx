@@ -11,9 +11,9 @@
 //
 // The menu is a column as tall as the window allows: the repositories' rows, under "すべて", scroll in a box of about
 // eight rows, which shrinks further on a low window; the sections below them (Section) always show whole. On a computer
-// it opens at the right of the button, where it has the window's whole height (4rtofl/Gasho#299: with the groupings,
-// below the button it no longer fits a low window); in the phone's drawer, below it. There, when the menu (its
-// repositories' box of up to eight rows) does not fit below the button, it moves up over the button, as far as it
+// it opens at the right of the button, where it has the window's whole height (4rtofl/Gasho.Legacy#299: with the
+// groupings, below the button it no longer fits a low window); in the phone's drawer, below it. There, when the menu
+// (its repositories' box of up to eight rows) does not fit below the button, it moves up over the button, as far as it
 // needs and the window's top edge lets it (4rtofl/Gasho.Web#135: with "Beta 機能" above the list, the button is too low
 // on an iPhone even for the box of one row, and above it there is less room still); only then does the box shrink.
 // Over the button, the menu lets the tap that opened it go: Radix opens it on the pointer's press, and selects the row

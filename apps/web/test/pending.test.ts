@@ -126,7 +126,7 @@ test("one sent again with the same text is found neither by the entry of the one
 });
 
 test("a file's name is matched as gasho-daemon saves it", () => {
-  // The name sent, and the name gasho-daemon saves it under (safeFileName of managed.ts in 4rtofl/Gasho, as of
+  // The name sent, and the name gasho-daemon saves it under (safeFileName of managed.ts in 4rtofl/Gasho.Legacy, as of
   // gasho-daemon 0.41.0).
   const names: [string, string][] = [
     ["notes.txt", "notes.txt"],

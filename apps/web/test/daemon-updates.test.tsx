@@ -50,7 +50,7 @@ test("a working server is updated after its dialog says what the update does to 
   expect(within(dialog).getByText(/送るのを待っている入力が 2 件あります/)).toBeTruthy();
   expect(within(dialog).getByText(/権限の確認を待っているものが 1 件あります/)).toBeTruthy();
   expect(within(dialog).getByRole("link", { name: /0.21.4 からの変更を GitHub で見る/ }).getAttribute("href")).toBe(
-    "https://github.com/4rtofl/Gasho/compare/daemon-v0.21.4...daemon-v0.22.0",
+    "https://github.com/4rtofl/Gasho.Legacy/compare/daemon-v0.21.4...daemon-v0.22.0",
   );
 
   await user.click(within(dialog).getByRole("button", { name: "更新する" }));

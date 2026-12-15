@@ -191,7 +191,7 @@ test.describe("公開されている最新のバージョンを調べられな�
 
     await test.step("clone から動かしている Gasho サーバーは、更新できない理由を出し、更新のメニューもバッジも出さない", async (step) => {
       // The published package run as it is (the default, harness/gasho.ts) is no clone: it tells how to make it updatable
-      // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho given by GASHO_E2E_HUB_CLI is,
+      // instead ("常駐させずに動かしている Gasho サーバー" below). Only a clone of 4rtofl/Gasho.Legacy given by GASHO_E2E_HUB_CLI is,
       // and the Go gasho-hub (GASHO_E2E_HUB_BIN), which says so of its go build until it installs as gasho-daemon
       // does (step 5 of 4rtofl/Gasho.Hub#4; tests/parity/differences.md of Gasho.Hub at 4ee3638, gone
       // with its parity tests).
@@ -264,8 +264,8 @@ test.describe("gasho-daemon を更新できる working server", () => {
       await expect(dialog).toContainText("権限の確認を待っているものが 1 件あります。");
       await expect(dialog.getByRole("link", { name: `${DAEMON} からの変更を GitHub で見る` })).toHaveAttribute(
         "href",
-        // The TypeScript gasho-daemon's releases (0.x) are 4rtofl/Gasho's, the Rust one's (1.x) Gasho.Daemon's.
-        `https://github.com/${runsRust("daemon") ? "4rtofl/Gasho.Daemon" : "4rtofl/Gasho"}/compare/daemon-v${DAEMON}...daemon-v${NEWER}`,
+        // The TypeScript gasho-daemon's releases (0.x) are 4rtofl/Gasho.Legacy's, the Rust one's (1.x) Gasho.Daemon's.
+        `https://github.com/${runsRust("daemon") ? "4rtofl/Gasho.Daemon" : "4rtofl/Gasho.Legacy"}/compare/daemon-v${DAEMON}...daemon-v${NEWER}`,
       );
     });
 
@@ -541,8 +541,8 @@ test.describe("Gasho から更新できる Gasho サーバー", () => {
       await expect(dialog).toContainText("新しいバージョンがうまく起動しなかったとき（1分のうちに止まったとき）は、自動で前のバージョンに戻します。");
       await expect(dialog.getByRole("link", { name: `${OLD} からの変更を GitHub で見る` })).toHaveAttribute(
         "href",
-        // The TypeScript Gasho server's releases (0.x) are 4rtofl/Gasho's, the Go one's (1.x) Gasho.Hub's.
-        `https://github.com/${runsGo("hub") ? "4rtofl/Gasho.Hub" : "4rtofl/Gasho"}/compare/hub-v${OLD}...hub-v${NEW}`,
+        // The TypeScript Gasho server's releases (0.x) are 4rtofl/Gasho.Legacy's, the Go one's (1.x) Gasho.Hub's.
+        `https://github.com/${runsGo("hub") ? "4rtofl/Gasho.Hub" : "4rtofl/Gasho.Legacy"}/compare/hub-v${OLD}...hub-v${NEW}`,
       );
     });
 
