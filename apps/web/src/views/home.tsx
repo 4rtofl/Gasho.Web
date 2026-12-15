@@ -29,6 +29,7 @@ import {
   MemoryStick,
   Moon,
   Pencil,
+  Pin,
   Plus,
   Power,
   Puzzle,
@@ -785,6 +786,7 @@ const OPERATION_ICONS: Record<string, LucideIcon> = {
   "Gasho:session.interrupt": Square,
   "Gasho:session.stopTask": CircleStop,
   "Gasho:session.rename": Pencil,
+  "Gasho:session.pin": Pin,
   "Gasho:session.fork": GitFork,
   "Gasho:session.remove": Trash2,
   "Gasho:session.end": Power,
@@ -912,6 +914,12 @@ export function operationText(e: MachineHookEvent): string {
   }
   // The new name, the fork's name, the removed session's name.
   if (e.event === "Gasho:session.rename") return summary ? `名前を変更：${summary}` : "名前を変えた";
+  // "name [pin]", "name [unpin]".
+  if (e.event === "Gasho:session.pin") {
+    const name = summary.replace(/\s*\[(pin|unpin)\]$/, "");
+    const what = /\[unpin\]$/.test(summary) ? "タブの固定を解除" : "タブを固定";
+    return name ? `${what}：${name}` : what;
+  }
   if (e.event === "Gasho:session.fork") return summary ? `フォーク：${summary}` : "フォークした";
   if (e.event === "Gasho:session.remove") return summary ? `削除：${summary}` : "セッションを削除した";
   if (e.event === "Gasho:session.end") return `Gasho の外の会話を終了：${summary}`;

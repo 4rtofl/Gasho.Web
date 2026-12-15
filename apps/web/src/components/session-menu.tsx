@@ -6,7 +6,8 @@
 // categories list the sessions there (docs/plugins.md, P17): rename it, fork it, or remove it. The menu opens with a
 // right-click (a long press on a touch screen, the context menu key on a keyboard). Each item opens a dialog, which the
 // app keeps at its top (SessionActionDialog): it stays open while the tabs redraw, and when a fork opens in their place.
-import { GitFork, Pencil, Trash2 } from "lucide-react";
+// The tabs' menu also pins the tab and unpins it (the Beta feature session-tab-pin), at once, without a dialog.
+import { GitFork, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
@@ -15,6 +16,7 @@ import { accountChoiceName, accountField, pickableAccounts } from "@/lib/account
 import { AGENT_NAME, canDo, sessionAgent } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
+import { showNotice } from "@/lib/notice";
 import { go, parseHash } from "@/lib/route";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { hidesSessionTabs } from "@/lib/session-list";
@@ -82,16 +84,29 @@ export function sessionActionsUnavailable(machine: MachineInfo): string | undefi
   return undefined;
 }
 
-/** The menu of a session's tab; `children` is the tab, which opens it. */
+/**
+ * Pins a session's tab or unpins it, for every screen (session.pin); tells at the top of the screen why it could not.
+ */
+export async function pinSession(machine: string, sessionId: string, pinned: boolean): Promise<void> {
+  const r = await sendCommand(machine, { type: "session.pin", sessionId, pinned });
+  if (!r.ok) showNotice(r.error ?? (pinned ? "タブを固定できませんでした。" : "タブの固定を解除できませんでした。"));
+}
+
+/**
+ * The menu of a session's tab; `children` is the tab, which opens it. `onPin`: given by the tabs while the Beta feature
+ * session-tab-pin is enabled, for 「タブを固定」 and 「固定を解除」.
+ */
 export function SessionContextMenu({
   machine,
   session,
   onPick,
+  onPin,
   children,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
   onPick: (request: SessionActionRequest) => void;
+  onPin?: (pinned: boolean) => void;
   children: ReactElement;
 }) {
   // What was picked opens once the menu has closed and given the focus back to the item: the dialog then gives it back
@@ -133,6 +148,16 @@ export function SessionContextMenu({
             >
               <GitFork />
               フォーク…
+            </ContextMenu.Item>
+          )}
+          {onPin && (
+            <ContextMenu.Item
+              disabled={!machine.connected || !machine.canPinSessions}
+              onSelect={() => onPin(!session.pinned)}
+              className={cn(MENU_ITEM, "[&>svg]:text-muted-foreground")}
+            >
+              {session.pinned ? <PinOff /> : <Pin />}
+              {session.pinned ? "固定を解除" : "タブを固定"}
             </ContextMenu.Item>
           )}
           <ContextMenu.Separator className="mx-1 my-1 h-px bg-border" />
