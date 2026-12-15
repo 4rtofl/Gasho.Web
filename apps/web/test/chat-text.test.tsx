@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The conversation's text size picked (useChatTextSize), as kept in localStorage. The pure parts are in chat-text.test.ts.
 import { act, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";

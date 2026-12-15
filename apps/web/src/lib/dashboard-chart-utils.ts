@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's shared math for its dashboard charts (the registry's dashboard-chart-utils), taken as EasyUI ships it.
 /**
  * Shared math for the EasyUI dashboard charts.

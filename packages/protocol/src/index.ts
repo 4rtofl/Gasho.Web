@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Data shapes and messages shared by gasho-daemon, gasho-hub and gasho-web.
 // This package contains types only, so every import of it must be `import type`.
 
@@ -696,8 +700,11 @@ export interface MachineMemory {
   used: number;
 }
 
-/** The coding agents Gasho knows. antigravity: Antigravity CLI (`agy acp`, the Agent Client Protocol). */
-export type AgentKind = "claude" | "codex" | "antigravity";
+/**
+ * The coding agents Gasho knows. antigravity: Antigravity CLI (`agy acp`, the Agent Client Protocol). qwen: Qwen Code
+ * (`qwen --acp`), told only while the Beta feature qwen-code is on (4rtofl/Gasho.Epic#793).
+ */
+export type AgentKind = "claude" | "codex" | "antigravity" | "qwen";
 
 /**
  * Whether an agent can be used on a working server. available: it is logged in. loginRequired: it is installed but not

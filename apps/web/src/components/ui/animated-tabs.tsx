@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 "use client";
 // EasyUI's Animated Tabs (easyui.site/components/animated-tabs): a row of tabs with a pill that slides to the one
 // picked. Changed for Gasho: it picks one value, a radio group whose items are radios (← → and Home / End move to

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Earnings (easyui.site/components/earnings): a total of money that counts up, its delta, a scrubbable trend and
 // where it came from. Changed for Gasho: the delta is green or red by `goodWhen` (EasyUI's was always green when it went
 // up; a cost goes "down"), a currency is written with its own digits (no 「.00」 on the yen), the title is not shown twice,

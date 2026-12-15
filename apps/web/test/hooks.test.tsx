@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The hooks of lib/ that keep a choice of this browser (localStorage) or of the page (the chat boxes' drafts): every
 // part that uses one sees a change at once, another tab's change comes in, and blocked storage still works for the page.
 import { EditorView } from "@codemirror/view";

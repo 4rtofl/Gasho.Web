@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the scenarios of the whole screen share: where the connection is told (the sidebar's footer on a computer, the
 // top bar on a phone), and the drawer that holds the sidebar on a phone.
 import type { Page, WebSocketRoute } from "@playwright/test";

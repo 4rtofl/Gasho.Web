@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package serve is gasho-web's `start`: it listens on GASHO_WEB_PORT and serves, to the networks GASHO_ALLOW_NETS
 // allows,
 //

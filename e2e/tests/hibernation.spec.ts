@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the chat box says above it about a session that could not come back from hibernation (HibernationNotice).
 import { fakeSession } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";

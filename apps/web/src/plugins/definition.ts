@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What a plugin's web part must be for this screen to load it: written for a plugin API it runs, and exporting a
 // definition of the right shape (registry.ts loads it).
 import type { PluginDefinition } from "@gasho/plugin-sdk";

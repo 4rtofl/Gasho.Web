@@ -1,4 +1,9 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The fake claude (fakes.ts). Besides the table, it answers `claude agents --json` and the control requests of
 // `claude -p --input-format stream-json` (the Agent SDK's initialize and get_usage, which the usage plugin sends). Run in
 // a terminal of gasho-daemon (`claude --remote-control=<name> …`), it is a session: it draws a prompt box as Claude

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package release is the releases of gasho-web as gasho.4rtofl.org/web/ gives them (infra/install),
 // for the update (package selfupdate): a copy of gasho-hub's (4rtofl/Gasho.Hub go/internal/release), with the protocol
 // of gasho-hub a release needs.

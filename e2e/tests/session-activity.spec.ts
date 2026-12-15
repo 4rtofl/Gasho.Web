@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The session screen while the agent works (4rtofl/Gasho.Epic#548), with the replies in cards (#361): while
 // the agent works on a turn, or has said it waits to go on (SessionInfo.awaiting), only its activity shows, with no card;
 // once the turn is done, only the card of its answer, with the work that runs on.

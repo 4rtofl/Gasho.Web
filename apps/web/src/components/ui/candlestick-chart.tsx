@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Candlestick Chart (easyui.site/components/candlestick-chart): OHLC candles and volume on TradingView's
 // lightweight-charts (Apache-2.0), with a crosshair, zoom, panning and range presets. Its 「Charts by TradingView」 link
 // stays: lightweight-charts' attribution. Changed for Gasho: the texts and dates are Japanese, and the dark surface is

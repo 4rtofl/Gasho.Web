@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What can be done to a worktree from its row in the sidebar (Gasho's list, and a grouping's categories): give it a
 // name to show in place of its branch, or remove it with the sessions in it. The menu opens with a right-click (a long
 // press on a touch screen, the context menu key on a keyboard), as a session's does (session-menu). Each item opens a
 // dialog, which the app keeps at its top (WorktreeActionDialog): it stays open while the sidebar redraws. Plugins
 // remove worktrees the same way (removeWorktree, through the SDK's useRemoveWorktree). On a row of the worktrees
 // selected together (pressed with Shift), the menu does the same to all of them (BatchNameDialog, BatchRemoveDialog).
+// With the Beta feature worktree-remove-background, the removal dialogs close once pressed and remove in the background
+// (removeInTurn): a failure is told at the top of the screen, and changes that would be lost open the dialog again.
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactElement } from "react";
@@ -12,15 +18,16 @@ import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG
 import { StatusDot } from "@/components/status-badge";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
+import { WORKTREE_REMOVE_BACKGROUND } from "@/lib/beta";
 import { showNotice } from "@/lib/notice";
 import { forgetWorktree } from "@/lib/remembered-worktrees";
 import { go, parseHash } from "@/lib/route";
 import { MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { sessionDotStatus, shownStatus, worktreeOrigin, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
-import { getAppState, sendCommand, setWorktreeName, useAppState } from "@/lib/store";
+import { getAppState, sendCommand, setWorktreeName, useAppState, useBetaFeature } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
-import { removeWorktreeProblem, sessionsInWorktree, showsWorktree } from "@/lib/worktree-remove";
+import { isRemoving, removeInTurn, removeWorktreeProblem, sessionsInWorktree, showsWorktree } from "@/lib/worktree-remove";
 
 /** A little longer than the Gasho server waits (the sessions end, then git deletes the folder). */
 const REMOVE_WAIT_MS = 160_000;
@@ -58,10 +65,18 @@ export interface WorktreeActionRequest {
   action: WorktreeAction;
   worktree: WorktreeSessions;
   worktrees?: WorktreeSessions[];
+  /**
+   * Removing again those that removing in the background left, for their changes that would be lost: each one's (by its
+   * id), and whether their local branches were to go too. The dialog starts at its second press (「変更を捨てて削除」).
+   */
+  again?: { changes: ReadonlyMap<string, WorktreeChanges>; deleteBranch: boolean };
 }
 
 const problemOf = (w: WorktreeSessions, machine = w.machine) =>
-  removeWorktreeProblem(machine, { path: w.path, repo: w.subfolders ? w.repoFolder : undefined });
+  isRemoving(w.id) ? "削除しています。" : removeWorktreeProblem(machine, { path: w.path, repo: w.subfolders ? w.repoFolder : undefined });
+
+/** What the top of the screen tells of a worktree that removing in the background did not remove. */
+const failedText = (w: WorktreeSessions, error: string) => `「${worktreeTitle(w)}」：${error}`;
 
 /**
  * The menu of a worktree's row; `children` is the row's button, which opens it. `selection`: the worktrees selected
@@ -141,18 +156,40 @@ export function WorktreeContextMenu({
 const changesText = (c: WorktreeChanges) =>
   [c.uncommitted > 0 && `未コミットの変更 ${c.uncommitted} 件`, c.unpushed > 0 && `push していない commit ${c.unpushed} 件`].filter(Boolean).join("、");
 
-/** The dialog for a picked menu item. A new pick starts a fresh dialog. */
-export function WorktreeActionDialog({ request, onClose }: { request: WorktreeActionRequest | null; onClose: () => void }) {
+/**
+ * The dialog for a picked menu item. A new pick starts a fresh dialog. `onAsk`: opens a dialog again once this one has
+ * closed (removing in the background left worktrees with changes that would be lost).
+ */
+export function WorktreeActionDialog({
+  request,
+  onClose,
+  onAsk,
+}: {
+  request: WorktreeActionRequest | null;
+  onClose: () => void;
+  onAsk: (request: WorktreeActionRequest) => void;
+}) {
   if (!request) return null;
-  const { action, worktree, worktrees } = request;
+  const { action, worktree, worktrees, again } = request;
   if (worktrees) {
     const key = `${action}/${worktrees.map((w) => w.id).join("\n")}`;
     if (action === "rename") return <BatchNameDialog key={key} worktrees={worktrees} onClose={onClose} />;
-    return <BatchRemoveDialog key={key} worktrees={worktrees} onClose={onClose} />;
+    return <BatchRemoveDialog key={key} worktrees={worktrees} again={again} onClose={onClose} onAsk={onAsk} />;
   }
   const key = `${action}/${worktree.id}`;
   if (action === "rename") return <NameDialog key={key} worktree={worktree} onClose={onClose} />;
-  return <RemoveDialog key={key} worktree={worktree} onClose={onClose} />;
+  return <RemoveDialog key={key} worktree={worktree} again={again} onClose={onClose} onAsk={onAsk} />;
+}
+
+/**
+ * Asks again for those of `left` that removing in the background left for their changes, in one dialog: theirs alone,
+ * or theirs together.
+ */
+function askAgain(left: { worktree: WorktreeSessions; changes: WorktreeChanges }[], deleteBranch: boolean, onAsk: (request: WorktreeActionRequest) => void): void {
+  const [first] = left;
+  if (!first) return;
+  const again = { changes: new Map(left.map((l) => [l.worktree.id, l.changes])), deleteBranch };
+  onAsk({ action: "remove", worktree: first.worktree, ...(left.length > 1 ? { worktrees: left.map((l) => l.worktree) } : {}), again });
 }
 
 /**
@@ -257,13 +294,26 @@ function NameDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose
   );
 }
 
+const changesError = (c: WorktreeChanges) => `${changesText(c)}があるため、削除していません。削除すると、これらは失われます。`;
+
 /**
  * Removing a worktree: its folder, branch and working server, the sessions that end with it, and whether to delete its
  * local branch too. When the worktree has changes that would be lost, the answer says how many, and only a second
  * press ("変更を捨てて削除") removes it all the same.
  */
-function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClose: () => void }) {
+function RemoveDialog({
+  worktree,
+  again,
+  onClose,
+  onAsk,
+}: {
+  worktree: WorktreeSessions;
+  again?: WorktreeActionRequest["again"];
+  onClose: () => void;
+  onAsk: (request: WorktreeActionRequest) => void;
+}) {
   const back = useFocusBack();
+  const background = useBetaFeature(WORKTREE_REMOVE_BACKGROUND);
   const { machine, path, branch } = worktree;
   // As listed when the dialog opened: those that end leave the list before the answer comes. Those it ended before it
   // failed are left out then.
@@ -271,22 +321,31 @@ function RemoveDialog({ worktree, onClose }: { worktree: WorktreeSessions; onClo
     const live = getAppState().machines.find((m) => m.id === machine.id) ?? machine;
     return sessionsInWorktree(live, path);
   });
-  const [deleteBranch, setDeleteBranch] = useState(true);
+  const [deleteBranch, setDeleteBranch] = useState(again?.deleteBranch ?? true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const [changes, setChanges] = useState<WorktreeChanges>();
+  const [changes, setChanges] = useState(() => again?.changes.get(worktree.id));
+  const [error, setError] = useState(() => changes && changesError(changes));
   const working = sessions.some((s) => shownStatus(s) === "busy" || s.status === "waiting");
 
   const remove = async () => {
+    const input = { machine: machine.id, path, ...(branch && deleteBranch ? { branch } : {}), ...(changes ? { force: true } : {}) };
+    if (background) {
+      onClose();
+      const r = await removeInTurn(machine.id, worktree.id, () => removeWorktree(input));
+      if (r.ok) return;
+      if (r.changes) return askAgain([{ worktree, changes: r.changes }], deleteBranch, onAsk);
+      showNotice(failedText(worktree, r.error));
+      return;
+    }
     setBusy(true);
     setError(undefined);
-    const r = await removeWorktree({ machine: machine.id, path, ...(branch && deleteBranch ? { branch } : {}), ...(changes ? { force: true } : {}) });
+    const r = await removeWorktree(input);
     setBusy(false);
     if (!r.ok) {
       const ended = r.sessions;
       if (ended) setSessions((ss) => ss.filter((s) => !ended.includes(s.sessionId)));
       // A later failure for another reason (the second press, with its changes lost) says that reason.
-      setError(r.changes ? `${changesText(r.changes)}があるため、削除していません。削除すると、これらは失われます。` : r.error);
+      setError(r.changes ? changesError(r.changes) : r.error);
       if (r.changes) setChanges(r.changes);
       return;
     }
@@ -541,8 +600,19 @@ function BatchNameDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]
  * are left out, with why. Those with changes that would be lost stay, with how many, and only a second press ("変更を
  * 捨てて削除") removes them all the same.
  */
-function BatchRemoveDialog({ worktrees, onClose }: { worktrees: WorktreeSessions[]; onClose: () => void }) {
+function BatchRemoveDialog({
+  worktrees,
+  again,
+  onClose,
+  onAsk,
+}: {
+  worktrees: WorktreeSessions[];
+  again?: WorktreeActionRequest["again"];
+  onClose: () => void;
+  onAsk: (request: WorktreeActionRequest) => void;
+}) {
   const back = useFocusBack();
+  const background = useBetaFeature(WORKTREE_REMOVE_BACKGROUND);
   // As listed when the dialog opened: those that end leave the list before the answers come.
   const [targets] = useState(() =>
     worktrees.map((w) => {
@@ -552,24 +622,53 @@ function BatchRemoveDialog({ worktrees, onClose }: { worktrees: WorktreeSessions
   );
   const removable = targets.filter((t) => t.problem === undefined);
   const leftOut = targets.filter((t) => t.problem !== undefined);
-  const [deleteBranch, setDeleteBranch] = useState(true);
+  const [deleteBranch, setDeleteBranch] = useState(again?.deleteBranch ?? true);
   const [busy, setBusy] = useState<{ done: number; of: number }>();
-  const [results, setResults] = useState<ReadonlyMap<string, RemoveWorktreeResult>>(new Map());
+  const [results, setResults] = useState<ReadonlyMap<string, RemoveWorktreeResult>>(
+    () => new Map([...(again?.changes ?? [])].map(([id, changes]) => [id, { ok: false, error: changesText(changes), changes }] as const)),
+  );
   const remaining = removable.filter((t) => !results.get(t.worktree.id)?.ok);
   const changed = (r: RemoveWorktreeResult | undefined) => (r && !r.ok ? r.changes : undefined);
   const withChanges = remaining.filter((t) => changed(results.get(t.worktree.id)));
   const sessions = removable.flatMap((t) => t.sessions);
   const working = sessions.some((s) => shownStatus(s) === "busy" || s.status === "waiting");
+  const inputOf = ({ machine, path, branch }: WorktreeSessions, force: boolean): RemoveWorktreeInput => ({
+    machine: machine.id,
+    path,
+    ...(branch && deleteBranch ? { branch } : {}),
+    ...(force ? { force: true } : {}),
+  });
+
+  // Each one in its working server's turn: those of one working server one after another.
+  const removeInBackground = async () => {
+    const picked = remaining.map((t) => ({ t, input: inputOf(t.worktree, changed(results.get(t.worktree.id)) !== undefined) }));
+    onClose();
+    const done = await Promise.all(picked.map(({ t, input }) => removeInTurn(t.worktree.machine.id, t.worktree.id, () => removeWorktree(input))));
+    const failed = picked.flatMap(({ t }, i) => {
+      const r = done[i]!;
+      return r.ok || r.changes ? [] : [failedText(t.worktree, r.error)];
+    });
+    const warnings = done.flatMap((r) => (r.ok && r.warning ? [r.warning] : []));
+    // removeWorktree tells each warning in place of the one before; a failure is told in place of them all.
+    if (failed.length > 0 || warnings.length > 1) showNotice([...failed, ...warnings].join(" "));
+    askAgain(
+      picked.flatMap(({ t }, i) => {
+        const r = done[i]!;
+        return !r.ok && r.changes ? [{ worktree: t.worktree, changes: r.changes }] : [];
+      }),
+      deleteBranch,
+      onAsk,
+    );
+  };
 
   const remove = async () => {
+    if (background) return removeInBackground();
     const now = new Map(results);
     const warnings: string[] = [];
     setBusy({ done: 0, of: remaining.length });
     // One after another: two git commands at once in one repository can find its lock files taken.
     for (const [i, t] of remaining.entries()) {
-      const { machine, path, branch } = t.worktree;
-      const force = changed(now.get(t.worktree.id)) !== undefined;
-      const r = await removeWorktree({ machine: machine.id, path, ...(branch && deleteBranch ? { branch } : {}), ...(force ? { force: true } : {}) });
+      const r = await removeWorktree(inputOf(t.worktree, changed(now.get(t.worktree.id)) !== undefined));
       now.set(t.worktree.id, r);
       if (r.ok && r.warning) warnings.push(r.warning);
       setResults(new Map(now));

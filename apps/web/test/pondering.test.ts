@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The words, the writing and the values of the line at the end of a session's conversation while it works
 // (components/pondering.tsx): the tests of format.ts and phrases.ts come from the Pondering plugin 1.0.2.
 import assert from "node:assert/strict";

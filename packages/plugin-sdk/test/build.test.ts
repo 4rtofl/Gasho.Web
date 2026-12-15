@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-plugin build (bin/gasho-plugin.mjs), on a plugin of a daemon part alone (the quicker to build).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

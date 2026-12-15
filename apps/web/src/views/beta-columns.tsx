@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 「Beta 機能」 screen (4rtofl/Gasho.Epic#262, #659), opened from the sidebar on the Beta channel: the features in a
 // list, a row each with its name and a switch, to be searched by name or id, beside the detail of the one picked
 // (#/beta/<id>; on a computer the first while none is). A row is marked only when the feature needs a part that is not there, or is being

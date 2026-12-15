@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The settings screen (4rtofl/Gasho.Epic#320): its categories (in the sidebar on a computer, the first screen on a
 // phone), each opening its content alone at #/settings/<category>; the size of the conversation's text (its buttons,
 // slider, default, sample, another tab and a reload), and a page that does not scroll past its end (#94).

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // How the screen loads a plugin's web part (docs/plugins.md, 画面での読み込み and P11): it gives up after 15 seconds;
 // when a new version cannot be loaded, the version before goes on; and a part may send messages and start sessions
 // only with the permissions of its gasho-plugin.json. The plugins are folders of e2e/plugins, the ones the test

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's sessions in a plugin's categories, in place of the list of worktrees (docs/plugins.md, P17): what the
 // plugin gets (sessionListContext), what of its answer is kept (normalizeCategories), the order the person dragged
 // things into put over the plugin's (arrangeCategories), and which list the sidebar shows meanwhile (sessionListMode).

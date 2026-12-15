@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The names Gasho's screen provides for "@gasho/plugin-sdk" at run time (GashoSdk in index.ts). A plugin's build
 // replaces its imports of "@gasho/plugin-sdk" with these, read from what Gasho puts on globalThis; Gasho checks that it
 // provides every one of them. Plain JavaScript, so that the build command can read it without TypeScript.

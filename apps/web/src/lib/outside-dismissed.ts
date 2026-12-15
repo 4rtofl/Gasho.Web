@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The conversations open outside Gasho that were open in a worktree when the banner above its tabs was closed (see
 // outside-sessions), by worktree: while only they are open, the banner stays closed. Kept in this browser's
 // localStorage; a private window or blocked storage keeps them for this page view only.

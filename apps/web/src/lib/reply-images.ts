@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The images of Claude's Markdown in the conversation (`![説明](…)`, 4rtofl/Gasho.Epic#576):
 // where a picture on the working server is read from. One inside the session's folder is read as the files panel
 // reads its files (file.get, from the folder); another, by its absolute path, as the files Claude sent are read

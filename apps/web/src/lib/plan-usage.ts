@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the footer of a session's screen shows of the context window and the Claude.ai plan's usage limits, worked out
 // apart from React so that it can be tested: the tone of a share, which limits to show (those gasho-daemon read with
 // get_usage, those the status line reported, or both), and how numbers and times are written. Taken over from the

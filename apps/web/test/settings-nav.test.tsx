@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The settings screen (4rtofl/Gasho.Epic#320): on a computer the sidebar becomes the categories, each with what it is
 // set to now, to be searched, and 「戻る」 goes back; on a phone the categories are the first screen.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";

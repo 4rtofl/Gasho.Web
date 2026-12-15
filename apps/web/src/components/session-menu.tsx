@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What can be done to a session from its tab above the session, or from its row in the sidebar when a plugin's
 // categories list the sessions there (docs/plugins.md, P17): rename it, fork it, or remove it. The menu opens with a
 // right-click (a long press on a touch screen, the context menu key on a keyboard). Each item opens a dialog, which the
@@ -9,7 +13,7 @@ import { useRef, useState, type FormEvent, type ReactElement, type ReactNode } f
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { accountChoiceName, accountField, pickableAccounts } from "@/lib/accounts";
-import { canDo, sessionAgent } from "@/lib/agents";
+import { AGENT_NAME, canDo, sessionAgent } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
@@ -288,8 +292,8 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                     <p>
                       {sessionAgent(session) === "codex"
                         ? "Gasho と Codex での名前を変えます。"
-                        : sessionAgent(session) === "antigravity"
-                          ? "Gasho での名前を変えます。Antigravity の会話の題名は、そのまま残ります。"
+                        : sessionAgent(session) === "antigravity" || sessionAgent(session) === "qwen"
+                          ? `Gasho での名前を変えます。${AGENT_NAME[sessionAgent(session)]} の会話の題名は、そのまま残ります。`
                           : "Gasho と公式アプリでの名前を変えます。Claude Code には /rename で伝えます（作業中なら、作業が終わってから）。"}
                     </p>
                   )}
@@ -406,9 +410,9 @@ function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: Dial
     </>,
     sessionAgent(session) === "codex" ? (
       <>会話は Codex に残り、{machine.name} の codex resume で開けます。</>
-    ) : sessionAgent(session) === "antigravity" ? (
+    ) : sessionAgent(session) === "antigravity" || sessionAgent(session) === "qwen" ? (
       <>
-        会話は {machine.name} の Antigravity に残ります。{tabsHidden ? "セッションの画面の上の行の、左の" : "タブの左の"}過去の会話から開き直せます（送った画像は戻りません）。
+        会話は {machine.name} の {AGENT_NAME[sessionAgent(session)]} に残ります。{tabsHidden ? "セッションの画面の上の行の、左の" : "タブの左の"}過去の会話から開き直せます（送った画像は戻りません）。
       </>
     ) : machine.canResume ? (
       <>会話の記録は {machine.name} に残ります。{tabsHidden ? "セッションの画面の上の行の、左の" : "タブの左の"}過去の会話から開き直せます。</>

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The page's connection to the Gasho server: what it tells while the connection is down, what it reads again once it is
 // back, what sending does meanwhile, when it connects again without waiting, a browser revoked elsewhere, and which
 // pages are sent what is added to a conversation.

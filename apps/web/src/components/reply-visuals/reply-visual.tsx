@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A gasho-ui block of an agent's reply as a figure (4rtofl/Gasho.Epic#647): its title
 // and caption, the part it names (EasyUI's, loaded when a figure first uses it), where its numbers come from, and
 // 「表で見る」 and 「JSON をコピー」 under it. A block still being written shows as one being made; one that cannot be read

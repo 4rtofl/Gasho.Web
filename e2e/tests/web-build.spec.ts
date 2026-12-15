@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A page whose build of the screen is no longer the one the Gasho server serves (after an update, or npm run web:build):
 // it reloads itself, unless something not sent or not saved is being written in it; then a band offers to reload. Only
 // the TypeScript Gasho server serves the screen and tells its build: the Go one (1.2.0 and after) serves none, and a

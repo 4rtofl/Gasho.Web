@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The images of Claude's Markdown in the conversation (4rtofl/Gasho.Epic#576): pictures on the web and on the working
 // server, in a card and out of one (a plugin's conversation); a link to them when they cannot be read.
 import { act, fireEvent, render, screen } from "@testing-library/react";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A plugin's web part for the tests of the plugins' parts, written as a plugin's build turns one into: React and the
 // SDK come from what Gasho's screen shares (globalThis.__gasho, sdk.tsx). The screen loads it as it loads any (registry.ts).
 import type { AnswerSelectionProps, AttachmentViewerProps, FileViewerProps, GashoSdk, MessagePicks } from "@gasho/plugin-sdk";

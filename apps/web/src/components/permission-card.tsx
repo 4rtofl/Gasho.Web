@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The permission requests a session is waiting on (Claude Code's PermissionRequest hook), answered from here. Claude
 // Code shows its own dialog meanwhile; a request answered there leaves this list on its own.
 // Claude's questions (AskUserQuestion) and a plan to approve (ExitPlanMode) have cards of their own: Claude Code takes

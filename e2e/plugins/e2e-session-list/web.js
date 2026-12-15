@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's sessions in categories of the plugin's (P17): the sessions that wait for an answer, and the others but
 // the one named "その他へ" (Gasho puts it in "その他"). localStorage "e2e-session-list.mode" makes the hook throw
 // ("throw") or answer anew each time it is called ("churn").

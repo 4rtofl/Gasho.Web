@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The clap of the logo's easter egg (lib/gassho.ts), played with the Web Audio API. The recording is "HandClap1.wav"
 // by Landau00 on Freesound (CC0; https://freesound.org/people/Landau00/sounds/463687/), its MP3 preview as it is: the
 // silence it starts with is skipped and its loudness evened out here, when it is played.

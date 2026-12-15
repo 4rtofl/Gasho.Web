@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The processes a test starts (the Gasho server, gasho-daemon), their logs, and the environment they get: a HOME and
 // XDG folders of the test's own, and none of the GASHO_* settings of the shell that runs the tests.
 import { type ChildProcess, spawn } from "node:child_process";

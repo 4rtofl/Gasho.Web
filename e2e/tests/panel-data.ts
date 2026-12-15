@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the panels of a session (the branch graph, the files) read from gasho-daemon, given by a test to a fake daemon:
 // a session to open them from, a branch graph, and a session's folder kept in memory that answers dir.get, file.get
 // and file.write as gasho-daemon does (files.ts of gasho-daemon), so that a test can change a file as Claude would.

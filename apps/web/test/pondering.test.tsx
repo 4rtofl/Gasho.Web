@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The line at the end of a session's conversation while it works (components/pondering.tsx), drawn from what the Gasho
 // server tells the page: the same values on a reloaded page and in another browser, as nothing is kept in the browser.
 import { render, screen } from "@testing-library/react";

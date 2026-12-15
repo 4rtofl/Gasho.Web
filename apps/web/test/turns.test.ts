@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The turns of the pages of a conversation (4rtofl/Gasho.Epic#312): how those told one by one join the list, which
 // entries a page has, and what it shows of them; the skills used in a turn (4rtofl/Gasho.Epic#322).
 import assert from "node:assert/strict";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Loads a plugin's web.js (an ES module) with gasho-hub's cookie when gasho-hub is on another origin than the page
 // (gasho-web serves the page, lib/hub-url.ts). gasho-hub gives the plugins' files only to registered browsers, but
 // import() fetches a module of another origin without cookies (its credentials mode is "same-origin"). So the module is

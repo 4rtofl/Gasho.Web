@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The words the line at the end of a session's conversation shows while the session works (components/pondering.tsx,
 // from the Pondering plugin 1.0.2), in six languages. Each piece of work gets one: a language at random, then one of its
 // words, picked from the session and the time the Gasho server saw the work start. It so stays the same while the work

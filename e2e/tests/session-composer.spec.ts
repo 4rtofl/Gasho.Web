@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The chat box of the session screen: what it sends to gasho-daemon and how, what it says about the session, and what
 // it keeps.
 import { devices, type Locator, type Page } from "@playwright/test";

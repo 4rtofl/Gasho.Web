@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The button of tools beside the effort level in a session's chat box (the Beta feature prompt-tools,
 // 4rtofl/Gasho.Epic#780): ultracode and fast mode as switches of its menu, switched when the next message is sent.
 // Fast mode shows only where the working server says it switches it: with a gasho-hub that relays "fast"

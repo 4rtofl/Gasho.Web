@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-web, which serves the screen, updated from the 端末 screen as the Gasho server is (server-update.ts): its
 // version, the latest release, the steps of an update while it runs, going back by itself and 「前の版に戻す」. gasho-web
 // answers /web/update itself, on the page's own origin; a page that gasho-hub serves gets 404 there and shows no row.

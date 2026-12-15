@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The dialogs of the 端末 screen that act on a registered device (a browser or a working server): renaming it, and
 // revoking its registration. The screen's cards open them.
 import { AlertDialog, Dialog } from "radix-ui";

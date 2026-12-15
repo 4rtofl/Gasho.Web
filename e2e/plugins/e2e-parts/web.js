@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A plugin's web part as its build makes it, without the build: React and the SDK are read from what Gasho's screen
 // shares (globalThis.__gasho). It adds a part to each extension point, for e2e/tests/plugin-parts.spec.ts and
 // plugin-settings.spec.ts; its page opens the sessions, for a page's own window (plugin-parts.spec.ts).

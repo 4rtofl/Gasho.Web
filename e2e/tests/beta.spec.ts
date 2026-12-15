@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Beta features (4rtofl/Gasho.Epic#262, #307, 4rtofl/Gasho.Web#129, #147): on the Beta channel the sidebar has
 // 「Beta 機能」, whose screen (4rtofl/Gasho.Epic#659) is the list of the features beside the detail of the one picked, or,
 // on a phone, the list and then the detail (and says when there are none); a feature's switch turns it On or Off for

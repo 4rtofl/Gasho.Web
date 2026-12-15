@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The steps of an agent's work from its calls of set_steps (4rtofl/Gasho.Epic#702): which
 // lists are taken, where each other call goes, and what a turn after a wait goes on with.
 import assert from "node:assert/strict";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Dragging the items of a list into another order, and moving them with the keyboard (useSortable). The pure parts
 // (where an item goes) are in sortable.test.ts.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";

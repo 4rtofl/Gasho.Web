@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The same way with gasho-daemon (the published package, harness/gasho.ts) in place of the fake one: it starts the fake
 // claude in a terminal of its own, types the instruction into its prompt box, and sends the conversation the fake
 // writes to its transcript.

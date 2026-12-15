@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugin SDK for the web part of a Gasho plugin (web.js). Gasho's screen provides everything here at run time: a
 // plugin's build (gasho-plugin build) replaces `import … from "@gasho/plugin-sdk"` with what Gasho puts on globalThis,
 // so this file only describes it (GashoSdk), for TypeScript. See docs/plugins.md of Gasho.
@@ -721,7 +725,8 @@ export interface LaunchSessionInput {
    * plugins send may rely on Claude Code's skills and slash commands. Plugin API 1.26: "antigravity" (Antigravity CLI)
    * too, on a working server whose MachineInfo.agents lists it with canLaunch; a screen older than 1.26 would start
    * Claude Code for it, so a plugin that asks for it says api 1.26 or later. `model` and `effort` are Claude Code's:
-   * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it.
+   * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it. "qwen" (Qwen Code) is
+   * listed only while the Beta feature qwen-code is on (4rtofl/Gasho.Epic#793), and starts likewise with its defaults.
    */
   agent?: AgentKind;
   /** Plugin API 1.23: the model to start with; the Gasho server's default model when absent ("default": Claude Code's own). */

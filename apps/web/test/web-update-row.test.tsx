@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen's card for gasho-web, as gasho-web answers /web/update, and what it says (webNotes).
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

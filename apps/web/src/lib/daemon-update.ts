@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Updating gasho-daemon from Gasho (daemon.update): what a working server's row says, and whether there is an update.
 import type { DaemonUpdateStep, LatestVersions, MachineInfo } from "@gasho/protocol";
 

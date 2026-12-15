@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What can be done to a repository from the heading of a grouping's category that stands for it (docs/plugins.md,
 // P18, a category's `repo`): take it off its working server's registered ones, as "リポジトリを登録・解除…" does. The
 // menu opens with a right-click (a long press on a touch screen, the context menu key on a keyboard) and looks as a

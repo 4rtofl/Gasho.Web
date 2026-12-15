@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's sessions in a plugin's categories (docs/plugins.md, P17). The plugin's hook runs once, out of sight
 // (PluginSessionListProbe, beside the sidebar badges' probes), in the plugin's scope and error boundary; what it answers
 // is checked (lib/session-list) and published here, and the sidebar draws that, outside the boundary: an error of the

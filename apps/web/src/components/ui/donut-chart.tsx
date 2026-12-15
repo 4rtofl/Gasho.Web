@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Donut Chart (easyui.site/components/donut-chart): a donut, or a half gauge, with its total in the middle and a
 // legend. Taken with its helpers from chart-primitives (lib/chart-primitives.tsx), and changed for Gasho: the texts are
 // Japanese. The colours come from the figure (components/reply-visuals).

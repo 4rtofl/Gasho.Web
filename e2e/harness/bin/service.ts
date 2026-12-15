@@ -1,4 +1,9 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What systemd (Restart=on-failure) and launchd do for the Gasho server's service, or gasho-web's, for a test
 // (hub-service.ts, web-service.ts): runs it, and starts it again a second after it ends with anything but 0 (an update
 // ends with 75), unless the test holds the restarts (the control file). SIGUSR2 kills it at once, as a crash; SIGTERM

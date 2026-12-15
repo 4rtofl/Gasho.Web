@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Client state, kept in sync with gasho-hub over /ws/client.
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {

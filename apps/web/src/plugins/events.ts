@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // useEvent of the plugin SDK (docs/plugins.md, P8): the last data of a topic of a plugin's daemon part on a working
 // server, from the events the Gasho server passes on (event-store.ts). Kept outside the app's state, so that an event
 // draws again only the parts that read its topic.

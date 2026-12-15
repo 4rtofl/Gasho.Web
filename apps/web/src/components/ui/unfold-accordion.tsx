@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's UnfoldAccordion (easyui.site/components/unfold-accordion): one of its items, as a section of its own, and
 // changed for Gasho: whether it is open is given (`open`, `onOpenChange`), so that each section of the settings screen
 // keeps its own; the heading has an icon, a description, and buttons beside it (`actions`) that show folded too, with

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Sheet (easyui.site/components/sheet), from the bottom: a panel that rises from the bottom of the screen and is
 // dragged down by its handle to close (let go short of that, it springs back). Changed for Gasho: it is the content of a
 // Radix Dialog (the focus kept in it, Esc and the backdrop close it, the page under it does not scroll), as Gasho's other

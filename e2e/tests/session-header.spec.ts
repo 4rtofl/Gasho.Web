@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The session screen's header, and what it shows instead of a session it does not show.
 import { fakeSession, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";

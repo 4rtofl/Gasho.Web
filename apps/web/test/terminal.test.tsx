@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The SDK's Terminal and useTerminalEnd (plugin API 1.22), in a plugin's panel, against the stand-in for gasho-hub.
 // xterm.js does not draw in the test DOM: terminal-view.ts is replaced by a view that keeps what it was given.
 import { act, render, screen, waitFor } from "@testing-library/react";

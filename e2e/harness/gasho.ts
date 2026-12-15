@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Gasho server (gasho-hub) and gasho-daemon the end-to-end tests run: the packages published from 4rtofl/Gasho
 // (GitHub Packages), of the versions of the commit Gasho.Web was moved from (README.md), installed by npm in
 // e2e/.gasho/<hub|daemon>-<version>/ before the tests start (installGasho, the global setup of playwright.config.ts).

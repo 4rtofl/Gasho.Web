@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugins screen (views/plugins.tsx): what is installed and what GashoPlugins offers, as a grid of cards.
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

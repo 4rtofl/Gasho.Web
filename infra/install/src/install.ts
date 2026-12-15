@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Answers https://gasho.4rtofl.org/web/ with the releases of gasho-web, which live in the GitHub Releases of
 // 4rtofl/Gasho.Web (tag web-v<version>; release.yml, #8). install.sh and gasho-web (its update and its check for the
 // latest version) are only told the URLs here, so the files can move by changing this Worker alone:

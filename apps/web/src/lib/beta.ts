@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Beta features (4rtofl/Gasho.Epic#262) as the screen sees them: the ones this screen knows, which it says to the
 // Gasho server when it connects (features: beta), and the words the 「Beta 機能」 screen shows for what the Gasho server
 // tells of them (docs/beta-features.md of 4rtofl/Gasho.Hub). Whether a feature is enabled is the Gasho server's to
@@ -8,7 +12,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "session-tab-pin"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -27,6 +31,12 @@ export const UNIFIED_ACCOUNTS = "unified-accounts";
  * (4rtofl/Gasho.Epic#780). Off: ultracode stays in the effort menu, and fast mode is not offered.
  */
 export const PROMPT_TOOLS = "prompt-tools";
+
+/**
+ * The sidebar's menu removes a worktree in the background (4rtofl/Gasho.Epic#804): its dialog closes once 「削除する」
+ * is pressed, and its row says 「削除中」 until gasho-daemon answers. Off: the dialog stays open until then.
+ */
+export const WORKTREE_REMOVE_BACKGROUND = "worktree-remove-background";
 
 /**
  * Pinning a session's tab from its menu (4rtofl/Gasho.Epic#800): pinned tabs come first, with their status and agent

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The order the user put things in by dragging them: the tiles of the home screen, the sessions of the sidebar and the
 // tabs above a session.
 // Kept in this browser's localStorage, so a phone and a computer each keep their own; a private window or blocked

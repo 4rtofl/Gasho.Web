@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The activity while the agent works as the steps it wrote with set_steps, on easyui's Stepper (4rtofl/Gasho.Epic#702):
 // the header, the steps' states and their calls opened on a press, the step now folded into a line, 「いまの様子」 while
 // it waits, a turn after a wait going on with the steps before, and the activity as before without a list.

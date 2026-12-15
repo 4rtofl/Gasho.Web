@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Above a worktree's tabs: how many conversations Claude Codes started outside Gasho (in Orca, a terminal) have open in
 // the worktree. "Gasho に移す" ends those Claude Codes (session.end), after a dialog that lists them; their
 // conversations are then among the worktree's past conversations (see session-history), to be opened again from Gasho

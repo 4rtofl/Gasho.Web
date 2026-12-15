@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar: its items' badges, the worktrees' rows and what pressing one opens, their order (dragged, moved with
 // the keyboard, held while the pointer is over them), the narrowing to repositories, the worktrees this browser keeps,
 // and on a computer its width and folding, on a phone its drawer. With fake gasho-daemons.

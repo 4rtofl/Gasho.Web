@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Traffic Card (easyui.site/components/traffic-card): a total over time, by where it came from, with ranges to
 // switch between. Taken with its helpers from chart-primitives (lib/chart-primitives.tsx), and changed for Gasho: a
 // legend (the series are not told apart by colour only), the dark surface is Gasho's background, and the texts are

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The functions that write a figure's numbers, made from its `format` (spec.ts): an agent cannot send functions in
 // JSON, so the screen makes them from what the block declares.
 import type { FormatSpec } from "./spec.ts";

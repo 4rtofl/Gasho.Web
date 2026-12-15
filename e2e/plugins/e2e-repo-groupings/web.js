@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's worktrees in one category per repository (P18), each telling Gasho the repository it stands for
 // (`repo`, API 1.19), whose heading then has a menu to take it off its working server; and one category for the
 // folders outside a repository, which tells none.

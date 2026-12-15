@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Where the plugins' parts go on Gasho's screen (docs/plugins.md): sidebar items and their badges (P1), pages (P2),
 // session header items (P3), session panels (P4), settings (P5), home tiles (P6), the end of a session's
 // conversation (P13), the bottom of the latest reply's card (P24), the line under its chat box (P14), a worktree's tabs and their screens (P15), the view of a

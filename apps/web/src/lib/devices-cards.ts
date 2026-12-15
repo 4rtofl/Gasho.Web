@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen (4rtofl/Gasho.Epic#337, views/devices-cards.tsx): where each part
 // (the Gasho server, gasho-web, each working server's gasho-daemon) stands with its updates, the sentence at the top that
 // says it of all of them at once, the mark at the right of each card, and the notes a card shows only when something is
@@ -408,7 +412,7 @@ export interface AgentLine {
 export function agentLines(m: MachineInfo, server: Pick<ServerInfo, "version"> | undefined): AgentLine[] {
   if (!m.connected) return [];
   const lines: AgentLine[] = [];
-  for (const agent of ["claude", "codex", "antigravity"] as const) {
+  for (const agent of ["claude", "codex", "antigravity", "qwen"] as const) {
     const info = m.agents?.[agent];
     if (!info) continue;
     const line: AgentLine = { agent, name: AGENT_NAME[agent], version: info.version, state: "ok" };
@@ -437,6 +441,6 @@ export function agentLines(m: MachineInfo, server: Pick<ServerInfo, "version"> |
 /** The agents not logged in on the connected working servers, as the sentence at the top tells of the first. */
 export function loginProblems(machines: readonly MachineInfo[]): LoginProblem[] {
   return machines.flatMap((m) =>
-    m.connected ? (["claude", "codex", "antigravity"] as const).filter((a) => m.agents?.[a]?.status === "loginRequired").map((agent) => ({ agent, machine: m.name })) : [],
+    m.connected ? (["claude", "codex", "antigravity", "qwen"] as const).filter((a) => m.agents?.[a]?.status === "loginRequired").map((agent) => ({ agent, machine: m.name })) : [],
   );
 }

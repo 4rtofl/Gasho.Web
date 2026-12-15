@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The command line of gasho-web: `start` (the default) serves the screen of Gasho; `version` says the version; `install`
 // and `service` put a release in its folder and keep it running (package installer). Settings such as GASHO_WEB_PORT
 // are read from web.env first (package config).

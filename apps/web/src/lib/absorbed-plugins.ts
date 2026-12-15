@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugins whose parts Gasho took in (4rtofl/Gasho.Epic#218): one that is still installed does not have its web
 // part loaded (plugins/registry), so that what it showed does not show twice, and the plugins screen asks for it to be
 // removed. Taking in another is adding its id here.

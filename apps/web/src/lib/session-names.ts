@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Names of sessions started from Gasho, as gasho-daemon and the Gasho server check them: one line, at most 60
 // characters. Claude Code's /rename takes the rest of its line as the name.
 

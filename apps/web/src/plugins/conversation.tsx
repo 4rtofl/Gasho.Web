@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The SDK's Transcript and MessageInput (plugin API 1.23): a session's conversation, drawn as the session screen draws
 // it (components/transcript.tsx), and a chat box that sends messages to it. A plugin can show a session on a page of its
 // own with them, such as a chat that belongs to no folder (Just Chat, 4rtofl/Gasho.Epic#176), which the lists of

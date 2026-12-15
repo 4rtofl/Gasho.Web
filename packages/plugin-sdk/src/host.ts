@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What runs a plugin's daemon part when Node.js runs its daemon.js itself (`node daemon.js`, docs/plugins.md):
 // gasho-plugin build puts it into daemon.js. It does what gasho-daemon's plugin-host does for a daemon.js it imports
 // (plugin-host.ts of gasho-daemon), over a Unix socket at fd 3 instead of Node.js's IPC: gasho-daemon tells

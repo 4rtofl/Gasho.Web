@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import type { GitHubRepo, SessionInfo, SessionStatus } from "@gasho/protocol";
 import type { BadgeTone } from "@/components/ui/badge";
 

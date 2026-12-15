@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The fake gasho.4rtofl.org that the Go gasho-hub reads the latest versions from (GASHO_DAEMON_RELEASES,
 // GASHO_HUB_RELEASES: <base>/latest.json, src/latest.rs of 4rtofl/Gasho.Hub), where the TypeScript one asks npm
 // (`npm view <package> version`). It answers from the fake npm's table (fakes.ts), so that a test gives the latest

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The theme (docs/plugins.md, P16): the values of the enabled theme plugin, set on <html> as CSS variables over
 // Gasho's own (index.css). The Gasho server keeps one theme enabled; when plugins linked for development make two, the
 // first by id is used. What is set is kept in localStorage for index.html, which sets it again before the page is

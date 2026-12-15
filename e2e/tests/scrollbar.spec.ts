@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho's scrollbars (packages/plugin-sdk/theme.css): thin (6px) where a place scrolls, in the conversation and in a
 // file's code that scrolls sideways, and still hidden where a place hides its scrollbar (the sidebar). What a browser
 // gives a scrollbar is the room between an element's border and its content (offset… less client… less the borders).

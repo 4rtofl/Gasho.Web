@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Text selected in one of Claude's answers in a session's conversation, for the plugins' parts shown by it (P22): the
 // selection as a part of the answer's text as the conversation shows it. Each answer is drawn in an element marked
 // with ANSWER_ATTR (transcript.tsx); the popup the parts are in is marked with SELECTION_POPUP_ATTR (plugins/parts.tsx).

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's worktrees in a plugin's categories (docs/plugins.md, P18), or in those of one of Gasho's own groupings
 // (BUILTIN_GROUPINGS): the groupings offered in the menu of the list, Gasho's first (groupingOptions;
 // checkWorktreeGroupings refuses a web part whose groupings are not right), what the

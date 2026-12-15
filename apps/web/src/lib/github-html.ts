@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The HTML in the bodies of GitHub's issues, pull requests and comments, shown as GitHub shows it: images pasted on
 // GitHub (<img width=… src="https://github.com/user-attachments/…">), <details>, <br> and the like. rehype-raw turns
 // the HTML into elements, so that Markdown inside a <details> is still Markdown; rehype-sanitize then keeps only the

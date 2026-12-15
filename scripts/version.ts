@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The version of gasho-web in its source: the line `var Version = "x.y.z"` of go/internal/version/version.go, the one
 // gasho-web says to `version`, /web/config.json answers and an update checks (as Gasho.Hub's scripts/version.ts reads
 // gasho-hub's). Pull requests do not touch it: the release writes it.

@@ -1,8 +1,17 @@
+// SPDX-FileCopyrightText: 2023 LobeHub
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: Simple Icons Collaborators
+//
+// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // Which agent runs a session: the agent's icon beside the session's name.
 // Paths: the Claude mark from simple-icons (CC0), the Codex mark from @lobehub/icons (MIT). Antigravity's: with the Beta
 // feature unified-accounts (4rtofl/Gasho.Epic#777), its own mark in its colors, antigravity-color.svg of
 // @lobehub/icons-static-svg 1.107.0 (MIT, https://github.com/lobehub/lobe-icons); without it, a stand-in of Gasho's own
-// (its initial on a rounded square). The apps use the same color and shape. Beside it, the account the session runs with
+// (its initial on a rounded square). Qwen Code's (4rtofl/Gasho.Epic#793): a stand-in of the same kind, until its own mark
+// is checked for use. The apps use the same color and shape. Beside it, the account the session runs with
 // when it is not its agent's default (4rtofl/Gasho.Epic#498, #499).
 import { CircleUserRound } from "lucide-react";
 import { useId } from "react";
@@ -28,6 +37,12 @@ const ICON: Record<AgentKind, { path: string; color: string; inner?: string }> =
     color: "text-[#9B7BF7]",
     path: "M5 0h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5z",
     inner: "M10.6 5 5.5 19h2.9l1.1-3.2h5l1.1 3.2h2.9L13.4 5zM12 8.6l1.7 4.9h-3.4z",
+  },
+  // A stand-in of Gasho's own: a white "Q" on a rounded square.
+  qwen: {
+    color: "text-[#615CED]",
+    path: "M5 0h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5z",
+    inner: "M12 5.5a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM12 7.8a3.7 3.7 0 1 0 0 7.4a3.7 3.7 0 1 0 0-7.4zM15.75 16.45l1.2-1.2 2.85 2.45-1.2 1.2z",
   },
 };
 

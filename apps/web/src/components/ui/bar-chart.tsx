@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Bar Chart (easyui.site/components/bar-chart): grouped or stacked bars with a tooltip, a legend that hides a
 // series, and a table for screen readers. Taken with its helpers from chart-primitives (lib/chart-primitives.tsx), and
 // changed for Gasho: the texts are Japanese, and the item names lean (45°, or upright when even that is too tight)

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The home screen: a dashboard of tiles of several sizes (a bento grid): the states of the sessions and the
 // instructions sent lately as number tiles, the sessions as the largest tile, the notifications, the tokens used (the
 // last 24 hours, and a year of days as a heatmap), then the latest operations and the working servers, with the plugins' tiles among them. As many columns as the home's

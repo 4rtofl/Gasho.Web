@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Small choices of this browser (a folded list, the repositories the sidebar is narrowed to, and the like), kept in
 // localStorage. A private window or blocked storage just uses the default.
 import { useMemo, useSyncExternalStore } from "react";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho's Service Worker: only for Web Push (docs/iphone.md). It shows what the Gasho server pushes and opens the
 // session when the notification is tapped. It caches no files, so the page is always the build the server serves.
 /* eslint-env serviceworker */

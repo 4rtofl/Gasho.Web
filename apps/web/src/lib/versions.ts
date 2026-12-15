@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The versions the settings screen lists: the Gasho server, the build of the screen, the plugin API, and each working
 // server's gasho-daemon. The button that copies them writes the same rows, so that what is pasted says what is shown.
 import type { LatestVersions, MachineInfo, ServerInfo } from "@gasho/protocol";

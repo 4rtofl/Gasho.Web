@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Whether the session screen shows its full header. On a computer the choice is remembered in this browser (a
 // private window or blocked storage starts with the header shown). On a phone, and in a window too low for the header
 // and the conversation (a phone held sideways), the header starts closed whenever a session screen opens, so the

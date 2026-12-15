@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugins screen as a grid of cards (4rtofl/Gasho.Epic#331): one card for each
 // plugin, installed or in the catalog, and which of them a tab, a genre and the search box leave.
 import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginPermission } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The screen of a worktree (WorktreeView), opened from the sidebar or by its URL.
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";

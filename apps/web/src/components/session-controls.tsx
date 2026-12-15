@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Controls next to the model picker of the chat box (PromptInput's `actions`) of a session started from Gasho: the
 // effort level, the tools (ultracode and fast mode; with the Beta feature prompt-tools, 4rtofl/Gasho.Epic#780, and in
 // the effort menu without it) and the button that shows or hides the list of the work running in the background.
@@ -38,9 +42,9 @@ export const EFFORTS: { id: EffortLevel; name: string; description: string }[] =
   { id: "max", name: "Max", description: "いちばんじっくり考える" },
 ];
 
-/** Codex's effort levels that Claude Code does not have, named as EFFORTS are. */
+/** Codex's and Qwen Code's effort levels that Claude Code does not have, named as EFFORTS are. */
 const OTHER_EFFORTS: EffortChoice[] = [
-  { id: "none", name: "None", description: "考えずに答える" },
+  { id: "none", name: "思考なし", description: "考えずに答える" },
   { id: "minimal", name: "Minimal", description: "ほとんど考えずに答える" },
   { id: "ultra", name: "Ultra", description: "いちばんじっくり考え、作業を自動で分けて進める" },
 ];

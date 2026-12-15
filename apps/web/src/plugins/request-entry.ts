@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What useRequest (requests.ts) keeps of a call, and when a part shown reads it again. Apart from React and the
 // connection to the Gasho server, so that the tests can load it.
 

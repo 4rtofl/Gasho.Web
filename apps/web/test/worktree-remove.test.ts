@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
-import { removeWorktreeProblem, sessionsInWorktree, showsWorktree } from "../src/lib/worktree-remove.ts";
+import { isRemoving, removeInTurn, removeWorktreeProblem, sessionsInWorktree, showsWorktree } from "../src/lib/worktree-remove.ts";
 
 const session = (sessionId: string, cwd: string): SessionInfo => ({ sessionId, cwd, status: "idle", rcMode: "none", prLinks: [] });
 const machine = (o: Partial<MachineInfo> = {}): MachineInfo => ({
@@ -35,4 +39,29 @@ test("the screen shows a worktree on its page, its plugin views, and its session
   assert.equal(showsWorktree({ name: "session", machine: "m1", sessionId: "c" }, "m1", "/r/app-x", ["a"]), false);
   assert.equal(showsWorktree({ name: "plugin", plugin: "p", page: "x", params: {} }, "m1", "/r/app-x", ["a"]), false);
   assert.equal(showsWorktree({ name: "home" }, "m1", "/r/app-x", []), false);
+});
+
+test("removals in the background wait for those of the same working server only, and each is being removed until it is over, failed or not", async () => {
+  const answers = new Map<string, (ok: boolean) => void>();
+  const started: string[] = [];
+  const remove = (key: string) => () => {
+    started.push(key);
+    return new Promise<void>((resolve, reject) => answers.set(key, (ok) => (ok ? resolve() : reject(new Error(key)))));
+  };
+  const a = removeInTurn("m1", "a", remove("a"));
+  const b = removeInTurn("m1", "b", remove("b"));
+  const c = removeInTurn("m2", "c", remove("c"));
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(started, ["a", "c"]);
+  assert.deepEqual(["a", "b", "c"].map(isRemoving), [true, true, true]);
+
+  answers.get("a")!(false);
+  await assert.rejects(a);
+  assert.equal(isRemoving("a"), false);
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(started, ["a", "c", "b"]);
+  answers.get("b")!(true);
+  answers.get("c")!(true);
+  await Promise.all([b, c]);
+  assert.deepEqual(["a", "b", "c"].map(isRemoving), [false, false, false]);
 });

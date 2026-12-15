@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The line at the end of a session's conversation while it works, as Claude Code's spinner: a twinkling star, a word
 // for thinking, the time the work has taken and the tokens written, and below them the tool running now. Taken into
 // Gasho from the Pondering plugin 1.0.2 (4rtofl/Gasho.Epic#220), which looks the same. The start of the work and the

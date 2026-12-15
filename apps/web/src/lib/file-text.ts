@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The files of a session's folder as the files panel shows and edits them. A browser's text box keeps "\n" alone for
 // a line break, so a file's line endings (and its byte order mark) are taken off for editing and put back for saving.
 // Paths are from the session's folder, "/"-separated, as gasho-daemon takes them.

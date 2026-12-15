@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The usage limits of each account of Claude Code and Codex on a working server
 // (4rtofl/Gasho.Epic#500): read when the accounts or the launch form open, and in a session's footer those of the account
 // it runs with. The Gasho server keeps them by working server, agent and account, and tells those of an account it names

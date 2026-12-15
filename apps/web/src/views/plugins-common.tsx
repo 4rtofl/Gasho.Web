@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the plugins screen (the grid of cards, views/plugins-grid.tsx) uses.
 import type { CatalogPlugin, PluginCatalog, PluginDaemonState, PluginInfo, PluginPermission } from "@gasho/protocol";
 import { ConfirmUpdateAll, useUpdateAll } from "@/components/update-all";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The page served by gasho-web, which names in /web/config.json the gasho-hub it reaches directly (lib/hub-url.ts),
 // and the band said when gasho-hub and the screen do not go together (lib/protocol-range.ts).
 import { expect, test, vi } from "vitest";

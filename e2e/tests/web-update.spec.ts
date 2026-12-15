@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-web updated from Gasho (4rtofl/Gasho.Web#9): installed by its `gasho-web install` and run as its service
 // (HubOptions.webService, harness/web-service.ts), it is updated from the 「…」 of the 端末 screen's card, goes on
 // trial, and can go back to the version before. A gasho-hub whose protocol this screen does not speak has the page say which to update,

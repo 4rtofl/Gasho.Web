@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A worktree with no session open: a plugin's screen that one of its tabs opened (docs/plugins.md, P15), a worktree of a
 // repository registered with its working server, or one whose sessions are all gone, kept in the sidebar by this
 // browser. Its tabs row still starts a new session ("＋") and opens a past conversation again; while a plugin's categories

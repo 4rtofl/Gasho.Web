@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The branch graph of a session's repository (views/graph.tsx, components/commit-graph.tsx), from what gasho-daemon
 // answers to git.graph.get. Times are of Playwright's clock, paused at 09:30 in Tokyo.
 import type { ElementHandle } from "@playwright/test";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The tabs above a session: the sessions Gasho shows in the same worktree, in the order they started, or in the order
 // they were dragged into with a mouse (kept for each worktree in this browser, lib/order; sessions started since come
 // last). A tab opens its session, and its "×" removes it (asking first, as the menu's 削除 does, when that stops its

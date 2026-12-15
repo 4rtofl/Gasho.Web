@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 "use client";
 // From easyui.site (Stepper, easyui.site/components/stepper, MIT). Gasho shows on it the steps of an agent's work, as
 // the agent wrote them with set_steps, while it works (4rtofl/Gasho.Epic#702). Gasho

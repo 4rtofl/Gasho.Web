@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Spotlight Search (easyui.site/components/spotlight-search): a search box over what can be opened and done
 // on the screen, opened with ⌘K, whose one highlight glides to the row picked with ↑↓ or the mouse, Enter running it.
 // Changed for Gasho: the rows are under the headings of their groups, with an icon, a second line and, at the right,

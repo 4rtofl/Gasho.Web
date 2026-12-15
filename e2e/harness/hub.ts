@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A Gasho server for one test, in a folder of its own (its database, plugins, caches, and the HOME of the fakes), on a
 // free port of the loopback, with the fake gh and npm. The screen of apps/web/dist is served by gasho-web beside it, on
 // another port (web.ts: with the Go gasho-hub, or GASHO_E2E_WEB=on; HubOptions.service of the Go one: gasho-web

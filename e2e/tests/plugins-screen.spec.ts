@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugins screen (#/plugins, docs/plugins.md P9 and P10, 4rtofl/Gasho.Epic#331): reading the catalog of GashoPlugins
 // again and why it could not be read, the cards of the plugins in its tabs (入れているもの・探す・更新) and their detail,
 // what they do, and adding a plugin of the catalog. The catalog and the

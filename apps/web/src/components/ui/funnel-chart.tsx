@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Funnel Chart (easyui.site/components/funnel-chart): the stages with curved bridges and the share lost at each.
 // Taken with its helpers from chart-primitives and dashboard-chart-utils (lib/), and changed for Gasho: a stage larger
 // than the one before it says 「+16%」 (not 「−-16%」), the bridges' gaps are Gasho's background in the dark, and the

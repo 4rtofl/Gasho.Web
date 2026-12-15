@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The order of the items at the top of the sidebar and the plugins' items put away in 「その他のツール」 (4rtofl/Gasho.Epic#768,
 // Beta feature sidebar-items), as the Gasho server keeps them for every browser and screen (ServerInfo.sidebarItems).
 // The ids are "home", "devices", "plugins", "automations", "beta", and a plugin's "plugin:<plugin id>:<item id>". The

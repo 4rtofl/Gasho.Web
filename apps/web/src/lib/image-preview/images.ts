@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The images Gasho shows zoomed (components/image-preview): which files and attachments are such images, and the
 // images of a folder, which the arrows move between. From the Image Preview plugin 1.1.0 (4rtofl/Gasho.Epic#222).
 import type { DirEntry } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package netallow is who may connect to gasho-web at all, by source address (GASHO_ALLOW_NETS): a copy of gasho-hub's
 // (4rtofl/Gasho.Hub go/internal/netallow), with the same default (the LAN) and meaning, so that a Gasho server narrowed
 // to some networks has its screen narrowed to the same.

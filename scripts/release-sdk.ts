@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Publishes the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, as 4rtofl/Gasho's scripts/release.ts did until
 // it moved here (4rtofl/Gasho.Epic#98): the SDK jobs of .github/workflows/release.yml run it, only while the Actions
 // variable SDK_RELEASE is true. As gasho-web's release.ts, it releases only from the commit the main of 4rtofl/Gasho.Epic

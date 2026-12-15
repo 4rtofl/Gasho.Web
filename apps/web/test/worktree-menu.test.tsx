@@ -1,8 +1,14 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import type { BetaInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { WorktreeActionDialog, WorktreeContextMenu, type WorktreeActionRequest } from "@/components/worktree-menu";
+import { showNotice, useNotice } from "@/lib/notice";
 import { worktreesByLastUse } from "@/lib/sessions";
 import { connectHub, machine, session } from "./hub";
 
@@ -36,7 +42,7 @@ test("a dialog opened from the menu gives the focus back to the row once it clos
         <WorktreeContextMenu worktree={worktree} onPick={setRequest}>
           <button type="button">feat/255</button>
         </WorktreeContextMenu>
-        {request && <WorktreeActionDialog request={request} onClose={() => setRequest(null)} />}
+        {request && <WorktreeActionDialog request={request} onClose={() => setRequest(null)} onAsk={vi.fn()} />}
       </>
     );
   }
@@ -56,7 +62,7 @@ test("a name is given to a worktree with the dialog open until the Gasho server 
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [worktreeOf().machine] });
   const onClose = vi.fn();
-  const { unmount } = render(<WorktreeActionDialog request={{ action: "rename", worktree: worktreeOf() }} onClose={onClose} />);
+  const { unmount } = render(<WorktreeActionDialog request={{ action: "rename", worktree: worktreeOf() }} onClose={onClose} onAsk={vi.fn()} />);
 
   // Without a name, nothing to take away; the branch shows where the name goes.
   const field = screen.getByRole<HTMLInputElement>("textbox", { name: "名前" });
@@ -75,7 +81,7 @@ test("a name is given to a worktree with the dialog open until the Gasho server 
   expect(onClose).toHaveBeenCalledTimes(1);
   unmount();
 
-  render(<WorktreeActionDialog request={{ action: "rename", worktree: worktreeOf({ "/w/issue-255": "#255 名前" }) }} onClose={onClose} />);
+  render(<WorktreeActionDialog request={{ action: "rename", worktree: worktreeOf({ "/w/issue-255": "#255 名前" }) }} onClose={onClose} onAsk={vi.fn()} />);
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("#255 名前");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "変更する" }).disabled).toBe(true);
   await user.click(screen.getByRole("button", { name: "名前を消す" }));
@@ -119,7 +125,7 @@ test("the worktrees selected together are removed one by one; those that cannot 
   const selected = selectedOf();
   const hub = await connectHub({ machines: [selected[0]!.machine] });
   const onClose = vi.fn();
-  render(<WorktreeActionDialog request={{ action: "remove", worktree: selected[0]!, worktrees: selected }} onClose={onClose} />);
+  render(<WorktreeActionDialog request={{ action: "remove", worktree: selected[0]!, worktrees: selected }} onClose={onClose} onAsk={vi.fn()} />);
 
   expect(screen.getByRole("heading", { name: "2 件の worktree を削除しますか？" })).toBeTruthy();
   expect(within(screen.getByRole("list", { name: "削除しない worktree" })).getByText(/main の worktree/)).toBeTruthy();
@@ -146,7 +152,7 @@ test("the worktrees selected together are removed one by one; those that cannot 
 test("when removing with its changes lost fails for another reason, that reason shows, not the changes again", async () => {
   const user = userEvent.setup();
   const hub = await connectHub({ machines: [worktreeOf().machine] });
-  render(<WorktreeActionDialog request={{ action: "remove", worktree: worktreeOf() }} onClose={vi.fn()} />);
+  render(<WorktreeActionDialog request={{ action: "remove", worktree: worktreeOf() }} onClose={vi.fn()} onAsk={vi.fn()} />);
   await user.click(screen.getByRole("button", { name: "削除する" }));
   await hub.answer({ ok: false, error: "未コミットの変更が 2 件あります。", changes: { uncommitted: 2, unpushed: 0 } });
   expect(screen.getByRole("alert").textContent).toMatch(/未コミットの変更 2 件があるため/);
@@ -160,7 +166,7 @@ test("when removing fails after its sessions ended, they no longer show as sessi
   const user = userEvent.setup();
   const worktree = worktreeOf();
   const hub = await connectHub({ machines: [worktree.machine] });
-  render(<WorktreeActionDialog request={{ action: "remove", worktree }} onClose={vi.fn()} />);
+  render(<WorktreeActionDialog request={{ action: "remove", worktree }} onClose={vi.fn()} onAsk={vi.fn()} />);
   expect(within(screen.getByRole("list", { name: "一緒に終了するセッション" })).getAllByRole("listitem")).toHaveLength(1);
   await user.click(screen.getByRole("button", { name: "削除する" }));
   await hub.answer({ ok: false, error: "worktree のフォルダーを消せませんでした（使用中です）。", ended: worktree.sessions.map((s) => s.sessionId) });
@@ -173,7 +179,7 @@ test("once some of the worktrees selected together are renamed and others are no
   const user = userEvent.setup();
   const selected = selectedOf();
   const hub = await connectHub({ machines: [selected[0]!.machine] });
-  render(<WorktreeActionDialog request={{ action: "rename", worktree: selected[0]!, worktrees: selected }} onClose={vi.fn()} />);
+  render(<WorktreeActionDialog request={{ action: "rename", worktree: selected[0]!, worktrees: selected }} onClose={vi.fn()} onAsk={vi.fn()} />);
   const rows = () => within(screen.getByRole("list", { name: "変更前と変更後" })).getAllByRole("listitem").map((li) => li.textContent);
   await user.click(screen.getByRole("textbox", { name: "検索文字列" }));
   await user.paste("feat/");
@@ -197,7 +203,7 @@ test("the worktrees selected together are renamed by replacing a text, each one'
   const selected = selectedOf({ "/w/gasho": "本体" });
   const hub = await connectHub({ machines: [selected[0]!.machine] });
   const onClose = vi.fn();
-  render(<WorktreeActionDialog request={{ action: "rename", worktree: selected[0]!, worktrees: selected }} onClose={onClose} />);
+  render(<WorktreeActionDialog request={{ action: "rename", worktree: selected[0]!, worktrees: selected }} onClose={onClose} onAsk={vi.fn()} />);
   const search = screen.getByRole("textbox", { name: "検索文字列" });
   const replacement = screen.getByRole("textbox", { name: "置換文字列" });
   const rows = () => within(screen.getByRole("list", { name: "変更前と変更後" })).getAllByRole("listitem").map((li) => li.textContent);
@@ -224,4 +230,137 @@ test("the worktrees selected together are renamed by replacing a text, each one'
   ]);
   for (const request of names) await hub.answer({ ok: true }, request);
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+});
+
+// With the Beta feature worktree-remove-background (4rtofl/Gasho.Epic#804): the dialog closes once pressed, and the
+// removal goes on in the background.
+const background: BetaInfo = {
+  channel: "beta",
+  features: [
+    {
+      id: "worktree-remove-background",
+      name: "worktree の削除を裏で進める",
+      description: "",
+      epic: "4rtofl/Gasho.Epic#804",
+      status: "trial",
+      default: true,
+      requires: { web: "1.0.0" },
+      on: true,
+      chosen: false,
+      enabled: true,
+      missing: [],
+    },
+  ],
+  concluded: [],
+};
+function Notice() {
+  return <p data-testid="notice">{useNotice()}</p>;
+}
+
+test("removing in the background closes the dialog before the answer, the menu tells it is being removed, and changes that would be lost ask again", async () => {
+  const user = userEvent.setup();
+  const worktree = worktreeOf();
+  const hub = await connectHub({ machines: [worktree.machine], beta: background });
+  const onClose = vi.fn();
+  const onAsk = vi.fn<(r: WorktreeActionRequest) => void>();
+  const { unmount } = render(<WorktreeActionDialog request={{ action: "remove", worktree }} onClose={onClose} onAsk={onAsk} />);
+  await user.click(screen.getByLabelText(/も消す$/));
+  await user.click(screen.getByRole("button", { name: "削除する" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(hub.commands()).toMatchObject([{ type: "worktree.remove", path: "/w/issue-255" }]);
+  expect(hub.commands()[0] && "branch" in hub.commands()[0]!).toBe(false);
+  unmount();
+
+  render(
+    <WorktreeContextMenu worktree={worktree} onPick={vi.fn()}>
+      <button type="button">feat/255</button>
+    </WorktreeContextMenu>,
+  );
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "feat/255" }) });
+  expect(screen.getByRole("menuitem", { name: "削除…" }).getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByText("削除しています。")).toBeTruthy();
+  await user.keyboard("{Escape}");
+
+  await hub.answer({ ok: false, error: "未コミットの変更が 2 件あります。", changes: { uncommitted: 2, unpushed: 0 } });
+  await vi.waitFor(() => expect(onAsk).toHaveBeenCalledTimes(1));
+  const again = onAsk.mock.calls[0]![0];
+  expect(again).toMatchObject({ action: "remove", worktree, again: { deleteBranch: false } });
+  expect(again.worktrees).toBeUndefined();
+  expect(again.again?.changes.get(worktree.id)).toEqual({ uncommitted: 2, unpushed: 0 });
+
+  render(<WorktreeActionDialog request={again} onClose={onClose} onAsk={onAsk} />);
+  expect(screen.getByRole("alert").textContent).toMatch(/未コミットの変更 2 件があるため/);
+  expect((screen.getByLabelText(/も消す$/) as HTMLInputElement).checked).toBe(false);
+  await user.click(screen.getByRole("button", { name: "変更を捨てて削除" }));
+  expect(onClose).toHaveBeenCalledTimes(2);
+  expect(hub.commands().at(-1)).toMatchObject({ type: "worktree.remove", path: "/w/issue-255", force: true });
+  await hub.answer({ ok: true, ended: ["s1"] });
+  expect(onAsk).toHaveBeenCalledTimes(1);
+});
+
+test("removing in the background tells at the top of the screen why it did not remove the worktree", async () => {
+  const user = userEvent.setup();
+  const worktree = worktreeOf();
+  const hub = await connectHub({ machines: [worktree.machine], beta: background });
+  const onAsk = vi.fn();
+  render(
+    <>
+      <Notice />
+      <WorktreeActionDialog request={{ action: "remove", worktree }} onClose={vi.fn()} onAsk={onAsk} />
+    </>,
+  );
+  await user.click(screen.getByRole("button", { name: "削除する" }));
+  await hub.answer({ ok: false, error: "worktree のフォルダーを消せませんでした（使用中です）。" });
+  await vi.waitFor(() => expect(screen.getByTestId("notice").textContent).toBe("「feat/255-worktree-name」：worktree のフォルダーを消せませんでした（使用中です）。"));
+  expect(onAsk).not.toHaveBeenCalled();
+  act(() => showNotice(undefined));
+});
+
+test("the worktrees selected together are removed in the background one after another; a failure is told, and one with changes is asked again alone", async () => {
+  const user = userEvent.setup();
+  const selected = selectedOf();
+  const hub = await connectHub({ machines: [selected[0]!.machine], beta: background });
+  const onClose = vi.fn();
+  const onAsk = vi.fn<(r: WorktreeActionRequest) => void>();
+  render(
+    <>
+      <Notice />
+      <WorktreeActionDialog request={{ action: "remove", worktree: selected[0]!, worktrees: selected }} onClose={onClose} onAsk={onAsk} />
+    </>,
+  );
+  await user.click(screen.getByRole("button", { name: "2 件を削除する" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  // One working server's, one after another.
+  expect(hub.commands()).toMatchObject([{ type: "worktree.remove", path: "/w/issue-255" }]);
+  await hub.answer({ ok: false, error: "git worktree remove が失敗しました：使用中です" });
+  await vi.waitFor(() => expect(hub.commands()).toHaveLength(2));
+  expect(hub.commands()[1]).toMatchObject({ type: "worktree.remove", path: "/w/issue-264" });
+  await hub.answer({ ok: false, error: "未コミットの変更が 1 件あります。", changes: { uncommitted: 1, unpushed: 0 } });
+
+  await vi.waitFor(() => expect(onAsk).toHaveBeenCalledTimes(1));
+  expect(screen.getByTestId("notice").textContent).toBe("「feat/255-worktree-name」：git worktree remove が失敗しました：使用中です");
+  const again = onAsk.mock.calls[0]![0];
+  expect(again).toMatchObject({ action: "remove", worktree: selected[1], again: { deleteBranch: true } });
+  expect(again.worktrees).toBeUndefined();
+  act(() => showNotice(undefined));
+});
+
+test("the worktrees selected together that removing in the background left are asked again together, at the second press", async () => {
+  const selected = selectedOf();
+  await connectHub({ machines: [selected[0]!.machine], beta: background });
+  const changes = new Map([
+    [selected[0]!.id, { uncommitted: 1, unpushed: 0 }],
+    [selected[1]!.id, { uncommitted: 0, unpushed: 3 }],
+  ]);
+  render(
+    <WorktreeActionDialog
+      request={{ action: "remove", worktree: selected[0]!, worktrees: [selected[0]!, selected[1]!], again: { changes, deleteBranch: true } }}
+      onClose={vi.fn()}
+      onAsk={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "2 件の worktree を削除しますか？" })).toBeTruthy();
+  expect(screen.getByText("未コミットの変更 1 件があります")).toBeTruthy();
+  expect(screen.getByText("push していない commit 3 件があります")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "変更を捨てて削除" })).toBeTruthy();
 });

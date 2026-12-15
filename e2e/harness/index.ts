@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the end-to-end tests of Gasho.Web start and drive: a Gasho server of the test's own (the published gasho-hub,
 // gasho.ts), fake or real gasho-daemons (the published gasho-daemon), and the fake gh, npm and claude. It does not import @playwright/test,
 // which a test runner may load only once: each repository's tests build their fixtures on it (e2e/tests/fixtures.ts).

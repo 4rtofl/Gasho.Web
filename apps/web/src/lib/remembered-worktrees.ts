@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The worktrees this browser keeps in the sidebar once their sessions are gone, in localStorage, until each is taken
 // off. A private window or blocked storage keeps them for this page view only.
 import { useSyncExternalStore } from "react";

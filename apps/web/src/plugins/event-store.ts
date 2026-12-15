@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The events of plugins' daemon parts (docs/plugins.md, P8) as this page has them: the last data of each plugin,
 // working server and topic, starting from the events the Gasho server kept (retain) when the page connected. A plugin
 // that is disabled, removed or replaced by a new version loses its events here, as it does on the Gasho server. Each

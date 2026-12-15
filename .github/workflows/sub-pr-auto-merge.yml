@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # Gasho.Epic の親につながった sub-issue を閉じる PR を、bump:* に関係なく、Gasho Triage の App が自動マージにする
 # （4rtofl/Gasho.Epic#175、このリポジトリでは #88）。必須のチェックが通るとマージされる。Claude のレビューはここでは
 # せず、Gasho.Epic の submodule の更新の PR でまとめてする。中身と対象の決まりは 4rtofl/Gasho.Epic の

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Smooth Accordion as Gasho has it (components/ui/smooth-accordion.tsx): one fold whose state is given, opened
 // and folded by its heading, with the mouse or the keyboard, with no motion under prefers-reduced-motion.
 import { render, screen, waitFor } from "@testing-library/react";

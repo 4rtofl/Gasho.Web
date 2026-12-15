@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { useState } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { hibernationNote } from "@/lib/sessions";

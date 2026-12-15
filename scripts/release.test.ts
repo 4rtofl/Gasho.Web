@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // How release.ts chooses the version of gasho-web and what its release says: node --test scripts/
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";

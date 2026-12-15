@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-web, the screen's own server (go/ of this checkout), started beside a test's Gasho server so that the screen is
 // served by gasho-web and connects to gasho-hub on another port, as on a machine since 4rtofl/Gasho.Epic#4
 // (4rtofl/Gasho.Web#8). gasho-hub lets the page of gasho-web's port use it (CORS and the Origin of its WebSocket: it is

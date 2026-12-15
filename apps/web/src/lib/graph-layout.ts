@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Places commits on lanes for the branch graph. Commits come newest first with children before parents
 // (git log --topo-order). Each lane waits for one commit; a commit takes the leftmost lane waiting for it,
 // lanes keep their column until they end, and a freed column is reused by the next new lane.

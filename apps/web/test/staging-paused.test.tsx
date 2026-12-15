@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The staging of a pull request (gasho-web started with GASHO_STAGING=1, 4rtofl/Gasho.Epic#614): the page does not
 // connect again by itself once the connection drops, says it pauses, and loads itself again to resume; it shows the mark
 // of the staging and the number of its pull request. (hub-url reads /web/config.json once per page: a file of its own.)

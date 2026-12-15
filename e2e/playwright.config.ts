@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The end-to-end tests: the built screen (npm run web:build) served by a Gasho server of each test's own
 // (harness/hub.ts), in Chromium as a computer and in WebKit as an iPhone. npm run e2e builds the screen and runs them.
 import { defineConfig, devices } from "@playwright/test";

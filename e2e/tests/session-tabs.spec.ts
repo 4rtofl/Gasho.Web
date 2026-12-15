@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The row above a session: the tabs of the sessions in its worktree (and their order, dragged with a mouse) and "＋",
 // each tab's menu (rename, fork, remove),
 // the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho.
