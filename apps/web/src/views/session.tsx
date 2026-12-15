@@ -43,6 +43,7 @@ import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
 import {
   loadTranscript,
   sendCommand,
@@ -51,6 +52,7 @@ import {
   transcriptKey,
   type TranscriptState,
   useAppSelector,
+  useBetaFeature,
 } from "@/lib/store";
 import { apiModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 import { useNow } from "@/lib/use-now";
@@ -78,6 +80,7 @@ export function SessionView({
   onSessionAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
+  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   // Not drawn again for what this session does not show: the memory of the working servers, the hooks' events, other
   // conversations.
   const { m, t, agents } = useAppSelector((st) => ({
@@ -207,7 +210,7 @@ export function SessionView({
                     title={account.api ? `このセッションの API 接続（${account.api.model}）` : "このセッションのアカウント（既定でないもの）"}
                   >
                     <CircleUserRound className="size-3 shrink-0" />
-                    <span className="max-w-56 truncate">{accountName(account)}</span>
+                    <span className="max-w-56 truncate">{accountName(account, unifiedAccounts)}</span>
                   </span>
                 )}
               </p>

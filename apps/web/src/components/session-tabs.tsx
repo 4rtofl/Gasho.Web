@@ -28,7 +28,8 @@ import { useSessionLauncher } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable } from "@/lib/sortable";
-import { useAppSelector } from "@/lib/store";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useWheelScroll } from "@/lib/wheel-scroll";
 import { PluginWorktreeTabs } from "@/plugins/parts";
@@ -96,6 +97,7 @@ export function SessionTabs({
   onAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
+  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const { machine, sessions } = worktree;
   const active = useRef<HTMLDivElement>(null);
   // A mouse's wheel scrolls the tabs across, when more of them than fit (lib/wheel-scroll).
@@ -174,7 +176,7 @@ export function SessionTabs({
                         if (!open) go({ name: "session", machine: machine.id, sessionId: s.sessionId });
                       }}
                       aria-current={open ? "page" : undefined}
-                      title={account ? `${sessionLabel(s)}（${accountName(account)}）` : sessionLabel(s)}
+                      title={account ? `${sessionLabel(s)}（${accountName(account, unifiedAccounts)}）` : sessionLabel(s)}
                       className="flex h-full min-w-0 items-center gap-2 pr-1 pl-2.5"
                     >
                       <StatusDot {...sessionDot(machine, s, unread)} />
