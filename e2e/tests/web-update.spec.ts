@@ -42,7 +42,7 @@ test("gasho-hub より古い画面は案内を出し、端末の画面から gas
 
   // gasho-web restarts on the new version; the page reloads to it (nothing was being written), and says it was updated.
   await expect(card).toContainText(`gasho-web ${NEW}`, { timeout: 90_000 });
-  // After its trial (5 s).
+  // Running the new version, on its trial (5 s) or past it.
   await expect(card.getByRole("img", { name: "更新しました" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("region", { name: "全体の状態" })).toContainText(`${NEW} に更新しました`);
   expect(await (await fetch(`${hub.screenUrl}/web/config.json`)).json()).toMatchObject({ version: NEW, hub: hub.url });
@@ -55,7 +55,7 @@ test("gasho-hub より古い画面は案内を出し、端末の画面から gas
   await expect(dialog.getByText(`入っている ${OLD} に切り替えて、gasho-web を起動し直します。`)).toBeVisible();
   await dialog.getByRole("button", { name: "戻す" }).click();
   await expect(card).toContainText(`gasho-web ${OLD}`, { timeout: 90_000 });
-  // Gone back, it can be updated again: its mark says that rather than 「更新しました」 (after its trial, 5 s).
+  // Gone back, it can be updated again: its mark says that rather than 「更新しました」.
   await expect(card.getByText(`→ ${NEW}`, { exact: true })).toBeVisible({ timeout: 30_000 });
   await card.getByRole("button", { name: "その他の操作" }).click();
   await expect(page.getByRole("menuitem", { name: `${NEW} に更新`, exact: true })).toBeVisible();

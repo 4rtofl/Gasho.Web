@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MachineInfo } from "@gasho/protocol";
-import { changesUrl, compareVersions, needsReinstall, newerPublished, pendingWork, trialLabel, updateOutcome, updateTo, updateToTell } from "../src/lib/daemon-update.ts";
+import { changesUrl, compareVersions, needsReinstall, newerPublished, pendingWork, trialLength, updateOutcome, updateTo, updateToTell } from "../src/lib/daemon-update.ts";
 
 const machine = (o: Partial<MachineInfo>): MachineInfo => ({ id: "m", name: "ubuntu", connected: true, lastSeen: 0, sessions: [], ...o });
 
@@ -52,11 +52,9 @@ test("a TypeScript gasho-daemon (0.x) is not offered a Rust one (1.x): npm has n
   assert.ok(!needsReinstall(machine({ daemonVersion: "0.41.0", update: can }), undefined));
 });
 
-test("a working server's row says how long its trial takes, as gasho-daemon set it (GASHO_DAEMON_PROBATION_MS)", () => {
-  assert.match(trialLabel(60_000), /（1分ほど。/);
-  assert.match(trialLabel(20_000), /（20秒ほど。/);
-  // A length the Gasho server does not pass on (over an hour): no length rather than a wrong one.
-  assert.doesNotMatch(trialLabel(undefined), /ほど/);
+test("the update's dialog says how long its trial takes, as gasho-daemon set it (GASHO_DAEMON_PROBATION_MS)", () => {
+  assert.equal(trialLength(60_000), "1分");
+  assert.equal(trialLength(20_000), "20秒");
 });
 
 test("the inputs to send and the permission requests an update would affect are counted; questions read from the screen are not", () => {

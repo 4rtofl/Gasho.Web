@@ -14,7 +14,7 @@ import {
   codexOutdated,
 } from "./agents.ts";
 import { AHEAD_TEXT } from "./channel.ts";
-import { compareVersions, INSTALL_COMMAND, needsReinstall, newerPublished, RESTART_SLOW_MS, STEP_LABEL, trialLength } from "./daemon-update.ts";
+import { compareVersions, INSTALL_COMMAND, needsReinstall, newerPublished, RESTART_SLOW_MS, STEP_LABEL } from "./daemon-update.ts";
 import { elapsedTime, relativeTime } from "./format.ts";
 import { hubOrigin } from "./hub-url.ts";
 import { HUB_INSTALL_COMMAND, HUB_RESTART_SLOW_MS, HUB_STEP_LABEL, hubNewerPublished } from "./server-update.ts";
@@ -23,9 +23,6 @@ import { WEB_INSTALL_COMMAND, WEB_RESTART_SLOW_MS, WEB_STEP_LABEL, webBusy, webN
 /** The command that registers a working server with the code `code`, run on it. */
 export const pairCommand = (code: string): string =>
   `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh -s -- --server ${hubOrigin()} --code ${code}`;
-
-/** How long the Gasho server's new version is on trial (it does not say; HUB_STEP_LABEL.trial tells of a minute). */
-const HUB_TRIAL_MS = 60_000;
 
 /** Where a part stands with its updates, as the sentence at the top and its card's mark tell of it. */
 export interface Part {
@@ -40,13 +37,16 @@ export interface Part {
   updating?: { version: string; label: string; done: number };
   /** It does not answer: after its update's restart for too long ("restart"), or else ("down": gasho-web only). */
   lost?: "restart" | "down";
-  /** Its new version, on trial since `at` for `ms` (when told); one that stops goes back to `previous` by itself. */
-  trial?: { version: string; at: number; ms?: number; previous?: string };
+  /**
+   * Its new version runs, on trial: one that stops goes back by itself (notUpdated then says so). The screen tells of it
+   * as updated (`updated`); only 「すべて更新」, which waits for the Gasho server's trial, still says it is under way.
+   */
+  trial?: boolean;
   /** The version it could not be updated to and still does not run: its update failed, it went back by itself, or 「すべて更新」 gave up on it. */
   notUpdated?: { version?: string; how: "failed" | "rolledBack" | "run" };
   /** A newer version is published, which a command on its machine installs, not Gasho. */
   manual?: string;
-  /** The version this tab updated it to, which it runs now. */
+  /** The version it runs now that this tab updated it to, or that is on trial. */
   updated?: string;
 }
 
@@ -71,7 +71,7 @@ export function machinePart(m: MachineInfo, o: { latest: LatestVersions | undefi
   const part: Part = { id: m.id, kind: "machine", name: m.name, to: o.to };
   const progress = u?.progress;
   if (progress && progress.step === "trial" && m.connected) {
-    part.trial = { version: progress.version, at: progress.at, ms: u?.trialMs, previous: u?.previous };
+    part.trial = true;
   } else if (progress && (m.connected || progress.step === "restart")) {
     part.updating = { version: progress.version, label: STEP_LABEL[progress.step], done: doneAt(STEP_LABEL, progress.step) };
     if (!m.connected && o.now - progress.at > RESTART_SLOW_MS) part.lost = "restart";
@@ -83,7 +83,8 @@ export function machinePart(m: MachineInfo, o: { latest: LatestVersions | undefi
     else if (u?.rolledBack && stillNewer(u.rolledBack.from, m.daemonVersion)) part.notUpdated = { version: u.rolledBack.from, how: "rolledBack" };
     if ((!u || needsReinstall(m, o.latest) || !u.canUpdate) && newerPublished(m, o.latest)) part.manual = o.latest?.daemon;
   }
-  if (o.started !== undefined && o.started === m.daemonVersion && !part.updating) part.updated = o.started;
+  const updated = part.trial ? progress?.version : o.started;
+  if (updated !== undefined && updated === m.daemonVersion && !part.updating) part.updated = updated;
   return part;
 }
 
@@ -96,7 +97,7 @@ export function hubPart(
   const u = server?.update;
   const progress = u?.progress;
   if (progress && progress.step === "trial" && o.connected) {
-    part.trial = { version: progress.version, at: progress.at, ms: HUB_TRIAL_MS, previous: u?.previous };
+    part.trial = true;
   } else if (progress && (o.connected || progress.step === "restart")) {
     part.updating = { version: progress.version, label: HUB_STEP_LABEL[progress.step], done: doneAt(HUB_STEP_LABEL, progress.step) };
     if (!o.connected && o.now - progress.at > HUB_RESTART_SLOW_MS) part.lost = "restart";
@@ -107,7 +108,8 @@ export function hubPart(
     else if (u.rolledBack && stillNewer(u.rolledBack.from, server.version)) part.notUpdated = { version: u.rolledBack.from, how: "rolledBack" };
     if (!u.canUpdate && hubNewerPublished(server, o.latest)) part.manual = o.latest?.hub;
   }
-  if (o.started !== undefined && o.started === server?.version && !part.updating) part.updated = o.started;
+  const updated = part.trial ? progress?.version : o.started;
+  if (updated !== undefined && updated === server?.version && !part.updating) part.updated = updated;
   return part;
 }
 
@@ -120,7 +122,7 @@ export function webPart(
   const reachable = o.unreachableSince === undefined;
   const progress = info.progress;
   if (progress && progress.step === "trial" && reachable) {
-    part.trial = { version: progress.version, at: progress.at, ms: info.trialMs, previous: info.previous };
+    part.trial = true;
   } else if (progress && (reachable || progress.step === "restart")) {
     part.updating = { version: progress.version, label: WEB_STEP_LABEL[progress.step], done: doneAt(WEB_STEP_LABEL, progress.step) };
     if (!reachable && o.now - Math.max(progress.at, o.unreachableSince ?? 0) > WEB_RESTART_SLOW_MS) part.lost = "restart";
@@ -133,7 +135,8 @@ export function webPart(
     else if (info.rolledBack && stillNewer(info.rolledBack.from, info.version)) part.notUpdated = { version: info.rolledBack.from, how: "rolledBack" };
     if (!info.canUpdate && webNewerPublished(info)) part.manual = info.latest?.version;
   }
-  if (o.started !== undefined && o.started === info.version && !webBusy(info)) part.updated = o.started;
+  const updated = part.trial ? progress?.version : o.started;
+  if (updated !== undefined && updated === info.version && !webBusy(info)) part.updated = updated;
   return part;
 }
 
@@ -150,7 +153,6 @@ export type Mark =
 export function markOf(part: Part, waiting: boolean): Mark | undefined {
   if (part.updating || part.lost === "restart") return { kind: "busy", label: "更新しています" };
   if (waiting) return { kind: "waiting" };
-  if (part.trial) return { kind: "busy", label: "確かめています" };
   if (part.notUpdated) return part.notUpdated.how === "rolledBack" ? { kind: "warn" } : { kind: "failed" };
   if (part.to) return { kind: "to", version: part.to };
   if (part.updated) return { kind: "done" };
@@ -202,11 +204,10 @@ export function namesOf(parts: Part[]): string {
 
 /**
  * The sentence at the top, of everything at once, the first of these that holds: 「すべて更新」 runs; a part does not
- * answer after its restart; an update runs; the Gasho server cannot be reached; a new version is on trial; a part could
- * not be updated; an agent is not logged in; the Gasho server cannot write its database; the latest versions are being
- * looked up; there are updates; ones to install by a command; this tab updated some; and else whether all are the
- * latest. The explanations the rows of the screen before said on each line (the trial, going back by itself) are said
- * here once.
+ * answer after its restart; an update runs; the Gasho server cannot be reached; a part could not be updated; an agent
+ * is not logged in; the Gasho server cannot write its database; the latest versions are being looked up; there are
+ * updates; ones to install by a command; some were updated (by this tab, or on trial); and else whether all are the
+ * latest.
  */
 export function summarize(o: {
   parts: Part[];
@@ -240,20 +241,6 @@ export function summarize(o: {
     return { ...idle, mark: "busy", title: `${u.version} に更新しています`, sub: `${updating.name}：${u.label}`, bar: u.done };
   }
   if (!o.connected) return { ...idle, mark: "off", title: "Gasho サーバーにつながっていません", sub: "つながり直すと、今の状態を出します" };
-  const trials = parts.flatMap((p) => (p.trial ? [p.trial] : []));
-  if (trials.length > 0) {
-    const [first] = trials;
-    const ms = Math.max(...trials.map((t) => t.ms ?? 0));
-    const previous = new Set(trials.map((t) => t.previous)).size === 1 ? first.previous : undefined;
-    const length = ms > 0 ? `${trialLength(ms)}ほどで終わります。` : "";
-    return {
-      ...idle,
-      mark: "busy",
-      title: `${first.version} を確かめています`,
-      sub: `${length}起動できないものは、自動で${previous ? ` ${previous} ` : "前のバージョン"}に戻ります。`,
-      bar: first.ms ? Math.min(1, Math.max(0, (now - first.at) / first.ms)) : undefined,
-    };
-  }
   const count = parts.filter((p) => p.to).length;
   const notUpdated = parts.filter((p) => p.notUpdated);
   if (notUpdated.length > 0) {

@@ -404,7 +404,7 @@ test.describe("gasho-daemon をまとめて更新できる working server", () =
     });
 
     await test.step("失敗すると、そのカードに理由が出て、まとめての更新を終える", async () => {
-      // alpha's trial is over: the sentence at the top tells of a trial before what could not be updated.
+      // alpha's trial is over.
       alphaAgain.setCapabilities({ update: { canUpdate: true, previous: DAEMON } });
       beta.setCapabilities({
         update: { canUpdate: true, failed: { version: NEWER, error: `npm で ${DAEMON_PACKAGE}@${NEWER} を入れられませんでした：npm error 404 Not Found`, at: Date.now() } },
@@ -718,11 +718,10 @@ test.describe("試験中の Gasho サーバー", () => {
     const row = serverRow(page);
     const section = updates(page);
 
-    await test.step("試験中は、確かめていることが上に出て、「…」に前のバージョンに戻すが出る", async () => {
+    await test.step("試験中は、更新したと出て、「…」に前のバージョンに戻すが出る", async () => {
       await expect(row).toContainText(`gasho-hub ${NEW}`);
-      await expect(section).toContainText(`${NEW} を確かめています`);
-      await expect(section).toContainText(`起動できないものは、自動で ${OLD} に戻ります。`);
-      await expect(row.getByRole("img", { name: "確かめています" })).toBeVisible();
+      await expect(section).toContainText(`${NEW} に更新しました`);
+      await expect(row.getByRole("img", { name: "更新しました" })).toBeVisible();
       expect(await updatesIn(page, row)).toEqual([`${OLD} に戻す`]);
     });
 
