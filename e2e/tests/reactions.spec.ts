@@ -186,7 +186,8 @@ test("「新しい Reaction」で作ると作りかけの会話が開き、/mock
   await expect(input).toHaveAttribute("aria-placeholder", "いつ何をするかを書く");
   await input.fill("/mock:reaction");
   await pane(page).getByRole("button", { name: "送信" }).click();
-  await expect(pane(page).getByText("決めました。今から有効です。")).toBeVisible({ timeout: 60_000 });
+  // The mock Claude's reply. While it writes, the reply's text is a step of its turn too (transcript.tsx activityOf).
+  await expect(pane(page).getByText("決めました。今から有効です。").first()).toBeVisible({ timeout: 60_000 });
   await expect(decided(page)).toContainText("月・火・水・木・金曜の09:00", { timeout: 30_000 });
   // The mocks' sample folder, or their home folder: the mock Claude reads where it runs from its own environment.
   await expect(decided(page)).toContainText(new RegExp(`フォルダー：${hub.home}(/${SAMPLE_FOLDER})?送る文：`));
@@ -232,7 +233,7 @@ test("動いた結果が会話に投稿され、開いていない Reaction に�
   await openFromList(page, SAMPLES.morning);
   await expect(pane(page).getByText(new RegExp(`^3 件目 · ${SAMPLES.morning} が動いた · ${MONTH_DAY_TIME}$`))).toBeVisible({ timeout: 60_000 });
   await expect(pane(page).getByText("出来事：今すぐ動かした")).toBeVisible();
-  await expect(pane(page).getByText("今すぐ動かしたので、/cur を流しました。")).toBeVisible();
+  await expect(pane(page).getByText("今すぐ動かしたので、/cur を流しました。").first()).toBeVisible();
 
   // Another browser runs weekly report while this one shows 夜の片付け.
   await openFromList(page, SAMPLES.night);
@@ -253,7 +254,7 @@ test("動いた結果が会話に投稿され、開いていない Reaction に�
   // Opened, the post is there with its session's reply, and the dots go.
   await openFromList(page, SAMPLES.weekly);
   await expect(pane(page).getByText(new RegExp(`^1 件目 · ${SAMPLES.weekly} が動いた`))).toBeVisible();
-  await expect(pane(page).getByText("これはモックのエージェントの返事です。AI は呼んでいません。")).toBeVisible({ timeout: 60_000 });
+  await expect(pane(page).getByText("これはモックのエージェントの返事です。AI は呼んでいません。").first()).toBeVisible({ timeout: 60_000 });
   await expect(reactionRow(page, SAMPLES.weekly).getByRole("img", { name: "新しい投稿" })).toHaveCount(0);
   const again = await sidebarReactions(page);
   await expect(avatarStack(again).getByRole("img", { name: "新しい投稿" })).toHaveCount(0);
