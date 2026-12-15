@@ -82,3 +82,13 @@ export function claudeModelOptions(
   }
   return options;
 }
+
+/**
+ * Whether the model the next message runs on can be fast (Claude Code's fast mode is for Fable 5.2, Opus 5.5 and Opus
+ * 5; on another, /fast on switches the model to Opus): not on Sonnet or Haiku, picked (the default by the model it
+ * stands for) or, while none is, used now. One not known can.
+ */
+export function canBeFast(machine: MachineInfo, picked: SessionModel | undefined, label: string | undefined): boolean {
+  const name = picked ? (machine.models?.find((m) => m.id === picked)?.name ?? picked) : label;
+  return !/\b(sonnet|haiku)\b/i.test(name ?? "");
+}

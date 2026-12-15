@@ -62,7 +62,8 @@ import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
-import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState } from "@/lib/store";
+import { PROMPT_TOOLS } from "@/lib/beta";
+import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState, useBetaFeature } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -724,6 +725,8 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   const waiting = machine.connected && s.status === "waiting";
   const branch = branchLabel(s);
   const effort = EFFORTS.find((e) => e.id === s.effort)?.name;
+  // Fast mode is switched with the button of tools (the Beta feature prompt-tools).
+  const fast = useBetaFeature(PROMPT_TOOLS) && s.fast;
   const cost = formatCost(s.costUSD);
   return (
     <button
@@ -751,6 +754,7 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
         {s.model && <Chip>{s.model.replace(/\s*\(default\)\s*$/i, "")}</Chip>}
         {effort && <Chip>{effort}</Chip>}
         {s.ultracode && <Chip className="bg-violet-500/15 text-violet-200">Ultracode</Chip>}
+        {fast && <Chip className="bg-cyan-500/15 text-cyan-200">Fast</Chip>}
         {s.pendingInputs ? <Chip className="bg-amber-500/10 text-amber-300">送信待ち {s.pendingInputs}</Chip> : null}
         {s.tokens && sumUsage(s.tokens) > 0 && (
           <span
@@ -857,7 +861,7 @@ function Operations({ operations, machines, now }: { operations: MachineHookEven
 }
 
 /** One record in words: the instruction's text, or what was done. The device that asked is left out. */
-function operationText(e: MachineHookEvent): string {
+export function operationText(e: MachineHookEvent): string {
   const summary = (e.summary ?? "").replace(/\s*\(by [^)]*\)\s*$/, "");
   // The plugins (docs/plugins.md): "Name [on]", "Name：where", "Name：label = value", "Name：what was done".
   if (e.event === "Gasho:plugin.enable") {
@@ -926,7 +930,7 @@ function operationText(e: MachineHookEvent): string {
     }
     return rest ? `${what}：${rest}` : what;
   }
-  const text = summary.replace(/\s*\[(model|effort|ultracode|file|via): [^\]]*\]/g, "").trim();
+  const text = summary.replace(/\s*\[(model|effort|ultracode|fast|file|via): [^\]]*\]/g, "").trim();
   const files = (summary.match(/\[file: /g) ?? []).length;
   return text || (files > 0 ? `ファイルを ${files} 件送った` : "指示を送った");
 }

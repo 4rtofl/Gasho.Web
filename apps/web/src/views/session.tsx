@@ -5,7 +5,7 @@ import { AgentMark } from "@/components/agent-mark";
 import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
-import { BackgroundToggle, EffortPicker, effortChoices, MODELS } from "@/components/session-controls";
+import { BackgroundToggle, EffortPicker, effortChoices, MODELS, ToolsPicker } from "@/components/session-controls";
 import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
@@ -43,7 +43,7 @@ import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
-import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { PROMPT_TOOLS, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import {
   loadTranscript,
   sendCommand,
@@ -54,7 +54,7 @@ import {
   useAppSelector,
   useBetaFeature,
 } from "@/lib/store";
-import { apiModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
+import { apiModelOptions, canBeFast, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, PluginReplyCardEnd, useAnswerSelectionParts, useComposerFooterParts, useReplyCardEndParts } from "@/plugins/parts";
@@ -499,7 +499,17 @@ function Composer({
     input.current?.focus();
   };
   const [picks, setPicks] = usePicks(key);
-  const { model: pickedModel, effort: pickedEffort, ultracode: pickedUltracode, agentModel: pickedAgentModel, agentEffort: pickedAgentEffort } = picks;
+  const {
+    model: pickedModel,
+    effort: pickedEffort,
+    ultracode: pickedUltracode,
+    fast: pickedFast,
+    agentModel: pickedAgentModel,
+    agentEffort: pickedAgentEffort,
+  } = picks;
+  // The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). Without it,
+  // ultracode is in the effort menu and fast mode is not offered.
+  const promptTools = useBetaFeature(PROMPT_TOOLS);
   const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = otherAccount(machine, s)?.api;
@@ -507,7 +517,11 @@ function Composer({
   const reportedModel = currentModel(machine, s.model);
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
   const ultracode = Boolean(s.ultracode);
+  const fast = Boolean(s.fast);
   const features = inputFeatures(machine).filter((f) => canDo(machine, s, f));
+  // Fast mode, where the working server switches it, and not on Sonnet or Haiku (picked, or used now): on those, /fast
+  // would switch the model to Opus.
+  const offersFast = promptTools && features.includes("fast") && canBeFast(machine, picked, s.model);
   // A session of Codex or Antigravity switches among its agent's own models and their effort levels, in place of Claude
   // Code's.
   const own = ownModels(machine, s);
@@ -534,6 +548,9 @@ function Composer({
       setPicks((p) => (p.ultracode === ultracode ? { ...p, ultracode: undefined } : p));
     }
   }, [pickedUltracode, ultracode, setPicks]);
+  useEffect(() => {
+    if (pickedFast !== undefined && pickedFast === fast) setPicks((p) => (p.fast === fast ? { ...p, fast: undefined } : p));
+  }, [pickedFast, fast, setPicks]);
   useEffect(() => {
     if (pickedAgentModel !== undefined && pickedAgentModel === s.model) {
       setPicks((p) => (p.agentModel === s.model ? { ...p, agentModel: undefined } : p));
@@ -597,6 +614,11 @@ function Composer({
     else if (r.warning) setWarning(r.warning);
   };
 
+  const ultracodeChoice = {
+    value: pickedUltracode ?? ultracode,
+    current: ultracode,
+    onChange: (on: boolean) => setPicks((p) => ({ ...p, ultracode: on })),
+  };
   const carded = paging && asking && writingFor !== asking.id;
   const waitingRows = paging ? <WaitingInputs machine={machine} session={s} pending={pending} nextNumber={paging.nextNumber} onError={setError} /> : null;
   const top = paging && (
@@ -652,6 +674,8 @@ function Composer({
           const switchTo = picked && picked !== current ? picked : undefined;
           const effort = pickedEffort && pickedEffort !== s.effort ? pickedEffort : undefined;
           const ultra = pickedUltracode !== undefined && pickedUltracode !== ultracode ? pickedUltracode : undefined;
+          // Not while the switch is not offered (Sonnet or Haiku picked after it).
+          const fastTo = offersFast && pickedFast !== undefined && pickedFast !== fast ? pickedFast : undefined;
           // Shown at the end of the conversation at once (on the pages, as the newest page when it begins a turn):
           // Claude Code records the message only once it is typed into the session, after switching the model (/model)
           // and the like.
@@ -670,6 +694,7 @@ function Composer({
                 ...(switchTo ? { model: switchTo } : {}),
                 ...(effort ? { effort } : {}),
                 ...(ultra !== undefined ? { ultracode: ultra } : {}),
+                ...(fastTo !== undefined ? { fast: fastTo } : {}),
                 ...(next ? ownModelSwitch(next, s) : {}),
                 ...(encoded.length > 0 ? { files: encoded } : {}),
               },
@@ -701,7 +726,8 @@ function Composer({
           for (const field of r.unapplied ?? []) {
             if (field === "model") setPicks((p) => (p.model === switchTo ? { ...p, model: undefined } : p));
             else if (field === "effort") setPicks((p) => (p.effort === effort ? { ...p, effort: undefined } : p));
-            else setPicks((p) => (p.ultracode === ultra ? { ...p, ultracode: undefined } : p));
+            else if (field === "ultracode") setPicks((p) => (p.ultracode === ultra ? { ...p, ultracode: undefined } : p));
+            else if (field === "fast") setPicks((p) => (p.fast === fastTo ? { ...p, fast: undefined } : p));
           }
         }}
         // While Claude is working, the send button turns into a stop button while the box is empty (Esc also stops).
@@ -732,9 +758,16 @@ function Composer({
                 value={pickedEffort ?? s.effort}
                 current={s.effort}
                 onChange={(level) => setPicks((p) => ({ ...p, effort: level as EffortLevel }))}
-                ultracode={
-                  features.includes("ultracode")
-                    ? { value: pickedUltracode ?? ultracode, current: ultracode, onChange: (on) => setPicks((p) => ({ ...p, ultracode: on })) }
+                ultracode={!promptTools && features.includes("ultracode") ? ultracodeChoice : undefined}
+                disabled={offline}
+              />
+            )}
+            {promptTools && (
+              <ToolsPicker
+                ultracode={features.includes("ultracode") ? ultracodeChoice : undefined}
+                fast={
+                  offersFast
+                    ? { value: pickedFast ?? fast, current: fast, onChange: (on) => setPicks((p) => ({ ...p, fast: on })) }
                     : undefined
                 }
                 disabled={offline}
