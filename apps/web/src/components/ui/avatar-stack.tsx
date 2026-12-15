@@ -169,8 +169,14 @@ export function AvatarStack({
             style={{
               zIndex: isHovered ? 50 : visibleAvatars.length - index,
             }}
-            onMouseEnter={show}
-            onMouseLeave={() => setHovered(null)}
+            // Gasho: under a mouse only. A tap brings the mouse's events too, and on an iPhone what a mouseover shows
+            // takes the tap as a hover: the avatar would not be pressed until a second tap.
+            onPointerEnter={(e) => {
+              if (e.pointerType === "mouse") show(e);
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse") setHovered(null);
+            }}
           >
             {/* Avatar Circle */}
             <motion.button

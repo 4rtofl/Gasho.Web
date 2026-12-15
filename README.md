@@ -193,6 +193,7 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 - `e2e/tests/terminal.spec.ts`（プラグインが SDK の `Terminal` で開くセッションのフォルダーのターミナル。2 つのブラウザーで同じ画面を見て打つ、読み込み直す、大量の出力、「終了」）は、端末を中継する Go 版の gasho-hub（1.6.0 から。4rtofl/Gasho.Hub#72）のときだけ流れる。gasho-daemon は偽物（`FakeDaemon`）で、テストの中の小さなシェルが打った文字を返す
 - `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
 - gasho-web の更新のテスト（`HubOptions.webService`、`e2e/tests/web-update.spec.ts`）は、gasho-hub の更新のテストと同じ形で、gasho-web を入れて常駐させる（`e2e/harness/web-service.ts`）。`go/` を 0.90.0・0.90.1 の版でビルドし、この checkout の画面と合わせてリリース（tarball と `manifest.json`）を作り、偽の `gasho.4rtofl.org/web/`（`GASHO_WEB_RELEASES`）で配る。古い版の `gasho-web install` でテストの `HOME` に入れ、`web.env` に gasho-hub の URL・ポート・短い試用を書き、偽の systemctl と `service.ts` で起動する。版ずれの案内（`/api/health` の `protocol` を変えて返す）から「端末」の画面へ移り、更新・試用・前の版に戻すまでを見る。Linux でだけ流れる
+- `e2e/tests/reactions.spec.ts`（Reactions。4rtofl/Gasho.Epic#823）は、Go 版の gasho-hub と Rust 版の gasho-daemon のときだけ流れる。gasho-daemon をエージェントのモック（`GASHO_MOCK_AGENTS`。4rtofl/Gasho.Daemon の `docs/mock-agents.md`）つきで起動し、見本の Reaction とその記録、`/mock:reaction` を使う。ソースからビルドした gasho-web と gasho-daemon は、gasho-hub が Beta 機能 `reactions` に求める版を名乗らないので、画面に知らせる Beta 機能を試験の中で差し替えて On・Off にする（`e2e/tests/reactions-helpers.ts`）。Reactions を中継しない gasho-hub（4rtofl/Gasho.Hub#248 より前）では、画面に `canReactions` が届かないので飛ばす
 
 ```bash
 git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src/go && go build -o ../gasho-hub ./cmd/gasho-hub)
@@ -213,7 +214,7 @@ Go 版の gasho-hub との違い：
   - install.sh と同じく、gasho-web（リリースの最新の版）を `gasho-web install` でテストの `HOME` に入れて常駐させてから、古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。gasho-hub のポートはテストごとの空いたポートで、gasho-web の `web.env` の `GASHO_HUB_URL` でそれを教える
   - `systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl は gasho-hub と gasho-web のユニットの状態を、テストに 1 つのフォルダー（`E2E_FAKE_SYSTEMD`。gasho-hub は gasho-web のコマンドを `GASHO_*` を外して流すので、その名前にしない）に分けて持つ。偽の systemctl が受けた start・restart・stop に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す（ユニットの PATH でも偽の systemctl を先頭に置く）
   - 画面から更新し（`hub.update`）、試用（gasho-web が答え、教える URL がこの gasho-hub に届くのを gasho-hub が確かめる）・確定までを見る。ページは読み込み直さずにつなぎ直す（画面は gasho-web のまま）。試用中の版は `gasho-hub service use` で作り、止まると前の版に自動で戻ることを見る
-  - 試す gasho-hub は、4rtofl/Gasho.Hub#121 をマージしたコミット（`9f2ff4d`。Beta 機能を配り、チャネルを持つ版で、まだタグが無い）。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのコミットをビルドする（手で流すときは `hub-ref` で変えられる）
+  - 試す gasho-hub は、4rtofl/Gasho.Hub の main のコミット `0b26329`（Reactions を中継する 4rtofl/Gasho.Hub#248 の入った版。更新の形は 4rtofl/Gasho.Hub#121 から同じ）。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのコミットをビルドする（手で流すときは `hub-ref` で変えられる）
   - macOS では launchd の偽物を用意していないので、Go 版のときはこのテストを飛ばす
 - ほかの違いは、TypeScript 版と突き合わせていた頃の 4rtofl/Gasho.Hub の [`tests/parity/differences.md`](https://github.com/4rtofl/Gasho.Hub/blob/4ee3638c21766d855c7459ce960d8a0379e28891/tests/parity/differences.md) にある（parity の試験とともに、今の Gasho.Hub からは消えた）
 
