@@ -2,24 +2,16 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Claude's replies in cards, a turn to a card (4rtofl/Gasho.Epic#361), in the conversation and on the pages
-// (4rtofl/Gasho.Epic#312): the card holds Claude's texts and sums up its tool calls, names the
-// model and the state, copies the turn's Markdown, and regenerates the latest turn by sending its message again.
-import { act, render, screen, within } from "@testing-library/react";
+// The agents' replies in cards, a turn to a card (4rtofl/Gasho.Epic#361), on the pages (4rtofl/Gasho.Epic#312): the
+// card holds the agent's answer, names the agent, the model and the state, copies the turn's Markdown, and regenerates
+// the latest turn by sending its message again.
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { type ReplyCards, Transcript } from "@/components/transcript";
-import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
-
-// Counted, to tell which cards were drawn again.
-vi.mock("@/components/ui/ai-response", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/components/ui/ai-response")>();
-  return { ...actual, AIResponse: vi.fn(actual.AIResponse) };
-});
-const { AIResponse } = await import("@/components/ui/ai-response");
+import { openPages } from "./pages";
 
 beforeEach(() => {
   const media = window.matchMedia.bind(window);
@@ -42,12 +34,11 @@ const entry = (role: TranscriptEntry["role"], blocks: TranscriptBlock[], extra: 
 const said = (role: TranscriptEntry["role"], text: string, extra: Partial<TranscriptEntry> = {}) => entry(role, [{ type: "text", text }], extra);
 const call = (id: string, command: string): TranscriptBlock => ({ type: "tool_use", id, name: "Bash", input: JSON.stringify({ command }) });
 const result = (toolUseId: string, content: string, isError = false) => entry("user", [{ type: "tool_result", toolUseId, content, isError }]);
-const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, start: 0, total: entries.length, loading: false });
 
-const cardsOf = (onRegenerate?: ReplyCards["onRegenerate"]): ReplyCards => ({ model: "Opus 5.5", speaker: "Claude", onRegenerate });
 const cards = () => screen.getAllByRole("article", { name: "AI の返答" });
 
-test("a turn's texts are in one card, with the model and its state; its tool calls are not", () => {
+test("a turn's texts are in one card, with the model and its state; its tool calls are not", async () => {
+  const user = userEvent.setup();
   const entries = [
     said("user", "テストを流して"),
     said("assistant", "流します。"),
@@ -61,11 +52,13 @@ test("a turn's texts are in one card, with the model and its state; its tool cal
     said("assistant", "直しています"),
     said("user", "[Request interrupted by user]", { interrupted: true }),
   ];
-  const cardsValue = cardsOf();
-  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} />);
+  await openPages(entries, { sessionId: "c1" });
+  // The interrupted turn says so.
+  expect(within(cards()[0]!).getByRole("status").textContent).toBe("中断");
 
-  const [first, second] = cards();
-  expect(cards()).toHaveLength(2);
+  await user.click(screen.getByRole("button", { name: "前のやりとり" }));
+  const [first] = cards();
+  expect(cards()).toHaveLength(1);
   expect(within(first!).getByText("Claude")).toBeTruthy();
   expect(within(first!).getByText("Opus 5.5")).toBeTruthy();
   expect(within(first!).getByRole("status").textContent).toBe("完了");
@@ -76,19 +69,12 @@ test("a turn's texts are in one card, with the model and its state; its tool cal
   // answer (4rtofl/Gasho.Epic#548).
   expect(within(first!).queryByText("npm test")).toBeNull();
   expect(within(first!).queryByText("流します。")).toBeNull();
-  // The person's messages stay outside the cards.
+  // The person's message is over the card, not in it.
   expect(within(first!).queryByText("テストを流して")).toBeNull();
 
-  // The interrupted turn says so.
-  expect(within(second!).getByRole("status").textContent).toBe("中断");
-
-  // While the session works, the latest turn is its activity, in place of a card.
-  const more = [...entries, said("user", "続けて")];
-  rerender(<Transcript state={loaded(more)} onLoadOlder={() => {}} cards={cardsValue} working />);
-  expect(cards()).toHaveLength(2);
-  expect(screen.getByRole("region", { name: "作業中" })).toBeTruthy();
-  rerender(<Transcript state={loaded([...more, said("assistant", "API Error: 529 Overloaded")])} onLoadOlder={() => {}} cards={cardsValue} />);
-  expect(within(cards()[2]!).getByRole("status").textContent).toBe("エラー");
+  // An error of the API is the card's state.
+  await openPages([...entries, said("user", "続けて"), said("assistant", "API Error: 529 Overloaded")], { sessionId: "c2" });
+  expect(within(cards()[0]!).getByRole("status").textContent).toBe("エラー");
 });
 
 test("copy puts the turn's Markdown on the clipboard; only the latest turn, while not generated, regenerates, and no rating shows", async () => {
@@ -96,8 +82,6 @@ test("copy puts the turn's Markdown on the clipboard; only the latest turn, whil
   const writeText = vi.fn(async (_: string) => {});
   Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-  const onRegenerate = vi.fn(async (_: string) => undefined);
-  const cardsValue = cardsOf(onRegenerate);
   const entries = [
     said("user", "README を読んで"),
     said("assistant", "## 読みました\n\n- 1 つめ"),
@@ -107,50 +91,28 @@ test("copy puts the turn's Markdown on the clipboard; only the latest turn, whil
     said("user", "**要約**して"),
     said("assistant", "要約です。"),
   ];
-  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} />);
-  const [first, last] = cards();
+  const hub = await openPages(entries, { sessionId: "c3" });
+  expect(screen.queryByRole("button", { name: /良い返答|良くない返答/ })).toBeNull();
+  await user.click(within(cards()[0]!).getByRole("button", { name: "返答を作り直す" }));
+  expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "c3", text: "**要約**して" });
 
+  await user.click(screen.getByRole("button", { name: "1 件目: README を読んで" }));
+  const [first] = cards();
   await user.click(within(first!).getByRole("button", { name: "返答をコピー" }));
   expect(writeText).toHaveBeenCalledWith("## 読みました\n\n- 1 つめ\n\n以上です。");
-
   expect(within(first!).queryByRole("button", { name: "返答を作り直す" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /良い返答|良くない返答/ })).toBeNull();
-  await user.click(within(last!).getByRole("button", { name: "返答を作り直す" }));
-  expect(onRegenerate).toHaveBeenCalledWith("**要約**して");
-
-  // Not while Claude works on it.
-  rerender(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} working />);
-  expect(screen.queryByRole("button", { name: "返答を作り直す" })).toBeNull();
 });
 
-test("a message received is drawn into the latest card only: the earlier cards are not drawn again", () => {
-  const cardsValue = cardsOf();
-  const entries: TranscriptEntry[] = [];
-  for (let i = 0; i < 200; i++) entries.push(said("user", `指示 ${i}`), said("assistant", `返答 ${i}`), entry("assistant", [call(`t${i}`, "ls")]), result(`t${i}`, "ok"));
-  // With the plugins' place at the bottom of the latest card, and the activity of every card (4rtofl/Gasho.Epic#471).
-  const end = <p>候補</p>;
-  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} />);
-  expect(cards()).toHaveLength(200);
-  vi.mocked(AIResponse).mockClear();
-  act(() => {
-    rerender(<Transcript state={loaded([...entries, said("assistant", "続き")])} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} />);
-  });
-  expect(vi.mocked(AIResponse).mock.calls.length).toBe(1);
-  expect(within(cards()[199]!).getByText("続き")).toBeTruthy();
-});
-
-test("the session screen of an agent without pages shows the cards, and regenerating sends the message to the same session", async () => {
+test("the pages of Codex's session show its answer in a card with its model, and regenerating sends the message to the same session", async () => {
   const user = userEvent.setup();
-  location.hash = "#/s/m1/s1";
-  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", agent: "codex", model: "Sonnet 5.5 (default)" })])] });
-  render(<App />);
   const entries = [said("user", "テストを足して"), said("assistant", "足しました。")];
-  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length });
-  const card = await screen.findByRole("article", { name: "AI の返答" });
-  expect(within(card).getByText("足しました。")).toBeTruthy();
-  expect(within(card).getByText("Sonnet 5.5")).toBeTruthy();
-  await user.click(within(card).getByRole("button", { name: "返答を作り直す" }));
-  expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "s1", text: "テストを足して" });
+  const hub = await openPages(entries, { sessionId: "c4", session: { agent: "codex", model: "Sonnet 5.5 (default)" } });
+  const [card] = cards();
+  expect(within(card!).getByText("足しました。")).toBeTruthy();
+  expect(within(card!).getAllByText("Codex").length).toBeGreaterThan(0);
+  expect(within(card!).getByText("Sonnet 5.5")).toBeTruthy();
+  await user.click(within(card!).getByRole("button", { name: "返答を作り直す" }));
+  expect(hub.commands().find((c) => c.type === "session.input")).toMatchObject({ sessionId: "c4", text: "テストを足して" });
 });
 
 test("on the pages, the answer is in a card that says the page's state; the latest page regenerates", async () => {
@@ -226,17 +188,4 @@ test("the files Claude sent in a turn are in its card on the pages, before and a
   const answer = within(card).getByText("送りました。");
   expect(sent[0]!.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(answer.compareDocumentPosition(sent[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-});
-
-test("the files Claude sent in a turn are in its card in the conversation", async () => {
-  const entries = [
-    said("user", "スクリーンショットを送って"),
-    entry("assistant", [sendFile("f1", "/tmp/shot.png")]),
-    result("f1", "sent"),
-    said("assistant", "送りました。"),
-  ];
-  render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsOf()} source={{ machine: "m1", sessionId: "s1", online: true }} />);
-  const [card] = cards();
-  const img = within(card!).getByRole("img");
-  expect(img.getAttribute("src")).toContain(`path=${encodeURIComponent("/tmp/shot.png")}`);
 });

@@ -11,7 +11,6 @@ import { useEffect, useState } from "react";
 import type { CommandResult, WorktreeHeading } from "@gasho/protocol";
 import { SettingsSection } from "@/components/settings-section";
 import { MAX_HEADING_TITLE } from "@/lib/grouping-manual";
-import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { addHeading, moveHeading, removeHeading, renameHeading, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +71,6 @@ function HeadingRow({ heading, index, count, onRename, onMove, onRemove }: RowPr
 
 export function HeadingSettingsSection() {
   const headings = useAppSelector((s) => s.server?.headings);
-  const [open, setOpen] = useSettingsSectionOpen("worktree-headings");
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string>();
   if (!headings) return null;
@@ -94,8 +92,6 @@ export function HeadingSettingsSection() {
       title="worktree の見出し"
       scope="server"
       description="サイドバーの worktree の分け方「手で決めた状態」の見出しです。どのブラウザーでも同じです。"
-      open={open}
-      onOpenChange={setOpen}
       actions={<span className="text-sm">{headings.length === 0 ? "なし" : `${headings.length} 個`}</span>}
     >
       <p className="text-xs leading-relaxed text-muted-foreground">

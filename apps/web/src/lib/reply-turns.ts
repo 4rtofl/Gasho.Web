@@ -2,98 +2,18 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Claude's replies as cards, a turn to a card (4rtofl/Gasho.Epic#361): what the
-// conversation shows from one message the person sent to the next goes in one card, its tool calls summed up at the
-// end of it. Here: how the rows of the conversation are put into turns, and what a card says of its turn.
+// The agents' replies as cards, a turn to a card (4rtofl/Gasho.Epic#361): a page of the conversation (SessionPages)
+// shows one instruction of the person's and the agent's answer to it in a card, with what it did on the way as steps.
+// Here: what a card says of its turn.
 import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
-import type { ToolUse, TranscriptItem } from "./transcript-items.ts";
+import type { ToolUse } from "./transcript-items.ts";
 import type { LoadedEntry } from "./transcript-page.ts";
 
 /** What a card's header says of its turn. */
 export type ReplyStatus = "generating" | "complete" | "cancelled" | "error";
 
-/**
- * The rows of the conversation, with those of a turn in one card. `prompt`: the message the turn answers; absent for
- * a turn whose message is on a page not loaded yet.
- */
-export type ReplySegment = { kind: "row"; item: TranscriptItem } | { kind: "turn"; key: string; prompt?: LoadedEntry; items: TranscriptItem[] };
-
-/**
- * A message the person sent, which starts a turn: not the results of tool calls, nor what Claude told a subagent, nor
- * a message taken in while Claude worked (queued: more of the same turn), nor the mark of an interruption.
- */
-export function startsTurn(item: TranscriptItem): LoadedEntry | undefined {
-  if (item.kind !== "entry") return undefined;
-  const e = item.entry;
-  if (e.unreadable || e.interrupted || e.queued || e.isSidechain || e.role !== "user") return undefined;
-  return e.blocks.every((b) => b.type === "tool_result") ? undefined : e;
-}
-
-/**
- * The rows put into turns. A message the person sent stays a row of its own, and the rows after it, up to the next
- * one, are its turn; a shell command and a compaction stay rows of their own, between turns. A message with nothing
- * after it yet has a turn with no rows, which shows only while Claude works on it.
- */
-export function replySegments(items: readonly TranscriptItem[]): ReplySegment[] {
-  const out: ReplySegment[] = [];
-  let turn: Extract<ReplySegment, { kind: "turn" }> | undefined;
-  for (const item of items) {
-    const prompt = startsTurn(item);
-    if (prompt) {
-      out.push({ kind: "row", item });
-      turn = { kind: "turn", key: `turn:${item.key}`, prompt, items: [] };
-      out.push(turn);
-    } else if (item.kind === "shell" || item.kind === "compaction") {
-      turn = undefined;
-      out.push({ kind: "row", item });
-    } else {
-      if (!turn) {
-        turn = { kind: "turn", key: `turn:${item.key}`, items: [] };
-        out.push(turn);
-      }
-      turn.items.push(item);
-    }
-  }
-  return out;
-}
-
 /** A tool call shown in the card's summary: not files Claude sent, nor a subagent's (those show with the subagent's). */
 const ownCall = (b: TranscriptBlock, e: { isSidechain?: boolean }): b is ToolUse => b.type === "tool_use" && !b.sent && !e.isSidechain;
-
-/** The rows a card shows in its body: all but Claude's own tool calls, which its summary holds. */
-export function replyBody(items: readonly TranscriptItem[]): TranscriptItem[] {
-  return items.filter((item) => {
-    if (item.kind === "tools") return item.isSidechain;
-    if (item.kind !== "entry" || item.entry.unreadable) return true;
-    const e = item.entry;
-    return !(e.blocks.length > 0 && e.blocks.every((b) => ownCall(b, e)));
-  });
-}
-
-/**
- * The rows that show under the activity while the agent works (4rtofl/Gasho.Epic#548): those of
- * replyBody, but for its own entries of texts and calls only, which are all steps then (replySteps with `trailing`).
- */
-export function workingBody(items: readonly TranscriptItem[]): TranscriptItem[] {
-  return replyBody(items).filter((item) => {
-    if (item.kind !== "entry" || item.entry.unreadable || !ownEntry(item.entry)) return true;
-    const e = item.entry;
-    return !e.blocks.every((b) => b.type === "text" || ownCall(b, e));
-  });
-}
-
-/** Claude's own tool calls in the turn, oldest first. */
-export function replyCalls(items: readonly TranscriptItem[]): ToolUse[] {
-  const calls: ToolUse[] = [];
-  for (const item of items) {
-    if (item.kind === "tools") {
-      if (!item.isSidechain) calls.push(...item.calls);
-    } else if (item.kind === "entry") {
-      for (const b of item.entry.blocks) if (ownCall(b, item.entry)) calls.push(b);
-    }
-  }
-  return calls;
-}
 
 /**
  * A step of what Claude did in a turn, for the card's activity (4rtofl/Gasho.Epic#471): what it said on the way, or one
@@ -112,22 +32,15 @@ interface Unit {
 
 const ownEntry = (e: LoadedEntry): boolean => e.role === "assistant" && !e.isSidechain && !e.unreadable;
 
-const unitOfItem = (item: TranscriptItem): Unit =>
-  item.kind === "entry"
-    ? { key: item.key, blocks: item.entry.blocks, isSidechain: item.entry.isSidechain === true, own: ownEntry(item.entry) }
-    : item.kind === "tools"
-      ? { key: item.key, blocks: item.calls, isSidechain: item.isSidechain, own: false }
-      : { key: item.key, blocks: [], isSidechain: false, own: false };
-
 const unitOfEntry = (e: LoadedEntry, i: number): Unit => ({ key: e.uuid || `i${i}`, blocks: e.blocks, isSidechain: e.isSidechain === true, own: ownEntry(e) });
 
-/** Where the last own tool call is (but for those `skipped`): the unit's index and the block's index in it. */
-function lastCallOf(units: readonly Unit[], skipped?: (call: ToolUse) => boolean): { unit: number; block: number } | undefined {
+/** Where the last own tool call is: the unit's index and the block's index in it. */
+function lastCallOf(units: readonly Unit[]): { unit: number; block: number } | undefined {
   for (let i = units.length - 1; i >= 0; i--) {
     const u = units[i]!;
     for (let j = u.blocks.length - 1; j >= 0; j--) {
       const b = u.blocks[j]!;
-      if (ownCall(b, u) && !skipped?.(b)) return { unit: i, block: j };
+      if (ownCall(b, u)) return { unit: i, block: j };
     }
   }
   return undefined;
@@ -146,14 +59,6 @@ function stepsOf(units: readonly Unit[], trailing: boolean): ReplyStep[] {
     });
   });
   return steps;
-}
-
-/**
- * The steps of a turn's rows, oldest first: Claude's own tool calls, and its texts before the last of them (what it
- * said on the way). Its texts after the last call are its answer, which the card's body shows (activityBody).
- */
-export function replySteps(items: readonly TranscriptItem[], trailing = false): ReplyStep[] {
-  return stepsOf(items.map(unitOfItem), trailing);
 }
 
 /** `gasho-daemon session wait …` in a command, wherever it starts (after `cd … &&`, a path, a pipe). */
@@ -232,42 +137,17 @@ export function lastSaid(steps: readonly ReplyStep[]): string | undefined {
 }
 
 /**
- * The steps of a page's entries, as replySteps. `trailing`: the texts after the last call are steps too (a page while
- * Claude works, whose answer is not shown yet).
+ * The steps of a page's entries, oldest first: the agent's own tool calls, and its texts before the last of them (what
+ * it said on the way); its texts after the last call are its answer. `trailing`: those are steps too (a page while the
+ * agent works, whose answer is not shown yet).
  */
 export function pageSteps(entries: readonly LoadedEntry[], trailing = false): ReplyStep[] {
   return stepsOf(entries.map(unitOfEntry), trailing);
 }
 
-/**
- * The rows a card shows in its body under the activity (4rtofl/Gasho.Epic#471): those of replyBody, but for Claude's
- * own entries whose texts all come before its last tool call (the activity shows them as steps). What else an entry
- * holds (an image, files sent) keeps it in the body. `waited`: the turn ended waiting to go on, and what it wrote before
- * its calls of `gasho-daemon session wait` (the last calls of a turn, as the agents are told) is its answer.
- */
-export function activityBody(items: readonly TranscriptItem[], waited = false): TranscriptItem[] {
-  const units = items.map(unitOfItem);
-  const last = lastCallOf(units, waited ? isWaitCall : undefined);
-  const body = replyBody(items);
-  if (!last) return body;
-  const at = new Map(items.map((item, i) => [item, i]));
-  return body.filter((item) => {
-    const i = at.get(item)!;
-    const u = units[i]!;
-    if (!u.own || i > last.unit) return true;
-    const stepsOnly = u.blocks.every((b, j) => (b.type === "text" ? i < last.unit || j < last.block : ownCall(b, u)));
-    return !stepsOnly;
-  });
-}
-
 /** Claude's own tool calls among entries (a page's). */
 export function callsOf(entries: readonly TranscriptEntry[]): ToolUse[] {
   return entries.flatMap((e) => e.blocks.filter((b): b is ToolUse => ownCall(b, e)));
-}
-
-/** The entries of a turn's rows. */
-export function entriesOf(items: readonly TranscriptItem[]): LoadedEntry[] {
-  return items.flatMap((item) => (item.kind === "entry" ? [item.entry] : []));
 }
 
 /** Claude's own texts, in order (not its subagents'). */
