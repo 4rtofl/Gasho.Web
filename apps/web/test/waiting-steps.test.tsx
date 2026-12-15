@@ -80,6 +80,20 @@ test("while the agent waits with steps not done, the card shows with the steps a
   expect(steps.className).not.toMatch(/\bborder\b|\bbg-/);
 });
 
+test("the steps at the right stick under the pill at the top, no taller than the room over the chat box, and scroll in their list; the line does not stick", () => {
+  render(view(turn));
+  const steps = aside()!;
+  expect(steps.className).toMatch(/(^|\s)sticky(\s|$)/);
+  expect(steps.className).toContain("top-[calc(20px*var(--chat-scale,1)_-_10px)]");
+  expect(steps.className).toMatch(/max-h-\[calc\(var\(--transcript-height,100dvh\)_-_var\(--transcript-footer-height,0px\)/);
+  // The heading stays; the list scrolls.
+  const scroll = steps.querySelector<HTMLElement>("[data-waiting-steps-scroll]")!;
+  expect(within(scroll).getByRole("list", { name: "作業工程" })).toBeTruthy();
+  expect(scroll.contains(within(steps).getByRole("heading", { name: "作業工程" }))).toBe(false);
+  expect(scroll.className).toContain("overflow-y-auto");
+  expect(line()!.className).not.toMatch(/\bsticky\b/);
+});
+
 test("where the box is narrow, a line over the card says the step now and opens the list on a press", async () => {
   render(view(turn));
   const row = line()!;

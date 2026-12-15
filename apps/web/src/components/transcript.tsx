@@ -1606,6 +1606,8 @@ export function Transcript({
     const observer = new ResizeObserver(() => {
       boxSize.current = { width: el.clientWidth, height: el.clientHeight };
       el.style.setProperty("--transcript-height", `${el.clientHeight}px`);
+      // How tall the chat box at the bottom is: the steps that stick at the top end over it (components/waiting-steps.tsx).
+      el.style.setProperty("--transcript-footer-height", `${footerBox.current?.offsetHeight ?? 0}px`);
       if (atBottom.current && !jumpGoesOn()) el.scrollTop = el.scrollHeight;
       findReading();
     });
