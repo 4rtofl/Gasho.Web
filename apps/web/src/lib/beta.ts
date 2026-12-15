@@ -6,10 +6,12 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
 
 /**
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
- * screen is listed here, and its code asks useBetaFeature whether it is enabled. None now: the 23 features of the list
- * were made regular features (4rtofl/Gasho.Epic#750).
+ * screen is listed here, and its code asks useBetaFeature whether it is enabled.
+ *
+ * - prompt-tools: the button of tools beside the effort level in a session's chat box, which turns ultracode and fast
+ *   mode on and off (4rtofl/Gasho.Epic#780). Off: ultracode stays in the effort menu, and fast mode is not offered.
  */
-export const BETA_FEATURES: readonly string[] = [];
+export const BETA_FEATURES: readonly string[] = ["prompt-tools"];
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
