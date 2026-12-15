@@ -15,7 +15,7 @@ import { ActivityHeatmap } from "@/components/ui/activity-heatmap";
 import { StatCard, TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { checkVisual, stringify, type Issue } from "@/lib/reply-visuals/check.ts";
 import { currencyDigits, formatters } from "@/lib/reply-visuals/format.ts";
-import { COMPONENT_NAMES, isComponent, type VisualComponent, type VisualSpec } from "@/lib/reply-visuals/spec.ts";
+import { COMPONENT_NAMES, componentsFor, type VisualComponent, type VisualSpec } from "@/lib/reply-visuals/spec.ts";
 import { looseTable, toTable, type Table } from "@/lib/reply-visuals/table.ts";
 import { cn, copyToClipboard } from "@/lib/utils";
 import { useSeries } from "./env";
@@ -29,12 +29,13 @@ const AreaChart = lazy(() => import("@/components/ui/interactive-area-chart").th
 const TrafficCard = lazy(() => import("@/components/ui/traffic-card").then((m) => ({ default: m.TrafficCard })));
 const Earnings = lazy(() => import("@/components/ui/earnings").then((m) => ({ default: m.Earnings })));
 const Candlestick = lazy(() => import("@/components/ui/candlestick-chart").then((m) => ({ default: m.CandlestickChart })));
+const DataTableFigure = lazy(() => import("./data-table-figure").then((m) => ({ default: m.DataTableFigure })));
 
 /**
  * `surface`: the part has no surface of its own, and goes on one as the home screen's tiles. `selfTitled`: the part
- * shows the title itself.
+ * shows the title itself. `noTable`: the part is a table already, and has no 「表で見る」.
  */
-const LAYOUT: Record<VisualComponent, { surface: boolean; selfTitled: boolean }> = {
+const LAYOUT: Record<VisualComponent, { surface: boolean; selfTitled: boolean; noTable?: boolean }> = {
   "stat-card": { surface: false, selfTitled: false },
   "bar-chart": { surface: true, selfTitled: false },
   "donut-chart": { surface: true, selfTitled: false },
@@ -44,6 +45,7 @@ const LAYOUT: Record<VisualComponent, { surface: boolean; selfTitled: boolean }>
   "traffic-card": { surface: false, selfTitled: true },
   earnings: { surface: false, selfTitled: true },
   "candlestick-chart": { surface: false, selfTitled: false },
+  "data-table": { surface: false, selfTitled: false, noTable: true },
 };
 
 const ACTION =
@@ -51,12 +53,13 @@ const ACTION =
 
 /**
  * A gasho-ui block. `pending`: the reply is still being written and the block may not be whole: until it can be read,
- * it shows as one being made. `animate`: the figure comes in with motion.
+ * it shows as one being made. `animate`: the figure comes in with motion. `dataTable`: data-table is a part (the Beta
+ * feature reply-data-table); else its block cannot be read.
  */
-export function ReplyVisual({ code, pending, animate }: { code: string; pending: boolean; animate: boolean }) {
-  const result = useMemo(() => checkVisual(code), [code]);
+export function ReplyVisual({ code, pending, animate, dataTable = false }: { code: string; pending: boolean; animate: boolean; dataTable?: boolean }) {
+  const result = useMemo(() => checkVisual(code, { dataTable }), [code, dataTable]);
   if (!result.ok || !result.spec) {
-    if (pending) return <VisualSkeleton code={code} />;
+    if (pending) return <VisualSkeleton code={code} dataTable={dataTable} />;
     return <VisualError code={code} errors={result.errors} component={result.component} />;
   }
   return <VisualFrame spec={result.spec} animate={animate} />;
@@ -110,10 +113,12 @@ function VisualFrame({ spec, animate }: { spec: VisualSpec; animate: boolean }) 
           </span>
         )}
         <span className="ml-auto flex items-center">
-          <button type="button" className={ACTION} aria-expanded={showTable} onClick={() => setShowTable((v) => !v)}>
-            <Table2 className="h-3.5 w-3.5" aria-hidden />
-            {showTable ? "表を閉じる" : "表で見る"}
-          </button>
+          {!layout.noTable && (
+            <button type="button" className={ACTION} aria-expanded={showTable} onClick={() => setShowTable((v) => !v)}>
+              <Table2 className="h-3.5 w-3.5" aria-hidden />
+              {showTable ? "表を閉じる" : "表で見る"}
+            </button>
+          )}
           <button type="button" className={ACTION} onClick={copy} aria-label={copied ? "JSON をコピーしました" : "図の JSON をコピー"}>
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
             {copied ? "コピーしました" : "JSON をコピー"}
@@ -254,6 +259,8 @@ function Body({ spec, animate }: { spec: VisualSpec; animate: boolean }) {
         />
       );
     }
+    case "data-table":
+      return <DataTableFigure spec={spec} animate={animate} />;
   }
 }
 
@@ -297,9 +304,9 @@ export function TableView({ table, className }: { table: Table; className?: stri
 
 /* ---------------------------------------------------------------- Being made, and unreadable */
 
-function VisualSkeleton({ code }: { code: string }) {
+function VisualSkeleton({ code, dataTable }: { code: string; dataTable: boolean }) {
   const id = /"component"\s*:\s*"([a-z-]+)"/.exec(code)?.[1];
-  const name = id && isComponent(id) ? COMPONENT_NAMES[id] : undefined;
+  const name = id && (componentsFor({ dataTable }) as string[]).includes(id) ? COMPONENT_NAMES[id as VisualComponent] : undefined;
   return (
     <div className={cn(TILE, "my-4 p-4")} role="status" aria-busy="true" aria-label="図を用意しています">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
