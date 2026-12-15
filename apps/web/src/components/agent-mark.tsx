@@ -7,14 +7,18 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Which agent runs a session: the agent's icon beside the session's name.
-// Paths: the Claude mark from simple-icons (CC0), the Codex mark from @lobehub/icons (MIT). Antigravity's is a stand-in
-// of Gasho's own (its initial on a rounded square): its official logo is not used until its trademark and license are
-// checked. The apps use the same color and shape. Beside it, the account the session runs with when it is not its agent's
-// default (4rtofl/Gasho.Epic#498, #499).
+// Paths: the Claude mark from simple-icons (CC0), the Codex mark from @lobehub/icons (MIT). Antigravity's: with the Beta
+// feature unified-accounts (4rtofl/Gasho.Epic#777), its own mark in its colors, antigravity-color.svg of
+// @lobehub/icons-static-svg 1.107.0 (MIT, https://github.com/lobehub/lobe-icons); without it, a stand-in of Gasho's own
+// (its initial on a rounded square). The apps use the same color and shape. Beside it, the account the session runs with
+// when it is not its agent's default (4rtofl/Gasho.Epic#498, #499).
 import { CircleUserRound } from "lucide-react";
+import { useId } from "react";
 import type { AgentAccount, AgentKind } from "@gasho/protocol";
 import { accountName } from "@/lib/accounts";
 import { AGENT_NAME } from "@/lib/agents";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** Its outline in the agent's color, and what is drawn in white over it. */
@@ -27,7 +31,7 @@ const ICON: Record<AgentKind, { path: string; color: string; inner?: string }> =
     color: "text-[#7A9DFF]",
     path: "M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.740 7.740 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z",
   },
-  // A stand-in of Gasho's own: a white "A" on a rounded square.
+  // A stand-in of Gasho's own: a white "A" on a rounded square (without the Beta feature unified-accounts).
   antigravity: {
     color: "text-[#9B7BF7]",
     path: "M5 0h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5z",
@@ -35,9 +39,61 @@ const ICON: Record<AgentKind, { path: string; color: string; inner?: string }> =
   },
 };
 
+/** Antigravity's own mark: its shape, through which blurred spots of its colors show. */
+const ANTIGRAVITY_SHAPE =
+  "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z";
+/** Each spot: its color, its path, the box of its blur (x, y, width, height) and the blur's standard deviation. */
+const ANTIGRAVITY_SPOTS: readonly [string, string, readonly [number, number, number, number], number][] = [
+  ["#FFE432", "M-1.018-3.992c-.408 3.591 2.686 6.89 6.91 7.37 4.225.48 7.98-2.043 8.387-5.633.408-3.59-2.686-6.89-6.91-7.37-4.225-.479-7.98 2.043-8.387 5.633z", [-3.288, -11.917, 19.838, 17.587], 1.117],
+  ["#FC413D", "M15.269 7.747c1.058 4.557 5.691 7.374 10.348 6.293 4.657-1.082 7.575-5.653 6.516-10.21-1.058-4.556-5.691-7.374-10.348-6.292-4.657 1.082-7.575 5.653-6.516 10.21z", [4.251, -13.493, 38.9, 38.565], 5.4],
+  ["#00B95C", "M-12.443 10.804c1.338 4.703 7.36 7.11 13.453 5.378 6.092-1.733 9.947-6.95 8.61-11.652C8.282-.173 2.26-2.58-3.833-.848-9.925.884-13.78 6.1-12.443 10.804z", [-21.889, -10.592, 40.955, 36.517], 4.591],
+  ["#00B95C", "M-12.443 10.804c1.338 4.703 7.36 7.11 13.453 5.378 6.092-1.733 9.947-6.95 8.61-11.652C8.282-.173 2.26-2.58-3.833-.848-9.925.884-13.78 6.1-12.443 10.804z", [-21.889, -10.592, 40.955, 36.517], 4.591],
+  ["#00B95C", "M-7.608 14.703c3.352 3.424 9.126 3.208 12.896-.483 3.77-3.69 4.108-9.459.756-12.883C2.69-2.087-3.083-1.871-6.853 1.82c-3.77 3.69-4.108 9.458-.755 12.883z", [-19.099, -10.278, 36.632, 36.595], 4.591],
+  ["#3186FF", "M9.932 27.617c1.04 4.482 5.384 7.303 9.7 6.3 4.316-1.002 6.971-5.448 5.93-9.93-1.04-4.483-5.384-7.304-9.7-6.301-4.316 1.002-6.971 5.448-5.93 9.93z", [0.981, 8.758, 33.533, 34.087], 4.363],
+  ["#FBBC04", "M2.572-8.185C.392-3.329 2.778 2.472 7.9 4.771c5.122 2.3 11.042.227 13.222-4.63 2.18-4.855-.205-10.656-5.327-12.955-5.122-2.3-11.042-.227-13.222 4.63z", [-6.143, -21.659, 35.978, 35.276], 3.954],
+  ["#3186FF", "M-3.267 38.686c-5.277-2.072 3.742-19.117 5.984-24.83 2.243-5.712 8.34-8.664 13.616-6.592 5.278 2.071 11.533 13.482 9.29 19.195-2.242 5.713-23.613 14.298-28.89 12.227z", [-11.96, -0.46, 45.114, 46.523], 3.531],
+  ["#749BFF", "M28.71 17.471c-1.413 1.649-5.1.808-8.236-1.878-3.135-2.687-4.531-6.201-3.118-7.85 1.412-1.649 5.1-.808 8.235 1.878s4.532 6.2 3.119 7.85z", [10.485, 0.58, 25.094, 24.054], 3.159],
+  ["#FC413D", "M18.163 9.077c5.81 3.93 12.502 4.19 14.946.577 2.443-3.612-.287-9.727-6.098-13.658-5.81-3.931-12.502-4.19-14.946-.577-2.443 3.612.287 9.727 6.098 13.658z", [5.833, -12.467, 33.508, 30.007], 2.669],
+  ["#FFEE48", "M-.915 2.684c-1.44 3.473-.97 6.967 1.05 7.804 2.02.837 4.824-1.3 6.264-4.772 1.44-3.473.97-6.967-1.05-7.804-2.02-.837-4.824 1.3-6.264 4.772z", [-8.355, -8.876, 22.194, 26.151], 3.303],
+];
+
+/**
+ * Antigravity's mark in its colors. Its mask and filters are named by ids of this mark's own: a mark hidden (display:
+ * none) would otherwise blank every other that names the same ones.
+ */
+function AntigravityMark({ className }: { className?: string }) {
+  const id = `agy${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  return (
+    <svg role="img" aria-label={AGENT_NAME.antigravity} viewBox="0 0 24 24" className={cn("size-3.5 shrink-0", className)}>
+      <title>{AGENT_NAME.antigravity}</title>
+      <mask id={`${id}-m`} maskUnits="userSpaceOnUse" x="0" y="1" width="24" height="23">
+        <path d={ANTIGRAVITY_SHAPE} fill="#fff" />
+      </mask>
+      <g mask={`url(#${id}-m)`}>
+        {ANTIGRAVITY_SPOTS.map(([fill, d], i) => (
+          <g key={i} filter={`url(#${id}-f${i})`}>
+            <path d={d} fill={fill} />
+          </g>
+        ))}
+      </g>
+      <defs>
+        {ANTIGRAVITY_SPOTS.map(([, , [x, y, width, height], blur], i) => (
+          <filter key={i} id={`${id}-f${i}`} x={x} y={y} width={width} height={height} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+            <feFlood floodOpacity="0" result="BackgroundImageFix" />
+            <feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
+            <feGaussianBlur stdDeviation={blur} />
+          </filter>
+        ))}
+      </defs>
+    </svg>
+  );
+}
+
 export function AgentMark({ agent, className }: { agent: AgentKind; className?: string }) {
+  const unified = useBetaFeature(UNIFIED_ACCOUNTS);
   // A newer gasho-daemon may run an agent this page has no icon for.
   if (!Object.hasOwn(ICON, agent)) return null;
+  if (agent === "antigravity" && unified) return <AntigravityMark className={className} />;
   const { path, color, inner } = ICON[agent];
   return (
     <svg

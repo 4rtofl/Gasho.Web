@@ -11,12 +11,15 @@
 // account shows its plan's usage, read when the accounts open (4rtofl/Gasho.Epic#500). Claude Code's API connections
 // (4rtofl/Gasho.Epic#715) show apart, by their names and models: they are added and removed on the
 // working server, and are neither logged out, made the default, nor read the usage of here (4rtofl/Gasho.Epic#715).
+// With the Beta feature unified-accounts (4rtofl/Gasho.Epic#777), AccountsPanel is UnifiedAccountsPanel
+// (unified-accounts.tsx): one list for each working server, with Antigravity's accounts and the API connections.
 import { Check, CircleUserRound, Copy, ExternalLink, LoaderCircle, LogIn, LogOut, Plug, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AccountLogin, AgentAccount, MachineInfo, UsageAgent } from "@gasho/protocol";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CommandLine } from "@/components/command-line";
+import { UnifiedAccountsPanel } from "@/components/unified-accounts";
 import {
   ACCOUNT_WAIT_MS,
   type AccountAgent,
@@ -30,24 +33,31 @@ import {
   ACCOUNT_AGENTS,
   managesAccounts,
   needsLogin,
+  needsLoginUnified,
   planLabel,
   safeUrl,
   sortedAccounts,
 } from "@/lib/accounts";
 import { accountUsageLine, accountUsageOf, readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL } from "@/lib/agents";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
-import { sendCommand, useAppSelector } from "@/lib/store";
+import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
 
-const SMALL_BUTTON =
+export const SMALL_BUTTON =
   "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs outline-none hover:border-border-hover focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
-const PRIMARY_BUTTON =
+export const PRIMARY_BUTTON =
   "inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50";
 
 /** Every working server's accounts, those connected first. */
 export function AccountsPanel() {
+  return useBetaFeature(UNIFIED_ACCOUNTS) ? <UnifiedAccountsPanel /> : <AgentAccountsPanel />;
+}
+
+/** AccountsPanel without unified-accounts: each working server's accounts, a part for each agent. */
+function AgentAccountsPanel() {
   const machines = useAppSelector((s) => s.machines, Object.is);
   useAccountUsageReads(machines.flatMap((m) => ACCOUNT_AGENTS.flatMap((agent) => usageTargets(m, agent))));
   if (machines.length === 0) return <p className="px-1 py-2 text-sm text-muted-foreground">working server がまだありません。</p>;
@@ -88,7 +98,7 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
 }
 
 /** A gasho-daemon that does not keep accounts: whether the agent is logged in, and what to run to log in. */
-function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
+export function AgentStateOnly({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
   const info = m.agents?.[agent];
   const plan = agent === "claude" ? planLabel(m.claudeSubscriptionType) : undefined;
   return (
@@ -114,7 +124,7 @@ type Asking =
   | { kind: "inUse"; account: AgentAccount; sessions: string[] }
   | { kind: "default"; account: AgentAccount; turns: number };
 
-function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent: AccountAgent }) {
+function AgentAccountsPart({ machine: m, agent }: { machine: MachineInfo; agent: "claude" | "codex" }) {
   const { accounts: all, login: told } = agentAccounts(m, agent);
   // The API connections are not logged in or out: what is done with the accounts is done with the others.
   const accounts = all.filter((a) => !a.api);
@@ -380,7 +390,7 @@ function ApiRow({ account: a }: { account: AgentAccount }) {
 }
 
 /** The usage of an account's plan, as last read: its share of each limit, or that it is being read, or why it was not. */
-function AccountUsage({ machine: m, agent, account }: { machine: MachineInfo; agent: UsageAgent; account: string }) {
+export function AccountUsage({ machine: m, agent, account }: { machine: MachineInfo; agent: UsageAgent; account: string }) {
   const known = useAppSelector((s) => accountUsageOf(s.usage, s.accountUsage, m, agent, account), Object.is);
   const now = useNow(60_000);
   const line = accountUsageLine(known, agent, now);
@@ -505,8 +515,9 @@ function LoginSteps({
  */
 export function AccountsButton() {
   const { collapsed, tip } = useSidebar();
+  const unified = useBetaFeature(UNIFIED_ACCOUNTS);
   // Only whether a dot is shown: the sidebar is not drawn again for other changes.
-  const dot = useAppSelector((s) => needsLogin(s.machines), Object.is);
+  const dot = useAppSelector((s) => (unified ? needsLoginUnified : needsLogin)(s.machines), Object.is);
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>

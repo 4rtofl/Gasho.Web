@@ -25,7 +25,8 @@ import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/ag
 import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
-import { needsLogin, otherAccount } from "@/lib/accounts";
+import { needsLogin, needsLoginUnified, otherAccount } from "@/lib/accounts";
+import { betaEnabled, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { totalBadge } from "@/lib/sidebar-items";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
@@ -277,7 +278,7 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppSelector((s) => ({
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, unifiedAccounts } = useAppSelector((s) => ({
     auth: s.auth,
     machines: s.machines,
     notifications: s.notifications,
@@ -288,6 +289,7 @@ export function App() {
     server: s.server,
     outdated: s.outdated,
     protocolMismatch: s.protocolMismatch,
+    unifiedAccounts: betaEnabled(s.beta, UNIFIED_ACCOUNTS),
   }));
   // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
   const own = popout();
@@ -814,7 +816,7 @@ export function App() {
   const settingsItems: SidebarItem[] = [
     { id: "settings", label: "設定", icon: <Settings /> },
     // A phone's: a computer has the アカウント button at the sidebar's foot.
-    ...(desktop ? [] : [{ id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: needsLogin(machines) ? "要ログイン" : undefined }]),
+    ...(desktop ? [] : [{ id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: (unifiedAccounts ? needsLoginUnified : needsLogin)(machines) ? "要ログイン" : undefined }]),
   ];
   // A pick of its dropdown (which closes itself) closes a phone's drawer too.
   const pickMore = (open: () => void) => {

@@ -18,11 +18,13 @@ import { relativeTime } from "@/lib/format";
 import { go } from "@/lib/route";
 import { resumeSession } from "@/lib/session-launch";
 import type { WorktreeSessions } from "@/lib/sessions";
-import { sendCommand, useAppSelector } from "@/lib/store";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 
 export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
+  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const { machine } = worktree;
   const usable = machine.connected && machine.canResume === true && machine.canLaunch === true;
   const [open, setOpen] = useState(false);
@@ -155,7 +157,7 @@ export function SessionHistory({ worktree }: { worktree: WorktreeSessions }) {
                     <option value="">会話のときのアカウント</option>
                     {choices.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {accountChoiceName(a)}
+                        {accountChoiceName(a, unifiedAccounts)}
                       </option>
                     ))}
                   </select>

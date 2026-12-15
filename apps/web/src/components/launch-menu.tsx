@@ -10,6 +10,8 @@ import { ContextMenu } from "radix-ui";
 import type { ReactElement } from "react";
 import { MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { accountChoiceName, pickableAccounts } from "@/lib/accounts";
+import { UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { useBetaFeature } from "@/lib/store";
 import { AGENT_NAME, agentProblem, agentUsable, otherAgentsOffered } from "@/lib/agents";
 
 export function LaunchMenu({
