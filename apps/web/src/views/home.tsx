@@ -58,6 +58,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { ActivityHeatmap } from "@/components/ui/activity-heatmap";
 import { NotificationStack, type NotificationItem } from "@/components/ui/notification-stack";
 import { MemoryMeters } from "@/components/memory-meters";
+import { ScreenGrants } from "@/components/screen-grants";
 import { CHART_BLUE, StatCard, TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { codexOffered, sessionAgent } from "@/lib/agents";
 import { updateTo } from "@/lib/daemon-update";
@@ -732,45 +733,52 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   // Fast mode is switched with the button of tools (the Beta feature prompt-tools).
   const fast = useBetaFeature(PROMPT_TOOLS) && s.fast;
   const cost = formatCost(s.costUSD);
+  // A div with the button that opens the session in it, and under it the session's grants of Senjus' screens (the Beta
+  // feature senju), whose buttons cannot be inside that button.
   return (
-    <button
-      type="button"
-      onClick={() => openSession(machine.id, s.sessionId)}
+    <div
       className={cn(
-        "flex h-full w-full min-w-0 flex-col gap-2 rounded-xl p-3 text-left ring-1 transition-colors",
+        "flex h-full w-full min-w-0 flex-col rounded-xl ring-1 transition-colors",
         waiting ? "bg-amber-500/[0.06] ring-amber-500/40 hover:ring-amber-500/60" : "bg-white/[0.03] ring-white/[0.06] hover:bg-white/[0.05] hover:ring-white/[0.12]",
       )}
     >
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        {machine.connected ? <StatusBadge status={shownStatus(s)} hibernation={s.hibernation} /> : <span>オフライン</span>}
-        <span className="shrink-0">{relativeTime(s.lastActivityAt, now)}</span>
-      </div>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">{sessionLabel(s)}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {repoLabel(s)}
-          {branch && ` · ${branch}`}
-          {` · ${machine.name}`}
-        </p>
-      </div>
-      {waiting && <p className="text-xs text-amber-400">{waitingText(s)}</p>}
-      <div className="mt-auto flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-        {s.model && <Chip>{s.model.replace(/\s*\(default\)\s*$/i, "")}</Chip>}
-        {effort && <Chip>{effort}</Chip>}
-        {s.ultracode && <Chip className="bg-violet-500/15 text-violet-200">Ultracode</Chip>}
-        {fast && <Chip className="bg-cyan-500/15 text-cyan-200">Fast</Chip>}
-        {s.pendingInputs ? <Chip className="bg-amber-500/10 text-amber-300">送信待ち {s.pendingInputs}</Chip> : null}
-        {s.tokens && sumUsage(s.tokens) > 0 && (
-          <span
-            className="ml-auto tabular-nums"
-            title={`このセッションでこれまでに使ったトークン（サブエージェント${sessionAgent(s) === "codex" ? "を除く" : "を含む"}）`}
-          >
-            {compact(sumUsage(s.tokens))} トークン
-          </span>
-        )}
-        {cost && <span className={cn("tabular-nums", !(s.tokens && sumUsage(s.tokens) > 0) && "ml-auto")}>{cost}</span>}
-      </div>
-    </button>
+      <button
+        type="button"
+        onClick={() => openSession(machine.id, s.sessionId)}
+        className="flex w-full min-w-0 flex-1 flex-col gap-2 rounded-xl p-3 text-left"
+      >
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          {machine.connected ? <StatusBadge status={shownStatus(s)} hibernation={s.hibernation} /> : <span>オフライン</span>}
+          <span className="shrink-0">{relativeTime(s.lastActivityAt, now)}</span>
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-foreground">{sessionLabel(s)}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {repoLabel(s)}
+            {branch && ` · ${branch}`}
+            {` · ${machine.name}`}
+          </p>
+        </div>
+        {waiting && <p className="text-xs text-amber-400">{waitingText(s)}</p>}
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          {s.model && <Chip>{s.model.replace(/\s*\(default\)\s*$/i, "")}</Chip>}
+          {effort && <Chip>{effort}</Chip>}
+          {s.ultracode && <Chip className="bg-violet-500/15 text-violet-200">Ultracode</Chip>}
+          {fast && <Chip className="bg-cyan-500/15 text-cyan-200">Fast</Chip>}
+          {s.pendingInputs ? <Chip className="bg-amber-500/10 text-amber-300">送信待ち {s.pendingInputs}</Chip> : null}
+          {s.tokens && sumUsage(s.tokens) > 0 && (
+            <span
+              className="ml-auto tabular-nums"
+              title={`このセッションでこれまでに使ったトークン（サブエージェント${sessionAgent(s) === "codex" ? "を除く" : "を含む"}）`}
+            >
+              {compact(sumUsage(s.tokens))} トークン
+            </span>
+          )}
+          {cost && <span className={cn("tabular-nums", !(s.tokens && sumUsage(s.tokens) > 0) && "ml-auto")}>{cost}</span>}
+        </div>
+      </button>
+      <ScreenGrants machine={machine} session={s} />
+    </div>
   );
 }
 

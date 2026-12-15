@@ -8,14 +8,19 @@
 // them only with the answers, or the plan, so that "allow" alone would leave its dialog open.
 // A question that can no longer be answered from here (its hook timed out, or never reached gasho-daemon) is shown
 // with the way to answer it in the session's terminal instead; answered there, it leaves the list as the others do.
-import { Check, ChevronRight, ClipboardList, ExternalLink, MessageCircleQuestion, PenLine, ShieldAlert, SquareTerminal } from "lucide-react";
+// A question of a session's screen tools (one with `screen`, the Beta feature senju) has a card of its own too: which
+// Senju and what for, and the answers this once, for the rest of the session (or, while another session operates the
+// Senju, moving it to this one) and refusing it with words for the agent (ScreenCard).
+import { Check, ChevronRight, ClipboardList, ExternalLink, MessageCircleQuestion, MonitorSmartphone, PenLine, ShieldAlert, SquareTerminal } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import type { AgentKind, AskedQuestion, MachineInfo, PermissionRequestInfo, QuestionAnswer, SessionCommand, SessionInfo } from "@gasho/protocol";
+import type { AgentKind, AskedQuestion, MachineInfo, PermissionRequestInfo, QuestionAnswer, ScreenAsk, SessionCommand, SessionInfo } from "@gasho/protocol";
 import { CommandLine } from "@/components/command-line";
 import { MarkdownText } from "@/components/markdown";
 import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE, Panel, STOP } from "@/components/panel";
 import { AGENT_SPEAKER, sessionAgent } from "@/lib/agents";
-import { sendCommand } from "@/lib/store";
+import { SENJU } from "@/lib/beta";
+import { LEVEL_TEXT, screenSessionName } from "@/lib/senju";
+import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +42,8 @@ export function PermissionRequests({
   prefix?: string;
 }) {
   const requests = session.permissionRequests ?? [];
+  // Off, a question with `screen` (which gasho-daemon does not ask then) is shown as any other request.
+  const senju = useBetaFeature(SENJU);
   if (requests.length === 0) return null;
   const agent = sessionAgent(session);
   // Shrinks, and scrolls, when the cards and the chat box would be taller than the conversation's box (a phone on its
@@ -50,6 +57,8 @@ export function PermissionRequests({
           <TerminalAnswerCard key={r.id} session={session} request={r} reason={r.unanswerable} agent={agent} prefix={prefix} />
         ) : r.questions ? (
           <QuestionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} questions={r.questions} agent={agent} {...own} />
+        ) : senju && r.screen ? (
+          <ScreenCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} screen={r.screen} agent={agent} {...own} />
         ) : r.plan !== undefined ? (
           <PlanCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} plan={r.plan} {...own} />
         ) : (
@@ -317,6 +326,109 @@ function PermissionCard({ machine, sessionId, request: r, agent = "claude", keys
         </button>
         {error && <span className="text-xs text-red-400">{error}</span>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A question of a session's screen tools (PermissionRequestInfo.screen): the Senju and the level, answered this once
+ * (allow), for the rest of the session (always, which `always` says in Gasho's words), or refused (deny) with words
+ * for the agent if any. While another session operates the Senju (`holder`), "allow" is not offered: "always" moves
+ * the grant to operate to this session.
+ */
+function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", keys, prefix = "" }: CardProps & { screen: ScreenAsk }) {
+  const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
+  const machines = useAppSelector((s) => s.machines);
+  const [refusing, setRefusing] = useState(false);
+  const [reason, setReason] = useState("");
+  const holder = screen.holder;
+  const level = LEVEL_TEXT[screen.level] ?? screen.level;
+  useCardKeys(keys, (key) => {
+    if (refusing) return false;
+    const decision = key === "1" && !holder ? "allow" : key === "2" ? "always" : key === "3" || key === "Escape" ? "deny" : undefined;
+    if (!decision) return false;
+    if (!disabled) void send(decision, { decision });
+    return true;
+  });
+  const refuse = () => {
+    if (disabled) return;
+    const message = reason.trim();
+    void send("deny", { decision: "deny", ...(message ? { message } : {}) });
+  };
+  const speaker = AGENT_SPEAKER[agent];
+
+  return (
+    <div className={cn(CARD, "border-amber-500/40")} aria-label="画面の許可">
+      <div className="flex items-start gap-2 px-3 pt-2.5">
+        <MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-amber-400" />
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-amber-300">
+            {prefix}
+            画面の許可
+          </div>
+          <p className="mt-0.5 min-w-0 break-words font-medium text-foreground">
+            {screen.deviceName} の画面を{level}
+          </p>
+          {holder ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              今は「{screenSessionName(holder, machines)}」が操作しています。このセッションに移すと、あちらは操作できなくなります。
+            </p>
+          ) : (
+            screen.level === "operate" && <p className="mt-1 text-xs text-muted-foreground">操作するには、見るのも含みます。</p>
+          )}
+        </div>
+      </div>
+      {refusing ? (
+        <div className="px-3 pt-2.5 pb-2.5">
+          <textarea
+            rows={2}
+            autoFocus
+            value={reason}
+            disabled={disabled}
+            aria-label={`${speaker} に伝えること`}
+            placeholder={`断る理由や、代わりにしてほしいことを ${speaker} に伝えます（書かなくても断れます）`}
+            onChange={(e) => setReason(e.currentTarget.value)}
+            onKeyDown={sendOnModEnter(refuse)}
+            className={FIELD}
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" disabled={disabled} onClick={refuse} className={cn(BUTTON, "bg-red-500/15 text-red-300 hover:bg-red-500/25")}>
+              {sending === "deny" ? "送信中…" : "断る"}
+            </button>
+            <button type="button" disabled={disabled} onClick={() => setRefusing(false)} className={QUIET}>
+              戻る
+            </button>
+            {error && <span className="text-xs text-red-400">{error}</span>}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2.5">
+          {!holder && (
+            <button type="button" disabled={disabled} onClick={() => void send("allow", { decision: "allow" })} title="この 1 回だけ許します" className={PRIMARY}>
+              {sending === "allow" ? "送信中…" : "今回だけ"}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => void send("always", { decision: "always" })}
+            title={r.always ?? (holder ? "操作する許可を、このセッションに移します" : `このセッションのあいだ、画面を${level}`)}
+            className={holder ? PRIMARY : SECONDARY}
+          >
+            {sending === "always" ? "送信中…" : holder ? "このセッションに移す" : "このセッションのあいだ"}
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setRefusing(true)}
+            title={`断ります。このセッションでは聞き直しません。添えた文は ${speaker} に伝わります`}
+            className={cn(BUTTON, "text-red-400 hover:bg-red-500/10")}
+          >
+            断る
+          </button>
+          {error && <span className="text-xs text-red-400">{error}</span>}
+        </div>
+      )}
     </div>
   );
 }

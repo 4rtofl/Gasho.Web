@@ -13,7 +13,7 @@ import { useFocusBack } from "@/lib/focus-back";
 import { becomeUnregistered } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 
-const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server" };
+const KIND_LABEL: Record<DeviceInfo["kind"], string> = { browser: "ブラウザ", machine: "working server", senju: "Senju" };
 
 /** A device, as it was when its button was pressed, and what to do with it. */
 export interface DeviceAction {
