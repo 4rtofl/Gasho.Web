@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
 // (4rtofl/Gasho.Epic#768, Beta feature sidebar-items): the card 「サイドバーの項目」 of 設定 › サイドバー, the sidebar that
 // follows it, and the dropdown of 「その他のツール」. As before while the feature is off and with an older Gasho server.
