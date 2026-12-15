@@ -12,7 +12,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
  * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -37,6 +37,12 @@ export const PROMPT_TOOLS = "prompt-tools";
  * is pressed, and its row says 「削除中」 until gasho-daemon answers. Off: the dialog stays open until then.
  */
 export const WORKTREE_REMOVE_BACKGROUND = "worktree-remove-background";
+
+/**
+ * Pinning a session's tab from its menu (4rtofl/Gasho.Epic#800): pinned tabs come first, with their status and agent
+ * only, and without their "×". gasho-daemon keeps which are pinned, the same for every screen.
+ */
+export const SESSION_TAB_PIN = "session-tab-pin";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
