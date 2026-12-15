@@ -78,16 +78,36 @@ test("the sentence at the top says an update is out, runs, is on trial and is do
   expect(within(top()).getByText("Linux：新しいバージョンを取り込んでいます")).toBeTruthy();
   expect(within(card("Linux")).getByRole("img", { name: "更新しています" })).toBeTruthy();
 
+  // Restarted on the new version: updated already, while gasho-daemon still watches it for a minute.
   const trial = { version: "0.22.0", step: "trial" as const, at: Date.now() };
   await hub.say({ type: "machine", machine: linux({ daemonVersion: "0.22.0", update: { canUpdate: true, previous: "0.21.4", trialMs: 60_000, progress: trial } }) });
-  expect(within(top()).getByText("0.22.0 を確かめています")).toBeTruthy();
-  // What the trial is, said once, at the top: not on the card as well.
-  expect(screen.getAllByText(/起動できないものは、自動で 0.21.4 に戻ります。/)).toHaveLength(1);
-  expect(within(card("Linux")).queryByText(/確かめています|起動でき/)).toBeNull();
+  expect(within(top()).getByText("0.22.0 に更新しました")).toBeTruthy();
+  expect(within(card("Linux")).getByRole("img", { name: "更新しました" })).toBeTruthy();
+  expect(screen.queryByRole("img", { name: /更新しています|確かめています/ })).toBeNull();
 
   await hub.say({ type: "machine", machine: linux({ daemonVersion: "0.22.0", update: { canUpdate: true, previous: "0.21.4" } }) });
   expect(within(top()).getByText("0.22.0 に更新しました")).toBeTruthy();
   expect(within(card("Linux")).getByRole("img", { name: "更新しました" })).toBeTruthy();
+});
+
+test("a new version on trial is told of as updated, wherever its update was started, until it stops and goes back by itself", async () => {
+  const at = Date.now();
+  const hub = await connectHub(
+    { machines: [linux({ daemonVersion: "0.22.0", update: { canUpdate: true, previous: "0.21.4", trialMs: 60_000, progress: { version: "0.22.0", step: "trial", at } } })], latest, server },
+    pageFetch(),
+  );
+  render(<DevicesView />);
+  expect(within(top()).getByText("0.22.0 に更新しました")).toBeTruthy();
+  expect(within(card("Linux")).getByRole("img", { name: "更新しました" })).toBeTruthy();
+
+  await hub.say({
+    type: "machine",
+    machine: linux({ update: { canUpdate: true, previous: "0.21.4", rolledBack: { from: "0.22.0", to: "0.21.4", error: "exit status 1", at } } }),
+  });
+  expect(within(top()).getByText("0.22.0 にできなかったものがあります")).toBeTruthy();
+  expect(within(card("Linux")).getByText("0.22.0 が起動しなかったので、0.21.4 に自動で戻しました（たった今）。")).toBeTruthy();
+  expect(within(card("Linux")).getByText("exit status 1")).toBeTruthy();
+  expect(within(card("Linux")).getByRole("img", { name: "自動で戻しました" })).toBeTruthy();
 });
 
 test("a card says something only when something is to be done about it, and the sentence at the top tells of it", async () => {
