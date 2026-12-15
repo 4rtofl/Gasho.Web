@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Data shapes and messages shared by gasho-daemon, gasho-hub and gasho-web.
 // This package contains types only, so every import of it must be `import type`.
 

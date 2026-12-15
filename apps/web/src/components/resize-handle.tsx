@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The edge of a pane on a computer, dragged to change the pane's width: the right edge of the sidebar, the left edge of a
 // session's side panel. A double-click goes back to the default width; ←/→ move the edge when it is focused.
 import * as React from "react";

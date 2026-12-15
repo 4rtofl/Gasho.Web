@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Starts a new session on a working server: `claude --remote-control` in a terminal of its own, or a thread of Codex
 // where it can be used. The same form shows on
 // the home screen (LaunchPanel) and in a dialog opened from the sidebar's "＋" (LaunchDialog). Before starting, a new

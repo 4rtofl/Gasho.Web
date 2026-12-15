@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's DrawCheckbox (easyui.site/components/draw-checkbox): a box whose checkmark draws itself and settles with a
 // small overshoot, changed for Gasho: only the box is drawn, for an item that holds the checked state and its role
 // (Radix DropdownMenu.CheckboxItem), so it has no input, label or indeterminate bar. Checked, it takes the primary

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen opened as the page loads, before the Gasho server's first snapshot.
 import { render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";

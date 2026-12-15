@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The screen's URLs (lib/route.ts): each opens its screen or panel, one of a wrong form opens the home screen, a link
 // from before the git plugin opens its panel, and switching panels does not add to the back button's history.
 import type { Page } from "@playwright/test";

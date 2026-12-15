@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The menu of a "＋" that starts a session at once: a right-click (a long press on a touch screen) picks the agent for this
 // session, and leaves the default agent as it is; where gasho-daemon can start the agent with another
 // account (4rtofl/Gasho.Epic#498, #499), also another account of the agent. Where only Claude Code with its default account is offered, the "＋" has no menu.

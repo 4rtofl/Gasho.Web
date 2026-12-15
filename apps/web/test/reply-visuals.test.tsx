@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The gasho-ui blocks of Claude's replies as figures (4rtofl/Gasho.Epic#647): a figure in a reply, in a card and out of
 // one (a plugin's conversation); code in other Markdown, and in another language;
 // a block being written as one being made; one that cannot be read with why, a table, and the rest of the reply.

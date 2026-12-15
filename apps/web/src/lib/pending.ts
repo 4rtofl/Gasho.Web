@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Messages sent from this browser that the conversation does not show yet. Claude Code records a message only once
 // gasho-daemon has typed it into the session, which can take a while: the session may switch the model first (with
 // /model), or be busy (the message then waits on the working server). Meanwhile, the conversation shows the message at

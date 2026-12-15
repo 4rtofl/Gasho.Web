@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Gasho server as the screen's store meets it (GET /api/me, then the WebSocket of /ws/client), for the tests that
 // draw the parts: a test says what the Gasho server tells the page, and reads what the parts sent it. The store itself
 // runs as it does in the browser.

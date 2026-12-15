@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The screen of a worktree with no session open: it moves to the worktree's session once there is one, tells when the
 // worktree is not in the sidebar, and otherwise shows the tabs row, the worktree, and how to start a session there;
 // a worktree only this browser keeps can be taken off the sidebar.

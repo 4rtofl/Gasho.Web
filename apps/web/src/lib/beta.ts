@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Beta features (4rtofl/Gasho.Epic#262) as the screen sees them: the ones this screen knows, which it says to the
 // Gasho server when it connects (features: beta), and the words the 「Beta 機能」 screen shows for what the Gasho server
 // tells of them (docs/beta-features.md of 4rtofl/Gasho.Hub). Whether a feature is enabled is the Gasho server's to

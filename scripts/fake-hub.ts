@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A stand-in for gasho-hub, the Gasho server, with only what gasho-web asks of it, for the checks of the update
 // (scripts/check-update.sh): point GASHO_HUB_URL at what it prints.
 //

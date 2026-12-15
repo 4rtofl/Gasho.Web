@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What changed in a working server's sessions (machine.sessions, gasho-hub's docs/sessions.md), as the store takes it.
 import type { SessionInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";

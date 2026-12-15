@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the chat box of each session holds, kept while Gasho is open: going to another screen and back (another
 // session, the home screen, or a panel on a phone) finds the box as it was left. That is the text being written, the
 // files attached, the texts sent before (↑ recalls them), the model, effort and ultracode picked to switch when

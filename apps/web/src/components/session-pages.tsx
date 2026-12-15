@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The session screen of Claude Code (4rtofl/Gasho.Epic#312): the conversation a turn at a time.
 // A page is one instruction of the person's and Claude's last answer to it (with its answer before each place a Stop
 // hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through

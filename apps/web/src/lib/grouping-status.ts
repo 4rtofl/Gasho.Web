@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // 「作業中・待機中」, one of Gasho's own groupings of the sidebar's worktrees (lib/worktree-groupings), taken in from the
 // plugin Better WorktreeList 1.0.1 (4rtofl/Gasho.Epic#219), with its categories' ids: the worktrees in categories by
 // their state, the one their rows' dots show: 確認待ち (a session waits for an answer: a permission, a question, a

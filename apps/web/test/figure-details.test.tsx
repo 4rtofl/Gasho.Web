@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The details of the reply's figures that a function can tell (4rtofl/Gasho.Web#231): every item name of a bar chart
 // is written, a heatmap counts all the days it is given whatever its width, and an area chart's ticks never repeat.
 // happy-dom does not lay boxes out: where the texts land is checked in the browser.

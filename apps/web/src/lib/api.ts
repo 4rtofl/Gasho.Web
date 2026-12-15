@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // REST calls to the Gasho server. State changes are sent as JSON, which the server requires. The Gasho server may be
 // on another origin than the page (gasho-web serves it, lib/hub-url.ts): its cookie goes with every call.
 import type { DeviceInfo, PairingCode, PairRequest, PairResponse } from "@gasho/protocol";

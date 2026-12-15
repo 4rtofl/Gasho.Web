@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's AI Agent Activity (easyui.site/components/ai-agent-activity): a timeline of what an agent did, each step
 // with an icon of its state on a line that joins the steps, opened to show what went in and what came out. Taken for
 // Gasho: there is no header (the fold the timeline is in names it), a step opens as a <details> as the other folds of

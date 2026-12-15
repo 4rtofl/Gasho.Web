@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho's view of an image (components/image-preview.tsx), taken in from the Image Preview plugin 1.1.0 with its tests:
 // in the file panel, with the arrows to the other images of its folder, and of an image attached in the conversation.
 import { act, fireEvent, render, screen } from "@testing-library/react";

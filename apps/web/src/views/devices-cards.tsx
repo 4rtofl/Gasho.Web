@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen (4rtofl/Gasho.Epic#337): a sentence at the top that says how
 // everything stands (with 「すべて更新」 and 「今すぐ調べる」), and under it a card for each part: the Gasho server and
 // gasho-web, each working server (with its agents), and the browsers. What can be done to one (update it, take it back

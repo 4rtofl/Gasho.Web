@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What a card of Claude's reply holds (4rtofl/Gasho.Epic#471): the page's heading and when it ended, what Claude does
 // while it works (easyui's AI Agent Activity, in place of the card), and the plugins' parts at the bottom of the latest
 // card (P24); in a plugin's conversation, which has no cards, the parts as before.

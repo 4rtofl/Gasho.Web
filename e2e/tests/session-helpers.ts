@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the tests of the session screen (session-*.spec.ts) share: a fake gasho-daemon with one session started from
 // Gasho, the screen opened on it, and the entries of a conversation as gasho-daemon sends them.
 import type { JSHandle, Locator, Page } from "@playwright/test";

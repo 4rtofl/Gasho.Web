@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # Checks every pull request and every push to main: the types, the tests and the build of the screen, and gasho-web (go/:
 # its format, go vet and its tests), each as a check of its own, so that a pull request shows which of them failed. npm ci installs only public packages: the end-to-end
 # tests, which run the gasho-hub and gasho-daemon published to GitHub Packages, do not run here.

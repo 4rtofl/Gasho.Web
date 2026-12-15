@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Morphing Button (easyui.site/components/morphing-button): a button whose label changes in place to say how
 // its action went. Changed for Gasho: only the bordered look (the secondary variant), in Gasho's colors and the size of
 // its other small buttons; no loading state (its action ends at once); the labels and icons are the caller's; the result

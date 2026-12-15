@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Publishes gasho-web to the GitHub Releases of this repository, as Gasho.Hub's scripts/release.ts does for gasho-hub:
 // the workflow .github/workflows/release.yml runs it. A release is made only from the commit the main of 4rtofl/Gasho.Epic
 // points to (its gitlink of Gasho.Web, gitlink.ts: $GASHO_GITLINK_URL changes where it is read), never from the head of

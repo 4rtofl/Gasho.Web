@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The fake gh, npm, claude and agy that the Gasho server and gasho-daemon run under test (GASHO_GH_BIN, GASHO_NPM_BIN,
 // GASHO_CLAUDE_BIN, GASHO_AGY_BIN). Each answers from a table the test writes and records the arguments of every call. The table and
 // the record are files under $HOME/.gasho-e2e: the terminals of the sessions gasho-daemon starts pass Claude Code little

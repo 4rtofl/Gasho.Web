@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The terminals plugins open (lib/terminals.ts), against a stand-in for the connection to gasho-hub.
 import type { ClientToHub, HubToClient } from "@gasho/protocol";
 import { afterEach, expect, test, vi } from "vitest";

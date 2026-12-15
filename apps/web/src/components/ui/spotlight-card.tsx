@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Spotlight Card (easyui.site/components/spotlight-card): a card whose border and face light up around the
 // pointer. Changed for Gasho: the light is the plugins screen's one accent (emerald) and lights the 1px border itself
 // (the card sits in a padded frame whose background is the light), as the design of 4rtofl/Gasho.Epic#331 draws it;

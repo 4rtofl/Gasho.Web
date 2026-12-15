@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The session screen of Claude Code (4rtofl/Gasho.Epic#312): a turn at a time, flipped with the
 // ticks, ‹ ›, ←→ and the list; Esc goes back to the latest page before it stops anything; what Claude asks takes the
 // place of the box, answered with keys; what was sent and waits can be taken back.

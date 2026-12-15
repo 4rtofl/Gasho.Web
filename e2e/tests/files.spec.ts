@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The files of a session's folder (views/files.tsx): its folders, new files, what a file shows, and editing and
 // saving one, from a folder that the fake daemon keeps in memory (FakeFolder). Times are of Playwright's clock, paused
 // at 09:30 in Tokyo.

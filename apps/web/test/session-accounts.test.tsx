@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The account a session of Claude Code runs with (4rtofl/Gasho.Epic#498): picked when
 // it is launched, forked or opened again, named on its tab and in its header, and asked about before it is logged out.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";

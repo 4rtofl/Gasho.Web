@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { PanelTopClose, PanelTopOpen } from "lucide-react";
 import { MorphingIcon } from "@/components/ui/morphing-icon";
 import { toggleSessionHeader, useSessionHeaderShown } from "@/lib/session-header";

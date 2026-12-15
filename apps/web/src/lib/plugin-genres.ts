@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The genres of plugins (docs/plugins.md, P9 and P10) as the plugins screen shows them. Which genres there are, and
 // their names, come from the catalog (GashoPlugins' genres.json): the screen shows the genre's name on each card, and
 // lists the catalog's plugins under their genres, in the catalog's order.

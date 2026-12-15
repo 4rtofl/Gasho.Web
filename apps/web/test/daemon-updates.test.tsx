@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The updates on the 端末 screen's cards (4rtofl/Gasho.Epic#337): a working server's gasho-daemon, the Gasho server and
 // gasho-web, one at a time from a card's 「…」 or all of them with 「すべて更新」, and what a card says of its agents.
 import { act, render, screen, within } from "@testing-library/react";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A theme (docs/plugins.md P16): the enabled theme plugin's values go on <html> as Gasho's CSS variables; the browser
 // keeps them, and index.html sets them again before the page is drawn, before the Gasho server is reached. One theme is
 // enabled at a time; disabling it brings Gasho's own colors back. The themes are e2e/plugins/e2e-theme-a and -b.

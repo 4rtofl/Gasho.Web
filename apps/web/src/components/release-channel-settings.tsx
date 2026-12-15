@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The settings' 「Beta を有効にする」 (4rtofl/Gasho.Epic#261): the release channel of the Gasho server, the same for every
 // browser. On is Beta (the default), Off is Stable. Turning it Off says first what changes; on Stable, the section says
 // Stable's version of each program, and that one running a newer version stays as it is until Stable catches up.

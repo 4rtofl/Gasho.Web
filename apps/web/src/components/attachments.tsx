@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The files the user attached to a message in a session's conversation (sent from Gasho: gasho-daemon saved them and
 // mentioned them as @path), as chips by their names; an image as a small picture of it (4rtofl/Gasho.Epic#328). A chip or a picture opens the file in a dialog when a plugin's attachment
 // viewer (P23) shows its extension, or when it is an image, which Gasho shows zoomed (components/image-preview); the

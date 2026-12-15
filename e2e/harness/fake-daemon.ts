@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A fake gasho-daemon, driven by the test: it registers as a working server (POST /api/pair), connects to /ws/daemon,
 // says hello, and sends the capabilities, repositories and sessions the test gives. It answers what the Gasho server
 // asks with the test's handlers, or by default from the conversations it was given (transcript.get) and with ok to

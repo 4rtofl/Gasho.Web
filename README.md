@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Gasho.Web
 
 [Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）、プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）と gasho-daemon は、4rtofl/Gasho に残っている。

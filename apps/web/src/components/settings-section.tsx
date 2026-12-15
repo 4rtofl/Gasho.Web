@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A section of the settings, drawn as the screen it is on wants it: a section that folds (AccordionSection) on the
 // settings screen of one page, or, on the settings screen of categories (4rtofl/Gasho.Epic#320), a card
 // that is always open under the heading of its category, with where it is kept beside its title when the category's

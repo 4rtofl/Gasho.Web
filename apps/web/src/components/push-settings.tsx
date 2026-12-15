@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The settings of Web Push on this browser (docs/iphone.md): whether it is sent notifications, and of which kinds.
 import { Bell } from "lucide-react";
 import { useState } from "react";

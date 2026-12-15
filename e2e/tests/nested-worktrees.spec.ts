@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's worktrees nested under the worktree they were started from (#301): a session's Agent that set up a
 // worktree and started a session in it (`gasho-daemon session launch`) is that session's parent
 // (SessionInfo.launchedBy). In Gasho's own list and in a plugin's grouping (P18, e2e-groupings): the children one step

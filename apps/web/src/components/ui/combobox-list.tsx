@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Combobox (easyui.site/components/combobox): a search box over a list whose one highlight glides between
 // the options as you move (keyboard or mouse), with the match underlined as you type. Only its panel is taken, and
 // changed for Gasho: it stays open in the page (no trigger, popover or check mark), picking an option runs an action

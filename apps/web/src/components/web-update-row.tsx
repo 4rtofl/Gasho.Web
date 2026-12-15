@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen's row for gasho-web, which serves the screen: its version and its update (/web/update), as the
 // Gasho server's row (daemon-updates.tsx's ServerRow) shows hub.update: the latest release, the steps while it runs,
 // the trial, going back by itself, a failure, and 「前の版に戻す」. gasho-web answers /web/update itself (no WebSocket),

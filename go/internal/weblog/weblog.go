@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package weblog writes gasho-web's log: a line each on standard error, as gasho-hub writes its own. The service
 // (systemd, launchd) adds the time.
 package weblog

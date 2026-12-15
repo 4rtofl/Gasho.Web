@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho shows only the sessions it started (from its own launcher). Others running on a working server are only listed
 // above the tabs of their worktree, to be ended there and opened again from Gasho (see outside-sessions).
 import type { FolderRepo, GashoNotification, GitHubRepo, MachineInfo, NotificationKind, RegisteredRepo, SessionInfo, SessionStatus } from "@gasho/protocol";

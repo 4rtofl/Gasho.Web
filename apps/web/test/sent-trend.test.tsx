@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The instructions sent from Gasho, as the home screen counts them ("送った指示", sentTrend of views/home.tsx): from
 // the times a Gasho server tells (sentAt) with the latest operations only, as from the operations of 48 hours an older
 // one sends (4rtofl/Gasho.Epic#45).

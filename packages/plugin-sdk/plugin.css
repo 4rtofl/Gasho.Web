@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 4rtofl
+ *
+ * SPDX-License-Identifier: MPL-2.0
+ */
+
 /* The CSS of a plugin's web part. Its own stylesheet (src/web/style.css) imports this, and the build writes web.css
    with the Tailwind classes the plugin uses, in Gasho's theme:
 

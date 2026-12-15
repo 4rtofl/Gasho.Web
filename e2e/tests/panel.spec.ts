@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A session's panel (components/side-panel.tsx, DockedPanel in App.tsx): beside the conversation on a computer, where
 // its left edge changes its width (over the conversation where the window but the sidebar is narrower than 740px: in a
 // window narrower than 988px with the sidebar at its default 248px), and in the conversation's place on a phone. The

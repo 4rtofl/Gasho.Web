@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What this browser keeps in localStorage beside the hooks that read it: the worktrees kept in the sidebar
 // (lib/remembered-worktrees), the grouping of the worktrees picked and the plugin list shown last (lib/session-list-prefs),
 // the sections of the settings screen kept open (lib/settings-sections), the conversations open outside Gasho whose

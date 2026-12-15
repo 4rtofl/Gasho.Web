@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What Gasho's screen provides to plugins as "@gasho/plugin-sdk" (GashoSdk of packages/plugin-sdk), and the modules it
 // shares with them (installShared). A plugin's build turns its imports of these into reads of globalThis.__gasho, so
 // that the plugin draws with Gasho's own React, state and parts. The hooks find which plugin calls them through the

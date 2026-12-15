@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 4rtofl
+ *
+ * SPDX-License-Identifier: MPL-2.0
+ */
+
 /* Gasho's theme for Tailwind CSS: the names of its colors, fonts and radii (bg-surface-raised, text-muted-foreground,
    rounded-xl, …) and its own utilities. Gasho's screen (apps/web/src/index.css) and every plugin's CSS (plugin.css)
    import this one file, so that the classes of a plugin mean what they mean in Gasho. The values themselves

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The settings of notifications: Web Push on this browser (components/push-settings.tsx), and the kinds the home shows
 // (HomeNotificationsSection), the Gasho server's.
 import { render, screen } from "@testing-library/react";

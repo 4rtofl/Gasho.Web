@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Conversation view. Reads older pages by itself as the reader scrolls up, keeping what is on screen in place, and
 // follows new entries only while the reader is at the bottom. The footer (the chat box) floats over the bottom of the
 // conversation: it stays at the bottom of the screen, and the conversation scrolls behind it, blurred.

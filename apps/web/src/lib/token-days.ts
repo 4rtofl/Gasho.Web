@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The tokens used per day, as the working servers tell them: days are those of Japan Standard Time, wherever the
 // browser is.
 import type { TokenDay } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the chat boxes (the session screen's, and the SDK's MessageInput) read of a session's model: which of Claude
 // Code's /model picker it uses, and what its working server can switch when a message is sent.
 import type { AgentModel, InputFeature, MachineInfo, SessionModel } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The steps beside a reply's card while the agent waits to go on (4rtofl/Gasho.Epic#734):
 // the card shows in place of the activity, says 「作業中 · HH:MM から」, and has the steps it wrote with set_steps beside
 // it (done, now with what it waits for and what it does then, to come), at its right or as a line over it that opens

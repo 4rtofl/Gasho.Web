@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Go Gasho server (GASHO_E2E_HUB_BIN) as `gasho-hub install` installs it, for the tests of its updates
 // (HubOptions.service), in the form of 4rtofl/Gasho.Hub's docs/install.md and scripts/check-update.sh since gasho-hub
 // 1.2.0, which serves no screen (4rtofl/Gasho.Epic#4: gasho-web serves it, and gasho-hub answers a browser with a page

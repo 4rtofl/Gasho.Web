@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The branch graph of the repository a session works in (GraphPanel).
 import { render, screen } from "@testing-library/react";
 import type { GitGraph } from "@gasho/protocol";

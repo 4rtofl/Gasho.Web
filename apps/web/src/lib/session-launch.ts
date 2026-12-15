@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋", a category's "＋" and
 // a plugin's useLaunchSession; and opening a conversation again, from "過去の会話" and a plugin's useResumeSession.
 import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";

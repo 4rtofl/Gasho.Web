@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What is being written in the files panel, per file, kept while Gasho is open: going to another file, panel or
 // session and back finds the text as it was left. Kept in memory only, like the chat box's drafts (lib/drafts.ts), so
 // reloading the page loses it: the page asks before it is left while something is not saved.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // 「手で決めた状態」, one of Gasho's own groupings of the sidebar's worktrees (lib/worktree-groupings), taken in from the
 // plugin Worktree Status 1.0.0 (4rtofl/Gasho.Epic#221), with its headings' ids: the worktrees under the headings the
 // person makes on the settings screen (進行中, レビュー待ち…), put there by dragging their rows. The Gasho server keeps

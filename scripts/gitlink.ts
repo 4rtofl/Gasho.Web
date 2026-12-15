@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The commit releases are made from: the gitlink of this repository (the submodule Gasho.Web) on the main of
 // 4rtofl/Gasho.Epic (4rtofl/Gasho.Epic#232). A pull request merged into main here is not released until a pull request
 // of Gasho.Epic moves the gitlink to it. release.ts (gasho-web) and release-sdk.ts (the plugin SDK) both read it here.

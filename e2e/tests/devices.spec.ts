@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen (4rtofl/Gasho.Epic#337): a registration code and its time in the dialog of a section's 「＋」, the
 // command that registers a working server, the cards of the working servers (connected or not) and the list of the
 // browsers, renaming and revoking them from a card's 「…」, and what a revoked working server leaves in the sidebar and

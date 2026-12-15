@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A plugin's web part as its build makes it, without the build: a session's panel with the terminal of its folder
 // (the SDK's Terminal, plugin API 1.22) and "終了" (useTerminalEnd), for e2e/tests/terminal.spec.ts.
 const { modules } = globalThis.__gasho;

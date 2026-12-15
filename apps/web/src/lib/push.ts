@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Web Push on this browser (docs/iphone.md): the Service Worker (public/sw.js), the subscription the Gasho server
 // sends to, and the app icon's badge.
 import { useEffect, useState } from "react";

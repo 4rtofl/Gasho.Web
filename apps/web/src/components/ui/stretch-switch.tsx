@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 "use client";
 // EasyUI's StretchSwitch (easyui.site/components/stretch-switch): a switch whose thumb stretches while it is pressed,
 // then springs to its place. Changed for Gasho: two sizes (a list's row and a detail's heading), in Gasho's colours

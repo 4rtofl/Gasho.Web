@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // On the settings screen: the headings of 「手で決めた状態」 (lib/grouping-manual), to add, rename, move up and down and
 // remove, as the plugin Worktree Status 1.0.0 had them (4rtofl/Gasho.Epic#221). Every change is kept on the Gasho server
 // at once, the same for every browser (heading.*): the sidebar shows it without a reload. Not shown with an older Gasho

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 "use client";
 // EasyUI's iOS-style Search Bar (easyui.site/components/ios-search-bar): a search box whose border lights while it has
 // the focus, and whose clear button comes in once something is typed. Changed for Gasho: it takes the width it is given

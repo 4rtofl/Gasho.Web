@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The accounts of the agents on each working server (4rtofl/Gasho.Epic#161): what the sidebar's アカウント button and the
 // #/accounts screen show of them, and how long their commands are waited for.
 import type { AgentAccount, AgentAccounts, AgentKind, MachineAccounts, MachineInfo, SessionInfo } from "@gasho/protocol";

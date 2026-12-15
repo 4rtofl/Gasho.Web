@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Claude's replies as cards, a turn to a card (4rtofl/Gasho.Epic#361): how the rows
 // are put into turns, what a card's body and summary hold, what it copies and sends again, and its state.
 import assert from "node:assert/strict";

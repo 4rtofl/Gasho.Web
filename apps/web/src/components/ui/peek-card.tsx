@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Peek Card (easyui.site/components/peek-card): a small card that opens from what it is about, with the pointer
 // on it (after a moment), with the focus on it, or with a tap, and closes when they leave. Changed for Gasho: the
 // trigger is a button the caller dresses; only the caller's content (no data card); placed above or below as there is

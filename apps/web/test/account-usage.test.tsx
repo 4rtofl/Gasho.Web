@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The usage limits of each account of Claude Code and Codex (4rtofl/Gasho.Epic#500): in
 // the rows of the accounts, beside the launch form's choices, and in a session's footer, those of its own account.
 import { render, screen, within } from "@testing-library/react";

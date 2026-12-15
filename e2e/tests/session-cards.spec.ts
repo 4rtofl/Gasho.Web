@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Above the chat box of a session: the cards of what Claude waits on (a permission, Claude's questions, a plan to
 // approve), answered from here and passed on to gasho-daemon, and the list of the work Claude runs in the background.
 import type { Page } from "@playwright/test";

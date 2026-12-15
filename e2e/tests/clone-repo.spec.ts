@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Cloning a repository from the button beside the menu of the sidebar's list of worktrees, in its palette (a box and
 // the list under it, a step at a time: the repository, the folder to put it in, its name; then the clone's stages):
 // with this checkout's gasho-daemon and a gh that makes a repository, what the sidebar then lists, which working server

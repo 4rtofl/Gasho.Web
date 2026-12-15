@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Cloning a GitHub repository onto a working server (repo.clone) and registering it (repo.register), so that the
 // sidebar lists it without a session having started there: what the clone dialog (clone-palette.tsx) sends,
 // and how it ended.

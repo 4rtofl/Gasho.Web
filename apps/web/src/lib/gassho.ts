@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The easter egg of the sidebar's logo (🙏, 合掌 gasshō), drawn by components/gassho.tsx: three taps on the logo, one to
 // three seconds apart, bring its 🙏 to the middle of a dimmed screen. Pressed and held, the 🙏's two halves (its hands)
 // part to the sides, trembling, and reach the screen's edges after five seconds; let go, they come back together with a

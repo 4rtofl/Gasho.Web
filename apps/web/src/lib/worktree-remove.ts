@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Removing a worktree with its sessions (worktree.remove): whether it can be, which sessions end with it, and whether
 // the screen shows it (it then goes to the home screen). Shared by the sidebar's menu and the plugin SDK.
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package install is how this gasho-web was installed: run from where it was built (go build, go run) or unpacked, or
 // installed by install.sh (`gasho-web install`) in a folder of its own per version (Layout), which Gasho can update.
 // It follows gasho-hub's (4rtofl/Gasho.Hub go/internal/install): versions/<version>/ holds a release flat (gasho-web

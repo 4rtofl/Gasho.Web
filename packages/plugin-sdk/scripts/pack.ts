@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Builds the npm package of the plugin SDK (@4rtofl/gasho-plugin-sdk on GitHub Packages) in dist/package: the types
 // and the daemon part's helpers compiled to JavaScript (Node.js does not run TypeScript inside node_modules), Gasho's
 // protocol types put inside it (the protocol is not published), the build command (gasho-plugin) and the stylesheets.

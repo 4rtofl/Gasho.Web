@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The view of an image in a session's file panel (views/files.tsx): the image in a box where the wheel and a pinch zoom
 // it and a drag moves it, the arrows to the other images of its folder, and its size. An image attached in a session's
 // conversation (components/attachments.tsx) is shown in the same box. From the Image Preview plugin 1.1.0, which Gasho

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The steps of an agent's work beside its reply's card while it waits to go on
 // (4rtofl/Gasho.Epic#734): the steps it wrote with set_steps (lib/work-steps.ts, as the activity puts them together while
 // it works, 4rtofl/Gasho.Epic#702), with no frame and no ground of their own. Where the conversation's box is wide, at

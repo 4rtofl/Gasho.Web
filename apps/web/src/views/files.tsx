@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The files of a session's folder, as a panel of the session (see SidePanel): the entries of a folder in it, and a
 // file's text (Markdown and SVG also as what they show, images to be zoomed, or as a plugin shows them: P20), which can
 // be edited and saved; and new files. gasho-daemon reads and writes them on the working server, inside the session's

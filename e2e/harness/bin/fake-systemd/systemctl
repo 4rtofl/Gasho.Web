@@ -1,3 +1,8 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # The fake systemctl of the Go Gasho server's service (../systemctl.ts), first on the PATH it runs with.
 exec node --disable-warning=ExperimentalWarning "$(dirname "$0")/../systemctl.ts" "$@"

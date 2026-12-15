@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // e2e/report.ts as the E2E workflow runs it after a failure, with the fake gh: an issue for each test that failed, a
 // comment where one is open already, and an issue for a run that never got to the tests.
 import assert from "node:assert/strict";

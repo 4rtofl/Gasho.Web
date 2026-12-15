@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package config is gasho-web's settings: environment variables, which web.env (~/.config/gasho/web.env) may set, read
 // as gasho-hub reads hub.env (4rtofl/Gasho.Hub go/internal/config).
 //

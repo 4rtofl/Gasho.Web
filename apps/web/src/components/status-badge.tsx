@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 import { motion, useReducedMotion } from "framer-motion";
 import { Bell } from "lucide-react";
 import type { SessionInfo, SessionStatus } from "@gasho/protocol";

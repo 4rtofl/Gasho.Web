@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Controls next to the model picker of the chat box (PromptInput's `actions`) of a session started from Gasho: the
 // effort level, with ultracode in the same menu, and the button that shows or hides the list of the work running in
 // the background. What is picked in the menu is switched (for this session only) when the next message is sent. The

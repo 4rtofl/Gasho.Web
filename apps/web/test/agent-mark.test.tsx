@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The agent's icon beside a session's name.
 import { render, screen } from "@testing-library/react";
 import type { AgentKind } from "@gasho/protocol";

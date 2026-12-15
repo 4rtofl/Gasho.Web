@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Interactive Area Chart (easyui.site/components/interactive-area-chart): one series over time with ranges to
 // switch between (7D, 30D…), a scrubbable tooltip and a delta. Changed for Gasho: the numbers are written by `format`
 // and `formatTick` (EasyUI's were fixed to USD), the delta is green or red by `goodWhen` (EasyUI's was always green when

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The repositories the sidebar's worktrees are narrowed to, checked in a menu at the right of their title. The menu
 // also picks a grouping of the worktrees: none, Gasho's own, or one a plugin offers (docs/plugins.md, P18). It also opens the
 // dialog that registers repositories with a working server (repos-dialog). Under "表示", it turns on or off the nesting

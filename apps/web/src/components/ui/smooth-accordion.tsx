@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's SmoothAccordion (easyui.site/components/smooth-accordion): one of its items, as a fold of its own, and
 // changed for Gasho: whether it is open is given (`open`, `onOpenChange`), so that its place keeps it (「いまの様子」 keeps
 // it for the turn); the title is any node and stays on one line, cut with an ellipsis, open or folded; the button names

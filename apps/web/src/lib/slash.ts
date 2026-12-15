@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The "/" list of the chat box: while the text is "/" and the start of a name, the skills and custom commands of the
 // session's Claude Code that the name could be, as Claude Code's own "/" menu offers them.
 

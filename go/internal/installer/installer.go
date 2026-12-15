@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package installer is `gasho-web install`: what install.sh runs once it has downloaded a release, checked it and
 // unpacked it, as gasho-hub's (4rtofl/Gasho.Hub go/internal/installer). It puts the release in its folder of the layout
 // (versions/<version>/, flat, as the tarball has it), checks it, links ~/.local/bin/gasho-web to `current`'s, writes the

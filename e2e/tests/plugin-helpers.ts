@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the plugins' scenarios share: the sidebar (in its drawer on a phone), a card of the plugins screen, and the
 // state a fake gasho-daemon tells of the plugins' daemon parts.
 import type { DaemonPluginStatus } from "@gasho/protocol";

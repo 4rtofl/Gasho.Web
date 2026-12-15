@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Registering repositories with each working server (the dialog of "リポジトリを登録・解除…"): from the repositories
 // of the folders Claude Code trusts, or a folder typed in; taking one off; what each working server's list says; and
 // the sidebar, which lists the worktrees of a registered repository. Then "複数のリポジトリ…" of a session whose folder

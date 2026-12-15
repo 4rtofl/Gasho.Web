@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Morphing Icon (easyui.site/components/morphing-icon): two icons in one place, the one shown turning into the
 // other. Changed for Gasho: spans, to sit inside a button; the size of its small icons (16 px) and one fixed timing;
 // both icons hidden from screen readers (the button that holds them names what it does); with reduced motion, they

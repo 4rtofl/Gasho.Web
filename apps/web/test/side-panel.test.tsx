@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The frame of a session's panel (components/side-panel).
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";

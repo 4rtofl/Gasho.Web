@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // A Japanese conversion in the chat box's editor (CodeMirror): the page changes nothing (the text, its looks, the
 // selection) while the input method is writing, and the looks are made again once the word is written. The test DOM
 // has no input method: a composition is played as CodeMirror sees one, by its events and by the count of changes it

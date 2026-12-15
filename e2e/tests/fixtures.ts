@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho's fixtures: each test gets a Gasho server of its own (hub), and a page whose browser is registered with it (the
 // registration cookie). Registering with a code on the screen is a scenario of its own. And the session's chat box,
 // which is a CodeMirror editor: what it holds is read from the editor, since the screen shows its Markdown formatted.

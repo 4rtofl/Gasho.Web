@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The SDK's MessageInput with the buttons of the model and the effort level (`pickers`, plugin API 1.30,
 // 4rtofl/Gasho.Epic#649): what they offer for each agent, the effort level on a slider, and
 // what the next message switches.

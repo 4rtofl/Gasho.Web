@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The sidebar's lists that plugins decide (docs/plugins.md): the sessions in a plugin's categories (P17,
 // e2e/plugins/e2e-session-list), and the worktrees in the categories of a plugin's grouping (P18, e2e-groupings). When
 // the plugin's hook throws, or answers anew more than 20 times a second, the sidebar goes back to Gasho's list and says

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // #/accounts: the accounts of Claude Code and Codex on each working server, on a phone's screen (the sidebar's
 // アカウント under 設定). A computer shows the same part in the popover of the sidebar's アカウント button.
 import { AccountsPanel } from "@/components/accounts";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The Beta features (4rtofl/Gasho.Epic#262): what the page says of itself, the 「Beta 機能」 screen (its list and detail,
 // 4rtofl/Gasho.Epic#659), the sidebar's item on the Beta channel only, and useBetaFeature.
 import { render, screen, within } from "@testing-library/react";

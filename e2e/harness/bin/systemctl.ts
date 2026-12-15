@@ -1,4 +1,9 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
+
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The fake `systemctl --user` of the Go Gasho server's service (hub-service-go.ts) and gasho-web's (web-service.ts),
 // first on the PATH of what the test runs (fake-systemd/systemctl), as scripts/fake-systemd/ of 4rtofl/Gasho.Hub is in
 // its checks: `gasho-hub install`, `service use`, `gasho-web install`, and gasho-hub as it has gasho-web take the screen

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Gasho's own groupings of the sidebar's worktrees (lib/worktree-groupings, taken in from the plugin Better
 // WorktreeList, 4rtofl/Gasho.Epic#219): 「リポジトリごと」, which a browser that never picked one gets, and 「作業中・待機中」.
 // What a browser kept of the plugin's (the grouping picked, the order dragged into, the folding) is theirs. The plugin

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The conversation of the session screen: how its entries are drawn, how it is read (a page at a time, from the newest),
 // and where it is scrolled to.
 import { readFile } from "node:fs/promises";

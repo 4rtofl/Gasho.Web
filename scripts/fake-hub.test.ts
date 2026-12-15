@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The stand-in for gasho-hub of the checks of the update (fake-hub.ts): node --test scripts/
 import assert from "node:assert/strict";
 import { test } from "node:test";

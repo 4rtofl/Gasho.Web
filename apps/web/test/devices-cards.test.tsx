@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The 端末 screen (4rtofl/Gasho.Epic#337): the sentence at the top, the cards, what
 // their 「…」 do, the 「＋」 that registers, and 「すべて更新」, which goes on while the page connects again.
 import { render, screen, waitFor, within } from "@testing-library/react";

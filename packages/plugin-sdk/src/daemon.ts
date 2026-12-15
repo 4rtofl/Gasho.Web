@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The plugin SDK for the daemon part of a Gasho plugin (daemon.js). gasho-daemon runs the daemon part in a process of
 // its own, as `node daemon.js` (host.ts) or in its plugin-host, which imports it, and calls its methods for the web
 // part (useRequest, useCall). See docs/plugins.md of Gasho.

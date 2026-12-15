@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Alert (easyui.site/components/alert): a bordered notice with its tone's icon, a title, a description and a
 // slot for an action. Changed for Gasho: only the danger tone (what tells that a part of the screen could not be
 // drawn), and it cannot be dismissed, so it has no collapse animation.

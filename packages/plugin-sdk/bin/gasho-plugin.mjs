@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // gasho-plugin: builds a Gasho plugin into dist/ (docs/plugins.md of Gasho).
 //
 //   gasho-plugin build [--watch] [<plugin folder>]

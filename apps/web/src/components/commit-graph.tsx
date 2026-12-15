@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The commit graph of a repository: one row per commit, newest first, with its lane lines drawn in SVG.
 // Nothing is cut short: the branch names and the subject of each row stay on one line in full, and each row
 // scrolls sideways on its own, without a scrollbar. Its right edge fades out to show that there is more.

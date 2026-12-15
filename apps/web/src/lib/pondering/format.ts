@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // How the line at the end of a session's conversation (components/pondering.tsx) writes the time, the tokens and the
 // tool, after Claude Code's spinner: "1m 5s · ↓ 1.2k tokens".
 

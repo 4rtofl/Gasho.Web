@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // How a page of a conversation, read from the working server, joins what this page has loaded of it.
 import type { TranscriptEntry, TranscriptPage } from "@gasho/protocol";
 import type { TranscriptState } from "./store.ts";

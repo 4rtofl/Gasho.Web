@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The ":" list of the chat box: while a ":" and the start of a name are typed before the cursor, the emoji that name
 // could be, by the names GitHub and Slack give them ("smile", "tada", "+1"), from gemoji.
 

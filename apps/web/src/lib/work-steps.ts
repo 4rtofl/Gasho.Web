@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The steps of an agent's work as it wrote them with Gasho's tool set_steps
 // (4rtofl/Gasho.Epic#702), put together from the calls of a turn: gasho-daemon keeps nothing of them (it only checks a
 // call's input), so the screen reads each call's input, the whole list each time, and puts every other call of the turn

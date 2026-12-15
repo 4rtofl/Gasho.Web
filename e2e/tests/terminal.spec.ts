@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The terminal of a session's folder that a plugin opens (the SDK's Terminal and useTerminalEnd, plugin API 1.22), in
 // two browsers at once, through the Gasho server's relay of terminals (4rtofl/Gasho.Hub#72, gasho-hub 1.6.0 and later).
 // gasho-daemon is the fake one, with a shell of its own: one per session, which echoes what is typed to every terminal

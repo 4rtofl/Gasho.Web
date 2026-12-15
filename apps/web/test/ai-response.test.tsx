@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // easyui.site's AI Response as Gasho shows Claude's replies in it (4rtofl/Gasho.Epic#361): its parser draws what
 // react-markdown with GitHub's extensions drew, links stay safe, images are links, raw HTML is text; the header names
 // the model and the state; the buttons are in Japanese, without ratings.

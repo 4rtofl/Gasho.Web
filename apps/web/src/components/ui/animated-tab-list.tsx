@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 // EasyUI's Animated Tabs (easyui.site/components/animated-tabs), its pill look, as tabs that switch a panel:
 // tabs in a rounded bar, the pill under the chosen one gliding to the next, ← → Home End moving between them. Changed for
 // Gasho: only the bar (the caller shows what a tab chooses, in the panel `panel` names); a tab has a count beside its

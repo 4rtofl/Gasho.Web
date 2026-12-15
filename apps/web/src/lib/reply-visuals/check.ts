@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The check of a gasho-ui block (4rtofl/Gasho.Epic#647): its JSON's shape (errors: it is not drawn) and use
 // (warnings: it is drawn, but is not recommended), and the block tidied (dates in order). gasho-daemon's visual_check
 // makes the same check for agents before they put a block in a reply: the two give the same verdicts and the same

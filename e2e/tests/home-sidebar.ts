@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the scenarios of the home screen and the sidebar share: sessions in worktrees of repositories, the hooks a
 // gasho-daemon relays, and drags with a mouse or a finger. Playwright drags only with the mouse: a finger's drag is
 // made of pointer events of pointerType "touch", which the screen's drags (lib/sortable.ts, framer-motion) read.

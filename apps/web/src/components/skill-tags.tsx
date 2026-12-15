@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // The skills used in a turn, as tags of their names on its page (4rtofl/Gasho.Epic#322): a skill typed after "/" as
 // the page's instruction, and those used, in order, under the answer. A tag pressed there tells what the skill does and how it was used. The colors are the design's (案A).
 import { BookOpen } from "lucide-react";

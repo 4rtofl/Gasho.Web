@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Registers repositories with each working server and takes them off (repo.register, repo.unregister). The sidebar lists
 // the worktrees of a registered repository as git lists them, also those without a session (see worktreesByLastUse).
 import { FolderGit2, LoaderCircle, Plus, X } from "lucide-react";

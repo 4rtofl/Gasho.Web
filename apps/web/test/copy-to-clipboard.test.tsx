@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // copyToClipboard (lib/utils.ts) on a page opened over http, where it copies through a textarea of its own.
 import { afterEach, expect, test, vi } from "vitest";
 import { copyToClipboard } from "@/lib/utils";

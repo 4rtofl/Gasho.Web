@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // What the fakes share: record the call, then give the first answer of the table that fits it (fakes.ts).
 import fs from "node:fs/promises";
 import os from "node:os";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Package files serves the files of the built screen (GASHO_WEB_DIST), as gasho-hub served them before
 // (4rtofl/Gasho.Hub go/internal/files): a path that is no file of the screen gets index.html, for the screen routes it
 // itself. A request with Range gets the part it asks for (http.ServeContent). A file the build compressed beside itself
