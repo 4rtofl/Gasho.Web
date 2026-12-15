@@ -39,9 +39,41 @@ export function readableWorktrees(m: MachineInfo): MachineInfo {
  */
 export const isChatSession = (s: Pick<SessionInfo, "profile" | "automationId">): boolean => s.profile === "chat" || s.automationId !== undefined;
 
-/** The sessions Gasho lists: those it started, but chats. */
+/**
+ * The sessions of a working server that are its Reactions' conversations: those that say so (SessionInfo.automationId),
+ * and those a Reaction says is its conversation (Automation.chatSessionId), which gasho-daemon lists a moment before
+ * they say so, as it makes a Reaction.
+ */
+function reactionChats(m: Pick<MachineInfo, "sessions" | "automations">): SessionInfo[] {
+  const chats = new Set((m.automations ?? []).flatMap((a) => (a.chatSessionId ? [a.chatSessionId] : [])));
+  return m.sessions.filter((s) => s.automationId !== undefined || chats.has(s.sessionId));
+}
+
+/** Whether a session of the working server is left out of the lists: a chat, or a Reaction's conversation. */
+function leftOut(m: Pick<MachineInfo, "sessions" | "automations">): (s: SessionInfo) => boolean {
+  const chats = new Set(reactionChats(m).map((s) => s.sessionId));
+  return (s) => isChatSession(s) || chats.has(s.sessionId);
+}
+
+const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+/**
+ * Whether a folder is one where gasho-daemon keeps a Reaction's conversation (reactions/<id> in its state folder): a
+ * conversation's folder, another beside them in reactions/ (a Reaction removed since), or one named for a Reaction. A
+ * browser may have remembered one (lib/remembered-worktrees) while its session was listed without being known as one.
+ */
+export function isReactionFolder(m: Pick<MachineInfo, "sessions" | "automations">, path: string): boolean {
+  const folders = reactionChats(m).map((s) => s.cwd);
+  if (folders.includes(path)) return true;
+  const parent = parentOf(path);
+  if (basename(parent) === "reactions" && folders.some((f) => parentOf(f) === parent)) return true;
+  return basename(parent) === "reactions" && (m.automations ?? []).some((a) => basename(path) === a.id);
+}
+
+/** The sessions Gasho lists: those it started, but chats and the Reactions' conversations. */
 export function shownSessions(m: MachineInfo): SessionInfo[] {
-  return m.sessions.filter((s) => s.managed && !isChatSession(s));
+  const out = leftOut(m);
+  return m.sessions.filter((s) => s.managed && !out(s));
 }
 
 /** What a dot shows: a session's state, or "none" for a worktree without sessions. */
@@ -244,13 +276,14 @@ export function worktreesByLastUse(machines: MachineInfo[], remembered: Remember
   for (const r of remembered) {
     const machine = machines.find((m) => m.id === r.machine);
     const id = worktreeKey(r.machine, r.path);
-    if (!machine || byId.has(id) || machine.repos?.some((x) => x.path === r.repoFolder)) continue;
+    if (!machine || byId.has(id) || machine.repos?.some((x) => x.path === r.repoFolder) || isReactionFolder(machine, r.path)) continue;
     byId.set(id, { id, machine, label: r.label, path: r.path, subfolders: r.subfolders, registered: false, ...known(r), sessions: [], outside: [] });
     worktrees.push(byId.get(id)!);
   }
   for (const machine of machines) {
+    const out = leftOut(machine);
     for (const s of machine.sessions) {
-      if (!s.managed && s.pid && !isChatSession(s)) byId.get(worktreeId(machine.id, s))?.outside.push(s);
+      if (!s.managed && s.pid && !out(s)) byId.get(worktreeId(machine.id, s))?.outside.push(s);
     }
   }
   for (const w of worktrees) {

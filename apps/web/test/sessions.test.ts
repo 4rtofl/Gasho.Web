@@ -4,12 +4,14 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { GashoNotification, MachineInfo, NotificationKind, SessionInfo } from "@gasho/protocol";
+import type { Automation, GashoNotification, MachineInfo, NotificationKind, SessionInfo } from "@gasho/protocol";
 import {
   forgetStarting,
+  isReactionFolder,
   movedSession,
   narrowWorktrees,
   notificationShown,
+  type RememberedWorktree,
   rememberedOf,
   rememberStarting,
   repoChoices,
@@ -189,6 +191,42 @@ test("a Reaction's conversation (automationId) is in no list either, also while 
     worktreesByLastUse([mac]).map((w) => `${w.label}: ${w.sessions.map((s) => s.sessionId).join(",")} / ${w.outside.map((s) => s.sessionId).join(",")}`),
     ["main: a / "],
   );
+});
+
+test("a session a Reaction says is its conversation (chatSessionId) is in no list before it says so, nor is a conversation's folder remembered", () => {
+  const app = { path: "/src/app", repo: "/src/app", branch: "main" };
+  const reaction = (id: string, chatSessionId?: string): Automation => ({ id, name: id, enabled: false, draft: true, createdAt: 1, activeSince: 1, chatSessionId });
+  const mac: MachineInfo = {
+    ...machine("mac", [
+      session("a", { cwd: "/src/app", worktree: app }),
+      // Listed by gasho-daemon as it makes the Reaction, a moment before it says automationId.
+      session("new", { cwd: "/state/reactions/r1" }),
+      session("old", { cwd: "/state/reactions/r2", automationId: "r2", managed: undefined, pid: 100 }),
+    ]),
+    automations: [reaction("r1", "new"), reaction("r2", "old"), reaction("r3")],
+  };
+  assert.deepEqual(
+    shownSessions(mac).map((s) => s.sessionId),
+    ["a"],
+  );
+  const remembered = (path: string): RememberedWorktree => ({ machine: "mac", path, label: path.split("/").at(-1)!, subfolders: false });
+  assert.deepEqual(
+    worktreesByLastUse(
+      [mac],
+      [
+        // Remembered while its session was listed so: a conversation's folder, one beside it (a Reaction removed),
+        // and one named for a Reaction whose conversation is not listed.
+        remembered("/state/reactions/r1"),
+        remembered("/state/reactions/gone"),
+        remembered("/elsewhere/reactions/r3"),
+        // A folder of the person's own, which only looks like one.
+        remembered("/work/reactions/notes"),
+      ],
+    ).map((w) => `${w.label}: ${w.sessions.map((s) => s.sessionId).join(",")} / ${w.outside.map((s) => s.sessionId).join(",")}`),
+    ["main: a / ", "notes:  / "],
+  );
+  assert.equal(isReactionFolder(mac, "/state/reactions/r1"), true);
+  assert.equal(isReactionFolder(mac, "/src/app"), false);
 });
 
 test("a registered repository's other worktrees follow those with sessions, and git's list decides which remembered ones stay", () => {

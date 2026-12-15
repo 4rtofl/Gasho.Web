@@ -130,6 +130,8 @@ export function ReactionsView({ route }: { route: ReactionsRoute }) {
             <span className="min-w-0 flex-1">記録</span>
           </button>
           {!synced && <p className="px-2 py-3 text-xs text-muted-foreground">読み込み中…</p>}
+          {/* On a phone, which has no column on the right to say so (a computer says it there, with its button). */}
+          {synced && list.length === 0 && <p className="px-2 py-3 text-xs text-muted-foreground md:hidden">Reaction はまだありません</p>}
           {groups.map((g) => (
             <section key={g.group} aria-labelledby={`reactions-${g.group}`} className="mt-2">
               <h3 id={`reactions-${g.group}`} className="px-2 py-1 text-xs font-medium text-muted-foreground">
