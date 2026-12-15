@@ -32,7 +32,7 @@ test("the Gasho server's update is offered only for a newer version, when it can
   assert.equal(hubNewerPublished(server({ update: { canUpdate: false } }), latest), true);
   assert.equal(hubNewerPublished(server({ version: "0.2.0" }), latest), false);
   assert.equal(hubNewerPublished(server(), undefined), false);
-  assert.equal(hubChangesUrl("0.1.0", "0.2.0"), "https://github.com/4rtofl/Gasho/compare/hub-v0.1.0...hub-v0.2.0");
+  assert.equal(hubChangesUrl("0.1.0", "0.2.0"), "https://github.com/4rtofl/Gasho.Legacy/compare/hub-v0.1.0...hub-v0.2.0");
 });
 
 test("「すべて更新」 waits for the Gasho server's update through its restart and its trial, and tells a failure or a going back that came since it started", () => {
@@ -52,7 +52,7 @@ test("「すべて更新」 waits for the Gasho server's update through its rest
   assert.equal(outcome({ update: { canUpdate: true, rolledBack: { from: "0.2.0", to: "0.1.0", at: 2 } } }), "running");
 });
 
-test("the changes of the Gasho server are 4rtofl/Gasho's for 0.x, Gasho.Hub's for 1.x and later, and the newer release's between them", () => {
+test("the changes of the Gasho server are 4rtofl/Gasho.Legacy's for 0.x, Gasho.Hub's for 1.x and later, and the newer release's between them", () => {
   assert.equal(hubChangesUrl("1.0.0", "1.1.0"), "https://github.com/4rtofl/Gasho.Hub/compare/hub-v1.0.0...hub-v1.1.0");
   assert.equal(hubChangesUrl("1.1.0", "1.0.0"), "https://github.com/4rtofl/Gasho.Hub/compare/hub-v1.1.0...hub-v1.0.0");
   assert.equal(hubChangesUrl("0.28.1", "1.0.0"), "https://github.com/4rtofl/Gasho.Hub/releases/tag/hub-v1.0.0");

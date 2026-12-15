@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The footer of a session's screen (4rtofl/Gasho#298): one line at the bottom of the session's column with the
+// The footer of a session's screen (4rtofl/Gasho.Legacy#298): one line at the bottom of the session's column with the
 // connection to the Gasho server and this browser's name, the memory of the session's working server, the plugins'
 // parts (P21), the session's context window, and the Claude.ai plan's usage limits. Pressing the context window or a
 // limit opens the details, as the usage plugin's popover did. On a phone the line is short (numbers only), each item

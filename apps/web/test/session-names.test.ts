@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "../src/lib/session-names.ts";
 
-// What gasho-daemon answers (sessionName and forkName of managed.ts in 4rtofl/Gasho, as of gasho-daemon 0.41.0): the
-// dialog must take the names it takes, and suggest the fork's name it would give.
+// What gasho-daemon answers (sessionName and forkName of managed.ts in 4rtofl/Gasho.Legacy, as of gasho-daemon 0.41.0):
+// the dialog must take the names it takes, and suggest the fork's name it would give.
 test("the dialog takes the names gasho-daemon takes, and suggests the fork's name it would give", () => {
   // The name, and whether gasho-daemon takes it.
   const names: [string, boolean][] = [

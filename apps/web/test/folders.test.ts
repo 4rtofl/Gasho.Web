@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { childPath, clonePath, cloneProblem, folderChoices, folderNameProblem, placeChoices, repoFolderName, repoProblem, typedRepo } from "../src/lib/folders.ts";
 
-// What gasho-daemon answers (folderNameProblem, repoProblem and repoFolderName of folders.ts in 4rtofl/Gasho, as of
-// gasho-daemon 0.41.0): the launcher must take what it takes, and name a clone's folder as it does.
+// What gasho-daemon answers (folderNameProblem, repoProblem and repoFolderName of folders.ts in 4rtofl/Gasho.Legacy, as
+// of gasho-daemon 0.41.0): the launcher must take what it takes, and name a clone's folder as it does.
 const OWNER_NAME = "リポジトリは「owner/name」か、GitHub のリポジトリの URL で指定してください。";
 
 test("the launcher takes the folder names and repositories gasho-daemon takes, and names a clone's folder as it does", () => {

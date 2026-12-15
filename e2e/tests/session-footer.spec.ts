@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The footer of the session screen (4rtofl/Gasho#298): the connection and this browser's name, the working server's
-// memory, the context window and the plan's usage limits (Claude.ai's in a session of Claude Code, those of the plan
-// Codex uses in a session of Codex), the details they open, and on an iPhone, the footer right under the chat box
-// taking the home indicator's room.
+// The footer of the session screen (4rtofl/Gasho.Legacy#298): the connection and this browser's name, the working
+// server's memory, the context window and the plan's usage limits (Claude.ai's in a session of Claude Code, those of
+// the plan Codex uses in a session of Codex), the details they open, and on an iPhone, the footer right under the chat
+// box taking the home indicator's room.
 import type { Page } from "@playwright/test";
 import type { HubToDaemon, PlanUsage } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession } from "../harness/index.ts";
@@ -267,8 +267,8 @@ test("iPhone では、Footer が入力欄のすぐ下でホームインジケー
 
 test("ホーム画面の Web アプリで html を画面の高さにする規則は、viewport が画面いっぱいのときは何も変えない", async ({ page, hub, isMobile }) => {
   // iOS 26's Home Screen app, whose viewport is short by the status bar until the page is as tall as the screen
-  // (4rtofl/Gasho#312), is not reproduced here, nor is display-mode: standalone: the rule is taken out of its media query
-  // and applied as it is, with the iPhone's insets, on a viewport that is the whole screen already.
+  // (4rtofl/Gasho.Legacy#312), is not reproduced here, nor is display-mode: standalone: the rule is taken out of its
+  // media query and applied as it is, with the iPhone's insets, on a viewport that is the whole screen already.
   if (!isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await openSession(page, hub, { session: replied() });
   await page.addStyleTag({ content: ":root { --safe-top: 62px !important; --safe-bottom: 34px !important; }" });
