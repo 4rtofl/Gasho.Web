@@ -10,10 +10,15 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
 
 /**
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
- * screen is listed here, and its code asks useBetaFeature whether it is enabled. None now: the 23 features of the list
- * were made regular features (4rtofl/Gasho.Epic#750).
+ * screen is listed here, and its code asks useBetaFeature whether it is enabled.
  */
-export const BETA_FEATURES: readonly string[] = [];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items"];
+
+/**
+ * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
+ * (4rtofl/Gasho.Epic#768, lib/sidebar-items.ts).
+ */
+export const SIDEBAR_ITEMS = "sidebar-items";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

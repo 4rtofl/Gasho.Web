@@ -92,6 +92,11 @@ export type SidebarItem = {
    * shows while folded is up to `items`. In the icon-only sidebar they are items as the rest.
    */
   nest?: SidebarNest;
+  /**
+   * Gasho: pressing it opens what `wrap` puts around it (a menu, which opens itself): it is not made active, and the
+   * drawer stays open.
+   */
+  opensMenu?: boolean;
 };
 /** Gasho: the items nested under an item, and whether they are folded. */
 export type SidebarNest = { items: SidebarItem[]; folded: boolean; onFoldedChange: (folded: boolean) => void };
@@ -629,6 +634,7 @@ function Panel({
     const tipLabel = item.description ? `${item.label} · ${item.description}` : item.label;
 
     const onClick = (e: React.MouseEvent) => {
+      if (item.opensMenu) return;
       if (e.shiftKey && item.onShiftClick) item.onShiftClick();
       else if (!hasChildren) {
         onActiveChange(item.id);
@@ -666,7 +672,9 @@ function Panel({
           item.description ? "min-h-9 py-1" : "h-9",
           isActive || childActive
             ? "text-neutral-900 dark:text-white"
-            : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+            : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white",
+          // Gasho: its menu is open (a Radix trigger's data-state).
+          item.opensMenu && "data-[state=open]:bg-neutral-100 data-[state=open]:text-neutral-900 dark:data-[state=open]:bg-neutral-900 dark:data-[state=open]:text-white"
         )}
       >
         {isActive && (

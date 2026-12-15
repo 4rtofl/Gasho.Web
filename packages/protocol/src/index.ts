@@ -1017,6 +1017,20 @@ export interface WorktreeHeading {
 }
 
 /**
+ * The order of the items at the top of the sidebar and the ones put away in 「その他のツール」 (ServerInfo.sidebarItems,
+ * 4rtofl/Gasho.Epic#768), the same for every browser and screen (Web and GPUI). The items' ids are "home", "devices",
+ * "plugins", "automations", "beta", and a plugin's "plugin:<plugin id>:<item id>"; 「設定」 (and a phone's 「アカウント」)
+ * is never in them and stays last. An item not in `order` (a plugin installed since) goes right after the item before it
+ * in the default order; an id in `order` that no screen shows now (a plugin removed, an item of one screen only) is kept.
+ * Both empty: the default order, every item shown.
+ */
+export interface SidebarItemsPrefs {
+  order: string[];
+  /** Only plugins' items ("plugin:" first): Gasho's own are always shown. */
+  hidden: string[];
+}
+
+/**
  * A step of an update of gasho-daemon (daemon.update), in order: installing the version beside the running one,
  * checking that it starts, waiting for the inputs still to be typed, restarting, and the trial of the new version (it
  * goes back to the previous one by itself when it ends before the trial is over).
@@ -1181,6 +1195,11 @@ export interface ServerInfo {
    * Gasho server: beta.
    */
   releaseChannel?: ReleaseChannel;
+  /**
+   * The order of the sidebar's items and the ones in 「その他のツール」 (Beta feature sidebar-items), the same for every
+   * browser. Set with sidebarItems.set. Absent from an older Gasho server: the default order, every item shown.
+   */
+  sidebarItems?: SidebarItemsPrefs;
 }
 
 // The Beta features (4rtofl/Gasho.Epic#262): the list of them is gasho-hub's (go/internal/beta/features.json of
@@ -2085,6 +2104,12 @@ export type ClientToHub =
    * nor the heading and worktree.place messages below.
    */
   | { type: "heading.add"; requestId: string; title: string }
+  /**
+   * Changes the order of the sidebar's items and the ones in 「その他のツール」 (ServerInfo.sidebarItems): the whole of
+   * both, ids not shown now included. Both empty: back to the default. `hidden` holds "plugin:" ids only. Answered with
+   * server.result; every browser gets the new server. An older Gasho server does not answer this.
+   */
+  | { type: "sidebarItems.set"; requestId: string; order: string[]; hidden: string[] }
   /** Renames a heading; its id stays. Answered with server.result. */
   | { type: "heading.rename"; requestId: string; id: string; title: string }
   /** Moves a heading one up (-1) or down (1); not past either end. Answered with server.result. */
