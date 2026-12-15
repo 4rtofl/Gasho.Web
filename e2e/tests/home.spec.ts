@@ -126,15 +126,17 @@ test.describe("セッションのカード", () => {
     await page.goto("/");
     const cards = tile(page, "セッション");
     const card = (name: string) => cards.getByRole("button", { name: new RegExp(`\\b${name}\\b`) });
+    // The card's frame: the button that opens the session is in it, with the grants of Senjus' screens under it.
+    const frame = (name: string) => card(name).locator("xpath=..");
     await expect(card("question")).toContainText("質問への回答を待っています");
     await expect(card("plan")).toContainText("計画の承認を待っています");
     await expect(card("permission")).toContainText("権限の確認");
-    for (const name of ["question", "plan", "permission"]) await expect(card(name)).toHaveClass(/ring-amber-500/);
+    for (const name of ["question", "plan", "permission"]) await expect(frame(name)).toHaveClass(/ring-amber-500/);
     // Offline, a session waits for nobody: no amber, no words of waiting.
     await expect(card("gone")).toContainText("オフライン");
-    await expect(card("gone")).not.toHaveClass(/ring-amber-500/);
+    await expect(frame("gone")).not.toHaveClass(/ring-amber-500/);
     await expect(card("gone")).not.toContainText("待っています");
-    await expect(card("chips")).not.toHaveClass(/ring-amber-500/);
+    await expect(frame("chips")).not.toHaveClass(/ring-amber-500/);
     for (const text of ["Opus 4.7", "xHigh", "Ultracode", "送信待ち 2", "1.5万 トークン", "$1.23"]) await expect(card("chips")).toContainText(text);
     await expect(card("chips")).not.toContainText("(default)");
     // Waiting first, then working, idle, and offline last.
