@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The agents that run sessions (Claude Code, Codex, Antigravity): what the screen calls them, what a session of each can
+// The agents that run sessions (Claude Code, Codex, Antigravity, Qwen Code): what the screen calls them, what a session of each can
 // do, and which one a new session starts with.
 import type { AgentDefault, AgentInfo, AgentKind, AgentModel, AgentOperation, AgentStatus, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { compareVersions } from "./daemon-update.ts";
@@ -19,14 +19,14 @@ export const ANTIGRAVITY_DAEMON_VERSION = "1.23.2";
  */
 export const ANTIGRAVITY_HUB_VERSION = "1.27.2";
 
-export const AGENT_NAME: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+export const AGENT_NAME: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", qwen: "Qwen Code" };
 /** The agent as the one who works and answers in a session ("Claude からの質問"). */
-export const AGENT_SPEAKER: Record<AgentKind, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
-/** What to run on the working server to log in. */
-export const AGENT_LOGIN_COMMAND: Record<AgentKind, string> = { claude: "claude auth login", codex: "codex login", antigravity: "agy acp --login" };
+export const AGENT_SPEAKER: Record<AgentKind, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", qwen: "Qwen" };
+/** What to run on the working server to log in. Qwen Code's: it asks for the model to use (/auth). */
+export const AGENT_LOGIN_COMMAND: Record<AgentKind, string> = { claude: "claude auth login", codex: "codex login", antigravity: "agy acp --login", qwen: "qwen" };
 
 /** The agents besides Claude Code, which every gasho-daemon starts, in the order the screen offers them. */
-export const OTHER_AGENTS: readonly Exclude<AgentKind, "claude">[] = ["codex", "antigravity"];
+export const OTHER_AGENTS: readonly Exclude<AgentKind, "claude">[] = ["codex", "antigravity", "qwen"];
 
 export const AGENT_STATUS_LABEL: Record<AgentStatus, string> = {
   available: "使えます",
@@ -58,10 +58,10 @@ export const ownModels = (machine: MachineInfo, session: { agent?: AgentKind }):
 
 /**
  * Whether the agent's gasho-daemon moves an effort level that a model does not have to a near one the model has (the
- * nearest lower), rather than leaving it out: Antigravity's does, on switching the model and on a launch with Gasho's
+ * nearest lower), rather than leaving it out: Antigravity's (and Qwen Code's) does, on switching the model and on a launch with Gasho's
  * default (4rtofl/Gasho.Daemon#147). For Codex, the screen picks the model's default itself.
  */
-export const adjustsEffort = (agent: AgentKind): boolean => agent === "antigravity";
+export const adjustsEffort = (agent: AgentKind): boolean => agent === "antigravity" || agent === "qwen";
 
 /** What the next reply of a session of an agent with its own models runs on, with what is picked for it. */
 export interface NextModel {
@@ -151,6 +151,8 @@ export function agentProblem(machine: MachineInfo, agent: AgentKind): string | u
   if (agent === "claude") return undefined;
   const status = machine.agents?.[agent]?.status;
   if (status === "available") return undefined;
+  // Qwen Code is "logged in" once a model is written in its settings: it said it had none when a session started.
+  if (status === "loginRequired" && agent === "qwen") return `${machine.name} の ~/.qwen/settings.json に、使うモデルを書くと使えます。`;
   return status === "loginRequired"
     ? `${machine.name} で ${AGENT_LOGIN_COMMAND[agent]} を実行すると使えます。`
     : `${machine.name} の ${AGENT_NAME[agent]} の状態を確かめられません。`;
