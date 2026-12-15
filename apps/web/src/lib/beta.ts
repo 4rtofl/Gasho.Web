@@ -10,9 +10,11 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
 
 /**
  * The ids of the Beta features this screen knows: what it says to the Gasho server. A feature whose code is in the
- * screen is listed here, and its code asks useBetaFeature whether it is enabled.
+ * screen is listed here, and its code asks useBetaFeature whether it is enabled. qwen-code (4rtofl/Gasho.Epic#793) has
+ * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
+ * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
