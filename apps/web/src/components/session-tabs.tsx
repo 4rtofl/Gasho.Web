@@ -138,9 +138,10 @@ export function SessionTabs({
   const pinnedSort = useSortable({ ids: pinnedIds, mode: "row", onCommit: (ids) => commit([...ids, ...otherIds]), label });
   const sort = useSortable({ ids: otherIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...ids]), label });
   const pin = (id: string, pinned: boolean) => {
-    // Pinned, it goes after the tabs pinned; unpinned, before the others: in both, between them.
+    // Pinned, it goes after the tabs pinned; unpinned, before the others: in both, between them. Saved as it is: compared
+    // with the order of the tabs started, the tab would still be pinned or not as before gasho-daemon tells otherwise.
     const rest = arranged.filter((x) => x !== id);
-    commit([...rest.filter(isPinned), id, ...rest.filter((x) => !isPinned(x))]);
+    saveOrder(rememberSessions([...rest.filter(isPinned), id, ...rest.filter((x) => !isPinned(x))], savedOrder));
     void pinSession(machine.id, id, pinned);
   };
   const tab = (id: string, list: Sortable) => {

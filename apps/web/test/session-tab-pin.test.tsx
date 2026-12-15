@@ -87,6 +87,14 @@ test("the menu pins a tab after those pinned and unpins one before the others, a
   await waitFor(() => expect(notice.result.current).toBe("このセッションは一覧にありません。"));
 });
 
+test("a tab unpinned goes before the others also in a browser that has not ordered the tabs", async () => {
+  const user = userEvent.setup();
+  await tabs(mac("unpin", [first, second, third]));
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "指示" }) });
+  await user.click(screen.getByRole("menuitem", { name: "固定を解除" }));
+  expect(JSON.parse(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("unpin", "/repo")}`) ?? "[]")).toEqual(["s2", "s1", "s3"]);
+});
+
 test("while the Beta feature is off, a tab is not pinned and its menu does not pin it", async () => {
   const user = userEvent.setup();
   await tabs(mac("off", [first, second, third]), false);
