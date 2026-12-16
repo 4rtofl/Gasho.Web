@@ -895,17 +895,18 @@ function Ticks({
   );
 }
 
-/** A turn's tick: a bar, or a round dot for one that asks; the page shown is taller, ringed. */
+/**
+ * A turn's tick: a bar of its state's color, for a turn that asks too (a dot is wider than a tick's place among many
+ * turns, 4rtofl/Gasho.Epic#883); the page shown is taller, ringed.
+ */
 function TickMark({ state, current, width }: { state: TurnState; current: boolean; width: number }) {
-  const round = state === "ask" || state === "wait";
-  const size = round ? (current ? 12 : 8) : undefined;
   return (
     <span
       className={cn("block", (state === "work" || state === "wait") && !current && "animate-pulse")}
       style={{
-        width: size ?? Math.max(2, Math.min(6, width - 4)),
-        height: size ?? (current ? 24 : 14),
-        borderRadius: round ? 6 : 2,
+        width: Math.max(2, Math.min(6, width - 4)),
+        height: current ? 24 : 14,
+        borderRadius: 2,
         background: TURN_COLORS[state],
         opacity: current ? 1 : 0.7,
         boxShadow: current ? "0 0 0 2px var(--color-surface, #121214), 0 0 0 3px #ededed" : undefined,
