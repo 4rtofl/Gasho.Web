@@ -376,6 +376,36 @@ test.describe("gasho-daemon をまとめて更新できる working server", () =
       await expect(section.getByRole("button", { name: "今すぐ調べる" })).toBeVisible();
     });
 
+    await test.step("幅 360px では「今すぐ調べる」が文の右端に並び、「変更を見る」と「すべて更新」は文の下に出る。広い画面では 1 行に並ぶ", async () => {
+      const size = page.viewportSize()!;
+      // The sentence's block: its title, and the line under it.
+      const sentence = section.getByText(`${NEWER} が出ています`, { exact: true }).locator("..");
+      const check = section.getByRole("button", { name: "今すぐ調べる" });
+      const changes = section.getByRole("link", { name: "変更を見る" });
+      const box = async (l: Locator) => (await l.boundingBox())!;
+      const boxes = () => Promise.all([box(sentence), box(check), box(changes), box(all)]);
+      const besideSentence = (s: { y: number; height: number }, b: { y: number; height: number }) => b.y < s.y + s.height && b.y + b.height > s.y;
+
+      await page.setViewportSize({ width: 360, height: size.height });
+      await expect(async () => {
+        const [s, c, l, a] = await boxes();
+        expect(besideSentence(s, c)).toBe(true);
+        expect(c.x).toBeGreaterThanOrEqual(s.x + s.width);
+        expect(c.x + c.width).toBeGreaterThanOrEqual(a.x + a.width);
+        for (const b of [l, a]) expect(b.y).toBeGreaterThanOrEqual(s.y + s.height);
+      }).toPass();
+
+      await page.setViewportSize({ width: 1280, height: size.height });
+      await expect(async () => {
+        const [s, c, l, a] = await boxes();
+        for (const b of [c, l, a]) expect(besideSentence(s, b)).toBe(true);
+        expect(l.x).toBeGreaterThanOrEqual(s.x + s.width);
+        expect(l.x + l.width).toBeLessThanOrEqual(a.x);
+        expect(a.x + a.width).toBeLessThanOrEqual(c.x);
+      }).toPass();
+      await page.setViewportSize(size);
+    });
+
     const dialog = page.getByRole("alertdialog", { name: `2 つを ${NEWER} に更新しますか？` });
     await test.step("押すと、更新する working server とバージョンを出して確かめる", async () => {
       await all.click();
