@@ -20,7 +20,7 @@
 // are those of the session's own account: get_usage's read with it, and the status line of the sessions with it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, SessionInfo } from "@gasho/protocol";
+import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, PlanLimits, SessionInfo } from "@gasho/protocol";
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
 import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, sessionAccount } from "@/lib/account-usage";
 import { otherAccount } from "@/lib/accounts";
@@ -86,6 +86,9 @@ function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean, nam
 /** The limits of the plan Codex uses, in a session of Codex. */
 const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
 
+/** The same limits, told again (each message of a session brings its limits anew). */
+const sameLimits = (a: PlanLimits | undefined, b: PlanLimits | undefined): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   // A session of an API connection (4rtofl/Gasho.Epic#715) has no Claude.ai plan to show the limits of.
   const api = otherAccount(machine, session)?.api !== undefined;
@@ -106,7 +109,15 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   const bar = useRef<HTMLDivElement>(null);
   useUsageReads(machine, claude, open, named);
 
-  const reported = perAccount ? accountStatusLineLimits(machine, account) : latestStatusLineLimits(machine);
+  // From the working server as the store has it: the limits are the latest that any of its sessions reported, and the
+  // session's screen keeps its working server while only the sessions of other worktrees change (views/session.tsx).
+  const reported = useAppSelector(
+    (st) => {
+      const now = st.machines.find((x) => x.id === machine.id) ?? machine;
+      return perAccount ? accountStatusLineLimits(now, account) : latestStatusLineLimits(now);
+    },
+    sameLimits,
+  );
   const view = claude ? limitsView(known?.usage, reported) : undefined;
   const mem = machine.connected ? memory : undefined;
   const context = session.context;

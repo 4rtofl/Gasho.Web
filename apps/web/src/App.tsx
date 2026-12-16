@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, Ellipsis, FolderGit2, ListRestart, LoaderCircle, PanelLeft, Plus, Settings, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SessionListWorktree } from "@gasho/plugin-sdk";
+import type { AgentKind } from "@gasho/protocol";
 import { GasshoOverlay } from "@/components/gassho";
 import { ResizeHandle } from "@/components/resize-handle";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
@@ -20,7 +21,7 @@ import { RepoActionDialog, RepoContextMenu, type RepoActionRequest } from "@/com
 import { WorktreeActionDialog, WorktreeContextMenu, type WorktreeActionRequest } from "@/components/worktree-menu";
 import { showNotice, useNotice } from "@/lib/notice";
 import { AccountMark, AgentMark } from "@/components/agent-mark";
-import { LaunchMenu } from "@/components/launch-menu";
+import { LaunchMenu, launchMenuKey } from "@/components/launch-menu";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
 import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
@@ -28,7 +29,8 @@ import { AccountsButton } from "@/components/accounts";
 import { needsLogin, needsLoginUnified, otherAccount } from "@/lib/accounts";
 import { betaEnabled, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { totalBadge } from "@/lib/sidebar-items";
-import { elementKey, withRowKey, type RowShows } from "@/lib/sidebar-rows";
+import { elementKey, withHeadingKey, withRowKey, type RowShows } from "@/lib/sidebar-rows";
+import { Keyed, whileOpen } from "@/lib/keyed";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -74,6 +76,7 @@ import {
   shownSessions as listedSessions,
   sessionDot,
   sessionToOpen,
+  shownStatus,
   unreadSessions,
   worktreeDot,
   worktreeId,
@@ -270,6 +273,17 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-sm text-muted-foreground">{children}</div>;
 }
 
+/** What the app's latest drawing does, for the functions that stay the same (App's `stable`). */
+type AppLatest = {
+  openLaunch: (initial?: LaunchInitial) => void;
+  openDrawer: () => void;
+  launchIn: (w: SessionListWorktree, agent?: AgentKind, account?: string) => Promise<void>;
+  moveTo: (step: 1 | -1) => void;
+  removeOpen: () => void;
+  pickRepos: (keys: string[]) => void;
+  pickGrouping: (key: string | undefined) => void;
+};
+
 export function App() {
   const route = useRoute();
   // A link from before the GitHub plugin (…/issues, …/pull/<n>) opens the plugin's panel; the address bar gets its URL.
@@ -438,6 +452,25 @@ export function App() {
     setSettingsQuery("");
   }, [route]);
 
+  // What the parts drawn again only when what they show changes (Keyed, the session's screen, the sidebar's headings)
+  // call: the same functions for the app's life, which do what the app's latest drawing says (4rtofl/Gasho.Web#310).
+  const drawing = useRef<AppLatest>(null!);
+  const stable = useMemo(
+    () => ({
+      openLaunch: (initial?: LaunchInitial) => drawing.current.openLaunch(initial),
+      openDrawer: () => drawing.current.openDrawer(),
+      launchIn: (w: SessionListWorktree, agent?: AgentKind, account?: string) => drawing.current.launchIn(w, agent, account),
+      moveTo: (step: 1 | -1) => drawing.current.moveTo(step),
+      removeOpen: () => drawing.current.removeOpen(),
+      pickRepos: (keys: string[]) => drawing.current.pickRepos(keys),
+      pickGrouping: (key: string | undefined) => drawing.current.pickGrouping(key),
+      togglePalette: () => setPaletteOpen((o) => !o),
+      openRepos: () => setReposOpen(true),
+      openClone: () => setCloneOpen(true),
+    }),
+    [],
+  );
+
   if (auth === "checking") return <Centered>読み込み中…</Centered>;
   if (auth === "unreachable") return <Centered>Gasho サーバーにつながりません。再試行しています…</Centered>;
   if (auth === "unregistered") return <PairView />;
@@ -518,9 +551,9 @@ export function App() {
   const launchAction = (title: string, target: SessionListWorktree): SidebarAction => ({
     label: launchTitle(target.machine, defaultAgent, `${title} で新しいセッションを起動`),
     icon: launchingIn === target.key ? <LoaderCircle className="animate-spin" /> : <Plus />,
-    onClick: () => void launchIn(target),
+    onClick: () => void stable.launchIn(target),
     wrap: (button) => (
-      <LaunchMenu machine={target.machine} onPick={(agent, account) => void launchIn(target, agent, account)}>
+      <LaunchMenu machine={target.machine} onPick={(agent, account) => void stable.launchIn(target, agent, account)}>
         {button}
       </LaunchMenu>
     ),
@@ -571,7 +604,7 @@ export function App() {
     }).length;
     const target = c.launch ? listWorktrees.get(c.launch) : undefined;
     const canLaunch = target !== undefined && target.machine.connected && target.machine.canLaunch === true;
-    return {
+    return withHeadingKey({
       id: c.id,
       title: c.title,
       description: c.description,
@@ -585,7 +618,7 @@ export function App() {
       // Folded, only the open session's row shows (where the person is).
       items: shownSessions(c, isFolded, openKey).flatMap(sessionRow),
       sort: isFolded ? undefined : { onReorder: (keys) => changeListPrefs((p) => withSessionOrder(p, c.id, keys, categories.map((x) => x.id))) },
-    };
+    }, { actionMenu: canLaunch ? launchMenuKey(target.machine) : undefined });
   });
 
   // A grouping's categories show in place of the rows (none yet while waiting for them); the order dragged into and
@@ -692,7 +725,7 @@ export function App() {
     const target = c.launch ? groupingWorktrees.get(c.launch) : undefined;
     const canLaunch = target !== undefined && target.machine.connected && target.machine.canLaunch === true;
     const repo = c.repo && { ...c.repo, title: c.title };
-    return {
+    return withHeadingKey({
       id: c.id,
       title: c.title,
       description: c.description,
@@ -715,7 +748,7 @@ export function App() {
       sort: isFolded
         ? undefined
         : { onReorder: (keys) => changeGroupingPrefs((p) => withSessionOrder(p, c.id, keys, worktreeCategories.map((x) => x.id))) },
-    };
+    }, { actionMenu: canLaunch ? launchMenuKey(target.machine) : undefined, menu: repo ? JSON.stringify(repo) : undefined });
   });
   // A row dropped in another category of a grouping with useOnMove, with the rows selected together when it is one of
   // them: they show there at once, where it was dropped, until the plugin's function settles for each; then the
@@ -782,23 +815,25 @@ export function App() {
             },
           }
         : undefined,
+    // Drawn again only when what the menu shows changes: the repositories (with their working servers' names), those
+    // picked, the groupings, and whether the worktrees are nested.
     tools: (
-      <>
+      <Keyed k={JSON.stringify([repos.map((r) => [r.key, r.name, r.machine.name]), narrowed.map((r) => r.key), machines.length > 1, groupings.options, groupings.picked ?? null, nesting.on, desktop])}>
         <RepoFilter
           choices={repos}
           picked={narrowed}
-          onPick={setRepoKeys}
-          onRegister={() => setReposOpen(true)}
+          onPick={stable.pickRepos}
+          onRegister={stable.openRepos}
           machineNames={machines.length > 1}
           groupings={groupings.options}
           grouping={groupings.picked}
-          onGroup={groupings.pick}
+          onGroup={stable.pickGrouping}
           nested={nesting.on}
           onNest={setNesting}
           beside={desktop}
         />
-        <CloneRepoButton onClick={() => setCloneOpen(true)} />
-      </>
+        <CloneRepoButton onClick={stable.openClone} />
+      </Keyed>
     ),
     sort: grouped
       ? undefined
@@ -1037,6 +1072,18 @@ export function App() {
   // state, and its header leaves them out (see SessionView), so the two bars become one.
   const onScreen = route.name === "session" && !panel && openSession?.managed ? openSession : undefined;
   const onScreenMachine = onScreen && machines.find((m) => m.id === (route.name === "session" ? route.machine : ""));
+  drawing.current = {
+    openLaunch,
+    openDrawer: () => {
+      setMobileOpen(true);
+      holdList(true);
+    },
+    launchIn,
+    moveTo,
+    removeOpen,
+    pickRepos: setRepoKeys,
+    pickGrouping: groupings.pick,
+  };
 
   return (
     // On an iPhone, the screen's edges are kept clear of its notch and status bar (--safe-*, index.css): the sidebar
@@ -1059,8 +1106,18 @@ export function App() {
           onPointerInside={(inside) => {
             if (inside || !mobileOpen) holdList(inside);
           }}
-          header={<Brand away={gassho !== null} onGassho={setGassho} />}
-          footer={desktop ? <AccountsButton /> : undefined}
+          header={
+            <Keyed k={String(gassho !== null)}>
+              <Brand away={gassho !== null} onGassho={setGassho} />
+            </Keyed>
+          }
+          footer={
+            desktop ? (
+              <Keyed k="">
+                <AccountsButton />
+              </Keyed>
+            ) : undefined
+          }
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col pt-(--safe-top)">
@@ -1099,32 +1156,36 @@ export function App() {
           </div>
         )}
         {!own && (
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 md:hidden">
-            <SidebarTrigger
-              onClick={() => {
-                setMobileOpen(true);
-                holdList(true);
-              }}
-            />
-            {!desktop && (panel || pagePanel) ? (
-              <div ref={setPanelBar} className="flex min-w-0 flex-1 items-center gap-2" />
-            ) : onScreen && onScreenMachine ? (
-              <>
-                <h1 className="min-w-0 truncate text-sm font-semibold">{sessionLabel(onScreen)}</h1>
-                <SessionState machine={onScreenMachine} session={onScreen} />
-              </>
-            ) : (
-              <span className="flex items-center gap-1.5 font-semibold">
-                <span aria-hidden className="font-emoji">
-                  {LOGO}
+          // Drawn again only when what it shows changes: the panel's place, the session's name and state, the connection.
+          <Keyed
+            k={JSON.stringify([
+              !desktop && Boolean(panel || pagePanel),
+              onScreen && onScreenMachine ? [sessionLabel(onScreen), onScreenMachine.connected, shownStatus(onScreen), onScreen.hibernation ?? null] : null,
+              connected,
+            ])}
+          >
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 md:hidden">
+              <SidebarTrigger onClick={stable.openDrawer} />
+              {!desktop && (panel || pagePanel) ? (
+                <div ref={setPanelBar} className="flex min-w-0 flex-1 items-center gap-2" />
+              ) : onScreen && onScreenMachine ? (
+                <>
+                  <h1 className="min-w-0 truncate text-sm font-semibold">{sessionLabel(onScreen)}</h1>
+                  <SessionState connected={onScreenMachine.connected} session={onScreen} />
+                </>
+              ) : (
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <span aria-hidden className="font-emoji">
+                    {LOGO}
+                  </span>
+                  Gasho
                 </span>
-                Gasho
-              </span>
-            )}
-            {/* The connection shows in a session's footer (SessionFooter); here only while it is down. */}
-            {!connected && <span className="ml-auto shrink-0 text-xs text-red-400">再接続中…</span>}
-            {onScreen && <SessionHeaderToggle className={cn("-mr-1", connected && "ml-auto")} />}
-          </header>
+              )}
+              {/* The connection shows in a session's footer (SessionFooter); here only while it is down. */}
+              {!connected && <span className="ml-auto shrink-0 text-xs text-red-400">再接続中…</span>}
+              {onScreen && <SessionHeaderToggle className={cn("-mr-1", connected && "ml-auto")} />}
+            </header>
+          </Keyed>
         )}
         {!own && desktop && route.name === "plugin" && <PopoutBar plugin={route.plugin} page={route.page} params={route.params} />}
         <div className="relative flex min-h-0 flex-1">
@@ -1165,7 +1226,7 @@ export function App() {
                   sessionId={movedTo ?? route.sessionId}
                   panel={panel}
                   onSessionAction={setSessionAction}
-                  onAskTrust={openLaunch}
+                  onAskTrust={stable.openLaunch}
                 />
               )}
               {route.name === "session" && !desktop && panel && (
@@ -1195,51 +1256,70 @@ export function App() {
       </div>
       {!own && (
         <>
-          <PluginBadgeProbes />
+          <Keyed k="">
+            <PluginBadgeProbes />
+          </Keyed>
           <PluginSessionListProbe ctx={listContext} />
           <PluginWorktreeGroupingProbe ctx={groupingContext} off={listMode.kind !== "gasho"} />
         </>
       )}
-      <SessionActionDialog
-        request={sessionAction}
-        onClose={() => setSessionAction(null)}
-        rowAfter={
-          listMode.kind === "plugin"
-            ? (machine, sessionId) => {
-                const next = rowAfterRemoval(categories, sessionKey(machine, sessionId));
-                return next && { machine: next.machine, sessionId: next.sessionId };
-              }
-            : undefined
-        }
-      />
-      <WorktreeActionDialog
-        request={worktreeAction ?? worktreeAsks[0] ?? null}
-        onClose={() => (worktreeAction ? setWorktreeAction(null) : setWorktreeAsks((asks) => asks.slice(1)))}
-        onAsk={(request) => setWorktreeAsks((asks) => [...asks, request])}
-      />
+      <Keyed k={whileOpen(sessionAction !== null)}>
+        <SessionActionDialog
+          request={sessionAction}
+          onClose={() => setSessionAction(null)}
+          rowAfter={
+            listMode.kind === "plugin"
+              ? (machine, sessionId) => {
+                  const next = rowAfterRemoval(categories, sessionKey(machine, sessionId));
+                  return next && { machine: next.machine, sessionId: next.sessionId };
+                }
+              : undefined
+          }
+        />
+      </Keyed>
+      <Keyed k={whileOpen((worktreeAction ?? worktreeAsks[0] ?? null) !== null)}>
+        <WorktreeActionDialog
+          request={worktreeAction ?? worktreeAsks[0] ?? null}
+          onClose={() => (worktreeAction ? setWorktreeAction(null) : setWorktreeAsks((asks) => asks.slice(1)))}
+          onAsk={(request) => setWorktreeAsks((asks) => [...asks, request])}
+        />
+      </Keyed>
       {!own && (
         <>
-          <Shortcuts on={{ palette: () => setPaletteOpen((o) => !o), next: () => moveTo(1), previous: () => moveTo(-1), remove: removeOpen }} />
-          <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
+          <Keyed k="">
+            <Shortcuts on={{ palette: stable.togglePalette, next: () => stable.moveTo(1), previous: () => stable.moveTo(-1), remove: stable.removeOpen }} />
+          </Keyed>
+          {/* Closed, it shows nothing of the screen: its items are drawn once it opens, the latest. */}
+          <Keyed k={whileOpen(paletteOpen)}>
+            <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
+          </Keyed>
         </>
       )}
-      <RepoActionDialog request={repoAction} onClose={() => setRepoAction(null)} />
-      <LaunchDialog
-        open={launchOpen}
-        initial={launchInitial}
-        onClose={() => {
-          setLaunchOpen(false);
-          setLaunchInitial(undefined);
-        }}
-        onLaunched={() => setMobileOpen(false)}
-      />
-      <ReposDialog open={reposOpen} onClose={() => setReposOpen(false)} />
-      <ClonePalette
-        open={cloneOpen}
-        onClose={() => setCloneOpen(false)}
-        onCloned={showCloned}
-        onStartSession={(machine, folder) => openLaunch({ machine, folder })}
-      />
+      <Keyed k={whileOpen(repoAction !== null)}>
+        <RepoActionDialog request={repoAction} onClose={() => setRepoAction(null)} />
+      </Keyed>
+      <Keyed k={whileOpen(launchOpen)}>
+        <LaunchDialog
+          open={launchOpen}
+          initial={launchInitial}
+          onClose={() => {
+            setLaunchOpen(false);
+            setLaunchInitial(undefined);
+          }}
+          onLaunched={() => setMobileOpen(false)}
+        />
+      </Keyed>
+      <Keyed k={whileOpen(reposOpen)}>
+        <ReposDialog open={reposOpen} onClose={() => setReposOpen(false)} />
+      </Keyed>
+      <Keyed k={whileOpen(cloneOpen)}>
+        <ClonePalette
+          open={cloneOpen}
+          onClose={() => setCloneOpen(false)}
+          onCloned={showCloned}
+          onStartSession={(machine, folder) => openLaunch({ machine, folder })}
+        />
+      </Keyed>
       {/* Out of the sidebar: its events do not reach the drawer, and closing the drawer does not take it away. */}
       {gassho && <GasshoOverlay from={gassho} logo={LOGO} href={SITE_URL} onClose={() => setGassho(null)} />}
     </div>

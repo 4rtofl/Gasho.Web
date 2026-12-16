@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { ArrowLeft, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
@@ -43,7 +43,7 @@ import {
 } from "@/lib/pending";
 import { go, type SessionPanel } from "@/lib/route";
 import { closeSmallSessionHeader, useSessionHeaderShown } from "@/lib/session-header";
-import { daemonAtLeast, rememberOpened, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
+import { daemonAtLeast, rememberOpened, sameForSession, shownStatus, startingSession, worktreeId, worktreesByLastUse } from "@/lib/sessions";
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
@@ -88,29 +88,52 @@ const NO_ACTION = () => undefined;
  * `onAskTrust`: Claude Code asks whether to trust the worktree's folder; the app opens its dialog.
  * `embed`: shown in another screen's place (SessionEmbed), which has neither.
  */
-export function SessionView({
-  machine,
-  sessionId,
-  panel,
-  onSessionAction = NO_ACTION,
-  onAskTrust = NO_ACTION,
-  embed,
-}: {
+type SessionViewProps = {
   machine: string;
   sessionId: string;
   panel?: SessionPanel;
   onSessionAction?: (request: SessionActionRequest) => void;
   onAskTrust?: (initial: LaunchInitial) => void;
   embed?: SessionEmbed;
-}) {
+};
+
+/**
+ * Not drawn again while the app is (4rtofl/Gasho.Web#310): only when what it is given changes, or what it takes from the
+ * store does. The app gives `onSessionAction` and `onAskTrust` that stay the same, and its route's panel anew each time
+ * (compared by what it holds).
+ */
+export const SessionView = memo(
+  SessionScreen,
+  (a, b) =>
+    a.machine === b.machine &&
+    a.sessionId === b.sessionId &&
+    a.onSessionAction === b.onSessionAction &&
+    a.onAskTrust === b.onAskTrust &&
+    a.embed === b.embed &&
+    (a.panel === b.panel || JSON.stringify(a.panel) === JSON.stringify(b.panel)),
+);
+
+/**
+ * The working server as the session's screen shows it, and the session's conversation: not taken again for what the
+ * screen does not show (the memory of the working servers, the hooks' events, other conversations, and the sessions of
+ * other worktrees, lib/sessions.ts sameForSession). A part under the screen that reads more of the working server than
+ * that (other sessions' values) takes it from the store itself, as the footer's limits (SessionFooter) and the plugins'
+ * parts (plugins/parts.tsx useLatestMachine) do: it is not to be added here.
+ */
+function useSessionScreen(machine: string, sessionId: string) {
+  return useAppSelector(
+    (st) => ({
+      m: st.machines.find((x) => x.id === machine),
+      t: st.transcripts[transcriptKey(machine, sessionId)],
+      agents: showsAgents(st.machines),
+    }),
+    (a, b) => a.t === b.t && a.agents === b.agents && sameForSession(a.m, b.m, sessionId),
+  );
+}
+
+function SessionScreen({ machine, sessionId, panel, onSessionAction = NO_ACTION, onAskTrust = NO_ACTION, embed }: SessionViewProps) {
   const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
-  // Not drawn again for what this session does not show: the memory of the working servers, the hooks' events, other
-  // conversations.
-  const { m, t, agents } = useAppSelector((st) => ({
-    m: st.machines.find((x) => x.id === machine),
-    t: st.transcripts[transcriptKey(machine, sessionId)],
-    agents: showsAgents(st.machines),
-  }));
+  const { m, t, agents } = useSessionScreen(machine, sessionId);
   const now = useNow();
   const headerShown = useSessionHeaderShown();
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
@@ -239,7 +262,7 @@ export function SessionView({
               </p>
             </div>
             <div className="hidden md:flex">
-              <SessionState machine={m} session={s} />
+              <SessionState connected={m.connected} session={s} />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -389,8 +412,8 @@ async function resend(machine: string, sessionId: string, key: string, text: str
 }
 
 /** The session's state, or "オフライン" while its working server is not connected. Also in a phone's top bar (see App). */
-export function SessionState({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  return machine.connected ? (
+export function SessionState({ connected, session }: { connected: boolean; session: SessionInfo }) {
+  return connected ? (
     <StatusBadge status={shownStatus(session)} hibernation={session.hibernation} />
   ) : (
     <span className="shrink-0 text-xs text-muted-foreground">オフライン</span>

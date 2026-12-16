@@ -6,7 +6,7 @@
 // the worktrees of a registered repository as git lists them, also those without a session (see worktreesByLastUse).
 import { FolderGit2, LoaderCircle, Plus, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { FolderRepo, MachineInfo, SessionCommand } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
 import { ComboboxList, type ComboboxListOption } from "@/components/ui/combobox-list";
@@ -42,7 +42,12 @@ function repoOptions(m: MachineInfo): ComboboxListOption[] | undefined {
 }
 
 export function ReposDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const machines = useAppSelector((s) => s.machines);
+  // Closed, it is not drawn again for the working servers (4rtofl/Gasho.Web#310): while it goes away, it shows them as
+  // they were when it closed.
+  const now = useAppSelector((s) => (open ? s.machines : undefined), Object.is);
+  const kept = useRef<MachineInfo[]>([]);
+  if (now) kept.current = now;
+  const machines = now ?? kept.current;
   const back = useFocusBack();
   return (
     <Dialog.Root
