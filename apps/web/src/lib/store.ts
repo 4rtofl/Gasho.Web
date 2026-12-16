@@ -210,11 +210,57 @@ const EMPTY: Omit<State, "auth"> = {
   synced: false,
 };
 let state: State = { auth: "checking", ...EMPTY };
+/** Those outside React (subscribeAppState): told of every change at once, on screen or not. */
 const listeners = new Set<() => void>();
+/** React's hooks (useAppState, useAppSelector): told at most once a second while the page is not on screen. */
+const viewListeners = new Set<() => void>();
+
+/**
+ * How often React's hooks are told of the changes while the page is not on screen (a tab behind others, a web app in the
+ * background): its parts are not seen, so drawing them at each message of the Gasho server is wasted (4rtofl/Gasho.Epic#931).
+ * The state itself is kept up to date, and the parts are drawn with the latest as soon as the page is seen again.
+ */
+export const HIDDEN_VIEW_INTERVAL_MS = 1000;
+/** The telling of React's hooks put off while the page is not on screen. */
+let viewTimer: ReturnType<typeof setTimeout> | undefined;
+/** When React's hooks were told last. */
+let viewToldAt = 0;
+let watchingShown = false;
+
+function notify(): void {
+  for (const l of listeners) l();
+  notifyViews();
+}
+
+function notifyViews(): void {
+  if (typeof document === "undefined" || document.visibilityState === "visible") {
+    tellViews();
+    return;
+  }
+  if (viewTimer) return;
+  watchShown();
+  viewTimer = setTimeout(tellViews, Math.max(0, viewToldAt + HIDDEN_VIEW_INTERVAL_MS - Date.now()));
+}
+
+function tellViews(): void {
+  if (viewTimer) clearTimeout(viewTimer);
+  viewTimer = undefined;
+  viewToldAt = Date.now();
+  for (const l of viewListeners) l();
+}
+
+/** Tells React's hooks at once, when the page is seen again, of what was put off while it was not. */
+function watchShown(): void {
+  if (watchingShown) return;
+  watchingShown = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && viewTimer) tellViews();
+  });
+}
 
 function update(next: Partial<State>): void {
   state = { ...state, ...next };
-  for (const l of listeners) l();
+  notify();
 }
 
 function setTranscript(key: string, t: TranscriptState): void {
@@ -383,6 +429,8 @@ export function becomeUnregistered(): void {
   hidden.clear();
   state = { auth: "unregistered", ...EMPTY };
   for (const l of listeners) l();
+  // At once, also off screen: nothing of the registration that ended is to be drawn.
+  tellViews();
 }
 
 /**
@@ -1193,16 +1241,22 @@ export function getAppState(): State {
   return state;
 }
 
+/** Calls `l` on every change of the state, at once, also while the page is not on screen (unlike React's hooks). */
 export function subscribeAppState(l: () => void): () => void {
-  return subscribe(l);
-}
-
-function subscribe(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
 
-/** The whole state: the component is drawn again on every message from the Gasho server (see useAppSelector). */
+/** React's hooks: told at most once a second while the page is not on screen (HIDDEN_VIEW_INTERVAL_MS). */
+function subscribe(l: () => void): () => void {
+  viewListeners.add(l);
+  return () => viewListeners.delete(l);
+}
+
+/**
+ * The whole state: the component is drawn again on every message from the Gasho server (see useAppSelector), and at
+ * most once a second while the page is not on screen.
+ */
 export function useAppState(): State {
   return useSyncExternalStore(subscribe, () => state);
 }
@@ -1221,7 +1275,7 @@ function shallowEqual<T>(a: T, b: T): boolean {
 /**
  * What `select` takes from the state: the component is drawn again only when that changes (`equal`: by default, when
  * one of its fields is another), not on the messages that change the rest (the memory of the working servers, the
- * hooks' events, the conversations of other sessions).
+ * hooks' events, the conversations of other sessions), and at most once a second while the page is not on screen.
  */
 export function useAppSelector<T>(select: (s: State) => T, equal: (a: T, b: T) => boolean = shallowEqual): T {
   // What was taken last: an object made anew by `select` but equal to it is not another value (useSyncExternalStore
