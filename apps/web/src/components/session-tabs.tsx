@@ -15,12 +15,15 @@
 // first, with their status and agent only (the name shows on hover and in the menu), without their "×", and are dragged
 // among themselves only. gasho-daemon keeps which are pinned, for every screen; their order is this browser's, as the
 // others'. A tab pinned goes after the tabs pinned, and one unpinned before the others.
+// While the Beta feature tab-question-bubble is enabled, a session's tab, pinned or not, shows 「✋質問」 under it for a
+// while when the session comes to wait for an answer (see question-bubble), once the tab is in view.
 import { motion } from "framer-motion";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentKind, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { AccountMark, AgentMark } from "@/components/agent-mark";
 import { LaunchMenu } from "@/components/launch-menu";
+import { QuestionBubble } from "@/components/question-bubble";
 import { OutsideSessions } from "@/components/outside-sessions";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { SessionHistory } from "@/components/session-history";
@@ -36,7 +39,7 @@ import { beginWorktreeLaunch, endWorktreeLaunch, useSessionLauncher, useWorktree
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
-import { SESSION_TAB_PIN, UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { SESSION_TAB_PIN, TAB_QUESTION_BUBBLE, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useWheelScroll } from "@/lib/wheel-scroll";
@@ -110,11 +113,14 @@ export function SessionTabs({
 }) {
   const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const pinTabs = useBetaFeature(SESSION_TAB_PIN);
+  const questionBubbles = useBetaFeature(TAB_QUESTION_BUBBLE);
   const { machine, sessions } = worktree;
   const active = useRef<HTMLDivElement>(null);
   // A mouse's wheel scrolls the tabs across, when more of them than fit (lib/wheel-scroll).
   const row = useRef<HTMLElement>(null);
   useWheelScroll(row);
+  // The tabs drawn, by session: the bubble 「✋質問」 comes down from its session's (components/question-bubble).
+  const tabEls = useRef(new Map<string, HTMLElement>());
   // With more tabs than fit, the open one is scrolled into view.
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -165,6 +171,8 @@ export function SessionTabs({
           ref={(el: HTMLDivElement | null) => {
             p.ref(el);
             if (open) active.current = el;
+            if (el) tabEls.current.set(id, el);
+            else tabEls.current.delete(id);
           }}
           layout={p.layout}
           transition={p.transition}
@@ -253,6 +261,9 @@ export function SessionTabs({
         {/* Outside the tabs, so it stays in view however far they scroll. */}
         {current && <SessionHeaderToggle className="mr-2 hidden md:grid" />}
       </div>
+      {questionBubbles &&
+        !hidden &&
+        sessions.map((s) => <QuestionBubble key={s.sessionId} machine={machine.id} sessionId={s.sessionId} label={sessionLabel(s)} tabs={tabEls} row={row} />)}
     </>
   );
 }
