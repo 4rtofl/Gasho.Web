@@ -11,9 +11,11 @@ on:
   # Every merge to main can make open pull requests conflict, or break them without a conflict.
   push:
     branches: [main]
-  # A branch made from an old main may conflict as soon as it is opened or pushed to.
+  # A branch made from an old main may conflict as soon as it is opened or pushed to. A stacked sub PR is skipped until
+  # its base is main: when the sub PR below it merges, GitHub retargets it to main (edited), and it needs main then
+  # (4rtofl/Gasho.Epic#894).
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
 
 permissions:
   contents: read
