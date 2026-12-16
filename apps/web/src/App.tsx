@@ -28,6 +28,7 @@ import { AccountsButton } from "@/components/accounts";
 import { needsLogin, needsLoginUnified, otherAccount } from "@/lib/accounts";
 import { betaEnabled, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { totalBadge } from "@/lib/sidebar-items";
+import { withRowKey, type RowShows } from "@/lib/sidebar-rows";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -531,12 +532,15 @@ export function App() {
     const { m, s } = found;
     const background = m.connected ? (s.background?.length ?? 0) : 0;
     const account = otherAccount(m, s);
+    const dot = sessionDot(m, s, unreadOnes);
+    // The menu reads the session when it opens (the row is not drawn again for what it does not show).
+    const shows: RowShows = { dot, mark: { agent: marks ? sessionAgent(s) : undefined, account, background } };
     return [
-      {
+      withRowKey({
         id: row.key,
         label: sessionLabel(s),
         description: row.description,
-        icon: <StatusDot {...sessionDot(m, s, unreadOnes)} />,
+        icon: <StatusDot {...dot} />,
         badge: !m.connected ? "オフライン" : s.status === "waiting" ? "確認" : undefined,
         mark:
           background || marks || account ? (
@@ -555,7 +559,7 @@ export function App() {
             {button}
           </SessionContextMenu>
         ),
-      },
+      }, shows),
     ];
   };
   const groups: SidebarGroup[] = categories.map((c) => {
@@ -633,27 +637,35 @@ export function App() {
   // line under it (its repository, and its working server when there are several, unless the grouping gave another or
   // none), whether it waits for an answer or is offline, and whether it is selected. Which agents run its sessions is
   // not told here: the sessions' tabs tell it.
-  const worktreeRow = (w: WorktreeSessions, line?: string): SidebarItem => ({
-    id: w.id,
-    label: worktreeTitle(w),
-    tip: w.name ? worktreeOrigin(w) : undefined,
-    description: line === undefined ? [w.repo, machines.length > 1 ? w.machine.name : undefined].filter(Boolean).join(" · ") || undefined : line || undefined,
-    icon: <StatusDot {...worktreeDot(w, unreadOnes)} />,
-    badge: removingWorktrees.has(w.id)
-      ? "削除中"
-      : !w.machine.connected
-        ? "オフライン"
-        : w.sessions.some((s) => s.status === "waiting")
-          ? "確認"
-          : undefined,
-    selected: selectedShown.has(w.id),
-    onShiftClick: () => selectRange(w.id),
-    wrap: (button: ReactElement) => (
-      <WorktreeContextMenu worktree={w} selection={together && selectedShown.has(w.id) ? together : undefined} onPick={setWorktreeAction}>
-        {button}
-      </WorktreeContextMenu>
-    ),
-  });
+  // What its dot shows, and the rows selected together whose menu is its (the menu reads them when it opens).
+  const worktreeShows = (w: WorktreeSessions): RowShows => {
+    const dot = worktreeDot(w, unreadOnes);
+    return together && selectedShown.has(w.id) ? { dot, selection: together.map((x) => x.id) } : { dot };
+  };
+  const worktreeRow = (w: WorktreeSessions, line?: string): SidebarItem => {
+    const shows = worktreeShows(w);
+    return withRowKey({
+      id: w.id,
+      label: worktreeTitle(w),
+      tip: w.name ? worktreeOrigin(w) : undefined,
+      description: line === undefined ? [w.repo, machines.length > 1 ? w.machine.name : undefined].filter(Boolean).join(" · ") || undefined : line || undefined,
+      icon: <StatusDot {...shows.dot} />,
+      badge: removingWorktrees.has(w.id)
+        ? "削除中"
+        : !w.machine.connected
+          ? "オフライン"
+          : w.sessions.some((s) => s.status === "waiting")
+            ? "確認"
+            : undefined,
+      selected: selectedShown.has(w.id),
+      onShiftClick: () => selectRange(w.id),
+      wrap: (button: ReactElement) => (
+        <WorktreeContextMenu worktree={w} selection={together && selectedShown.has(w.id) ? together : undefined} onPick={setWorktreeAction}>
+          {button}
+        </WorktreeContextMenu>
+      ),
+    }, shows);
+  };
   const waits = (w: WorktreeSessions) => w.machine.connected && w.sessions.some((s) => s.status === "waiting");
   // A row with the rows nested under it. Folded, it tells that a worktree hidden under it waits for an answer.
   const treeRow = (w: WorktreeSessions): SidebarItem => {
@@ -671,7 +683,7 @@ export function App() {
       folded,
       onFoldedChange: (f) => foldParent(w.id, f),
     };
-    return { ...row, badge: row.badge ?? (hiddenWaiting ? "確認" : undefined), nest };
+    return withRowKey({ ...row, badge: row.badge ?? (hiddenWaiting ? "確認" : undefined), nest }, worktreeShows(w));
   };
   const groupingWorktrees = new Map(groupingContext.worktrees.map((w) => [w.key, w]));
   const worktreeGroups: SidebarGroup[] = categoryRows.map(({ c, isFolded, roots, rows, shown }) => {

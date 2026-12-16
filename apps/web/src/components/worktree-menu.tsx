@@ -20,10 +20,10 @@ import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { WORKTREE_REMOVE_BACKGROUND } from "@/lib/beta";
 import { showNotice } from "@/lib/notice";
-import { forgetWorktree } from "@/lib/remembered-worktrees";
+import { forgetWorktree, rememberedWorktrees } from "@/lib/remembered-worktrees";
 import { go, parseHash } from "@/lib/route";
 import { MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
-import { sessionDotStatus, shownStatus, worktreeOrigin, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
+import { sessionDotStatus, shownStatus, worktreeOrigin, worktreesByLastUse, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
 import { getAppState, sendCommand, setWorktreeName, useAppState, useBetaFeature } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
@@ -78,6 +78,13 @@ const problemOf = (w: WorktreeSessions, machine = w.machine) =>
 /** What the top of the screen tells of a worktree that removing in the background did not remove. */
 const failedText = (w: WorktreeSessions, error: string) => `「${worktreeTitle(w)}」：${error}`;
 
+/** The worktree and those selected with it as they are now (the store's sessions, and the worktrees kept). */
+function latestWorktrees(worktree: WorktreeSessions, selection: WorktreeSessions[] | undefined): { worktree: WorktreeSessions; selection?: WorktreeSessions[] } {
+  const now = new Map(worktreesByLastUse(getAppState().machines, rememberedWorktrees()).map((w) => [w.id, w]));
+  const latest = (w: WorktreeSessions) => now.get(w.id) ?? w;
+  return { worktree: latest(worktree), selection: selection?.map(latest) };
+}
+
 /**
  * The menu of a worktree's row; `children` is the row's button, which opens it. `selection`: the worktrees selected
  * together, when the row is one of them (several, in the order they show); the menu is then theirs.
@@ -96,6 +103,10 @@ export function WorktreeContextMenu({
   // What was picked opens once the menu has closed and given the focus back to the row: the dialog then gives it back
   // there too once it closes.
   const picked = useRef<WorktreeActionRequest | null>(null);
+  // Read when it opens: the sidebar's row is not drawn again for each change of its sessions (their tokens, say), and
+  // what it was drawn with may be older (its sessions, which the dialogs count).
+  const [latest, setLatest] = useState<{ worktree: WorktreeSessions; selection?: WorktreeSessions[] }>();
+  ({ worktree, selection } = latest ?? { worktree, selection });
   // Several can be removed while one of them can be; those that cannot are left out (the dialog tells why).
   const problem = selection
     ? selection.every((w) => problemOf(w) !== undefined)
@@ -109,6 +120,7 @@ export function WorktreeContextMenu({
     <ContextMenu.Root
       onOpenChange={(open) => {
         if (open) picked.current = null;
+        setLatest(open ? latestWorktrees(worktree, selection) : undefined);
       }}
     >
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>

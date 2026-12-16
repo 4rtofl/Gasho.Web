@@ -27,6 +27,9 @@ function valid(x: unknown): x is RememberedWorktree {
   );
 }
 
+/** The worktrees kept, now (what useRememberedWorktrees gives). */
+export const rememberedWorktrees = (): RememberedWorktree[] => read();
+
 function read(): RememberedWorktree[] {
   if (list) return list;
   try {
