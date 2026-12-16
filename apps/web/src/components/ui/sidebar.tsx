@@ -179,7 +179,7 @@ export type SidebarSection = {
    */
   body?: React.ReactNode;
   /**
-   * Gasho: with `onFoldedChange`, a button at the right of the title folds or unfolds the section: folded, the full
+   * Gasho: with `onFoldedChange`, a button at the right end of the title's row folds or unfolds the section: folded, the full
    * sidebar shows the title alone, without its items or `body`. The icon-only sidebar shows them as before.
    */
   folded?: boolean;
@@ -857,16 +857,20 @@ function Panel({
                 }}
                 aria-current={section.titleCurrent ? "page" : undefined}
                 className={cn(
-                  "min-w-0 truncate rounded text-left text-xs outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:text-white",
-                  !section.onFoldedChange && "flex-1",
+                  "min-w-0 flex-1 truncate rounded text-left text-xs outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:text-white",
                   section.titleCurrent ? "text-neutral-900 dark:text-white" : "text-neutral-400 dark:text-neutral-500"
                 )}
               >
                 {section.title}
               </button>
             ) : (
-              <p className={cn("min-w-0 truncate text-xs text-neutral-400 dark:text-neutral-500", !section.onFoldedChange && "flex-1")}>{section.title}</p>
+              <p className="min-w-0 flex-1 truncate text-xs text-neutral-400 dark:text-neutral-500">{section.title}</p>
             )}
+            {section.tools}
+            {/* Changes the list in place: the drawer stays open to show it. */}
+            {section.secondaryAction && <SectionAction action={section.secondaryAction} />}
+            {section.action && <SectionAction action={section.action} onNavigate={onNavigate} />}
+            {/* At the row's right end, after the buttons, as the native app's (Gasho.GPUI). */}
             {section.onFoldedChange && (
               <button
                 type="button"
@@ -874,15 +878,11 @@ function Panel({
                 aria-expanded={!section.folded}
                 aria-label={`${section.title} を${section.folded ? "開く" : "畳む"}`}
                 title={section.folded ? "開く" : "畳む"}
-                className="mr-auto grid h-5 w-4 shrink-0 place-items-center rounded text-neutral-400 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-500 dark:hover:text-white"
+                className="grid size-5 shrink-0 place-items-center rounded-md text-neutral-400 outline-none transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-white"
               >
-                <ChevronRight className={cn("size-3 transition-transform duration-200", !section.folded && "rotate-90")} />
+                <ChevronRight className={cn("size-3.5 transition-transform duration-200", !section.folded && "rotate-90")} />
               </button>
             )}
-            {section.tools}
-            {/* Changes the list in place: the drawer stays open to show it. */}
-            {section.secondaryAction && <SectionAction action={section.secondaryAction} />}
-            {section.action && <SectionAction action={section.action} onNavigate={onNavigate} />}
           </div>
         ))}
       {!collapsed && section.notice && <p className="px-2.5 pb-1 text-[11px] leading-4 text-amber-500 dark:text-amber-400">{section.notice}</p>}

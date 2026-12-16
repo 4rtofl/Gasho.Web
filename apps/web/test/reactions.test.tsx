@@ -136,7 +136,7 @@ test("the sidebar has the Reactions' AvatarStack in place of 「自動処理」,
   expect(location.hash).toBe("#/automations");
 });
 
-test("the button beside 「Reactions」 folds the AvatarStack away and back, as this browser keeps it; the heading still opens the screen", async () => {
+test("the button at the right end of 「Reactions」's row folds the AvatarStack away and back, as this browser keeps it; the heading still opens the screen", async () => {
   const user = userEvent.setup();
   const { unmount } = render(<App />);
   await connectHub({ beta: beta(), machines: [mac([ciFix, morning])] });

@@ -8,10 +8,11 @@
 // on the left), with the initials of those without an emoji, the paused ones dim, and the rest in the dropdown of "+N"
 // in the same order. 「新しい Reaction」 makes a draft and opens its conversation, where /mock:reaction decides it (the
 // mock Claude runs `gasho-daemon automation edit`): it is enabled. The conversation starts right under its heading, with
-// no band of what was decided (4rtofl/Gasho.Epic#950). The button beside the sidebar's 「Reactions」 folds the
-// AvatarStack away, and it stays folded when the page is loaded again. A run is posted in the conversation, and one not
-// open has a blue dot until it is opened. The switch, ▷, ✎ and 🗑 work, and a draft's switch and ▷ cannot be pressed. While reactions is Off, the sidebar and the screen are as before. On a
-// phone's width (375px), the list and the conversation take turns, and the dialog and the dropdown stay on the screen.
+// no band of what was decided (4rtofl/Gasho.Epic#950). The button at the right end of the row of the sidebar's
+// 「Reactions」 folds the AvatarStack away, and it stays folded when the page is loaded again. A run is posted in the
+// conversation, and one not open has a blue dot until it is opened. The switch, ▷, ✎ and 🗑 work, and a draft's switch
+// and ▷ cannot be pressed. While reactions is Off, the sidebar and the screen are as before. On a phone's width (375px),
+// the list and the conversation take turns, and the dialog and the dropdown stay on the screen.
 import type { Browser, Locator, Page } from "@playwright/test";
 import { type GashoHub, runsRust } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
@@ -136,7 +137,7 @@ test("Reactions が On なら、サイドバーに「自動処理」が無く、
   }
 });
 
-test("サイドバーの「Reactions」の右のボタンで AvatarStack を畳み・開け、読み直しても畳んだまま。畳んでも見出しで画面が開く", async ({ page, hub, context }) => {
+test("サイドバーの「Reactions」の行の右端のボタンで AvatarStack を畳み・開け、読み直しても畳んだまま。畳んでも見出しで画面が開く", async ({ page, hub, context }) => {
   const beta = await reactionsBeta(context, true);
   await startMockDaemon(hub);
   await openScreen(page, beta);
@@ -157,6 +158,8 @@ test("サイドバーの「Reactions」の右のボタンで AvatarStack を畳�
   await press(page, sidebar.getByRole("button", { name: "Reactions", exact: true }));
   await expect(page).toHaveURL(/#\/automations/);
   await expect(reactionList(page)).toBeVisible();
+  // On a phone the drawer closes as the screen opens: it is opened again only once it is shut.
+  if (onPhone(page)) await expect(page.getByRole("dialog", { name: "サイドバー" })).toBeHidden();
 
   // Unfolded, the AvatarStack is back, and stays when loaded again.
   sidebar = await sidebarReactions(page);

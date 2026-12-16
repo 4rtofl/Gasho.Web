@@ -888,8 +888,8 @@ export function App() {
           },
         ];
   // The Reactions (4rtofl/Gasho.Epic#823), between the items and the worktrees: their AvatarStack, or one icon in the
-  // icon-only sidebar. Its title opens the Reactions screen; the button beside it folds the AvatarStack away
-  // (4rtofl/Gasho.Epic#950), as this browser keeps it.
+  // icon-only sidebar. Its title opens the Reactions screen; the button at its row's right end folds the AvatarStack
+  // away (4rtofl/Gasho.Epic#950), as this browser keeps it.
   const reactionsSection: SidebarSection | undefined = reactions
     ? {
         title: "Reactions",
