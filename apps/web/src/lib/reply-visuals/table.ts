@@ -4,7 +4,6 @@
 
 // A figure as a table: what 「表で見る」 shows under it. A block that fails the check is a table too, of what of it can be
 // read (looseTable): its numbers are not lost.
-import { cellText, sortedRows } from "./data-table.ts";
 import { currencyDigits, formatters } from "./format.ts";
 import type { VisualSpec } from "./spec.ts";
 
@@ -134,13 +133,6 @@ export function toTable(spec: VisualSpec): Table {
         note: spec.bars.length > 10 ? `直近の 10 本を表にしています（全 ${spec.bars.length} 本）` : undefined,
       };
     }
-    case "data-table":
-      // Its cells as text, in the order of defaultSort.
-      return {
-        head: spec.columns.map((c) => c.label),
-        numeric: spec.columns.map((c) => c.type !== "text"),
-        rows: sortedRows(spec).map((r) => spec.columns.map((c) => cellText(c, r[c.key], spec.format))),
-      };
   }
 }
 
@@ -148,7 +140,7 @@ export function toTable(spec: VisualSpec): Table {
 export function looseTable(value: unknown): Table | null {
   if (typeof value !== "object" || value === null) return null;
   const o = value as Record<string, unknown>;
-  for (const key of ["data", "stages", "stats", "days", "bars", "rows"]) {
+  for (const key of ["data", "stages", "stats", "days", "bars"]) {
     const list = o[key];
     if (!Array.isArray(list) || list.length === 0 || typeof list[0] !== "object" || list[0] === null) continue;
     const cols = [...new Set(list.flatMap((r) => (typeof r === "object" && r ? Object.keys(r) : [])))].slice(0, 6);

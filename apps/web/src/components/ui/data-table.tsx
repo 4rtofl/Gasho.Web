@@ -5,14 +5,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 "use client";
-// From easyui.site (DataTable). Changed for Gasho: user-visible strings are in Japanese; a DeltaPill may be neither
-// good nor bad, and says its sign to screen readers; a Sparkline takes its spoken label; the toolbar may be left out
-// (showCount); a table may grow with its rows (maxHeight Infinity), as one in a reply does; 「さらに表示」 pressed at
-// once is kept (4rtofl/Gasho.Epic#851).
+// From easyui.site (DataTable). Changed for Gasho: user-visible strings are in Japanese.
 
 import React, {
   type ReactNode,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -86,11 +84,9 @@ export interface DataTableProps<T extends { id: Id }> {
   bulkActions?: (selectedIds: Id[]) => ReactNode;
   /** Right side of the toolbar */
   toolbar?: ReactNode;
-  /** Without a search box, the toolbar says how many rows there are: false leaves it out, with nothing else in it */
-  showCount?: boolean;
   /** Rows shown at first; "Show more" reveals this many each time (default 20, Infinity = all) */
   pageSize?: number;
-  /** Table scroll height in px before the header sticks (default 520; Infinity: the table grows with its rows) */
+  /** Table scroll height in px before the header sticks (default 520) */
   maxHeight?: number;
   density?: "comfortable" | "compact";
   /** Width below which rows become cards (default 640) */
@@ -196,8 +192,6 @@ export interface SparklineProps {
   /** auto: green if it ended higher than it started, red if lower */
   trend?: "auto" | "up" | "down" | "neutral";
   color?: string;
-  /** What a screen reader says of it (default: 「推移：first → last」) */
-  ariaLabel?: string;
   animated?: boolean;
   className?: string;
 }
@@ -209,7 +203,6 @@ export function Sparkline({
   fill = false,
   trend = "auto",
   color,
-  ariaLabel,
   animated = true,
   className,
 }: SparklineProps) {
@@ -236,7 +229,7 @@ export function Sparkline({
       height={height}
       preserveAspectRatio={fill ? "none" : undefined}
       role="img"
-      aria-label={ariaLabel ?? `推移：${data[0]} → ${data[n - 1]}`}
+      aria-label={`Trend from ${data[0]} to ${data[n - 1]}`}
       className={cx("block overflow-visible", className)}
     >
       <defs>
@@ -270,12 +263,12 @@ export function DeltaPill({
 }: {
   /** Percent change, e.g. 12.4 or -3.1 */
   value: number;
-  /** Which direction is good news. "down" for churn, latency, cost; "neither": no colour */
-  goodWhen?: "up" | "down" | "neither";
+  /** Which direction is good news. "down" for churn, latency, cost */
+  goodWhen?: "up" | "down";
   className?: string;
 }) {
   const r = Math.round(value * 10) / 10;
-  const good = r === 0 || goodWhen === "neither" ? null : goodWhen === "up" ? r > 0 : r < 0;
+  const good = r === 0 ? null : goodWhen === "up" ? r > 0 : r < 0;
   return (
     <span
       className={cx(
@@ -291,7 +284,6 @@ export function DeltaPill({
           <path d="M5 1.5 9 7.5H1Z" />
         </svg>
       )}
-      {r !== 0 && <span className="sr-only">{r > 0 ? "+" : "-"}</span>}
       {Math.abs(r).toFixed(1)}%
     </span>
   );
@@ -369,20 +361,18 @@ export function DataTable<T extends { id: Id }>({
   onSelectionChange,
   bulkActions,
   toolbar,
-  showCount = true,
   pageSize = 20,
   maxHeight = 520,
   density = "comfortable",
   cardBreakpoint = 640,
   onRowClick,
   emptyState,
-  ariaLabel = "表",
+  ariaLabel = "Data table",
   className = "",
 }: DataTableProps<T>) {
   const reduce = useReducedMotion();
   const [rootRef, width] = useElementWidth<HTMLDivElement>(960);
   const cards = width < cardBreakpoint;
-  const bounded = Number.isFinite(maxHeight);
 
   const [query, setQuery] = useState("");
   const [innerSort, setInnerSort] = useState<SortState>(defaultSort);
@@ -428,13 +418,7 @@ export function DataTable<T extends { id: Id }>({
     return sort && col ? sortRows(list, (r) => read(r, col), sort.dir) : list;
   }, [rows, columns, query, sort, searchText, read]);
 
-  // A new search, or page size, shows the first page again: as it is drawn, so that a 「さらに表示」 pressed before an
-  // effect would run is not undone by it.
-  const [limitFor, setLimitFor] = useState({ query, pageSize });
-  if (limitFor.query !== query || limitFor.pageSize !== pageSize) {
-    setLimitFor({ query, pageSize });
-    setLimit(pageSize);
-  }
+  useEffect(() => setLimit(pageSize), [query, pageSize]);
   const visible = processed.slice(0, limit);
 
   const cols = cards ? columns.filter((c) => !c.hideOnMobile) : columns;
@@ -573,7 +557,7 @@ export function DataTable<T extends { id: Id }>({
       <button
         type="button"
         disabled={!sort}
-        aria-label={sort?.dir === "asc" ? "昇順に並んでいます。降順に切り替える" : "降順に並んでいます。昇順に切り替える"}
+        aria-label={sort?.dir === "asc" ? "Sorted ascending. Switch to descending" : "Sorted descending. Switch to ascending"}
         onClick={() => sort && setSort({ key: sort.key, dir: sort.dir === "asc" ? "desc" : "asc" })}
         className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-black/[0.04] text-neutral-600 transition-opacity active:scale-[0.96] disabled:opacity-40 dark:bg-white/[0.05] dark:text-neutral-300 ${focus}`}
       >
@@ -673,7 +657,7 @@ export function DataTable<T extends { id: Id }>({
           <div className="flex items-start gap-3">
             {selectable && (
               <div className="pt-0.5">
-                <Checkbox checked={isSel} onToggle={(e) => toggleRow(row.id, index, e)} label={`${label}を選択`} />
+                <Checkbox checked={isSel} onToggle={(e) => toggleRow(row.id, index, e)} label={`Select ${label}`} />
               </div>
             )}
             <div role="cell" className="min-w-0 flex-1 text-[14px] font-medium text-neutral-900 dark:text-neutral-100">
@@ -714,7 +698,7 @@ export function DataTable<T extends { id: Id }>({
       >
         {selectable && (
           <div role="cell" className="grid place-items-center">
-            <Checkbox checked={isSel} onToggle={(e) => toggleRow(row.id, index, e)} label={`${label}を選択`} />
+            <Checkbox checked={isSel} onToggle={(e) => toggleRow(row.id, index, e)} label={`Select ${label}`} />
           </div>
         )}
         {cols.map((c) => (
@@ -740,7 +724,7 @@ export function DataTable<T extends { id: Id }>({
       {emptyState ?? (
         <>
           <p className="text-[14px] font-medium text-neutral-900 dark:text-neutral-100">該当するものがありません</p>
-          <p className={`text-[13px] ${muted}`}>{query ? `「${query}」に当たる行はありません。` : "まだ何もありません。"}</p>
+          <p className={`text-[13px] ${muted}`}>{query ? `Nothing matches “${query}”.` : "There's nothing to show yet."}</p>
           {query && (
             <button
               type="button"
@@ -758,13 +742,11 @@ export function DataTable<T extends { id: Id }>({
   return (
     <div ref={rootRef} className={cx("w-full text-neutral-700 antialiased dark:text-neutral-300", className)}>
       {/* toolbar / selection bar (same height so nothing jumps) */}
-      {(searchable || selectable || toolbar !== undefined || showCount) && (
-        <div className="relative mb-3 h-11">
-          <AnimatePresence mode="wait" initial={false}>
-            {selectedIds.length > 0 && selectable ? selectionBar : normalBar}
-          </AnimatePresence>
-        </div>
-      )}
+      <div className="relative mb-3 h-11">
+        <AnimatePresence mode="wait" initial={false}>
+          {selectedIds.length > 0 && selectable ? selectionBar : normalBar}
+        </AnimatePresence>
+      </div>
 
       <div
         className={cx(!cards && "overflow-hidden rounded-2xl bg-white dark:bg-background", !cards && ring)}
@@ -774,10 +756,10 @@ export function DataTable<T extends { id: Id }>({
         <motion.div
           layoutScroll
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}
-          className={cx(!cards && (bounded ? "overflow-auto overscroll-contain" : "overflow-x-auto overscroll-x-contain"))}
-          style={!cards && bounded ? { maxHeight } : undefined}
+          className={cx(!cards && "overflow-auto overscroll-contain")}
+          style={!cards ? { maxHeight } : undefined}
           tabIndex={!cards ? 0 : undefined}
-          aria-label={!cards ? `${ariaLabel}（スクロールできます）` : undefined}
+          aria-label={!cards ? `${ariaLabel} (scrollable)` : undefined}
         >
           <div
             role="table"

@@ -8,7 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { checkVisual, stringify, toBlock } from "../src/lib/reply-visuals/check.ts";
 import { currencyDigits, formatters } from "../src/lib/reply-visuals/format.ts";
-import { REPLY_DATA_TABLE, type VisualSpec } from "../src/lib/reply-visuals/spec.ts";
+import type { VisualSpec } from "../src/lib/reply-visuals/spec.ts";
 import { looseTable, toTable } from "../src/lib/reply-visuals/table.ts";
 
 interface Fixture {
@@ -19,8 +19,6 @@ interface Fixture {
   errors: { path: string; message: string }[];
   warnings: { path: string; message: string }[];
   block: string | null;
-  /** The Beta features Off for it: all are On when left out. */
-  off?: string[];
 }
 
 // The blocks gasho-daemon's visual_check is held to as well (4rtofl/Gasho.Daemon#201): the same verdicts, and the same
@@ -28,14 +26,14 @@ interface Fixture {
 const fixtures: Fixture[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures/reply-visuals.json"), "utf8"));
 const paths = (issues: { path: string }[]) => [...new Set(issues.map((i) => i.path))].sort();
 
-test("the fixtures shared with visual_check: 62 blocks, of every kind", () => {
-  assert.equal(fixtures.length, 62);
+test("the fixtures shared with visual_check: 43 blocks, of every kind", () => {
+  assert.equal(fixtures.length, 43);
   for (const kind of ["scenario:", "example:", "err:", "warn:", "ok:"]) assert.ok(fixtures.some((f) => f.name.startsWith(kind)), kind);
 });
 
 for (const f of fixtures) {
   test(`check of ${f.name}: as visual_check, ok ${f.ok}`, () => {
-    const r = checkVisual(f.json, { dataTable: !f.off?.includes(REPLY_DATA_TABLE) });
+    const r = checkVisual(f.json);
     assert.equal(r.ok, f.ok);
     assert.deepEqual(paths(r.errors), paths(f.errors));
     assert.deepEqual(paths(r.warnings), paths(f.warnings));
@@ -164,48 +162,4 @@ test("a block that fails the check, as a table of what can be read", () => {
   assert.deepEqual(t?.numeric, [false, false]);
   assert.equal(looseTable({ component: "bar-chart" }), null);
   assert.equal(looseTable("x"), null);
-});
-
-test("a data-table as a table: its cells as text, in the order of defaultSort, empty cells last", () => {
-  const r = checkVisual(
-    {
-      component: "data-table",
-      format: { unit: "件" },
-      columns: [
-        { key: "name", label: "名前", type: "text" },
-        { key: "n", label: "数", type: "number" },
-        { key: "yen", label: "売上", type: "number", format: { style: "currency" } },
-        { key: "trend", label: "推移", type: "sparkline", format: { unit: "回" } },
-        { key: "change", label: "増減", type: "delta" },
-      ],
-      rows: [
-        { name: "item 10", n: 1200, yen: 1280, trend: [3, 5, 4], change: 3.24 },
-        { name: 2, trend: [7], change: -0.04 },
-        { name: "item 2", n: 5, change: -1.5 },
-      ],
-      defaultSort: { key: "n", dir: "desc" },
-    },
-    { dataTable: true },
-  );
-  assert.ok(r.ok && r.spec, JSON.stringify(r.errors));
-  const t = toTable(r.spec);
-  assert.deepEqual(t.head, ["名前", "数", "売上", "推移", "増減"]);
-  assert.deepEqual(t.numeric, [false, true, true, true, true]);
-  assert.deepEqual(t.rows, [
-    ["item 10", "1,200 件", "￥1,280", "3 回 → 4 回", "+3.2%"],
-    ["item 2", "5 件", "", "", "-1.5%"],
-    // A text column's number as it is; one point of a sparkline as its value; what rounds to 0 as 0%.
-    ["2", "", "", "7 回", "0%"],
-  ]);
-  const byName = checkVisual({ ...JSON.parse(stringify(r.spec)), defaultSort: { key: "name" } }, { dataTable: true });
-  assert.deepEqual(toTable(byName.spec!).rows.map((x) => x[0]), ["2", "item 2", "item 10"]);
-});
-
-test("data-table is a part only while reply-data-table is On", () => {
-  const block = { component: "data-table", columns: [{ key: "a", label: "A", type: "text" }], rows: [{ a: "x" }] };
-  assert.equal(checkVisual(block, { dataTable: true }).ok, true);
-  const off = checkVisual(block);
-  assert.equal(off.ok, false);
-  assert.doesNotMatch(off.errors[0].message, /・data-table/);
-  assert.match(checkVisual({ component: "pie" }, { dataTable: true }).errors[0].message, /candlestick-chart・data-table）$/);
 });
