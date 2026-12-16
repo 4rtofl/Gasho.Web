@@ -144,6 +144,12 @@ export type SidebarGroup = {
   wrap?: (button: React.ReactElement) => React.ReactElement;
   items: SidebarItem[];
   sort?: SidebarSort;
+  /**
+   * Gasho: all the heading shows, as one string (its action and what `wrap` puts around it included), as an item's
+   * `rowKey`: a heading whose group has the same `headingKey` as before is not drawn again. Without it, it is drawn
+   * each time the sidebar is.
+   */
+  headingKey?: string;
 };
 /**
  * Gasho: an item dropped in another group of its section (`id`: the item; `from`, `to`: the groups), with the items of
@@ -674,7 +680,7 @@ function Panel({
   // Gasho: each row is drawn by SidebarRow, which is drawn again only when what it shows changes (its item's `rowKey`),
   // or its place or state in the sidebar does (`version`, for the slides of framer-motion). What it does when pressed
   // is taken from here (`live`), from the latest items.
-  live.current = { items: itemsById(sections), onActiveChange, onNavigate, onToggle, enter };
+  live.current = { items: itemsById(sections), groups: groupsById(sections), onActiveChange, onNavigate, onToggle, enter };
   const renderItem = (item: SidebarItem, list?: RowList, still = false, version = layout) => {
     const p = list?.sortable.item(item.id);
     return (
@@ -703,89 +709,11 @@ function Panel({
     const sort = groups?.sortable;
     // Its rows slide when the groups change places too.
     const version = groups ? `${layout}\n${groups.order}` : layout;
-    const tipLabel = [group.title, group.description, group.badge].filter((x) => x !== undefined && x !== "").join(" · ");
     // While the group is lifted or settles into its place, its items keep still in it.
     const still = Boolean(sort && sort.active === group.id);
     const lifted = Boolean(sort?.dragging && sort.active === group.id);
-    const moveByKey = (e: React.KeyboardEvent) => {
-      if (!sort || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-      e.preventDefault();
-      sort.moveTo(group.id, sort.order.indexOf(group.id) + (e.key === "ArrowUp" ? -1 : 1));
-    };
-
-    let heading: React.ReactNode;
-    const wrapHeading = (button: React.ReactElement) => (group.wrap ? group.wrap(button) : button);
-    if (!collapsed) {
-      heading = (
-        <div
-          data-sort-row={sort ? "" : undefined}
-          onPointerDown={(e) => {
-            // React passes up the presses in the action's menu too, though the menu is drawn outside the heading.
-            if (!e.currentTarget.contains(e.target as Node)) return;
-            if (sort && e.pointerType === "mouse" && !(e.target as Element).closest("[data-group-action]")) sort.start(group.id, e);
-          }}
-          className="flex items-center gap-0.5 pt-2"
-        >
-          {wrapHeading(
-          <button
-            type="button"
-            onClick={() => group.onFoldedChange(!group.folded)}
-            onKeyDown={moveByKey}
-            onMouseEnter={(e) => enter(e, tipLabel)}
-            onFocus={(e) => enter(e, tipLabel)}
-            aria-expanded={!group.folded}
-            title={group.hint}
-            className="relative flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md pl-1.5 pr-1.5 text-left text-xs text-neutral-500 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-400 dark:hover:text-white"
-          >
-            <ChevronRight className={cn("size-3.5 shrink-0 transition-transform duration-200", !group.folded && "rotate-90")} />
-            <span className="min-w-0 truncate font-medium">{group.title}</span>
-            {group.description && <span className="min-w-0 shrink-[2] truncate text-neutral-400 dark:text-neutral-500">{group.description}</span>}
-            {group.badge !== undefined && (
-              <span className="ml-auto shrink-0 rounded-md bg-neutral-200/70 px-1.5 text-[11px] tabular-nums text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                {group.badge}
-              </span>
-            )}
-          </button>,
-          )}
-          {group.action && (
-            <span data-group-action className="contents">
-              <SectionAction action={group.action} />
-            </span>
-          )}
-          {sort && (
-            <span
-              data-sort-handle
-              aria-hidden
-              onPointerDown={(e) => sort.start(group.id, e)}
-              className="hidden h-7 w-7 shrink-0 cursor-grab touch-none select-none place-items-center text-neutral-400 [-webkit-touch-callout:none] pointer-coarse:grid dark:text-neutral-500"
-            >
-              <GripVertical className="size-4" />
-            </span>
-          )}
-        </div>
-      );
-    } else if (group.folded) {
-      // Icon only, folded: one item for the group, which opens the sidebar with the group unfolded.
-      heading = (
-        <button
-          type="button"
-          onClick={() => {
-            group.onFoldedChange(false);
-            onToggle?.();
-          }}
-          onMouseEnter={(e) => enter(e, tipLabel)}
-          onFocus={(e) => enter(e, tipLabel)}
-          aria-label={tipLabel}
-          aria-expanded={false}
-          className="relative flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-neutral-500 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-400 dark:hover:text-white"
-        >
-          <span className="relative grid size-5 shrink-0 place-items-center [&>svg]:size-[18px]">{group.icon}</span>
-        </button>
-      );
-    } else {
-      heading = <div className="mx-2.5 my-2 h-px bg-neutral-200 dark:bg-neutral-800" />;
-    }
-
+    // Drawn again only when what it shows changes (its `headingKey`), as a row is.
+    let heading: React.ReactNode = <GroupHeading group={group} collapsed={collapsed} sort={groups?.latest} shared={shared} />;
     if (movable) heading = <div ref={movable.heading(group.id)}>{heading}</div>;
     const items = movable ? (
       movable.items(group.id).map((item) => renderItem(item, movable.list, still, version))
@@ -921,9 +849,12 @@ function Panel({
   };
 
   const last = sections[sections.length - 1];
+  // Gasho: the same while it does not change, so that the header and the footer that read it (the logo, the アカウント
+  // button) are not drawn again each time the sidebar is.
+  const context = React.useMemo(() => ({ collapsed, tip: showTip }), [collapsed, showTip]);
 
   return (
-    <SidebarContext.Provider value={{ collapsed, tip: showTip }}>
+    <SidebarContext.Provider value={context}>
       <div className="flex h-full flex-col">
         {header && (
           // Gasho: px-2 as the list's, for a header that is a row of its own (the logo, lined up with the items' icons).
@@ -1020,6 +951,8 @@ function Panel({
 type RowLive = {
   /** The items of the sidebar, nested ones too, by their ids. */
   items: Map<string, SidebarItem>;
+  /** The groups of the sections, by their ids. */
+  groups: Map<string, SidebarGroup>;
   onActiveChange: (id: string) => void;
   onNavigate?: () => void;
   onToggle?: () => void;
@@ -1069,6 +1002,108 @@ function itemsById(sections: SidebarSection[]): Map<string, SidebarItem> {
   }
   return byId;
 }
+
+/** Gasho: the groups of the sections, by their ids. */
+function groupsById(sections: SidebarSection[]): Map<string, SidebarGroup> {
+  return new Map(sections.flatMap((s) => (s.groups ?? []).map((g) => [g.id, g] as const)));
+}
+
+/**
+ * Gasho: a group's heading (Panel's renderGroup), drawn again only when what it shows changes (its group's
+ * `headingKey`, or the group itself when it has none), or the sidebar is folded to its icons or opened. What it does
+ * when pressed is taken from the latest group, and the latest of the list of groups (`sort`), as a row's is.
+ */
+const GroupHeading = React.memo(
+  function GroupHeading({ group, collapsed, sort, shared }: { group: SidebarGroup; collapsed: boolean; sort?: React.RefObject<Sortable>; shared: RowShared }) {
+    const { live } = shared;
+    const latest = () => live.current.groups.get(group.id) ?? group;
+    const tipLabel = [group.title, group.description, group.badge].filter((x) => x !== undefined && x !== "").join(" · ");
+    const enter = (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>) => live.current.enter(e, tipLabel);
+    const moveByKey = (e: React.KeyboardEvent) => {
+      if (!sort || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      sort.current.moveTo(group.id, sort.current.order.indexOf(group.id) + (e.key === "ArrowUp" ? -1 : 1));
+    };
+    const fold = (folded: boolean) => latest().onFoldedChange(folded);
+    const action = group.action && { ...group.action, onClick: () => latest().action?.onClick() };
+    const wrapHeading = (button: React.ReactElement) => (group.wrap ? group.wrap(button) : button);
+    if (!collapsed) {
+      return (
+        <div
+          data-sort-row={sort ? "" : undefined}
+          onPointerDown={(e) => {
+            // React passes up the presses in the action's menu too, though the menu is drawn outside the heading.
+            if (!e.currentTarget.contains(e.target as Node)) return;
+            if (sort && e.pointerType === "mouse" && !(e.target as Element).closest("[data-group-action]")) sort.current.start(group.id, e);
+          }}
+          className="flex items-center gap-0.5 pt-2"
+        >
+          {wrapHeading(
+          <button
+            type="button"
+            onClick={() => fold(!latest().folded)}
+            onKeyDown={moveByKey}
+            onMouseEnter={enter}
+            onFocus={enter}
+            aria-expanded={!group.folded}
+            title={group.hint}
+            className="relative flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md pl-1.5 pr-1.5 text-left text-xs text-neutral-500 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-400 dark:hover:text-white"
+          >
+            <ChevronRight className={cn("size-3.5 shrink-0 transition-transform duration-200", !group.folded && "rotate-90")} />
+            <span className="min-w-0 truncate font-medium">{group.title}</span>
+            {group.description && <span className="min-w-0 shrink-[2] truncate text-neutral-400 dark:text-neutral-500">{group.description}</span>}
+            {group.badge !== undefined && (
+              <span className="ml-auto shrink-0 rounded-md bg-neutral-200/70 px-1.5 text-[11px] tabular-nums text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                {group.badge}
+              </span>
+            )}
+          </button>,
+          )}
+          {action && (
+            <span data-group-action className="contents">
+              <SectionAction action={action} />
+            </span>
+          )}
+          {sort && (
+            <span
+              data-sort-handle
+              aria-hidden
+              onPointerDown={(e) => sort.current.start(group.id, e)}
+              className="hidden h-7 w-7 shrink-0 cursor-grab touch-none select-none place-items-center text-neutral-400 [-webkit-touch-callout:none] pointer-coarse:grid dark:text-neutral-500"
+            >
+              <GripVertical className="size-4" />
+            </span>
+          )}
+        </div>
+      );
+    }
+    if (group.folded) {
+      // Icon only, folded: one item for the group, which opens the sidebar with the group unfolded.
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            fold(false);
+            live.current.onToggle?.();
+          }}
+          onMouseEnter={enter}
+          onFocus={enter}
+          aria-label={tipLabel}
+          aria-expanded={false}
+          className="relative flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-neutral-500 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-400 dark:hover:text-white"
+        >
+          <span className="relative grid size-5 shrink-0 place-items-center [&>svg]:size-[18px]">{group.icon}</span>
+        </button>
+      );
+    }
+    return <div className="mx-2.5 my-2 h-px bg-neutral-200 dark:bg-neutral-800" />;
+  },
+  (a, b) =>
+    (a.group === b.group || (a.group.headingKey !== undefined && a.group.id === b.group.id && a.group.headingKey === b.group.headingKey)) &&
+    a.collapsed === b.collapsed &&
+    a.sort === b.sort &&
+    a.shared === b.shared,
+);
 
 /** Gasho: whether `id` is the item's, one of its children's or one nested under it. */
 function concerns(item: SidebarItem, id: string): boolean {

@@ -14,6 +14,19 @@ import { UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { useBetaFeature } from "@/lib/store";
 import { AGENT_NAME, agentProblem, agentUsable, otherAgentsOffered } from "@/lib/agents";
 
+/** The accounts other than the default of an agent that can be started, which the menu offers. */
+const accountsOf = (machine: MachineInfo, agent: AgentKind) =>
+  agent === "claude" || agentUsable(machine, agent) ? pickableAccounts(machine, agent).filter((a) => !a.default) : [];
+
+/**
+ * All the menu shows of the working server, as one string: a heading of the sidebar with a "＋" in it is drawn again only
+ * when it changes (lib/sidebar-rows.ts).
+ */
+export function launchMenuKey(machine: MachineInfo): string {
+  const agents = ["claude", ...otherAgentsOffered(machine)] as AgentKind[];
+  return JSON.stringify(agents.map((a) => [a, agentProblem(machine, a) ?? null, accountsOf(machine, a).map((x) => [x.id, accountChoiceName(x)])]));
+}
+
 export function LaunchMenu({
   machine,
   onPick,
@@ -26,8 +39,7 @@ export function LaunchMenu({
 }) {
   const others = otherAgentsOffered(machine);
   // The accounts other than the default, of each agent that can be started.
-  const accounts = (agent: AgentKind) =>
-    agent === "claude" || agentUsable(machine, agent) ? pickableAccounts(machine, agent).filter((a) => !a.default) : [];
+  const accounts = (agent: AgentKind) => accountsOf(machine, agent);
   const withAccounts = (["claude", ...others] as AgentKind[]).some((a) => accounts(a).length > 0);
   if (others.length === 0 && !withAccounts) return children;
   const problems = others.map((a) => agentProblem(machine, a)).filter((p) => p !== undefined);

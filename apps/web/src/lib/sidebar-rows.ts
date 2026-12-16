@@ -8,7 +8,7 @@
 // the top of the sidebar (App.tsx).
 import { isValidElement, type ReactNode } from "react";
 import type { AgentAccount, AgentKind } from "@gasho/protocol";
-import type { SidebarItem } from "@/components/ui/sidebar";
+import type { SidebarGroup, SidebarItem } from "@/components/ui/sidebar";
 import type { Dot } from "@/lib/sessions";
 
 /** What a row's icon, mark and menu show, which its item does not hold as text. */
@@ -67,3 +67,32 @@ export function elementKey(node: ReactNode): string {
 
 /** The item with its key. */
 export const withRowKey = (item: SidebarItem, shows: RowShows): SidebarItem => ({ ...item, rowKey: sidebarRowKey(item, shows) });
+
+/** What a group's heading shows that its group does not hold as text: what its action's and its own `wrap` show. */
+export interface HeadingShows {
+  /** What the menu around its action shows (launchMenuKey, components/launch-menu.tsx). */
+  actionMenu?: string;
+  /** What the menu around its heading shows (the repository a category stands for, RepoContextMenu). */
+  menu?: string;
+}
+
+/**
+ * The key of a group's heading (SidebarGroup.headingKey): its title, line, hint, badge, whether it is folded, its icon,
+ * its action (its name, its icon, and what `shows` says of its menu) and what `shows` says of its own menu.
+ */
+export function groupHeadingKey(group: Omit<SidebarGroup, "headingKey">, shows: HeadingShows): string {
+  const action = group.action && [group.action.label, elementKey(group.action.icon), shows.actionMenu ?? null];
+  return JSON.stringify([
+    group.title,
+    group.description ?? null,
+    group.hint ?? null,
+    group.badge ?? null,
+    group.folded,
+    elementKey(group.icon),
+    action ?? null,
+    group.wrap ? (shows.menu ?? null) : false,
+  ]);
+}
+
+/** The group with the key of its heading. */
+export const withHeadingKey = (group: SidebarGroup, shows: HeadingShows): SidebarGroup => ({ ...group, headingKey: groupHeadingKey(group, shows) });
