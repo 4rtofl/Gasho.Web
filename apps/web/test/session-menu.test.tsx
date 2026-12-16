@@ -5,8 +5,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import type { MachineInfo } from "@gasho/protocol";
+import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
+import { App } from "@/App";
 import { SessionActionDialog, SessionContextMenu, type SessionActionRequest } from "@/components/session-menu";
 import { connectHub, machine, session } from "./hub";
 
@@ -169,4 +170,68 @@ test("a session that cannot be removed stays, with why", async () => {
   expect(screen.getByText("Claude Code が終わりませんでした。")).toBeTruthy();
   expect(location.hash).toBe("#/s/mac/s1");
   expect(onClose).not.toHaveBeenCalled();
+});
+
+// A launch from the "＋" after the tabs goes on while a tab is closed (4rtofl/Gasho.Epic#885): the page shown in place of
+// the open session's takes it over. Another tab picked meanwhile is not left for it.
+const first = session("s1", { name: "最初", startedAt: 1 });
+const second = session("s2", { name: "次", startedAt: 2 });
+const started = session("s9", { name: "新しい", startedAt: 3 });
+const launcher = (id: string, sessions = [first, second]) => machine(id, sessions, { name: "Mac", daemonVersion: "0.21.4", canLaunch: true, canResume: true });
+const plus = () => screen.getByRole<HTMLButtonElement>("button", { name: "この worktree で新しいセッションを起動" });
+
+/** Gasho's screen on the session 最初 of the working server `id`, after "＋" was pressed. */
+async function launchFromTabs(id: string) {
+  const user = userEvent.setup();
+  location.hash = `#/s/${id}/s1`;
+  const hub = await connectHub({ machines: [launcher(id)] });
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "この worktree で新しいセッションを起動" }));
+  const launch = hub.commands().findLast((c) => c.type === "session.launch");
+  if (!launch) throw new Error("「＋」 sent no launch");
+  /** Removes the session `removed` with its tab's "×", as gasho-daemon does: off the list first, then the answer. */
+  const close = async (removed: SessionInfo) => {
+    await user.click(screen.getByRole("button", { name: `${removed.name} を削除` }));
+    const remove = hub.commands().findLast((c) => c.type === "session.remove");
+    await hub.say({ type: "machine", machine: launcher(id, [first, second].filter((s) => s !== removed)) });
+    await hub.answer({ ok: true }, remove);
+  };
+  return { user, hub, launch, close };
+}
+
+test("a session started with 「＋」 opens once it has started, though the open tab was closed meanwhile", async () => {
+  const { hub, launch, close } = await launchFromTabs("close-open");
+  await close(first);
+  expect(location.hash).toBe("#/s/close-open/s2");
+  // The tab opened in its place waits for the launch.
+  await waitFor(() => expect(plus().disabled).toBe(true));
+  await hub.say({ type: "machine", machine: launcher("close-open", [second, started]) });
+  await hub.answer({ ok: true, sessionId: "s9" }, launch);
+  expect(location.hash).toBe("#/s/close-open/s9");
+});
+
+test("a session started with 「＋」 opens once it has started, though another tab was closed meanwhile", async () => {
+  const { hub, launch, close } = await launchFromTabs("close-other");
+  await close(second);
+  expect(location.hash).toBe("#/s/close-other/s1");
+  await hub.answer({ ok: true, sessionId: "s9" }, launch);
+  expect(location.hash).toBe("#/s/close-other/s9");
+});
+
+test("a launch that fails after the open tab was closed says why at the top of the screen", async () => {
+  const { hub, launch, close } = await launchFromTabs("close-fail");
+  await close(first);
+  await hub.answer({ ok: false, error: "claude が見つかりません。" }, launch);
+  expect(location.hash).toBe("#/s/close-fail/s2");
+  expect(screen.getByText(/claude が見つかりません。/)).toBeTruthy();
+  expect(plus().disabled).toBe(false);
+});
+
+test("a session started with 「＋」 does not open once another tab was picked meanwhile", async () => {
+  const { user, hub, launch } = await launchFromTabs("pick-other");
+  await user.click(screen.getByRole("button", { name: "次" }));
+  expect(location.hash).toBe("#/s/pick-other/s2");
+  await hub.answer({ ok: true, sessionId: "s9" }, launch);
+  expect(location.hash).toBe("#/s/pick-other/s2");
+  expect(plus().disabled).toBe(false);
 });

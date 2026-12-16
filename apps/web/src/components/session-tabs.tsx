@@ -32,9 +32,9 @@ import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { arrangeTabs, rememberSessions, sameOrder, useSavedOrder } from "@/lib/order";
 import { go, type WorktreeView } from "@/lib/route";
-import { useSessionLauncher } from "@/lib/session-launch";
+import { beginWorktreeLaunch, endWorktreeLaunch, useSessionLauncher, useWorktreeLaunching } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
-import { sessionDot, unreadSessions, workRemovalStops, type WorktreeSessions } from "@/lib/sessions";
+import { sessionDot, unreadSessions, workRemovalStops, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
 import { SESSION_TAB_PIN, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { useAppSelector, useBetaFeature } from "@/lib/store";
@@ -49,36 +49,39 @@ const TAB_ORDER_KEY = "gasho.sessionTabs:";
 
 /**
  * Starting a session in a worktree's top folder and opening it: whether it can be, whether it is under way, and why it
- * could not. The new session opens only while the caller is still shown: one picked meanwhile is not left for it. When
- * Claude Code asks whether to trust the folder (a repository just cloned, say), `onAskTrust` puts that question to the
- * person, in the app's dialog: the first session of a worktree replaces the screen that asked, and what the launch has
- * to tell must still show then. Only "信頼して起動する" there starts the session.
+ * could not. The new session opens only while the page it was started from is still shown: one picked meanwhile is not
+ * left for it. Closing the open session's tab picks none: the page shown in its place takes the launch over
+ * (lib/session-launch), and tells at the top of the screen why it could not start. When Claude Code asks whether to
+ * trust the folder (a repository just cloned, say), `onAskTrust` puts that question to the person, in the app's dialog:
+ * the first session of a worktree replaces the screen that asked, and what the launch has to tell must still show then.
+ * Only "信頼して起動する" there starts the session.
  */
 export function useWorktreeLaunch(worktree: WorktreeSessions, onAskTrust: (initial: LaunchInitial) => void) {
   const { machine } = worktree;
   const defaultAgent = useAppSelector((s) => s.server?.defaultAgent);
   const launchSession = useSessionLauncher();
-  const [launching, setLaunching] = useState(false);
+  const launching = useWorktreeLaunching(worktree.id);
   const [error, setError] = useState<string>();
-  const shown = useRef(true);
+  const mounted = useRef(true);
   useEffect(() => {
-    shown.current = true;
+    mounted.current = true;
     return () => {
-      shown.current = false;
+      mounted.current = false;
     };
   }, []);
   const canLaunch = machine.connected && machine.canLaunch === true;
   /** `agent`, `account`: those picked from the menu of the "＋"; else the default agent, with its default account. */
   const launch = async (agent: AgentKind = launchAgentFor(machine, defaultAgent), account?: string) => {
     if (!canLaunch || launching) return;
-    setLaunching(true);
+    const id = beginWorktreeLaunch(worktree.id);
     setError(undefined);
     const r = await launchSession(machine.id, { cwd: worktree.path, agent, account });
-    if (!shown.current) return;
-    setLaunching(false);
+    if (!endWorktreeLaunch(id)) return;
     if (!r.ok || !r.sessionId) {
+      const why = r.error ?? "起動できませんでした。";
       if (r.needsTrust) onAskTrust({ machine: machine.id, folder: worktree.path, trust: r.trustWarnings ?? [], agent, account });
-      else setError(r.error ?? "起動できませんでした。");
+      else if (mounted.current) setError(why);
+      else showNotice(`「${worktreeTitle(worktree)}」の新しいセッション：${why}`);
       return;
     }
     // Started without a default its agent does not offer: said at the top of the session it goes to.

@@ -4,8 +4,10 @@
 
 // Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋", a category's "＋" and
 // a plugin's useLaunchSession; and opening a conversation again, from "過去の会話" and a plugin's useResumeSession.
+import { useSyncExternalStore } from "react";
 import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
 import { launchAgentField } from "./agents.ts";
+import { go, pageOf, parseHash, type Route, useRoute } from "./route.ts";
 import { sendCommand } from "./store.ts";
 
 /** How long to wait for a new session, a little longer than the Gasho server does. */
@@ -57,3 +59,69 @@ export function resumeSession(machine: string, sessionId: string, account?: stri
 
 /** The one way the screen starts a session. */
 export const useSessionLauncher = () => launchSession;
+
+/**
+ * A launch under way from a worktree's "＋" (useWorktreeLaunch), with the page it was begun on (pageOf): the session it
+ * starts opens only while that page is shown. Once another page opens, the launch is dropped: its "＋" no longer spins,
+ * and the session it starts does not open. When the page goes because the session open on it was removed
+ * (leaveRemovedSession), the launch moves to the page shown in its place, and goes on there.
+ */
+interface WorktreeLaunch {
+  id: number;
+  worktree: string;
+  page: string;
+}
+
+let worktreeLaunches: readonly WorktreeLaunch[] = [];
+const launchListeners = new Set<() => void>();
+let lastLaunch = 0;
+
+const pageShown = () => pageOf(parseHash(location.hash));
+
+function setLaunches(next: readonly WorktreeLaunch[]): void {
+  worktreeLaunches = next;
+  for (const l of launchListeners) l();
+}
+
+function subscribeLaunches(l: () => void): () => void {
+  launchListeners.add(l);
+  return () => launchListeners.delete(l);
+}
+
+function dropHidden(): void {
+  const page = pageShown();
+  if (worktreeLaunches.some((l) => l.page !== page)) setLaunches(worktreeLaunches.filter((l) => l.page === page));
+}
+
+/** Begins a launch in the worktree `worktree` (its id) from the page shown: its id, for endWorktreeLaunch. */
+export function beginWorktreeLaunch(worktree: string): number {
+  if (lastLaunch === 0) window.addEventListener("hashchange", dropHidden);
+  const id = ++lastLaunch;
+  setLaunches([...worktreeLaunches, { id, worktree, page: pageShown() }]);
+  return id;
+}
+
+/** Ends the launch `id`: whether its page is still shown, so that what it started opens there. */
+export function endWorktreeLaunch(id: number): boolean {
+  const launch = worktreeLaunches.find((l) => l.id === id);
+  if (!launch) return false;
+  setLaunches(worktreeLaunches.filter((l) => l !== launch));
+  return launch.page === pageShown();
+}
+
+/** Whether a launch in the worktree `worktree` (its id) is under way from the page shown. */
+export function useWorktreeLaunching(worktree: string): boolean {
+  const page = pageOf(useRoute());
+  return useSyncExternalStore(subscribeLaunches, () => worktreeLaunches).some((l) => l.worktree === worktree && l.page === page);
+}
+
+/**
+ * Opens `to` in place of the page of the session just removed, as the history's current entry: the launches under way
+ * from that page go on in `to`.
+ */
+export function leaveRemovedSession(to: Route): void {
+  const from = pageShown();
+  const page = pageOf(to);
+  if (worktreeLaunches.some((l) => l.page === from)) setLaunches(worktreeLaunches.map((l) => (l.page === from ? { ...l, page } : l)));
+  go(to, { replace: true });
+}
