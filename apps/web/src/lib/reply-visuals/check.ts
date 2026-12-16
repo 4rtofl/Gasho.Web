@@ -7,21 +7,7 @@
 // makes the same check for agents before they put a block in a reply: the two give the same verdicts and the same
 // places of their errors and warnings on test/fixtures/reply-visuals.json. The screen draws a block only when it passes,
 // and shows why it does not otherwise.
-import {
-  componentsFor,
-  MAX_CELLS,
-  MAX_COLUMNS,
-  MAX_JSON_BYTES,
-  MAX_POINTS,
-  MAX_ROWS,
-  NOT_IN_REPLIES,
-  VISUAL_LANG,
-  type DataTableCell,
-  type DataTableColumnSpec,
-  type FormatSpec,
-  type VisualFeatures,
-  type VisualSpec,
-} from "./spec.ts";
+import { COMPONENTS, isComponent, MAX_JSON_BYTES, MAX_POINTS, NOT_IN_REPLIES, VISUAL_LANG, type FormatSpec, type VisualSpec } from "./spec.ts";
 
 export interface Issue {
   path: string;
@@ -449,103 +435,6 @@ function candlestick(o: Obj, c: Checker) {
   return { symbol, name, exchange, currency, bars: sorted };
 }
 
-const COLUMN_TYPES = ["text", "number", "sparkline", "delta"] as const;
-
-function dataTable(o: Obj, c: Checker) {
-  const colsRaw = c.list(o, "columns", "");
-  const rowsRaw = c.list(o, "rows", "");
-  if (!colsRaw || !rowsRaw) return undefined;
-  if (colsRaw.length > MAX_COLUMNS) c.err("columns", `列は ${MAX_COLUMNS} つまでです`);
-  const keys = new Set<string>();
-  const columns = colsRaw.map((raw, i): DataTableColumnSpec | undefined => {
-    const p = at("columns", i);
-    if (!isObj(raw)) {
-      c.err(p, "{ \"key\", \"label\", \"type\" } で書きます");
-      return undefined;
-    }
-    const key = c.text(raw, "key", p);
-    const label = c.text(raw, "label", p);
-    if (key && keys.has(key)) c.err(at(p, "key"), `key「${key}」が重なっています`);
-    if (key) keys.add(key);
-    const type = typeof raw.type === "string" && (COLUMN_TYPES as readonly string[]).includes(raw.type) ? (raw.type as DataTableColumnSpec["type"]) : undefined;
-    if (!type) c.err(at(p, "type"), `${COLUMN_TYPES.map((x) => `"${x}"`).join("・")} のどれかです`);
-    let primary: boolean | undefined;
-    if (raw.primary !== undefined) {
-      if (typeof raw.primary !== "boolean") c.err(at(p, "primary"), "true か false で書きます");
-      else primary = raw.primary;
-    }
-    // A format or goodWhen in a column that does not use it is checked all the same: a warning only when it is right.
-    const before = c.errors.length;
-    let format = c.format(raw, p);
-    if (format && c.errors.length === before && type && type !== "number" && type !== "sparkline") {
-      c.warn(at(p, "format"), "number・sparkline の列でないので、format は使われません");
-      format = undefined;
-    }
-    let goodWhen = c.oneOf(raw, "goodWhen", p, ["up", "down", "neither"] as const);
-    if (goodWhen && type && type !== "delta") {
-      c.warn(at(p, "goodWhen"), "delta の列でないので、goodWhen は使われません");
-      goodWhen = undefined;
-    }
-    if (type === "delta" && raw.goodWhen === undefined && label && BAD_WHEN_UP.test(label)) {
-      c.warn(at(p, "goodWhen"), `「${label}」は増えると悪い指標に見えます。そうなら "goodWhen": "down" にします`);
-    }
-    if (!key || !label || !type) return undefined;
-    return { key, label, type, primary, format, goodWhen };
-  });
-  if (rowsRaw.length > MAX_ROWS) c.err("rows", `行は ${MAX_ROWS} までです`);
-  const cells = rowsRaw.length * colsRaw.length;
-  if (cells > MAX_CELLS) c.err("rows", `セルが ${cells} 個あります。${MAX_CELLS} 個までにします`);
-  const known = columns.filter((x): x is DataTableColumnSpec => x !== undefined);
-  const rows = rowsRaw.map((raw, i) => {
-    const p = at("rows", i);
-    if (!isObj(raw)) {
-      c.err(p, "オブジェクトで書きます");
-      return undefined;
-    }
-    const row: Record<string, DataTableCell> = {};
-    for (const col of known) {
-      const v = raw[col.key];
-      if (v === undefined || v === null) continue;
-      const cp = at(p, col.key);
-      switch (col.type) {
-        case "text":
-          if (typeof v === "string" || isNum(v)) row[col.key] = v;
-          else c.err(cp, "文字列か数で書きます");
-          break;
-        case "number":
-        case "delta": {
-          const n = c.num(raw, col.key, p);
-          if (n !== undefined) row[col.key] = n;
-          break;
-        }
-        case "sparkline":
-          if (!Array.isArray(v) || v.some((x) => !isNum(x))) c.err(cp, "数の配列で書きます");
-          else {
-            if (v.length < 2) c.warn(cp, "2 個未満なので、小さな線は出ません");
-            row[col.key] = v as number[];
-          }
-          break;
-      }
-    }
-    for (const k of Object.keys(raw)) if (!keys.has(k)) c.warn(at(p, k), "columns に無い key です（出しません）");
-    return row;
-  });
-  let defaultSort: { key: string; dir: "asc" | "desc" } | undefined;
-  if (o.defaultSort !== undefined) {
-    const raw = o.defaultSort;
-    if (!isObj(raw)) c.err("defaultSort", "{ \"key\", \"dir\" } で書きます");
-    else {
-      const key = c.text(raw, "key", "defaultSort");
-      const dir = c.oneOf(raw, "dir", "defaultSort", ["asc", "desc"] as const) ?? "asc";
-      const col = key ? known.find((x) => x.key === key) : undefined;
-      if (key && !keys.has(key)) c.warn("defaultSort.key", `columns に「${key}」が無いので、並べ替えずに出します`);
-      else if (col?.type === "sparkline") c.warn("defaultSort.key", "sparkline の列では並べ替えられません");
-      else if (key && col) defaultSort = { key, dir };
-    }
-  }
-  return { columns, rows, defaultSort };
-}
-
 const CHECKS: Record<string, (o: Obj, c: Checker) => Obj | undefined> = {
   "stat-card": statCard,
   "bar-chart": barChart,
@@ -556,16 +445,11 @@ const CHECKS: Record<string, (o: Obj, c: Checker) => Obj | undefined> = {
   "traffic-card": trafficCard,
   earnings,
   "candlestick-chart": candlestick,
-  "data-table": dataTable,
 };
 
-/**
- * Checks a gasho-ui block: its text, or the JSON read from it. `features`: the Beta features of the parts that are On
- * (none when left out): data-table is not a part while reply-data-table is Off.
- */
-export function checkVisual(input: string | unknown, features: VisualFeatures = {}): CheckResult {
+/** Checks a gasho-ui block: its text, or the JSON read from it. */
+export function checkVisual(input: string | unknown): CheckResult {
   const c = new Checker();
-  const components = componentsFor(features);
   let value: unknown = input;
   if (typeof input === "string") {
     if (new TextEncoder().encode(input).length > MAX_JSON_BYTES) {
@@ -587,15 +471,15 @@ export function checkVisual(input: string | unknown, features: VisualFeatures = 
   }
   const component = typeof value.component === "string" ? value.component : undefined;
   if (!component) {
-    c.err("component", `部品の名前が要ります（${components.join("・")}）`);
+    c.err("component", `部品の名前が要ります（${COMPONENTS.join("・")}）`);
     return { ok: false, errors: c.errors, warnings: c.warnings };
   }
   if (NOT_IN_REPLIES[component]) {
     c.err("component", `${component}：${NOT_IN_REPLIES[component]}`);
     return { ok: false, errors: c.errors, warnings: c.warnings, component };
   }
-  if (!(components as string[]).includes(component)) {
-    c.err("component", `「${component}」という部品はありません（${components.join("・")}）`);
+  if (!isComponent(component)) {
+    c.err("component", `「${component}」という部品はありません（${COMPONENTS.join("・")}）`);
     return { ok: false, errors: c.errors, warnings: c.warnings, component };
   }
   if (value.v !== undefined && value.v !== 1) c.err("v", "形の版は 1 です");
@@ -606,7 +490,6 @@ export function checkVisual(input: string | unknown, features: VisualFeatures = 
   if (!title && component !== "candlestick-chart" && component !== "stat-card") c.warn("title", "題（title）を付けると、何の図かが文を読まなくてもわかります");
   if (!source) c.warn("source", "数の出どころ（source）を書くと、読む人が確かめられます");
   const body = CHECKS[component](value, c);
-  // A data-table counts its cells (columns × rows) in place of points.
   if (c.points > MAX_POINTS) c.err("", `点が ${c.points} 個あります。${MAX_POINTS} 個までにします`);
   const known = new Set(["v", "component", "title", "caption", "source", "format", ...Object.keys(body ?? {})]);
   // Without the part's own fields (its shape could not be read), which fields are unused is not known.

@@ -6,9 +6,16 @@
 // claude in a terminal of its own, types the instruction into its prompt box, and sends the conversation the fake
 // writes to its transcript.
 import fs from "node:fs";
+import type { Page } from "@playwright/test";
 import { claudePluginDir } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 
+/**
+ * The new session's chat box: chatBox's 「Agent への指示を入力…」 while the conversation shows as one, 「続けて指示する」 in
+ * its pages, which the screen shows when the Gasho server gives its turns (the Go gasho-hub after 9f2ff4d of
+ * 4rtofl/Gasho.Hub).
+ */
+const newChatBox = (page: Page) => chatBox(page).or(page.locator('[aria-placeholder="続けて指示する"]'));
 
 /** The Claude Code plugin of the gasho-daemon the tests run (harness/gasho.ts). */
 const claudePlugin = claudePluginDir;
@@ -24,7 +31,7 @@ test("本物の daemon: 画面から起動したセッションに送った指�
   await page.getByRole("main").getByRole("button", { name: "新しいセッション" }).click();
   await page.getByRole("button", { name: "起動する", exact: true }).click();
 
-  await chatBox(page).fill("README を読んで");
+  await newChatBox(page).fill("README を読んで");
   await page.getByRole("button", { name: "送信" }).click();
   await expect(page.getByText("README を読みました。")).toBeVisible({ timeout: 60_000 });
   const launched = (await hub.claude.calls()).filter((c) => c.args[0]?.startsWith("--remote-control="));
@@ -41,7 +48,7 @@ test("本物の daemon: 起動したセッションは gasho のプラグイン�
   await page.getByRole("main").getByRole("button", { name: "新しいセッション" }).click();
   await page.getByRole("button", { name: "起動する", exact: true }).click();
 
-  const input = chatBox(page);
+  const input = newChatBox(page);
   await expect(input).toBeVisible({ timeout: 60_000 });
   const launched = (await hub.claude.calls()).filter((c) => c.args[0]?.startsWith("--remote-control="));
   expect(launched).toHaveLength(1);

@@ -2,16 +2,15 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The images of the agent's Markdown in the conversation (4rtofl/Gasho.Epic#576): pictures on the web and on the
-// working server, in a card of the pages and out of one (a plugin's conversation); a link to them when they cannot be read.
+// The images of Claude's Markdown in the conversation (4rtofl/Gasho.Epic#576): pictures on the web and on the working
+// server, in a card and out of one (a plugin's conversation); a link to them when they cannot be read.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { TranscriptEntry } from "@gasho/protocol";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Transcript } from "@/components/transcript";
+import { type ReplyCards, Transcript } from "@/components/transcript";
 import { localImage } from "@/lib/reply-images";
 import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
-import { openPages } from "./pages";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -54,12 +53,11 @@ const entries: TranscriptEntry[] = [
 ];
 const loaded: TranscriptState = { entries, start: 0, total: entries.length, loading: false };
 const source = { machine: "m1", sessionId: "s1", online: true };
+const cardsValue: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 
-/** The session screen's page (with the card), or a plugin's conversation (Transcript, with none). */
 async function open(cards: boolean) {
-  if (cards) return openPages(entries, { session: { cwd: "/repo" } });
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
-  render(<Transcript state={loaded} onLoadOlder={() => {}} source={source} />);
+  render(<Transcript state={loaded} onLoadOlder={() => {}} source={source} cards={cards ? cardsValue : undefined} />);
   return hub;
 }
 

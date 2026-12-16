@@ -6,7 +6,7 @@
 // and where it is scrolled to.
 import { readFile } from "node:fs/promises";
 import type { SentFiles } from "@gasho/protocol";
-import { fakeSession, runsGo, textEntry, transcriptPage } from "../harness/index.ts";
+import { fakeSession, textEntry, transcriptPage } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import {
   entry,
@@ -24,10 +24,7 @@ import {
 
 const ATTACHED = "/Users/e2e/.local/share/gasho/attachments/5d0c9a3e/20261118T101010-1-spec.pdf";
 
-// On the page of the turn, with the reply's card: the fake gasho-daemon lists the turns, which only the Go Gasho server
-// relays.
 test("あなたの発言と添付の札、Claude の Markdown（生の HTML を出さず、リンクは新しいタブ、画像はリンク、表とコード）を描く", async ({ page, hub }) => {
-  test.skip(!runsGo("hub"), "やりとりの一覧を中継する Go の gasho-hub（GASHO_E2E_HUB_BIN）が要る");
   const markdown = [
     "# 調べた結果",
     "**太字** と [資料](https://example.com/doc) と ![構成図](https://example.com/arch.png) と [危ないリンク](javascript:void(0))",
@@ -40,11 +37,9 @@ test("あなたの発言と添付の札、Claude の Markdown（生の HTML を�
       entry("user", [{ type: "text", text: `README を読んで\n@${ATTACHED}` }, { type: "image" }]),
       entry("assistant", [{ type: "text", text: markdown }]),
     ],
-    daemon: { turns: true },
   });
   const conversation = page.locator(".chat-text");
   await expect(conversation.getByText("README を読んで", { exact: true })).toBeVisible();
-  await expect(conversation.getByRole("article", { name: "AI の返答" })).toBeVisible();
   // A file sent from Gasho is a chip with its name, the path on hover; an image pasted into the terminal is a mark.
   await expect(conversation.getByText("spec.pdf", { exact: true })).toBeVisible();
   await expect(conversation.locator(`[title="${ATTACHED}"]`)).toBeVisible();

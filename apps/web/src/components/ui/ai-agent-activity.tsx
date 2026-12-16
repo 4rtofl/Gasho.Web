@@ -5,15 +5,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
 "use client";
-// From easyui.site (AI Agent Activity, easyui.site/components/ai-agent-activity). Gasho shows in it what the agent does
-// in a turn while it works on it, in the conversation itself (4rtofl/Gasho.Epic#471, #548): the tool calls, the skills
-// it runs and what it says on the way, oldest first. Gasho changed: the user-visible strings are in Japanese, the
+// From easyui.site (AI Agent Activity, easyui.site/components/ai-agent-activity). Gasho shows in it what Claude does in a
+// turn, in the turn's card of its reply (4rtofl/Gasho.Epic#471): the tool calls, the
+// skills it runs and what it says on the way, oldest first. Gasho changed: the user-visible strings are in Japanese, the
 // colors are the theme's (they follow the light and dark themes; red is Gasho's red-400) and the font is the page's;
-// the header says how many steps failed; a step's title can be any node, and it shows labelled parts (`details`: what
-// went in, what came out) that scroll in boxes of their own and are drawn only while the step is open; the boxes are
-// smaller; and the running icon stops turning under prefers-reduced-motion. No accent color. With `bare` it has no
-// frame, to sit in the conversation itself; with `peek` it does not open, and shows its latest `peek` steps, the ones
-// before above them on a press (4rtofl/Gasho.Epic#655).
+// the header opens and closes the whole timeline (open / onOpenChange: open while Claude works, closed once it is done)
+// and says how many steps failed; a step's title can be any node, and it shows labelled parts (`details`: what went in,
+// what came out) that scroll in boxes of their own and are drawn only while the step is open; a long timeline shows its
+// latest steps (`limit`) with a button for the ones before; the boxes are smaller, to sit in a card; and the running icon
+// stops turning under prefers-reduced-motion. No accent color. With `bare`
+// (4rtofl/Gasho.Epic#548) it has no frame, to sit in the conversation itself; with `peek` it does not open, and shows its
+// latest `peek` steps, the ones before above them on a press (4rtofl/Gasho.Epic#655).
 
 import React, { createContext, useContext, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -335,6 +337,8 @@ export const AgentActivityItem: React.FC<AgentActivityItemProps> = ({ activity, 
 
 export interface AgentActivityTimelineProps {
   className?: string;
+  /** Gasho: how many of the latest steps show at first; the ones before show on a press. All of them without it. */
+  limit?: number;
   /**
    * Gasho: the timeline of an activity that does not open (AIAgentActivity's `peek`): its latest `peek` steps, under a
    * line 「ほか N 件の作業」 that puts the ones before above them and turns into 「たたむ」, which takes them away again.
@@ -342,7 +346,7 @@ export interface AgentActivityTimelineProps {
   peek?: number;
 }
 
-export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ className, peek }) => {
+export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ className, limit, peek }) => {
   const { activities } = useAgentActivity();
   const [all, setAll] = useState(false);
 
@@ -376,10 +380,17 @@ export const AgentActivityTimeline: React.FC<AgentActivityTimelineProps> = ({ cl
     );
   }
 
+  const hidden = !all && limit !== undefined ? Math.max(0, activities.length - limit) : 0;
+  const shown = hidden > 0 ? activities.slice(hidden) : activities;
   return (
     <div className={cn("space-y-1 px-3 pt-3 pb-1", className)}>
-      {activities.map((activity, index) => (
-        <AgentActivityItem key={activity.id} activity={activity} isLast={index === activities.length - 1} />
+      {hidden > 0 && (
+        <button type="button" onClick={() => setAll(true)} className="mb-2 min-h-8 text-xs text-muted-foreground hover:text-foreground hover:underline">
+          前の {hidden} 件を見る
+        </button>
+      )}
+      {shown.map((activity, index) => (
+        <AgentActivityItem key={activity.id} activity={activity} isLast={index === shown.length - 1} />
       ))}
     </div>
   );
@@ -395,10 +406,15 @@ export interface AIAgentActivityProps {
   title?: string;
   agentName?: string;
   defaultExpandedIds?: string[];
+  /** Gasho: whether the timeline shows under the header; without onOpenChange, the header changes it by itself. */
+  open?: boolean;
   defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Gasho: see AgentActivityTimeline. */
+  limit?: number;
   /**
    * Gasho: how many of the latest steps show, in an activity that does not open (its header only says how it goes, and
-   * defaultOpen does nothing); see AgentActivityTimeline.
+   * open, defaultOpen and onOpenChange do nothing); see AgentActivityTimeline.
    */
   peek?: number;
   /** Gasho: no frame and no padding at its sides, to sit in the conversation itself. */
@@ -415,7 +431,10 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
   title,
   agentName,
   defaultExpandedIds = [],
+  open: openProp,
   defaultOpen = true,
+  onOpenChange,
+  limit,
   peek,
   bare = false,
   statusLabel,
@@ -424,7 +443,7 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
 }) => {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(defaultExpandedIds));
   const [openOwn, setOpenOwn] = useState(defaultOpen);
-  const open = peek === undefined && openOwn;
+  const open = peek === undefined && (openProp ?? openOwn);
   const reduce = useReducedMotion();
 
   const toggleExpand = (id: string) => {
@@ -453,7 +472,10 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
     collapseAll,
     open,
     statusLabel,
-    setOpen: setOpenOwn,
+    setOpen: (o) => {
+      setOpenOwn(o);
+      onOpenChange?.(o);
+    },
   };
 
   return (
@@ -482,7 +504,7 @@ export const AIAgentActivity: React.FC<AIAgentActivityProps> = ({
                     transition={reduce ? { duration: 0 } : SPRING_PHYSICS}
                     className="overflow-hidden"
                   >
-                    <AgentActivityTimeline className={cn(bare && "px-0 pt-1")} />
+                    <AgentActivityTimeline limit={limit} className={cn(bare && "px-0 pt-1")} />
                   </motion.div>
                 )}
               </AnimatePresence>

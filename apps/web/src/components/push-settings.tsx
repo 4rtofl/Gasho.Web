@@ -9,6 +9,7 @@ import type { NotificationKind } from "@gasho/protocol";
 import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { DEFAULT_KINDS, disablePush, enablePush, iosOutsideApp, NOTIFICATION_KINDS, pushSupported, useSubscriptionEndpoint } from "@/lib/push";
+import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { useAppState } from "@/lib/store";
 
 export function PushSettingsSection() {
@@ -16,6 +17,7 @@ export function PushSettingsSection() {
   const endpoint = useSubscriptionEndpoint(push);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [open, setOpen] = useSettingsSectionOpen("push");
   const mine = endpoint ? push?.subscriptions.find((s) => s.endpoint === endpoint) : undefined;
   const on = Boolean(mine);
   // The kinds last sent, shown and changed further while the Gasho server's list is still the one they were made from:
@@ -36,7 +38,10 @@ export function PushSettingsSection() {
     if (!push) return;
     void run(async () => {
       if (!next) return disablePush();
-      return enablePush(push, DEFAULT_KINDS);
+      const failed = await enablePush(push, DEFAULT_KINDS);
+      // Turned on while it is folded, it opens to show the kinds to notify.
+      if (!failed) setOpen(true);
+      return failed;
     });
   };
   const toggleKind = (kind: NotificationKind, next: boolean) => {
@@ -70,6 +75,8 @@ export function PushSettingsSection() {
       title="この端末に通知する"
       scope="browser"
       description="Gasho を開いていないときも、セッションの名前と通知の種類だけを通知します。会話の中身は出しません。Gasho を前面に出しているあいだは、この端末には通知しません。"
+      open={open}
+      onOpenChange={setOpen}
       actions={<Switch checked={on} disabled={disabled} onCheckedChange={toggle} aria-label="この端末に通知する" title="この端末に通知する" />}
       notes={
         <>

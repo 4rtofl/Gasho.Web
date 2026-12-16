@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -58,13 +58,6 @@ export const SESSION_TAB_PIN = "session-tab-pin";
  * did is posted. Off, and with a gasho-daemon that does not tell canReactions: the item 「自動処理」 and its screen.
  */
 export const REACTIONS = "reactions";
-
-/**
- * The table of a reply's figures (4rtofl/Gasho.Epic#851): a gasho-ui block of component data-table is EasyUI's
- * DataTable, sorted, searched and shown 20 rows at a time. Off: such a block is one that cannot be read. Its id is
- * REPLY_DATA_TABLE of lib/reply-visuals/spec.ts, which check.ts reads too.
- */
-export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
