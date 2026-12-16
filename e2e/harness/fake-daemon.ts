@@ -65,11 +65,15 @@ export function transcriptPage(d: FakeDaemon, msg: HubMessage<"transcript.get">)
 function defaultAnswer(d: FakeDaemon, msg: HubToDaemon): Answer {
   switch (msg.type) {
     case "welcome":
+    // A fake daemon sends the whole list of sessions each time, as an older gasho-daemon does.
+    case "hub.features":
     case "launch.defaults":
     case "agent.defaults":
     case "plugins":
     case "plugin.code":
       return undefined;
+    case "sessions.get":
+      return { type: "sessions", sessions: d.sessions };
     case "transcript.get":
       return transcriptPage(d, msg);
     case "git.graph.get":
