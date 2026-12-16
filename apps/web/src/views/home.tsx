@@ -81,7 +81,7 @@ import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
 import { PROMPT_TOOLS, SENJU } from "@/lib/beta";
-import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppState, useBetaFeature } from "@/lib/store";
+import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppSelector, useBetaFeature } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -184,7 +184,15 @@ function openSession(machine: string, sessionId: string): void {
 }
 
 export function HomeView() {
-  const { machines, memory, notifications, operations, sent: sentAt, server } = useAppState();
+  // Only what the home shows: the hooks' events other than Gasho's, the conversations and the rest draw it not again.
+  const { machines, memory, notifications, operations, sent: sentAt, server } = useAppSelector((s) => ({
+    machines: s.machines,
+    memory: s.memory,
+    notifications: s.notifications,
+    operations: s.operations,
+    sent: s.sent,
+    server: s.server,
+  }));
   const now = useNow();
   const senju = useBetaFeature(SENJU);
   const [launching, setLaunching] = useState(false);
@@ -645,7 +653,11 @@ const countsCodex = (machines: readonly MachineInfo[]): boolean => machines.some
 
 /** A year of the tokens used per day, of all working servers together; asked for when the home screen opens. */
 export function TokenHeatmap({ now }: { now: number }) {
-  const { tokenDays, tokenDaysReported, machines } = useAppState();
+  const { tokenDays, tokenDaysReported, machines } = useAppSelector((s) => ({
+    tokenDays: s.tokenDays,
+    tokenDaysReported: s.tokenDaysReported,
+    machines: s.machines,
+  }));
   useEffect(() => {
     requestTokenDays();
     return onConnected(requestTokenDays);
@@ -1107,7 +1119,7 @@ export function operationText(e: MachineHookEvent): string {
 }
 
 function Machines({ machines, now }: { machines: MachineInfo[]; now: number }) {
-  const { latest } = useAppState();
+  const latest = useAppSelector((s) => s.latest);
   if (machines.length === 0) return <p className="text-sm text-muted-foreground">登録された working server はありません。</p>;
   return (
     <ul className="space-y-2.5">
