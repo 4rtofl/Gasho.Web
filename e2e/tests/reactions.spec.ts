@@ -7,9 +7,10 @@
 // While reactions is On, the sidebar has no 「自動処理」 but the Reactions' AvatarStack, in the order they ran (the latest
 // on the left), with the initials of those without an emoji, the paused ones dim, and the rest in the dropdown of "+N"
 // in the same order. 「新しい Reaction」 makes a draft and opens its conversation, where /mock:reaction decides it (the
-// mock Claude runs `gasho-daemon automation edit`): it is enabled, and the band under its heading says what was decided.
-// A run is posted in the conversation, and one not open has a blue dot until it is opened. The switch, ▷, ✎ and 🗑 work,
-// and a draft's switch and ▷ cannot be pressed. While reactions is Off, the sidebar and the screen are as before. On a
+// mock Claude runs `gasho-daemon automation edit`): it is enabled. The conversation starts right under its heading, with
+// no band of what was decided (4rtofl/Gasho.Epic#950). The button beside the sidebar's 「Reactions」 folds the
+// AvatarStack away, and it stays folded when the page is loaded again. A run is posted in the conversation, and one not
+// open has a blue dot until it is opened. The switch, ▷, ✎ and 🗑 work, and a draft's switch and ▷ cannot be pressed. While reactions is Off, the sidebar and the screen are as before. On a
 // phone's width (375px), the list and the conversation take turns, and the dialog and the dropdown stay on the screen.
 import type { Browser, Locator, Page } from "@playwright/test";
 import { type GashoHub, runsRust } from "../harness/index.ts";
@@ -25,7 +26,6 @@ import {
   reactionList,
   reactionRow,
   reactionsBeta,
-  SAMPLE_FOLDER,
   SAMPLES,
   sidebarReactions,
   startMockDaemon,
@@ -43,7 +43,7 @@ const stackTexts = (sidebar: Locator) => avatarStack(sidebar).getByRole("button"
 /** The heading of the open conversation, with the Reaction's name. */
 const heading = (page: Page, name: string) => pane(page).getByRole("heading", { level: 2, name });
 
-/** The band under the heading: what was decided. */
+/** The band of what was decided that was once under the heading (4rtofl/Gasho.Epic#950): no more. */
 const decided = (page: Page) => pane(page).getByLabel("決めたこと");
 
 /** Counts the tooltips added to the page from now on, in globalThis.e2eTooltips. */
@@ -136,7 +136,39 @@ test("Reactions が On なら、サイドバーに「自動処理」が無く、
   }
 });
 
-test("「新しい Reaction」で作ると作りかけの会話が開き、/mock:reaction を送ると有効になって、見出しの帯に決めたことが出る", async ({ page, hub, context }) => {
+test("サイドバーの「Reactions」の右のボタンで AvatarStack を畳み・開け、読み直しても畳んだまま。畳んでも見出しで画面が開く", async ({ page, hub, context }) => {
+  const beta = await reactionsBeta(context, true);
+  await startMockDaemon(hub);
+  await openScreen(page, beta);
+
+  let sidebar = await sidebarReactions(page);
+  await expect(avatarStack(sidebar)).toBeVisible();
+  const fold = sidebar.getByRole("button", { name: "Reactions を畳む", exact: true });
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await press(page, fold);
+  await expect(avatarStack(sidebar)).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: "Reactions を開く", exact: true })).toHaveAttribute("aria-expanded", "false");
+
+  // Loaded again, it stays folded; the heading opens the Reactions screen all the same.
+  await page.reload();
+  sidebar = await sidebarReactions(page);
+  await expect(sidebar.getByRole("button", { name: "Reactions を開く", exact: true })).toBeVisible();
+  await expect(avatarStack(sidebar)).toHaveCount(0);
+  await press(page, sidebar.getByRole("button", { name: "Reactions", exact: true }));
+  await expect(page).toHaveURL(/#\/automations/);
+  await expect(reactionList(page)).toBeVisible();
+
+  // Unfolded, the AvatarStack is back, and stays when loaded again.
+  sidebar = await sidebarReactions(page);
+  await press(page, sidebar.getByRole("button", { name: "Reactions を開く", exact: true }));
+  await expect(avatarStack(sidebar)).toBeVisible();
+  await page.reload();
+  sidebar = await sidebarReactions(page);
+  await expect(avatarStack(sidebar)).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Reactions を畳む", exact: true })).toHaveAttribute("aria-expanded", "true");
+});
+
+test("「新しい Reaction」で作ると作りかけの会話が開き、/mock:reaction を送ると有効になり、見出しの下に決めたことの帯は出ない", async ({ page, hub, context }) => {
   const beta = await reactionsBeta(context, true);
   await startMockDaemon(hub);
   await openScreen(page, beta, "/#/automations");
@@ -163,7 +195,8 @@ test("「新しい Reaction」で作ると作りかけの会話が開き、/mock
   // A draft: its conversation opens, nothing is decided, and its switch and ▷ cannot be pressed.
   await expect(heading(page, "e2e check")).toBeVisible();
   await expect(pane(page).getByText(`${MACHINE} · Claude`)).toBeVisible();
-  await expect(decided(page)).toHaveText("いつ何をするかは、まだ決まっていません。下の会話で決めます。");
+  await expect(decided(page)).toHaveCount(0);
+  await expect(pane(page).getByText("いつ何をするかは、まだ決まっていません。下の会話で決めます。")).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "e2e check を有効にする" })).toBeDisabled();
   await expect(pane(page).getByRole("button", { name: "今すぐ動かす" })).toHaveCount(0);
   // Its conversation's session is in no list: not in the sidebar's worktrees (its folder is named for the Reaction's
@@ -188,13 +221,12 @@ test("「新しい Reaction」で作ると作りかけの会話が開き、/mock
   await pane(page).getByRole("button", { name: "送信" }).click();
   // The mock Claude's reply. While it writes, the reply's text is a step of its turn too (transcript.tsx activityOf).
   await expect(pane(page).getByText("決めました。今から有効です。").first()).toBeVisible({ timeout: 60_000 });
-  await expect(decided(page)).toContainText("月・火・水・木・金曜の09:00", { timeout: 30_000 });
-  // The mocks' sample folder, or their home folder: the mock Claude reads where it runs from its own environment.
-  await expect(decided(page)).toContainText(new RegExp(`フォルダー：${hub.home}(/${SAMPLE_FOLDER})?送る文：`));
-  await expect(decided(page)).toContainText("送る文：/cur");
-  await expect(page.getByRole("switch", { name: "e2e check を有効にする" })).toBeEnabled();
+  await expect(page.getByRole("switch", { name: "e2e check を有効にする" })).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByRole("switch", { name: "e2e check を有効にする" })).toBeChecked();
   await expect(pane(page).getByRole("button", { name: "今すぐ動かす" })).toBeEnabled();
+  // What was decided is not shown above the conversation.
+  await expect(decided(page)).toHaveCount(0);
+  await expect(pane(page).getByText("送る文：/cur")).toHaveCount(0);
 
   // In the list under 有効; in the sidebar, never run, at the right end: in the dropdown after nightly-e2e.
   if (onPhone(page)) await page.getByRole("button", { name: "Reactions の一覧" }).click();

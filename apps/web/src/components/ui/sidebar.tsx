@@ -178,6 +178,12 @@ export type SidebarSection = {
    * shows the items.
    */
   body?: React.ReactNode;
+  /**
+   * Gasho: with `onFoldedChange`, a button at the right of the title folds or unfolds the section: folded, the full
+   * sidebar shows the title alone, without its items or `body`. The icon-only sidebar shows them as before.
+   */
+  folded?: boolean;
+  onFoldedChange?: (folded: boolean) => void;
 };
 
 const SidebarContext = React.createContext<{
@@ -851,14 +857,27 @@ function Panel({
                 }}
                 aria-current={section.titleCurrent ? "page" : undefined}
                 className={cn(
-                  "min-w-0 flex-1 truncate rounded text-left text-xs outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:text-white",
+                  "min-w-0 truncate rounded text-left text-xs outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:text-white",
+                  !section.onFoldedChange && "flex-1",
                   section.titleCurrent ? "text-neutral-900 dark:text-white" : "text-neutral-400 dark:text-neutral-500"
                 )}
               >
                 {section.title}
               </button>
             ) : (
-              <p className="min-w-0 flex-1 truncate text-xs text-neutral-400 dark:text-neutral-500">{section.title}</p>
+              <p className={cn("min-w-0 truncate text-xs text-neutral-400 dark:text-neutral-500", !section.onFoldedChange && "flex-1")}>{section.title}</p>
+            )}
+            {section.onFoldedChange && (
+              <button
+                type="button"
+                onClick={() => section.onFoldedChange?.(!section.folded)}
+                aria-expanded={!section.folded}
+                aria-label={`${section.title} を${section.folded ? "開く" : "畳む"}`}
+                title={section.folded ? "開く" : "畳む"}
+                className="mr-auto grid h-5 w-4 shrink-0 place-items-center rounded text-neutral-400 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-500 dark:hover:text-white"
+              >
+                <ChevronRight className={cn("size-3 transition-transform duration-200", !section.folded && "rotate-90")} />
+              </button>
             )}
             {section.tools}
             {/* Changes the list in place: the drawer stays open to show it. */}
@@ -883,27 +902,29 @@ function Panel({
     </>
   );
 
-  const renderItems = (section: SidebarSection) => (
-    <>
-      {section.body !== undefined && !collapsed ? (
-        section.body
-      ) : section.sort ? (
-        <SortableItems items={section.items} sort={section.sort} onSorting={onSorting}>
-          {(item, list, still) => renderItem(item, list, still)}
-        </SortableItems>
-      ) : (
-        section.items.map((item) => renderItem(item))
-      )}
-      {section.groups &&
-        (section.itemMove ? (
-          <MovableGroupItems groups={section.groups} move={section.itemMove} onSorting={onSorting}>
-            {(movable) => renderGroups(section, movable)}
-          </MovableGroupItems>
+  // Gasho: folded, the full sidebar shows the section's title alone.
+  const renderItems = (section: SidebarSection) =>
+    section.folded && section.onFoldedChange && !collapsed ? null : (
+      <>
+        {section.body !== undefined && !collapsed ? (
+          section.body
+        ) : section.sort ? (
+          <SortableItems items={section.items} sort={section.sort} onSorting={onSorting}>
+            {(item, list, still) => renderItem(item, list, still)}
+          </SortableItems>
         ) : (
-          renderGroups(section)
-        ))}
-    </>
-  );
+          section.items.map((item) => renderItem(item))
+        )}
+        {section.groups &&
+          (section.itemMove ? (
+            <MovableGroupItems groups={section.groups} move={section.itemMove} onSorting={onSorting}>
+              {(movable) => renderGroups(section, movable)}
+            </MovableGroupItems>
+          ) : (
+            renderGroups(section)
+          ))}
+      </>
+    );
 
   const highlight = (part: Part) => {
     const box = hoverBoxes[part];

@@ -3,15 +3,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The Reactions (4rtofl/Gasho.Epic#823, Beta feature reactions): the sidebar's AvatarStack in place of 「自動処理」, the
-// Reactions screen with its list and a Reaction's conversation (its heading, switch, ▷, ✎, 🗑, the band of what was
-// decided, and its runs posted among the pages), the records, and the dialog that makes one or changes its name and
-// emoji. As before while the feature is off and with an older gasho-daemon.
+// Reactions screen with its list and a Reaction's conversation (its heading, switch, ▷, ✎, 🗑, and its runs posted
+// among the pages), the records, and the dialog that makes one or changes its name and emoji. As before while the feature is off and with an older gasho-daemon.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Automation, AutomationRun, BetaFeature, BetaInfo, MachineInfo, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { forgetReads, resetRuns } from "@/lib/reaction-store";
+import { foldReactions } from "@/lib/session-list-prefs";
 import { connectHub, machine, session, type Hub } from "./hub";
 
 const feature = (enabled: boolean): BetaFeature => ({
@@ -70,6 +70,7 @@ const nav = () => screen.getByRole("navigation", { name: "メニュー" });
 // Motion reduced: what turns without end, and the test DOM rejects an animation cancelled as the screen goes away.
 beforeEach(() => {
   localStorage.clear();
+  foldReactions(false);
   forgetReads();
   resetRuns();
   location.hash = "#/";
@@ -135,6 +136,38 @@ test("the sidebar has the Reactions' AvatarStack in place of 「自動処理」,
   expect(location.hash).toBe("#/automations");
 });
 
+test("the button beside 「Reactions」 folds the AvatarStack away and back, as this browser keeps it; the heading still opens the screen", async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<App />);
+  await connectHub({ beta: beta(), machines: [mac([ciFix, morning])] });
+  await within(nav()).findByRole("group", { name: "Reactions" });
+  const fold = within(nav()).getByRole("button", { name: "Reactions を畳む" });
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+
+  await user.click(fold);
+  expect(within(nav()).queryByRole("group", { name: "Reactions" })).toBeNull();
+  const unfold = within(nav()).getByRole("button", { name: "Reactions を開く" });
+  expect(unfold.getAttribute("aria-expanded")).toBe("false");
+  expect(localStorage.getItem("gasho.sidebar.reactionsFolded")).toBe("true");
+  // Folded, the heading opens the Reactions screen as before.
+  await user.click(within(nav()).getByRole("button", { name: "Reactions" }));
+  expect(location.hash).toBe("#/automations");
+  // The icon-only sidebar shows its smile as before.
+  await user.keyboard("{Control>}b{/Control}");
+  expect(await within(nav()).findByRole("button", { name: /^Reactions/ })).toBeTruthy();
+  expect(within(nav()).queryByRole("button", { name: "Reactions を開く" })).toBeNull();
+  await user.keyboard("{Control>}b{/Control}");
+
+  // Drawn again, it stays folded.
+  unmount();
+  render(<App />);
+  await connectHub({ beta: beta(), machines: [mac([ciFix, morning])] });
+  await user.click(await within(nav()).findByRole("button", { name: "Reactions を開く" }));
+  expect(within(nav()).getByRole("group", { name: "Reactions" })).toBeTruthy();
+  expect(within(nav()).getByRole("button", { name: "Reactions を畳む" }).getAttribute("aria-expanded")).toBe("true");
+  expect(localStorage.getItem("gasho.sidebar.reactionsFolded")).toBeNull();
+});
+
 test("a Reaction that runs after its conversation was opened has a blue dot, until it is opened again", async () => {
   const user = userEvent.setup();
   render(<App />);
@@ -197,7 +230,7 @@ test("the screen lists the Reactions under 作りかけ, 有効 and 停止中, a
   expect(within(list).getByRole("button", { name: "nightly" }).getAttribute("aria-current")).toBe("page");
 });
 
-test("a conversation shows its heading and what was decided; the switch, ▷ and 🗑 send their commands", async () => {
+test("a conversation starts right under its heading, with no band of what was decided; the switch, ▷ and 🗑 send their commands", async () => {
   const user = userEvent.setup();
   location.hash = "#/automations/m1/ci-fix";
   render(<App />);
@@ -205,10 +238,8 @@ test("a conversation shows its heading and what was decided; the switch, ▷ and
   const heading = await screen.findByRole("heading", { name: /ci-fix/, level: 2 });
   const main = heading.closest("main")!;
   expect(within(main).getByText("mac · Claude")).toBeTruthy();
-  const band = within(main).getByLabelText("決めたこと");
-  expect(band.textContent).toContain("4rtofl/Gasho.Web の PR の CI が終わったとき");
-  expect(band.textContent).toContain("フォルダー：/w/web");
-  expect(band.textContent).toContain("送る文：/fix-ci");
+  expect(within(main).queryByLabelText("決めたこと")).toBeNull();
+  expect(within(main).queryByText(/フォルダー：/)).toBeNull();
 
   await user.click(within(main).getByRole("switch", { name: "ci-fix を有効にする" }));
   expect(hub.commands().findLast((c) => c.type === "automation.set")).toMatchObject({ machine: "m1", id: "ci-fix", enabled: false });
@@ -231,12 +262,13 @@ test("a conversation shows its heading and what was decided; the switch, ▷ and
   expect(location.hash).toBe("#/automations");
 });
 
-test("a draft says nothing is decided yet, cannot be switched on nor run, and asks for its conversation when it has none", async () => {
+test("a draft has no band either, cannot be switched on nor run, and asks for its conversation when it has none", async () => {
   location.hash = "#/automations/m1/nightly";
   render(<App />);
   const hub = await connectHub({ beta: beta(), machines: [mac([draft])] });
   const main = (await screen.findByRole("heading", { name: /nightly/, level: 2 })).closest("main")!;
-  expect(within(main).getByLabelText("決めたこと").textContent).toBe("いつ何をするかは、まだ決まっていません。下の会話で決めます。");
+  expect(within(main).queryByLabelText("決めたこと")).toBeNull();
+  expect(within(main).queryByText("いつ何をするかは、まだ決まっていません。下の会話で決めます。")).toBeNull();
   expect(within(main).getByRole("switch").hasAttribute("disabled")).toBe(true);
   expect(within(main).queryByRole("button", { name: "今すぐ動かす" })).toBeNull();
   // Its session is not listed (gasho-daemon started again): it is asked for once.
