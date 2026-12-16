@@ -28,7 +28,7 @@ import { AccountsButton } from "@/components/accounts";
 import { needsLogin, needsLoginUnified, otherAccount } from "@/lib/accounts";
 import { betaEnabled, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { totalBadge } from "@/lib/sidebar-items";
-import { withRowKey, type RowShows } from "@/lib/sidebar-rows";
+import { elementKey, withRowKey, type RowShows } from "@/lib/sidebar-rows";
 import { AccountsView } from "@/views/accounts";
 import { Sidebar, SidebarTrigger, useSidebar, type SidebarAction, type SidebarGroup, type SidebarItem, type SidebarMove, type SidebarNest, type SidebarSection } from "@/components/ui/sidebar";
 import { updateToTell } from "@/lib/daemon-update";
@@ -81,6 +81,7 @@ import {
   worktreeOrigin,
   worktreesByLastUse,
   worktreeTitle,
+  type Dot,
   type WorktreeSessions,
 } from "@/lib/sessions";
 import { reloadToNewBuild, useAppSelector, useReadWhileOpen } from "@/lib/store";
@@ -638,7 +639,7 @@ export function App() {
   // none), whether it waits for an answer or is offline, and whether it is selected. Which agents run its sessions is
   // not told here: the sessions' tabs tell it.
   // What its dot shows, and the rows selected together whose menu is its (the menu reads them when it opens).
-  const worktreeShows = (w: WorktreeSessions): RowShows => {
+  const worktreeShows = (w: WorktreeSessions): RowShows & { dot: Dot } => {
     const dot = worktreeDot(w, unreadOnes);
     return together && selectedShown.has(w.id) ? { dot, selection: together.map((x) => x.id) } : { dot };
   };
@@ -839,12 +840,20 @@ export function App() {
   };
   // ホーム, the plugins' items, 端末, プラグイン, 自動処理 (4rtofl/Gasho.Epic#251) and, on the Beta channel only, Beta 機能
   // (4rtofl/Gasho.Epic#262), in the order set; those put away are left out, and 「その他のツール」 lists them.
-  const topItems = new Map(entries.map((e): [string, SidebarItem] => [e.id, { id: e.id, label: e.label, icon: e.icon, badge: badgeOf(e.id) }]));
+  // Keyed as the rows of the list are: drawn again only when their name, icon or badge changes.
+  const topItems = new Map(entries.map((e): [string, SidebarItem] => [e.id, withRowKey({ id: e.id, label: e.label, icon: e.icon, badge: badgeOf(e.id) }, { icon: elementKey(e.icon) })]));
   const { arranged, hidden } = sidebarLayout([...topItems.keys()], sidebarPrefs);
   const settingsItems: SidebarItem[] = [
-    { id: "settings", label: "設定", icon: <Settings /> },
+    withRowKey({ id: "settings", label: "設定", icon: <Settings /> }, { icon: "settings" }),
     // A phone's: a computer has the アカウント button at the sidebar's foot.
-    ...(desktop ? [] : [{ id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: (unifiedAccounts ? needsLoginUnified : needsLogin)(machines) ? "要ログイン" : undefined }]),
+    ...(desktop
+      ? []
+      : [
+          withRowKey(
+            { id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: (unifiedAccounts ? needsLoginUnified : needsLogin)(machines) ? "要ログイン" : undefined },
+            { icon: "accounts" },
+          ),
+        ]),
   ];
   // A pick of its dropdown (which closes itself) closes a phone's drawer too.
   const pickMore = (open: () => void) => {

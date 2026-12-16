@@ -9,14 +9,14 @@
 // whose layoutDependency is read too).
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { forwardRef, useLayoutEffect, useRef, type ComponentProps } from "react";
+import { forwardRef, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import type { MachineInfo, PluginInfo, SessionInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { SessionContextMenu } from "@/components/session-menu";
 import { WorktreeContextMenu } from "@/components/worktree-menu";
 import { layoutOf } from "@/components/ui/sidebar";
-import { sidebarRowKey } from "@/lib/sidebar-rows";
+import { elementKey, sidebarRowKey } from "@/lib/sidebar-rows";
 import { worktreeKey } from "@/lib/sessions";
 import { removeInTurn } from "@/lib/worktree-remove";
 import { connectHub, machine, session, type Hub } from "./hub";
@@ -312,6 +312,16 @@ test("a row's key changes with each thing the row shows, and the layout's with e
   expect(nested(false, "k2")).not.toBe(nested(false));
   // What it does is not on screen: its functions and the elements made from what the key holds.
   expect(sidebarRowKey({ ...item, onShiftClick: () => {}, wrap: (b) => b, icon: <span /> }, { dot })).toBe(key);
+
+  // An icon: its component and its props.
+  const House = (_: { title?: ReactNode; "aria-label"?: string }) => null;
+  const Bot = () => null;
+  expect(elementKey(<House />)).toBe(elementKey(<House />));
+  expect(elementKey(<House />)).not.toBe(elementKey(<Bot />));
+  expect(elementKey(<House />)).not.toBe(elementKey(<House aria-label="家" />));
+  expect(sidebarRowKey(item, { icon: elementKey(<House />) })).not.toBe(sidebarRowKey(item, { icon: elementKey(<Bot />) }));
+  // Holding an element, it is never the same.
+  expect(elementKey(<House title={<b />} />)).not.toBe(elementKey(<House title={<b />} />));
 
   const open = new Set<string>();
   const sections = (items: { id: string; label: string; description?: string }[]) => [{ title: "worktree", items }];
