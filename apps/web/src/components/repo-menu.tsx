@@ -10,6 +10,7 @@
 import { CircleMinus } from "lucide-react";
 import { AlertDialog, ContextMenu } from "radix-ui";
 import { useRef, useState, type ReactElement } from "react";
+import type { MachineInfo } from "@gasho/protocol";
 import { BUTTON_DANGER, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { useFocusBack } from "@/lib/focus-back";
 import { unregisterRepoPlan, unregisterRepoProblem } from "@/lib/repo-unregister";
@@ -32,16 +33,20 @@ export interface RepoActionRequest {
 
 /** The menu of a category's heading; `children` is the heading's button, which opens it. */
 export function RepoContextMenu({ repo, onPick, children }: { repo: RepoActionRequest; onPick: (request: RepoActionRequest) => void; children: ReactElement }) {
-  const machine = useAppSelector((s) => s.machines.find((m) => m.id === repo.machine));
+  // Whether its working server is known; the server itself is read when the menu opens, not drawn again for each
+  // change of it (its sessions' tokens, say).
+  const known = useAppSelector((s) => s.machines.some((m) => m.id === repo.machine));
+  const [machine, setMachine] = useState<MachineInfo>();
   // What was picked opens once the menu has closed and given the focus back to the heading: the dialog then gives it
   // back there too once it closes.
   const picked = useRef(false);
-  if (!machine) return children;
-  const problem = unregisterRepoProblem(machine, repo.path);
+  if (!known) return children;
+  const problem = machine && unregisterRepoProblem(machine, repo.path);
   return (
     <ContextMenu.Root
       onOpenChange={(open) => {
         if (open) picked.current = false;
+        setMachine(open ? getAppState().machines.find((m) => m.id === repo.machine) : undefined);
       }}
     >
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
@@ -58,7 +63,7 @@ export function RepoContextMenu({ repo, onPick, children }: { repo: RepoActionRe
           <ContextMenu.Label className="max-w-72 px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
             <span className="block truncate">{repo.title}</span>
             <span className="block truncate font-mono text-[11px]" title={repo.path}>
-              {machine.name} · {repo.path}
+              {machine?.name} · {repo.path}
             </span>
           </ContextMenu.Label>
           <ContextMenu.Separator className="mx-1 my-1 h-px bg-border" />

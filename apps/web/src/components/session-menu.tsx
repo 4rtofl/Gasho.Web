@@ -97,6 +97,13 @@ export async function pinSession(machine: string, sessionId: string, pinned: boo
  * The menu of a session's tab; `children` is the tab, which opens it. `onPin`: given by the tabs while the Beta feature
  * session-tab-pin is enabled, for 「タブを固定」 and 「固定を解除」.
  */
+/** The session as the store has it now, and its working server. */
+function latestSession(machineId: string, sessionId: string): { machine: MachineInfo; session: SessionInfo } | undefined {
+  const machine = getAppState().machines.find((m) => m.id === machineId);
+  const session = machine?.sessions.find((s) => s.sessionId === sessionId);
+  return machine && session ? { machine, session } : undefined;
+}
+
 export function SessionContextMenu({
   machine,
   session,
@@ -113,6 +120,10 @@ export function SessionContextMenu({
   // What was picked opens once the menu has closed and given the focus back to the item: the dialog then gives it back
   // there too once it closes.
   const picked = useRef<SessionActionRequest | null>(null);
+  // Read when it opens: the sidebar's row is not drawn again for each change of its session (its tokens, say), and
+  // what it was drawn with may be older.
+  const [latest, setLatest] = useState<{ machine: MachineInfo; session: SessionInfo }>();
+  ({ machine, session } = latest ?? { machine, session });
   const unavailable = sessionActionsUnavailable(machine);
   const pick = (action: SessionAction) => {
     picked.current = { action, machine, session };
@@ -121,6 +132,7 @@ export function SessionContextMenu({
     <ContextMenu.Root
       onOpenChange={(open) => {
         if (open) picked.current = null;
+        setLatest(open ? latestSession(machine.id, session.sessionId) : undefined);
       }}
     >
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>

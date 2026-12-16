@@ -29,7 +29,7 @@ import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-m
 import { ChevronRight, GripVertical, PanelLeft } from "lucide-react";
 import { useWindowWidth } from "../../lib/media";
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, clampSidebarWidth, useSidebarWidth } from "../../lib/widths";
-import { groupDrop, itemsByGroup, useSortable, type Sortable } from "../../lib/sortable";
+import { groupDrop, itemsByGroup, useSortable, type Sortable, type SortableItem } from "../../lib/sortable";
 import { shortcutOf } from "../../lib/shortcuts";
 import { appleKeys, typingIn } from "../../lib/text-input";
 import { cn } from "../../lib/utils";
@@ -99,6 +99,13 @@ export type SidebarItem = {
    * drawer stays open.
    */
   opensMenu?: boolean;
+  /**
+   * Gasho: all the row shows, as one string (its icon, mark, badge, menu and the items nested under it included). A row
+   * whose item has the same `rowKey` as before, and whose place and state in the sidebar are the same, is not drawn
+   * again: what it does when pressed is taken from the latest item, and what its `wrap` puts around it reads what it
+   * needs when it opens. Without it, the row is drawn again each time the sidebar is.
+   */
+  rowKey?: string;
 };
 /** Gasho: the items nested under an item, and whether they are folded. */
 export type SidebarNest = { items: SidebarItem[]; folded: boolean; onFoldedChange: (folded: boolean) => void };
@@ -399,23 +406,44 @@ function SortableItems({
   sort: SidebarSort;
   onSorting: OnSorting;
   still?: boolean;
-  children: (item: SidebarItem, sortable: Sortable, still: boolean) => React.ReactNode;
+  children: (item: SidebarItem, list: RowList, still: boolean) => React.ReactNode;
 }) {
   const ids = React.useMemo(() => items.map((i) => i.id), [items]);
   const byId = new Map(items.map((i) => [i.id, i]));
   const sortable = useSortable({ ids, mode: "list", onCommit: sort.onReorder, label: (id) => byId.get(id)?.label ?? id });
   useTellSorting(onSorting, sortable.dragging);
+  const list = useRowList(sortable);
   return (
     <>
       {sortable.order.map((id) => {
         const item = byId.get(id);
-        return item ? children(item, sortable, still) : null;
+        return item ? children(item, list, still) : null;
       })}
       <p className="sr-only" aria-live="polite">
         {sortable.announcement}
       </p>
     </>
   );
+}
+
+/**
+ * Gasho: a list whose items can be put in another order, as its rows get it: what it is now, the latest of it (for what
+ * a row does when pressed, as a row is not drawn again for each change of the list), and the order it shows, one id a
+ * line (while dragging, the order the drag has made so far).
+ */
+type RowList = { sortable: Sortable; latest: React.RefObject<Sortable>; order: string };
+
+function useRowList(sortable: Sortable): RowList {
+  const latest = React.useRef(sortable);
+  latest.current = sortable;
+  return { sortable, latest, order: useSameString(sortable.order.join("\n")) };
+}
+
+/** Gasho: the string drawn last when it is the same as this one, so that comparing the two again takes no time. */
+function useSameString(s: string): string {
+  const last = React.useRef(s);
+  if (last.current !== s) last.current = s;
+  return last.current;
 }
 
 /** Gasho: the groups of a section that can be put in another order (`groupSort`), each dragged by its heading. */
@@ -428,17 +456,18 @@ function SortableGroups({
   groups: SidebarGroup[];
   sort: SidebarSort;
   onSorting: OnSorting;
-  children: (group: SidebarGroup, sortable: Sortable) => React.ReactNode;
+  children: (group: SidebarGroup, list: RowList) => React.ReactNode;
 }) {
   const ids = React.useMemo(() => groups.map((g) => g.id), [groups]);
   const byId = new Map(groups.map((g) => [g.id, g]));
   const sortable = useSortable({ ids, mode: "list", onCommit: sort.onReorder, label: (id) => byId.get(id)?.title ?? id });
   useTellSorting(onSorting, sortable.dragging);
+  const list = useRowList(sortable);
   return (
     <>
       {sortable.order.map((id) => {
         const group = byId.get(id);
-        return group ? children(group, sortable) : null;
+        return group ? children(group, list) : null;
       })}
       <p className="sr-only" aria-live="polite">
         {sortable.announcement}
@@ -452,7 +481,7 @@ const HEADING = "\u001eheading\u001e";
 const headingOf = (id: string) => (id.startsWith(HEADING) ? id.slice(HEADING.length) : undefined);
 
 /** Gasho: what MovableGroupItems gives to draw the groups with: the items each shows, and its heading's element. */
-type MovableItems = { sortable: Sortable; items: (group: string) => SidebarItem[]; heading: (group: string) => (el: HTMLElement | null) => void };
+type MovableItems = { list: RowList; items: (group: string) => SidebarItem[]; heading: (group: string) => (el: HTMLElement | null) => void };
 
 /**
  * Gasho: the items of a section's groups as one list, with the groups' headings fixed in it (`itemMove`): an item
@@ -499,11 +528,12 @@ function MovableGroupItems({
     },
   });
   useTellSorting(onSorting, sortable.dragging);
+  const list = useRowList(sortable);
   const shown = itemsByGroup(sortable.order, headingOf, (id) => home.get(id));
   return (
     <>
       {children({
-        sortable,
+        list,
         items: (group) => (shown.get(group) ?? []).flatMap((id) => byId.get(id) ?? []),
         heading: (group) => sortable.item(HEADING + group).ref,
       })}
@@ -559,6 +589,10 @@ function Panel({
           .map((i) => i.id)
       )
   );
+  // Gasho: what the rows take from the panel (see renderItem), and the version of where they are (layoutOf).
+  const live = React.useRef<RowLive>(null!);
+  const shared = React.useMemo<RowShared>(() => ({ uid, live, setOpen, setHovering, setTip }), [uid]);
+  const layout = useSameString(layoutOf(sections, open, collapsed));
 
   // Gasho: while an item or a group is dragged to another place, the hover highlight and the tooltip stay away. A
   // group's items are a list of their own inside it, so the lists being dragged are counted.
@@ -637,264 +671,38 @@ function Panel({
     } else setTip(null);
   };
 
-  const renderItem = (item: SidebarItem, sort?: Sortable, still = false) => {
-    const hasChildren = !!item.children?.length;
-    const isOpen = hasChildren && open.has(item.id) && !collapsed;
-    const childActive = !!item.children?.some((c) => c.id === activeId);
-    const isActive = !hasChildren && activeId === item.id;
-    const tipLabel = item.description ? `${item.label} · ${item.description}` : item.label;
-
-    const onClick = (e: React.MouseEvent) => {
-      if (item.opensMenu) return;
-      if (e.shiftKey && item.onShiftClick) item.onShiftClick();
-      else if (!hasChildren) {
-        onActiveChange(item.id);
-        onNavigate?.();
-      } else if (collapsed) {
-        onToggle?.();
-        setOpen((p) => new Set(p).add(item.id));
-      } else {
-        setOpen((p) => {
-          const n = new Set(p);
-          if (n.has(item.id)) n.delete(item.id);
-          else n.add(item.id);
-          return n;
-        });
-      }
-    };
-
-    const button = (
-      <button
-        type="button"
-        onClick={onClick}
-        // Gasho: Shift and a press would select the text from the last press to this one.
-        onMouseDown={(e) => {
-          if (e.shiftKey && item.onShiftClick) e.preventDefault();
-        }}
-        onMouseEnter={(e) => enter(e, tipLabel, item.tip)}
-        onFocus={(e) => enter(e, tipLabel, item.tip)}
-        onBlur={() => setTip(null)}
-        aria-label={collapsed ? `${tipLabel}${item.selected ? "（選択中）" : ""}` : undefined}
-        aria-description={!collapsed ? item.tip : undefined}
-        aria-expanded={hasChildren ? isOpen : undefined}
-        aria-current={isActive ? "page" : undefined}
-        className={cn(
-          "relative flex w-full items-center gap-3 rounded-lg px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
-          item.description ? "min-h-9 py-1" : "h-9",
-          isActive || childActive
-            ? "text-neutral-900 dark:text-white"
-            : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white",
-          // Gasho: its menu is open (a Radix trigger's data-state).
-          item.opensMenu && "data-[state=open]:bg-neutral-100 data-[state=open]:text-neutral-900 dark:data-[state=open]:bg-neutral-900 dark:data-[state=open]:text-white"
-        )}
-      >
-        {isActive && (
-          <motion.span
-            layoutId={`${uid}-active`}
-            transition={spring}
-            className="absolute inset-0 rounded-lg bg-neutral-200/70 dark:bg-neutral-800"
-          />
-        )}
-        {item.selected && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-lg bg-neutral-900/[0.04] ring-1 ring-inset ring-neutral-900/25 dark:bg-white/[0.045] dark:ring-white/25"
-          />
-        )}
-        {/* A tile is wider than an icon, into the padding: the label stays where the other items' labels are. */}
-        <span
-          className={cn(
-            "relative grid shrink-0 place-items-center",
-            item.tile ? cn("-mx-1 size-7 rounded-lg text-white [&>svg]:size-4", item.tile) : "size-5 [&>svg]:size-[18px]"
-          )}
-        >
-          {item.icon}
-        </span>
-        <motion.span
-          initial={false}
-          animate={{ opacity: collapsed ? 0 : 1 }}
-          transition={{ duration: 0.15 }}
-          className="relative min-w-0 flex-1 whitespace-nowrap text-left"
-        >
-          <span className="block truncate">
-            {item.label}
-            {item.selected && <span className="sr-only">（選択中）</span>}
-          </span>
-          {item.description && (
-            <span className="block truncate text-[11px] leading-4 text-neutral-400 dark:text-neutral-500">{item.description}</span>
-          )}
-        </motion.span>
-        {!collapsed && item.mark && <span className="relative grid shrink-0 place-items-center">{item.mark}</span>}
-        {!collapsed && item.badge !== undefined && (
-          <motion.span
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="relative rounded-md bg-neutral-200/70 px-1.5 text-[11px] tabular-nums text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
-          >
-            {item.badge}
-          </motion.span>
-        )}
-        {!collapsed && hasChildren && (
-          <ChevronRight
-            className={cn(
-              "relative size-3.5 shrink-0 text-neutral-400 transition-transform duration-200",
-              isOpen && "rotate-90"
-            )}
-          />
-        )}
-      </button>
-    );
-
-    const children = (
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
-            className="overflow-hidden"
-          >
-            <div className="ml-[19px] mt-0.5 space-y-0.5 border-l border-neutral-200 py-0.5 pl-3 dark:border-neutral-800">
-              {item.children!.map((c) => {
-                const active = c.id === activeId;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      onActiveChange(c.id);
-                      onNavigate?.();
-                    }}
-                    onMouseEnter={() => {
-                      setHovering(null);
-                      setTip(null);
-                    }}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "relative flex h-8 w-full items-center gap-2 rounded-md px-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
-                      active
-                        ? "text-neutral-900 dark:text-white"
-                        : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
-                    )}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId={`${uid}-dot`}
-                        transition={spring}
-                        className="absolute -left-[15.5px] top-[13px] size-1.5 rounded-full bg-neutral-900 dark:bg-white"
-                      />
-                    )}
-                    <span className="flex-1 truncate text-left">{c.label}</span>
-                    {c.badge !== undefined && (
-                      <span className="text-[11px] tabular-nums text-neutral-400">{c.badge}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    );
-
-    // Gasho: the items nested under it, and the mark at its left that folds them (not in the icon-only sidebar).
-    const nest = item.nest;
-    const nested = nest && nest.items.length > 0 && (
-      <div
-        role="group"
-        aria-label={`「${item.label}」の下`}
-        className={cn(
-          "space-y-0.5",
-          collapsed ? "pt-0.5" : "ml-[19px] mt-0.5 border-l border-neutral-200 pl-1 dark:border-neutral-800"
-        )}
-      >
-        {nest.items.map((c) => renderItem(c))}
-      </div>
-    );
-    const foldNest = nest && !collapsed && (
-      <button
-        type="button"
-        onClick={() => nest.onFoldedChange(!nest.folded)}
-        aria-expanded={!nest.folded}
-        aria-label={`「${item.label}」の下を${nest.folded ? "開く" : "畳む"}`}
-        title={nest.folded ? "開く" : "畳む"}
-        className="absolute -left-1 top-1/2 z-[1] grid h-6 w-4 -translate-y-1/2 place-items-center rounded text-neutral-400 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-500 dark:hover:text-white"
-      >
-        <ChevronRight className={cn("size-3 transition-transform duration-200", !nest.folded && "rotate-90")} />
-      </button>
-    );
-
-    // Gasho: a session's context menu opens from its button.
-    const wrapped = item.wrap ? item.wrap(button) : button;
-    const shown = foldNest ? (
-      <div className="relative">
-        {wrapped}
-        {foldNest}
-      </div>
-    ) : (
-      wrapped
-    );
-
-    if (!sort) {
-      return (
-        <div key={item.id}>
-          {shown}
-          {children}
-          {nested}
-        </div>
-      );
-    }
-
-    // Gasho: an item that can be put in another order. With a mouse, the item itself is dragged (a click still opens
-    // it); on a touch screen, the handle at its right is (touching the item still scrolls the list, and a long press
-    // still opens its menu). Alt+↑/↓ moves it too.
-    const p = sort.item(item.id);
-    const lifted = sort.dragging && sort.active === item.id;
+  // Gasho: each row is drawn by SidebarRow, which is drawn again only when what it shows changes (its item's `rowKey`),
+  // or its place or state in the sidebar does (`version`, for the slides of framer-motion). What it does when pressed
+  // is taken from here (`live`), from the latest items.
+  live.current = { items: itemsById(sections), onActiveChange, onNavigate, onToggle, enter };
+  const renderItem = (item: SidebarItem, list?: RowList, still = false, version = layout) => {
+    const p = list?.sortable.item(item.id);
     return (
-      <motion.div
+      <SidebarRow
         key={item.id}
-        ref={p.ref}
-        layout={still ? false : p.layout}
-        transition={p.transition}
-        style={p.style}
-        data-sort-row
-        onPointerDown={(e) => {
-          if (e.pointerType === "mouse") sort.start(item.id, e);
-        }}
-        onKeyDown={(e) => {
-          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-          e.preventDefault();
-          sort.moveTo(item.id, sort.order.indexOf(item.id) + (e.key === "ArrowUp" ? -1 : 1));
-        }}
-        className={cn(
-          "relative rounded-lg",
-          lifted && "bg-white shadow-lg ring-1 ring-black/[0.06] dark:bg-neutral-900 dark:ring-white/10"
-        )}
-      >
-        <div className="flex items-center">
-          <div className="min-w-0 flex-1">{shown}</div>
-          {!collapsed && (
-            <span
-              data-sort-handle
-              aria-hidden
-              onPointerDown={(e) => sort.start(item.id, e)}
-              className="hidden h-9 w-7 shrink-0 cursor-grab touch-none select-none place-items-center text-neutral-400 [-webkit-touch-callout:none] pointer-coarse:grid dark:text-neutral-500"
-            >
-              <GripVertical className="size-4" />
-            </span>
-          )}
-        </div>
-        {children}
-        {nested}
-      </motion.div>
+        item={item}
+        active={concerns(item, activeId) ? activeId : ""}
+        opened={openedIn(item, open)}
+        collapsed={collapsed}
+        version={list ? `${version}\n${list.order}` : version}
+        still={still}
+        shared={shared}
+        sortable={
+          list && p
+            ? { latest: list.latest, ref: p.ref, layout: p.layout, transition: p.transition, style: p.style, lifted: list.sortable.dragging && list.sortable.active === item.id }
+            : undefined
+        }
+      />
     );
   };
 
   // Gasho: a group of items under its heading. Pressing the heading folds it; with `sort` (the section's `groupSort`),
   // the heading also drags the whole group: itself with a mouse, its handle on a touch screen, Alt+↑/↓ on the keyboard.
   // With `movable` (the section's `itemMove`), its items are those of one list of all the groups' items.
-  const renderGroup = (group: SidebarGroup, sort?: Sortable, movable?: MovableItems) => {
+  const renderGroup = (group: SidebarGroup, groups?: RowList, movable?: MovableItems) => {
+    const sort = groups?.sortable;
+    // Its rows slide when the groups change places too.
+    const version = groups ? `${layout}\n${groups.order}` : layout;
     const tipLabel = [group.title, group.description, group.badge].filter((x) => x !== undefined && x !== "").join(" · ");
     // While the group is lifted or settles into its place, its items keep still in it.
     const still = Boolean(sort && sort.active === group.id);
@@ -980,13 +788,13 @@ function Panel({
 
     if (movable) heading = <div ref={movable.heading(group.id)}>{heading}</div>;
     const items = movable ? (
-      movable.items(group.id).map((item) => renderItem(item, movable.sortable, still))
+      movable.items(group.id).map((item) => renderItem(item, movable.list, still, version))
     ) : group.sort && group.items.length > 1 ? (
         <SortableItems items={group.items} sort={group.sort} onSorting={onSorting} still={still}>
-          {renderItem}
+          {(item, list, still) => renderItem(item, list, still, version)}
         </SortableItems>
       ) : (
-        group.items.map((item) => renderItem(item))
+        group.items.map((item) => renderItem(item, undefined, false, version))
       );
     if (!sort) {
       return (
@@ -1002,6 +810,8 @@ function Panel({
         key={group.id}
         ref={p.ref}
         layout={p.layout}
+        // Measured for a slide only when the groups or their rows change places (or its items move between groups).
+        layoutDependency={`${version}\n${movable?.list.order ?? ""}\n${p.layout}`}
         transition={p.transition}
         style={p.style}
         className={cn(
@@ -1018,7 +828,7 @@ function Panel({
   const renderGroups = (section: SidebarSection, movable?: MovableItems) =>
     section.groupSort ? (
       <SortableGroups groups={section.groups ?? []} sort={section.groupSort} onSorting={onSorting}>
-        {(group, sort) => renderGroup(group, sort, movable)}
+        {(group, groups) => renderGroup(group, groups, movable)}
       </SortableGroups>
     ) : (
       (section.groups ?? []).map((group) => renderGroup(group, undefined, movable))
@@ -1079,7 +889,7 @@ function Panel({
         section.body
       ) : section.sort ? (
         <SortableItems items={section.items} sort={section.sort} onSorting={onSorting}>
-          {renderItem}
+          {(item, list, still) => renderItem(item, list, still)}
         </SortableItems>
       ) : (
         section.items.map((item) => renderItem(item))
@@ -1203,3 +1013,410 @@ function Panel({
     </SidebarContext.Provider>
   );
 }
+
+/* ───────────────────────── Gasho: the rows ───────────────────────── */
+
+/** Gasho: what a row's handlers take from its panel's latest drawing (Panel's `live`). */
+type RowLive = {
+  /** The items of the sidebar, nested ones too, by their ids. */
+  items: Map<string, SidebarItem>;
+  onActiveChange: (id: string) => void;
+  onNavigate?: () => void;
+  onToggle?: () => void;
+  enter: (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>, label: string, openTip?: string) => void;
+};
+
+/** Gasho: what the rows of a panel share, the same for the panel's life. */
+type RowShared = {
+  uid: string;
+  live: React.RefObject<RowLive>;
+  setOpen: React.Dispatch<React.SetStateAction<Set<string>>>;
+  setHovering: (part: Part | null) => void;
+  setTip: (tip: null) => void;
+};
+
+/** Gasho: a row that can be put in another order: what its list's `item` gives for it, and the list's latest. */
+type RowSort = SortableItem & { latest: React.RefObject<Sortable>; lifted: boolean };
+
+type SidebarRowProps = {
+  item: SidebarItem;
+  /** The active item's id when it is this item, one of its children or an item nested under it; else "". */
+  active: string;
+  /** The ids of this item and of those nested under it whose children are open, one a line. */
+  opened: string;
+  collapsed: boolean;
+  /**
+   * Where the rows are (layoutOf, and the order of the list they are in): when it changes, every row is drawn again,
+   * and those that can be put in another order are measured, to slide to their new places (`layoutDependency`).
+   */
+  version: string;
+  /** The group it is in is being dragged: it does not slide in it. */
+  still: boolean;
+  shared: RowShared;
+  sortable?: RowSort;
+};
+
+/** Gasho: the items of the sections, their groups and those nested under them, by their ids. */
+function itemsById(sections: SidebarSection[]): Map<string, SidebarItem> {
+  const byId = new Map<string, SidebarItem>();
+  const add = (item: SidebarItem) => {
+    byId.set(item.id, item);
+    item.nest?.items.forEach(add);
+  };
+  for (const s of sections) {
+    s.items.forEach(add);
+    for (const g of s.groups ?? []) g.items.forEach(add);
+  }
+  return byId;
+}
+
+/** Gasho: whether `id` is the item's, one of its children's or one nested under it. */
+function concerns(item: SidebarItem, id: string): boolean {
+  return item.id === id || !!item.children?.some((c) => c.id === id) || !!item.nest?.items.some((c) => concerns(c, id));
+}
+
+/** Gasho: the ids of the item and of those nested under it whose children are open, one a line. */
+function openedIn(item: SidebarItem, open: ReadonlySet<string>): string {
+  const ids: string[] = [];
+  const add = (i: SidebarItem) => {
+    if (open.has(i.id)) ids.push(i.id);
+    i.nest?.items.forEach(add);
+  };
+  add(item);
+  return ids.join("\n");
+}
+
+/**
+ * Gasho: what changes where the rows are: the sidebar folded to its icons, the items in their order, each with what
+ * makes it taller (a second line, its children open, items nested under it, folded or not), and the sections and
+ * groups they are in (with a section's notice, and its body in place of its items, which take the room above the rest).
+ * A row is measured for a slide only when this changes (`layoutDependency`), so a change of what one shows alone
+ * draws it alone and moves none.
+ */
+export function layoutOf(sections: SidebarSection[], open: ReadonlySet<string>, collapsed: boolean): string {
+  const lines = [collapsed ? "collapsed" : "open"];
+  const add = (item: SidebarItem, depth: number) => {
+    const nest = item.nest;
+    lines.push(`${" ".repeat(depth)}${item.id}${item.description ? " +line" : ""}${open.has(item.id) ? " +open" : ""}${nest ? (nest.folded ? " +folded" : " +nest") : ""}`);
+    nest?.items.forEach((c) => add(c, depth + 1));
+  };
+  for (const s of sections) {
+    lines.push(`§${s.title ? " title" : ""}${s.notice ? ` notice ${typeof s.notice === "string" ? s.notice : "…"}` : ""}${s.body !== undefined ? " body" : ""}${s.action ? " action" : ""}`);
+    s.items.forEach((i) => add(i, 1));
+    for (const g of s.groups ?? []) {
+      lines.push(`# ${g.id}${g.folded ? " +folded" : ""}`);
+      g.items.forEach((i) => add(i, 1));
+    }
+  }
+  return lines.join("\n");
+}
+
+const sameItem = (a: SidebarItem, b: SidebarItem): boolean =>
+  a === b ||
+  (a.rowKey !== undefined &&
+    a.id === b.id &&
+    a.rowKey === b.rowKey &&
+    (a.nest === b.nest ||
+      (!!a.nest && !!b.nest && a.nest.folded === b.nest.folded && a.nest.items.length === b.nest.items.length && a.nest.items.every((x, i) => sameItem(x, b.nest!.items[i]!)))));
+
+const sameSort = (a: RowSort | undefined, b: RowSort | undefined): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.latest === b.latest &&
+    a.ref === b.ref &&
+    a.layout === b.layout &&
+    a.transition === b.transition &&
+    a.lifted === b.lifted &&
+    a.style.x === b.style.x &&
+    a.style.y === b.style.y &&
+    a.style.zIndex === b.style.zIndex);
+
+/**
+ * Gasho: one row of the sidebar (and those nested under it), drawn again only when what it shows changes (its item's
+ * `rowKey`, or the item itself when it has none), or its place or state in the sidebar does.
+ */
+const SidebarRow = React.memo(
+  function SidebarRow({ item, active, opened, collapsed, version, still, shared, sortable }: SidebarRowProps) {
+    const { uid, live, setOpen, setHovering, setTip } = shared;
+    const hasChildren = !!item.children?.length;
+    const isOpen = hasChildren && !collapsed && opened.split("\n").includes(item.id);
+    const childActive = !!item.children?.some((c) => c.id === active);
+    const isActive = !hasChildren && active === item.id;
+    const tipLabel = item.description ? `${item.label} · ${item.description}` : item.label;
+    // The row may have been drawn with an item older than the sidebar's, the same on screen: what it does is the latest's.
+    const latest = () => live.current.items.get(item.id) ?? item;
+    const enter = (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>) => live.current.enter(e, tipLabel, item.tip);
+
+    const onClick = (e: React.MouseEvent) => {
+      const now = latest();
+      const { onActiveChange, onNavigate, onToggle } = live.current;
+      if (now.opensMenu) return;
+      if (e.shiftKey && now.onShiftClick) now.onShiftClick();
+      else if (!hasChildren) {
+        onActiveChange(item.id);
+        onNavigate?.();
+      } else if (collapsed) {
+        onToggle?.();
+        setOpen((p) => new Set(p).add(item.id));
+      } else {
+        setOpen((p) => {
+          const n = new Set(p);
+          if (n.has(item.id)) n.delete(item.id);
+          else n.add(item.id);
+          return n;
+        });
+      }
+    };
+
+    const button = (
+      <button
+        type="button"
+        onClick={onClick}
+        // Gasho: Shift and a press would select the text from the last press to this one.
+        onMouseDown={(e) => {
+          if (e.shiftKey && latest().onShiftClick) e.preventDefault();
+        }}
+        onMouseEnter={enter}
+        onFocus={enter}
+        onBlur={() => setTip(null)}
+        aria-label={collapsed ? `${tipLabel}${item.selected ? "（選択中）" : ""}` : undefined}
+        aria-description={!collapsed ? item.tip : undefined}
+        aria-expanded={hasChildren ? isOpen : undefined}
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "relative flex w-full items-center gap-3 rounded-lg px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+          item.description ? "min-h-9 py-1" : "h-9",
+          isActive || childActive
+            ? "text-neutral-900 dark:text-white"
+            : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white",
+          // Gasho: its menu is open (a Radix trigger's data-state).
+          item.opensMenu && "data-[state=open]:bg-neutral-100 data-[state=open]:text-neutral-900 dark:data-[state=open]:bg-neutral-900 dark:data-[state=open]:text-white"
+        )}
+      >
+        {isActive && (
+          <motion.span
+            layoutId={`${uid}-active`}
+            transition={spring}
+            className="absolute inset-0 rounded-lg bg-neutral-200/70 dark:bg-neutral-800"
+          />
+        )}
+        {item.selected && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-lg bg-neutral-900/[0.04] ring-1 ring-inset ring-neutral-900/25 dark:bg-white/[0.045] dark:ring-white/25"
+          />
+        )}
+        {/* A tile is wider than an icon, into the padding: the label stays where the other items' labels are. */}
+        <span
+          className={cn(
+            "relative grid shrink-0 place-items-center",
+            item.tile ? cn("-mx-1 size-7 rounded-lg text-white [&>svg]:size-4", item.tile) : "size-5 [&>svg]:size-[18px]"
+          )}
+        >
+          {item.icon}
+        </span>
+        <motion.span
+          initial={false}
+          animate={{ opacity: collapsed ? 0 : 1 }}
+          transition={{ duration: 0.15 }}
+          className="relative min-w-0 flex-1 whitespace-nowrap text-left"
+        >
+          <span className="block truncate">
+            {item.label}
+            {item.selected && <span className="sr-only">（選択中）</span>}
+          </span>
+          {item.description && (
+            <span className="block truncate text-[11px] leading-4 text-neutral-400 dark:text-neutral-500">{item.description}</span>
+          )}
+        </motion.span>
+        {!collapsed && item.mark && <span className="relative grid shrink-0 place-items-center">{item.mark}</span>}
+        {!collapsed && item.badge !== undefined && (
+          <motion.span
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="relative rounded-md bg-neutral-200/70 px-1.5 text-[11px] tabular-nums text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+          >
+            {item.badge}
+          </motion.span>
+        )}
+        {!collapsed && hasChildren && (
+          <ChevronRight
+            className={cn(
+              "relative size-3.5 shrink-0 text-neutral-400 transition-transform duration-200",
+              isOpen && "rotate-90"
+            )}
+          />
+        )}
+      </button>
+    );
+
+    const children = (
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="ml-[19px] mt-0.5 space-y-0.5 border-l border-neutral-200 py-0.5 pl-3 dark:border-neutral-800">
+              {item.children!.map((c) => {
+                const isChild = c.id === active;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      live.current.onActiveChange(c.id);
+                      live.current.onNavigate?.();
+                    }}
+                    onMouseEnter={() => {
+                      setHovering(null);
+                      setTip(null);
+                    }}
+                    aria-current={isChild ? "page" : undefined}
+                    className={cn(
+                      "relative flex h-8 w-full items-center gap-2 rounded-md px-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+                      isChild
+                        ? "text-neutral-900 dark:text-white"
+                        : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                    )}
+                  >
+                    {isChild && (
+                      <motion.span
+                        layoutId={`${uid}-dot`}
+                        transition={spring}
+                        className="absolute -left-[15.5px] top-[13px] size-1.5 rounded-full bg-neutral-900 dark:bg-white"
+                      />
+                    )}
+                    <span className="flex-1 truncate text-left">{c.label}</span>
+                    {c.badge !== undefined && (
+                      <span className="text-[11px] tabular-nums text-neutral-400">{c.badge}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+
+    // Gasho: the items nested under it, and the mark at its left that folds them (not in the icon-only sidebar).
+    const nest = item.nest;
+    const nested = nest && nest.items.length > 0 && (
+      <div
+        role="group"
+        aria-label={`「${item.label}」の下`}
+        className={cn(
+          "space-y-0.5",
+          collapsed ? "pt-0.5" : "ml-[19px] mt-0.5 border-l border-neutral-200 pl-1 dark:border-neutral-800"
+        )}
+      >
+        {nest.items.map((c) => (
+          <SidebarRow
+            key={c.id}
+            item={c}
+            active={concerns(c, active) ? active : ""}
+            opened={opened}
+            collapsed={collapsed}
+            version={version}
+            still={false}
+            shared={shared}
+          />
+        ))}
+      </div>
+    );
+    const foldNest = nest && !collapsed && (
+      <button
+        type="button"
+        onClick={() => {
+          const now = latest().nest;
+          now?.onFoldedChange(!now.folded);
+        }}
+        aria-expanded={!nest.folded}
+        aria-label={`「${item.label}」の下を${nest.folded ? "開く" : "畳む"}`}
+        title={nest.folded ? "開く" : "畳む"}
+        className="absolute -left-1 top-1/2 z-[1] grid h-6 w-4 -translate-y-1/2 place-items-center rounded text-neutral-400 outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-500 dark:hover:text-white"
+      >
+        <ChevronRight className={cn("size-3 transition-transform duration-200", !nest.folded && "rotate-90")} />
+      </button>
+    );
+
+    // Gasho: a session's context menu opens from its button.
+    const wrapped = item.wrap ? item.wrap(button) : button;
+    const shown = foldNest ? (
+      <div className="relative">
+        {wrapped}
+        {foldNest}
+      </div>
+    ) : (
+      wrapped
+    );
+
+    if (!sortable) {
+      return (
+        <div>
+          {shown}
+          {children}
+          {nested}
+        </div>
+      );
+    }
+
+    // Gasho: an item that can be put in another order. With a mouse, the item itself is dragged (a click still opens
+    // it); on a touch screen, the handle at its right is (touching the item still scrolls the list, and a long press
+    // still opens its menu). Alt+↑/↓ moves it too. The list's latest does it, as the row is not drawn for each change.
+    const sort = sortable.latest;
+    return (
+      <motion.div
+        ref={sortable.ref}
+        layout={still ? false : sortable.layout}
+        // Measured for a slide only when the rows change places, or this one starts or stops following the pointer.
+        layoutDependency={`${version}\n${still}\n${sortable.layout}`}
+        transition={sortable.transition}
+        style={sortable.style}
+        data-sort-row
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse") sort.current.start(item.id, e);
+        }}
+        onKeyDown={(e) => {
+          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+          e.preventDefault();
+          sort.current.moveTo(item.id, sort.current.order.indexOf(item.id) + (e.key === "ArrowUp" ? -1 : 1));
+        }}
+        className={cn(
+          "relative rounded-lg",
+          sortable.lifted && "bg-white shadow-lg ring-1 ring-black/[0.06] dark:bg-neutral-900 dark:ring-white/10"
+        )}
+      >
+        <div className="flex items-center">
+          <div className="min-w-0 flex-1">{shown}</div>
+          {!collapsed && (
+            <span
+              data-sort-handle
+              aria-hidden
+              onPointerDown={(e) => sort.current.start(item.id, e)}
+              className="hidden h-9 w-7 shrink-0 cursor-grab touch-none select-none place-items-center text-neutral-400 [-webkit-touch-callout:none] pointer-coarse:grid dark:text-neutral-500"
+            >
+              <GripVertical className="size-4" />
+            </span>
+          )}
+        </div>
+        {children}
+        {nested}
+      </motion.div>
+    );
+  },
+  (a, b) =>
+    sameItem(a.item, b.item) &&
+    a.active === b.active &&
+    a.opened === b.opened &&
+    a.collapsed === b.collapsed &&
+    a.version === b.version &&
+    a.still === b.still &&
+    a.shared === b.shared &&
+    sameSort(a.sortable, b.sortable)
+);
