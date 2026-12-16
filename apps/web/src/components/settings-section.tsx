@@ -2,10 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// A section of the settings on the settings screen (4rtofl/Gasho.Epic#320): a card that is always open under the
-// heading of its category, with where it is kept beside its title when the category's sections are not kept in one
-// place.
+// A section of the settings, drawn as the screen it is on wants it: a section that folds (AccordionSection) on the
+// settings screen of one page, or, on the settings screen of categories (4rtofl/Gasho.Epic#320), a card
+// that is always open under the heading of its category, with where it is kept beside its title when the category's
+// sections are not kept in one place.
 import { createContext, useContext, useId, type ReactNode } from "react";
+import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { cn } from "@/lib/utils";
 
 /** Where a setting is kept: this browser only, or the Gasho server (the same for every browser). */
@@ -18,39 +20,28 @@ export function ScopeChip({ scope }: { scope: SettingsScope }) {
   return <span className="shrink-0 rounded-full border border-border px-2.5 py-0.5 text-xs font-normal text-muted-foreground">{SCOPE_NAMES[scope]}</span>;
 }
 
-/** Whether each section says where it is kept: not when its category's heading does. */
-const Scopes = createContext(true);
+/** Drawn on the settings-sidebar screen. `scopes`: each section says where it is kept (its category's heading does not). */
+const Flat = createContext<{ scopes: boolean } | null>(null);
 
-export function CategoryScopes({ shown, children }: { shown: boolean; children: ReactNode }) {
-  return <Scopes.Provider value={shown}>{children}</Scopes.Provider>;
+export function FlatSettings({ scopes, children }: { scopes: boolean; children: ReactNode }) {
+  return <Flat.Provider value={{ scopes }}>{children}</Flat.Provider>;
 }
 
-interface CardProps {
-  title: ReactNode;
-  icon?: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-  /** Why the buttons beside the heading cannot be used, or what went wrong with them. */
-  notes?: ReactNode;
-  id?: string;
-  className?: string;
-  bodyClassName?: string;
-  children?: ReactNode;
-}
-
-/** A section of the settings: a card, which says where it is kept (`scope`) unless its category's heading does. */
 export function SettingsSection({
   scope,
+  open,
+  onOpenChange,
   ...props
-}: CardProps & {
+}: Parameters<typeof AccordionSection>[0] & {
   /** Where it is kept; not said of what is not kept (the versions). */
   scope?: SettingsScope;
 }) {
-  const shown = useContext(Scopes);
-  return <SettingsCard {...props} scope={shown ? scope : undefined} />;
+  const flat = useContext(Flat);
+  if (!flat) return <AccordionSection open={open} onOpenChange={onOpenChange} {...props} />;
+  return <SettingsCard {...props} scope={flat.scopes ? scope : undefined} />;
 }
 
-/** A section always open, as `scope` says where it is kept. */
+/** A section always open, on the settings-sidebar screen: SettingsSection drawn there, and what that screen alone has. */
 export function SettingsCard({
   title,
   icon,
@@ -62,7 +53,7 @@ export function SettingsCard({
   bodyClassName = "space-y-3",
   children,
   scope,
-}: CardProps & { scope?: SettingsScope }) {
+}: Omit<Parameters<typeof AccordionSection>[0], "open" | "onOpenChange" | "instant"> & { scope?: SettingsScope }) {
   const titleId = `${useId()}-title`;
   return (
     <section id={id} aria-labelledby={titleId} className={cn("rounded-2xl border border-border bg-surface/40", className)}>

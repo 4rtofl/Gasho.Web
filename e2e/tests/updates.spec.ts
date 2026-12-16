@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The 端末 screen's updates (apps/web/src/views/devices.tsx, 4rtofl/Gasho.Epic#337): the sentence at the top
+// The 端末 screen's updates (apps/web/src/views/devices-cards.tsx, 4rtofl/Gasho.Epic#337): the sentence at the top
 // (「全体の状態」) with 「すべて更新」 and 「今すぐ調べる」, each card's notes and mark, and the updates of a card's 「…」;
 // the latest versions published,
 // as the fake npm says them (to the Go gasho-hub, as latest.json: harness/releases.ts); the Gasho server's row, run

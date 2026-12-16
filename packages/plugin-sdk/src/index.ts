@@ -185,7 +185,7 @@ export interface ReplyCardEndProps {
  * buttons: in the card of the latest turn, on the pages and in the conversation as a whole, where Claude's replies show
  * in cards (SessionContext.replyCardEnd says so). When the latest turn has no card
  * (a slash command's page, say), its parts show at the end of the conversation instead, just above those of
- * conversationEnd: a part of replyCardEnd always shows in one place. Plugin API 1.29.
+ * conversationEnd: with the cards on, a part of replyCardEnd always shows in one place. Plugin API 1.29.
  */
 export interface ReplyCardEndItem {
   id: string;

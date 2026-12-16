@@ -452,6 +452,7 @@ function RunPost({ n, machine: m, name, run }: { n: number; machine: MachineInfo
           status="complete"
           statusLabel={skipped ? "見送り" : "完了"}
           timestamp={run.finishedAt ? `${monthDayTime(run.finishedAt).slice(-5)}${minutes !== undefined ? ` · ${minutes} 分` : ""}` : undefined}
+          steps={[]}
           copyText={() => run.summary ?? skipped ?? ""}
           actions={
             session ? (

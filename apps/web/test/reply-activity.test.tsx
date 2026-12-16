@@ -2,17 +2,18 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// What a card of the agent's reply holds (4rtofl/Gasho.Epic#471): the page's heading and when it ended, what the agent
-// does while it works (easyui's AI Agent Activity, in place of the card), and the plugins' parts at the bottom of the
-// latest card (P24).
-import { act, render, screen, within } from "@testing-library/react";
+// What a card of Claude's reply holds (4rtofl/Gasho.Epic#471): the page's heading and when it ended, what Claude does
+// while it works (easyui's AI Agent Activity, in place of the card), and the plugins' parts at the bottom of the latest
+// card (P24); in a plugin's conversation, which has no cards, the parts as before.
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PluginInfo, SessionInfo, TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
+import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { clockTime } from "@/lib/format";
+import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
-import { appendEntries, changeSession, openPages as openConversation, turnsOf } from "./pages";
 
 beforeEach(() => {
   location.hash = "";
@@ -38,8 +39,27 @@ const said = (role: TranscriptEntry["role"], text: string, extra: Partial<Transc
 const bash = (id: string, command: string): TranscriptBlock => ({ type: "tool_use", id, name: "Bash", input: JSON.stringify({ command }) });
 const skill = (id: string, name: string): TranscriptBlock => ({ type: "tool_use", id, name: "Skill", input: JSON.stringify({ skill: name }) });
 const result = (toolUseId: string, content: string) => entry("user", [{ type: "tool_result", toolUseId, content, isError: false }]);
+const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, start: 0, total: entries.length, loading: false });
+const cardsValue: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
 const cards = () => screen.queryAllByRole("article", { name: "AI の返答" });
 const steps = (within_: HTMLElement) => Array.from(within_.querySelectorAll<HTMLElement>("[data-activity-status]"));
+
+test("the plugins' part of the latest card goes in the latest card only; without a card for the latest turn, at the end of the conversation", () => {
+  const entries = [said("user", "1 つめ"), said("assistant", "はい。"), said("user", "2 つめ"), said("assistant", "どうぞ。")];
+  const end = <p>候補</p>;
+  const { rerender } = render(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} end={<p>末尾</p>} />);
+  expect(screen.getAllByText("候補")).toHaveLength(1);
+  expect(screen.getByText("候補").closest("article")).toBe(cards()[1]);
+  expect(screen.getByText("候補").closest("[data-reply-card-end]")).toBeTruthy();
+  // A shell command after it: the latest turn has no card.
+  const shell = [...entries, said("user", "<bash-input>ls</bash-input>"), said("user", "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>")];
+  rerender(<Transcript state={loaded(shell)} onLoadOlder={() => {}} cards={cardsValue} cardEnd={end} end={<p>末尾</p>} />);
+  expect(screen.getAllByText("候補")).toHaveLength(1);
+  expect(screen.getByText("候補").closest("article")).toBeNull();
+  // Without the cards, there is no such place.
+  rerender(<Transcript state={loaded(entries)} onLoadOlder={() => {}} cardEnd={end} end={<p>末尾</p>} />);
+  expect(screen.queryByText("候補")).toBeNull();
+});
 
 // ---- the pages (4rtofl/Gasho.Epic#312) ----
 
@@ -145,12 +165,20 @@ async function openWithPlugin(entries: TranscriptEntry[], turns?: TranscriptTurn
 
 const plainEntries = [said("user", "1 つめ"), said("assistant", "はい。"), said("user", "2 つめ"), said("assistant", "どうぞ。")];
 
-test("when the latest page is a shell command, with no card, the part shows once at its end", async () => {
-  const shell = [...plainEntries, said("user", "<bash-input>ls</bash-input>"), said("user", "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>")];
-  await openWithPlugin(shell, turnsOf(shell));
+test("with the cards, a plugin's part that uses either place shows once, at the bottom of the latest card", async () => {
+  await openWithPlugin(plainEntries);
   const shown = screen.getAllByText(/次の候補/);
   expect(shown).toHaveLength(1);
-  expect(cards()).toHaveLength(0);
+  expect(shown[0]!.textContent).toBe("次の候補（カード）");
+  expect(shown[0]!.closest("article")).toBe(cards().at(-1));
+});
+
+test("with the cards, when the latest turn has no card, the part shows once at the end of the conversation", async () => {
+  const shell = [...plainEntries, said("user", "<bash-input>ls</bash-input>"), said("user", "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>")];
+  await openWithPlugin(shell);
+  const shown = screen.getAllByText(/次の候補/);
+  expect(shown).toHaveLength(1);
+  expect(shown[0]!.closest("article")).toBeNull();
 });
 
 test("on the pages with the cards, the part shows once, at the bottom of the latest page's card", async () => {
@@ -168,6 +196,7 @@ test("on the pages with the cards, the part shows once, at the bottom of the lat
 
 test("while the agent waits, what it wrote is folded under its first line in 「いまの様子」, and stays open for the turn", async () => {
   const user = userEvent.setup();
+  const live = (awaiting?: LiveTurnInfo["awaiting"]): LiveTurnInfo => ({ machineId: "m", connected: true, sessionId: "s", awaiting, background: [] });
   const waiting = { for: "Web のリリース", then: "/cur で報告", at: 1 };
   const wait = (id: string) => entry("assistant", [bash(id, "gasho-daemon session wait --for 'Web のリリース' --then '/cur で報告'")]);
   const turn = [
@@ -178,7 +207,12 @@ test("while the agent waits, what it wrote is folded under its first line in 「
     wait("w1"),
     result("w1", "ok"),
   ];
-  const hub = await openConversation(turn, { session: { awaiting: waiting } });
+  const view = (entries: TranscriptEntry[], info: LiveTurnInfo, working = false) => (
+    <LiveTurn.Provider value={info}>
+      <Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} working={working} />
+    </LiveTurn.Provider>
+  );
+  const { rerender } = render(view(turn, live(waiting)));
   const note = screen.getByRole("region", { name: "いまの様子" });
   // What it waits for and what it does then are not folded.
   expect(note.textContent).toContain("Web のリリース");
@@ -194,9 +228,8 @@ test("while the agent waits, what it wrote is folded under its first line in 「
 
   // It goes on, then waits again in the same turn: still open.
   const more = [...turn, entry("assistant", [bash("c1", "gh run watch")]), result("c1", "ok"), said("assistant", "CI が通りました。リリースを待ちます。"), wait("w2")];
-  await changeSession(hub, { status: "busy" });
-  await appendEntries(hub, turn, more.slice(turn.length));
-  await changeSession(hub, { awaiting: waiting });
+  rerender(view(more, live(undefined), true));
+  rerender(view(more, live(waiting)));
   const again = within(screen.getByRole("region", { name: "いまの様子" })).getByRole("button", { name: "CI が通りました。リリースを待ちます。" });
   expect(again.getAttribute("aria-expanded")).toBe("true");
   await user.click(again);
@@ -205,12 +238,18 @@ test("while the agent waits, what it wrote is folded under its first line in 「
 
 test("while the agent works, the activity's header only says how it goes, and 「ほか N 件の作業」 puts the steps before over the latest two, then 「たたむ」 takes them away", async () => {
   const user = userEvent.setup();
+  const live: LiveTurnInfo = { machineId: "m", connected: true, sessionId: "s", background: [] };
   const turn = (count: number) => {
     const entries = [said("user", "テストを流して")];
     for (let i = 0; i < count; i++) entries.push(entry("assistant", [bash(`p${i}`, `step ${i}`)]), result(`p${i}`, "ok"));
     return entries;
   };
-  await openConversation(turn(5), { session: { status: "busy" }, sessionId: "f1" });
+  const view = (entries: TranscriptEntry[]) => (
+    <LiveTurn.Provider value={live}>
+      <Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cardsValue} working />
+    </LiveTurn.Provider>
+  );
+  const { rerender } = render(view(turn(5)));
   const activity = screen.getByRole("region", { name: "Activity" });
   const shown = () => steps(activity).map((s) => s.textContent?.match(/step \d/)?.[0]);
 
@@ -237,7 +276,7 @@ test("while the agent works, the activity's header only says how it goes, and �
   expect(within(activity).getByRole("button", { name: "ほか 3 件の作業" }).getAttribute("aria-expanded")).toBe("false");
 
   // Two steps or fewer: neither line.
-  await openConversation(turn(2), { session: { status: "busy" }, sessionId: "f2" });
+  rerender(view(turn(2)));
   const few = screen.getByRole("region", { name: "Activity" });
   expect(steps(few).map((s) => s.textContent?.match(/step \d/)?.[0])).toEqual(["step 0", "step 1"]);
   expect(within(few).queryByRole("button", { name: /ほか|たたむ/ })).toBeNull();

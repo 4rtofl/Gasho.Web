@@ -15,6 +15,7 @@ import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { AHEAD_TEXT, STABLE_CONFIRM_LINES, channelOf, daemonAhead, hubAhead, latestOnStable, webAhead } from "@/lib/channel";
 import { useFocusBack } from "@/lib/focus-back";
+import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { setReleaseChannel, useAppState } from "@/lib/store";
 import { readWebUpdate } from "@/lib/web-update";
 
@@ -22,6 +23,7 @@ const TITLE = "Beta を有効にする";
 
 export function ReleaseChannelSection() {
   const { server, connected } = useAppState();
+  const [open, setOpen] = useSettingsSectionOpen("release-channel");
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -44,6 +46,8 @@ export function ReleaseChannelSection() {
         title={TITLE}
         scope="server"
         description="On のあいだは、公開された新しいバージョンと Beta 機能を受け取ります（Beta）。Off にすると、Beta で試し終えたバージョンだけを受け取ります（Stable）。どのブラウザーでも同じです。"
+        open={open}
+        onOpenChange={setOpen}
         actions={
           <Switch
             checked={channel === "beta"}

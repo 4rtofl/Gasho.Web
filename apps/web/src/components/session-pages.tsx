@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The session screen (4rtofl/Gasho.Epic#312), of Claude Code, Codex and Antigravity alike: the conversation a turn at a
-// time. A page is one instruction of the person's and the agent's last answer to it (with its answer before each place
-// a Stop hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through
+// The session screen of Claude Code (4rtofl/Gasho.Epic#312): the conversation a turn at a time.
+// A page is one instruction of the person's and Claude's last answer to it (with its answer before each place a Stop
+// hook kept it going); what came between is folded, counted. A row of ticks at the top of the chat box flips through
 // the turns (the newest on the right), and a list looks one up.
 // The pages follow the turns gasho-daemon lists (lib/turns.ts); a page whose entries are not loaded loads older pages.
-// An instruction sent while the agent is stopped is the newest page at once, until its turn comes (lib/pending's sentPage).
+// An instruction sent while Claude is stopped is the newest page at once, until its turn comes (lib/pending's sentPage).
 // The conversation of a Reaction (4rtofl/Gasho.Epic#823) has its runs among the turns, by time, as pages of their own
 // (`posts`): blue among the ticks.
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -20,7 +20,7 @@ import { type MediaSource, SentFilesSource } from "@/components/sent-files";
 import { TypedSkill, UsedSkills } from "@/components/skill-tags";
 import { VisualTurnOf } from "@/components/reply-visuals/turn";
 import { AnswerText, PageReplyCard, type ReplyCards, SentFilesView, SentText, TranscriptEntries, useAwaiting } from "@/components/transcript";
-import { canDo, sessionAgent } from "@/lib/agents";
+import { canDo } from "@/lib/agents";
 import type { LoadedEntry } from "@/lib/transcript-page";
 import { promptText, replyStatus } from "@/lib/reply-turns";
 import { useAnswerSelection, type TrackedSelection } from "@/lib/answer-selection";
@@ -100,7 +100,7 @@ export interface Paging {
   keys: CardKeys;
   /** The number the next instruction of its own gets. */
   nextNumber: number;
-  /** The agent is stopped: an instruction sent now begins a turn, shown at once as the newest page (PendingMessage.page). */
+  /** Claude is stopped: an instruction sent now begins a turn, shown at once as the newest page (PendingMessage.page). */
   newPage: boolean;
   /** An instruction was sent: the latest page is shown. */
   onSent: () => void;
@@ -153,18 +153,15 @@ export function SessionPages({
   state: TranscriptState | undefined;
   source: MediaSource;
   /**
-   * How the page is shown in a card of the agent's reply (4rtofl/Gasho.Epic#361): its heading, what the agent does
-   * while it works (AI Agent Activity), and its answer.
+   * How the page is shown in a card of Claude's reply (4rtofl/Gasho.Epic#361): its heading, what Claude does while it
+   * works (AI Agent Activity), and its answer.
    */
   cards: ReplyCards;
   /** At the bottom of the latest page's card (the plugins' parts there, P24); below the page without one. */
   cardEnd?: ReactNode;
   /** The chat box, with what it shows for the pages. */
   composer: (paging: Paging) => ReactNode;
-  /**
-   * The conversation as a whole, without the pages, for a gasho-daemon or Gasho server that gives no turns: one of
-   * before the pages, and for a session of Codex or Antigravity, a gasho-daemon of before 4rtofl/Gasho.Daemon#264.
-   */
+  /** The conversation as a whole, for one whose turns gasho-daemon does not list (a Codex session's). */
   fallback: ReactNode;
   /** What comes at the end of the latest page (the plugins' parts at the end of the conversation). */
   end?: ReactNode;
@@ -231,17 +228,6 @@ export function SessionPages({
   const footer = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [selection, closeSelection] = useAnswerSelection(article, shownBySelection !== undefined);
-  // Asked for with its turns, the conversation came without: an older gasho-daemon or Gasho server, which lists none.
-  const asWhole = state !== undefined && !state.loading && state.askedTurns === true && !state.turns;
-  // How tall the pages' box is, as Transcript says of its own: the steps beside a reply's card that stick at its top
-  // end over the chat box, which is under the box (components/waiting-steps.tsx).
-  useEffect(() => {
-    const el = article.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => el.style.setProperty("--transcript-height", `${el.clientHeight}px`));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [asWhole]);
 
   // The page of an instruction just sent is at work from the start.
   const paged = page !== undefined;
@@ -306,7 +292,7 @@ export function SessionPages({
   }, [from, state, machine.id, s.sessionId]);
 
   // ←→ flip the pages (in the chat box while it is empty); Esc closes the list, then goes to the latest page, and
-  // only then stops the agent or refuses what it asks (the chat box's and the cards' own Esc).
+  // only then stops Claude or refuses what it asks (the chat box's and the cards' own Esc).
   useEffect(() => {
     const stop = (e: KeyboardEvent) => {
       e.preventDefault();
@@ -347,7 +333,8 @@ export function SessionPages({
   // A finger that goes sideways on the page flips it.
   const touch = useRef<{ x: number; y: number }>(undefined);
 
-  if (asWhole) return <>{fallback}</>;
+  // Asked for with its turns, the conversation came without: gasho-daemon lists none for it (a Codex session's).
+  if ((s.agent ?? "claude") !== "claude" || (state && !state.loading && state.askedTurns && !state.turns)) return <>{fallback}</>;
 
   const total = order?.length ?? 0;
   const turn = curTurn !== undefined ? turns?.[curTurn] : undefined;
@@ -356,17 +343,10 @@ export function SessionPages({
   const liveTurnPage = pageOfTurn(lastTurn) + 1;
   const queuedNext = (s.queuedInputs ?? []).filter((w) => w.next).length;
   const working = liveState === "work" || liveState === "wait";
-  // Claude Code and Antigravity take what is sent while they work into that work; Codex keeps it until the work is
-  // done, and sends it then as the next turn (SessionInfo.queuedInputs, next).
-  const afterWork = sessionAgent(s) === "codex";
   const placeholder = working
-    ? afterWork
-      ? latest
-        ? "作業のあとに送る指示"
-        : `送ると作業のあとに ${total + queuedNext + 1} 件目になります`
-      : latest
-        ? "割り込んで指示する"
-        : `送ると ${liveTurnPage} 件目の作業に届きます`
+    ? latest
+      ? "割り込んで指示する"
+      : `送ると ${liveTurnPage} 件目の作業に届きます`
     : total === 0 && firstPlaceholder
       ? firstPlaceholder
       : latest || total === 0
@@ -575,7 +555,7 @@ function PageView({
   onGo: (i: number) => void;
   /** The session's skills, read: the skills used show as tags. */
   skills?: SkillIndex;
-  /** The answer is in a card of the agent's reply, which also says the page's state. */
+  /** The answer is in a card of Claude's reply, which also says the page's state. */
   cards: ReplyCards;
   /** The page is the latest turn's: its card offers to regenerate. */
   latest: boolean;
@@ -600,7 +580,7 @@ function PageView({
     [operations, machine.id, s.sessionId, turn.ts, next?.ts],
   );
   const live = state === "work" || state === "wait";
-  // What the agent waits for to go on (4rtofl/Gasho.Epic#548): the page shows its activity, not its answer.
+  // What Claude waits for to go on (4rtofl/Gasho.Epic#548): the page shows its activity, not its answer.
   const awaiting = useAwaiting(latest);
   // A slash or shell command shows its entries as they are.
   const asIs = parts && !parts.prompt;
@@ -648,7 +628,7 @@ function PageView({
           <PageReplyCard
             cards={cards}
             entries={entries!}
-            // Shown whole in the body once the turn is done; while the agent works, they are steps.
+            // Shown whole in the body once the turn is done; while Claude works, they are steps.
             answers={live ? undefined : stopAnswers}
             status={live ? "generating" : replyStatus(entries!, false)}
             statusLabel={TURN_LABELS[state] || undefined}
@@ -689,8 +669,8 @@ function PageView({
 }
 
 /**
- * A page's answers, whole: the agent's answer before each place a Stop hook kept it going, then its last, with the files
- * the agent sent in the turn before it and after it (as the conversation shows them, read from `source`'s session).
+ * A page's answers, whole: Claude's answer before each place a Stop hook kept it going, then its last, with the files
+ * Claude sent in the turn before it and after it (as the conversation shows them, read from `source`'s session).
  * `first`: what the last answer's first text shows in place of itself (the title was taken from that answer).
  */
 function PageAnswers({ parts, first, source }: { parts: PageParts; first?: (text: string) => string; source: MediaSource }) {
@@ -760,7 +740,7 @@ const timeOf = (ts: string | undefined): number | undefined => {
   return Number.isFinite(t) ? t : undefined;
 };
 
-/** The latest page while the agent waits for the person's answer, which the chat box takes. */
+/** The latest page while Claude waits for the person's answer, which the chat box takes. */
 function WaitingView({ session: s }: { session: SessionInfo }) {
   const now = useNow(1_000);
   const since = s.permissionRequests?.[0]?.at;

@@ -5,11 +5,12 @@
 // The activity while the agent works as the steps it wrote with set_steps, on easyui's Stepper (4rtofl/Gasho.Epic#702):
 // the header, the steps' states and their calls opened on a press, the step now folded into a line, 「いまの様子」 while
 // it waits, a turn after a wait going on with the steps before, and the activity as before without a list.
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { SessionInfo, TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
+import type { TranscriptBlock, TranscriptEntry } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { appendEntries, openPages } from "./pages";
+import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
+import type { TranscriptState } from "@/lib/store";
 
 beforeEach(() => {
   const media = window.matchMedia.bind(window);
@@ -32,9 +33,14 @@ const setSteps = (id: string, ...steps: [string, Status][]): TranscriptEntry =>
   entry("assistant", [{ type: "tool_use", id, name: "mcp__gasho__set_steps", input: JSON.stringify({ steps: steps.map(([title, status]) => ({ title, status })) }) }]);
 const call = (block: TranscriptBlock) => entry("assistant", [block]);
 const result = (toolUseId: string, content = "ok", isError = false) => entry("user", [{ type: "tool_result", toolUseId, content, isError }]);
-/** The session screen on the conversation, its latest page shown; the session works unless `session` says otherwise. */
-let opened = 0;
-const view = (entries: TranscriptEntry[], session: Partial<SessionInfo> = { status: "busy" }) => openPages(entries, { session, sessionId: `w${++opened}` });
+const loaded = (entries: TranscriptEntry[]): TranscriptState => ({ entries, start: 0, total: entries.length, loading: false });
+const on: ReplyCards = { model: "Opus 5.5", speaker: "Claude" };
+const live = (awaiting?: LiveTurnInfo["awaiting"]): LiveTurnInfo => ({ machineId: "m", connected: true, sessionId: "s", awaiting, background: [] });
+const view = (entries: TranscriptEntry[], cards: ReplyCards = on, info: LiveTurnInfo = live(), working = true) => (
+  <LiveTurn.Provider value={info}>
+    <Transcript state={loaded(entries)} onLoadOlder={() => {}} cards={cards} working={working} />
+  </LiveTurn.Provider>
+);
 const stepsList = () => screen.getByRole("list", { name: "作業の工程" });
 const stepItems = () => Array.from(stepsList().querySelectorAll<HTMLElement>(":scope > li"));
 const stepRow = (title: string) => within(stepsList()).getByRole("button", { name: new RegExp(title) });
@@ -54,8 +60,8 @@ const working = [
   call(bash("c3", "npm test")),
 ];
 
-test("with set_steps in the turn, the activity is its steps on the Stepper: the header, done, now and to come, and no call of set_steps", async () => {
-  await view(working);
+test("with set_steps in the turn, the activity is its steps on the Stepper: the header, done, now and to come, and no call of set_steps", () => {
+  render(view(working));
   const region = screen.getByRole("region", { name: "作業の工程" });
   expect(region.textContent).toContain("3 件中 1 件完了");
   const error = within(region).getByText("エラー 1 件", { selector: "div > span" });
@@ -78,7 +84,7 @@ test("with set_steps in the turn, the activity is its steps on the Stepper: the 
 
 test("a step's calls are closed at first and open and close on a press of its row; the step now says the ring, how many and the latest while closed", async () => {
   const user = userEvent.setup();
-  const hub = await view(working);
+  const { rerender } = render(view(working));
   // Closed: no list of calls.
   expect(within(stepsList()).queryByRole("list")).toBeNull();
   const now = stepItems()[1]!.querySelector<HTMLElement>("[data-step-now]")!;
@@ -101,7 +107,7 @@ test("a step's calls are closed at first and open and close on a press of its ro
 
   // Done, it stays open.
   const next = [...working, result("c3"), setSteps("s3", ["読む", "completed"], ["書く", "completed"], ["確かめる", "in_progress"]), result("s3")];
-  await appendEntries(hub, working, next.slice(working.length), `w${opened}`);
+  rerender(view(next));
   expect(stepRow("書く").getAttribute("aria-expanded")).toBe("true");
   expect(stepItems()[1]!.textContent).toContain("ツール 2 件 · エラー 1 件");
   await user.click(stepRow("書く"));
@@ -113,14 +119,14 @@ test("a step's calls are closed at first and open and close on a press of its ro
   expect(within(stepsList()).getByRole("list", { name: "読むのツール" }).textContent).toContain("git fetch");
 });
 
-test("the ring shows only while a call runs", async () => {
-  await view([...working, result("c3")]);
+test("the ring shows only while a call runs", () => {
+  render(view([...working, result("c3")]));
   const now = stepItems()[1]!.querySelector<HTMLElement>("[data-step-now]")!;
   expect(now.textContent).toContain("npm test");
   expect(within(now).queryByRole("img", { name: "実行中" })).toBeNull();
 });
 
-test("while the agent waits with every step done, 「いまの様子」 shows over the Stepper", async () => {
+test("while the agent waits with every step done, 「いまの様子」 shows over the Stepper", () => {
   // With a step not done, the card shows with the steps beside it (waiting-steps.test.tsx).
   const waiting = [
     ...working,
@@ -130,14 +136,14 @@ test("while the agent waits with every step done, 「いまの様子」 shows ov
     call(bash("w1", "gasho-daemon session wait --for 'CI' --then '報告'")),
     result("w1"),
   ];
-  await view(waiting, { awaiting: { for: "CI", then: "報告", at: 1 } });
+  render(view(waiting, on, live({ for: "CI", then: "報告", at: 1 }), false));
   const note = screen.getByRole("region", { name: "いまの様子" });
   expect(note.textContent).toContain("CI");
   expect(note.compareDocumentPosition(screen.getByRole("region", { name: "作業の工程" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByText(/gasho-daemon session wait/)).toBeNull();
 });
 
-test("a turn after a wait goes on with the steps of the turn before until it sets its own", async () => {
+test("a turn after a wait goes on with the steps of the turn before until it sets its own", () => {
   const before = [
     said("user", "出して"),
     setSteps("s1", ["PR を出す", "completed"], ["CI を待つ", "in_progress"], ["報告する", "pending"]),
@@ -148,7 +154,7 @@ test("a turn after a wait goes on with the steps of the turn before until it set
     result("w1"),
   ];
   const after = [...before, said("user", "CI が終わりました"), call(bash("c2", "gh run view"))];
-  await view(after);
+  const { rerender } = render(view(after));
   expect(screen.getByRole("region", { name: "作業の工程" }).textContent).toContain("3 件中 1 件完了");
   expect(stepItems()[1]!.querySelector("[data-step-now]")!.textContent).toContain("ツール 2 件 ·");
 
@@ -162,14 +168,14 @@ test("a turn after a wait goes on with the steps of the turn before until it set
     said("user", "次"),
     call(bash("c2", "ls")),
   ];
-  await view(done);
+  rerender(view(done));
   expect(screen.queryByRole("region", { name: "作業の工程" })).toBeNull();
   expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
 });
 
-test("a turn with no set_steps shows the activity as before", async () => {
+test("a turn with no set_steps shows the activity as before", () => {
   const plain = [said("user", "テスト"), call(bash("c1", "npm test"))];
-  await view(plain);
+  render(view(plain));
   expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
   expect(screen.queryByRole("region", { name: "作業の工程" })).toBeNull();
 });
