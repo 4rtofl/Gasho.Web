@@ -18,6 +18,7 @@ import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { go, parseHash } from "@/lib/route";
+import { leaveRemovedSession } from "@/lib/session-launch";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { daemonAtLeast, tabAfterRemoval, workRemovalStops, worktreeId, worktreesByLastUse } from "@/lib/sessions";
@@ -44,7 +45,7 @@ export async function removeSession(machine: string, sessionId: string, via?: st
     if (route.name !== "session" || route.machine !== machine || route.sessionId !== sessionId) return;
     const tab = worktree && tabAfterRemoval(worktree, sessionId);
     const path = worktree?.path ?? session?.worktree?.path ?? session?.cwd;
-    go(tab ? { name: "session", machine, sessionId: tab.sessionId } : path ? { name: "worktree", machine, path } : { name: "home" }, { replace: true });
+    leaveRemovedSession(tab ? { name: "session", machine, sessionId: tab.sessionId } : path ? { name: "worktree", machine, path } : { name: "home" });
   };
   // gasho-daemon takes it off the list before it waits for Claude Code to end: its page goes then, not "not found" until
   // the answer comes.
@@ -375,11 +376,10 @@ function RemoveDialog({ request: { machine, session }, onClose, rowAfter }: Dial
       if (now.name !== "session" || now.machine !== machine.id || now.sessionId !== session.sessionId) return;
       const tab = worktree && tabAfterRemoval(worktree, session.sessionId);
       const next = rowAfter ? row : tab && { machine: machine.id, sessionId: tab.sessionId };
-      go(
+      leaveRemovedSession(
         next
           ? { name: "session", machine: next.machine, sessionId: next.sessionId }
           : { name: "worktree", machine: machine.id, path: worktree?.path ?? live.worktree?.path ?? live.cwd },
-        { replace: true },
       );
     };
     // gasho-daemon takes it off the list before it waits for Claude Code to end (as with removeSession).
