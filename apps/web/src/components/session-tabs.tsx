@@ -15,6 +15,10 @@
 // first, with their status and agent only (the name shows on hover and in the menu), without their "×", and are dragged
 // among themselves only. gasho-daemon keeps which are pinned, for every screen; their order is this browser's, as the
 // others'. A tab pinned goes after the tabs pinned, and one unpinned before the others.
+// The sessions a Reaction started (SessionInfo.reactionId, 4rtofl/Gasho.Epic#955) come after "＋", apart behind a line
+// (none when there are none), as short as the pinned tabs and also without their "×" (the menu's 削除 removes them),
+// before the plugins' tabs. They are dragged among themselves only, in the same order kept as the others. Pinned, one
+// goes among the pinned tabs; unpinned, back before the other sessions a Reaction started.
 import { motion } from "framer-motion";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -132,23 +136,30 @@ export function SessionTabs({
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   const [savedOrder, saveOrder] = useSavedOrder(TAB_ORDER_KEY + worktree.id);
   const isPinned = (id: string) => pinTabs && byId.get(id)?.pinned === true;
-  const pinnedFirst = (ids: readonly string[]) => [...ids.filter(isPinned), ...ids.filter((id) => !isPinned(id))];
+  const byReaction = (id: string) => byId.get(id)?.reactionId !== undefined;
+  /** The three lists, left to right: the pinned tabs, the others, and the sessions a Reaction started (not pinned). */
+  const lists = (ids: readonly string[]) => {
+    const pinned = ids.filter(isPinned);
+    const rest = ids.filter((id) => !isPinned(id));
+    return [pinned, rest.filter((id) => !byReaction(id)), rest.filter(byReaction)] as const;
+  };
   const arranged = arrangeTabs(started, savedOrder);
-  const pinnedIds = arranged.filter(isPinned);
-  const otherIds = arranged.filter((id) => !isPinned(id));
-  const commit = (ids: string[]) => saveOrder(sameOrder(ids, pinnedFirst(started)) ? undefined : rememberSessions(ids, savedOrder));
+  const [pinnedIds, otherIds, reactionIds] = lists(arranged);
+  const commit = (ids: string[]) => saveOrder(sameOrder(ids, lists(started).flat()) ? undefined : rememberSessions(ids, savedOrder));
   const label = (id: string) => {
     const s = byId.get(id);
     return s ? sessionLabel(s) : id;
   };
-  // Two lists dragged apart: a pinned tab never goes among the others, nor one of those among the pinned.
-  const pinnedSort = useSortable({ ids: pinnedIds, mode: "row", onCommit: (ids) => commit([...ids, ...otherIds]), label });
-  const sort = useSortable({ ids: otherIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...ids]), label });
+  // Three lists dragged apart: a tab never goes from one to another.
+  const pinnedSort = useSortable({ ids: pinnedIds, mode: "row", onCommit: (ids) => commit([...ids, ...otherIds, ...reactionIds]), label });
+  const sort = useSortable({ ids: otherIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...ids, ...reactionIds]), label });
+  const reactionSort = useSortable({ ids: reactionIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...otherIds, ...ids]), label });
   const pin = (id: string, pinned: boolean) => {
-    // Pinned, it goes after the tabs pinned; unpinned, before the others: in both, between them. Saved as it is: compared
-    // with the order of the tabs started, the tab would still be pinned or not as before gasho-daemon tells otherwise.
-    const rest = arranged.filter((x) => x !== id);
-    saveOrder(rememberSessions([...rest.filter(isPinned), id, ...rest.filter((x) => !isPinned(x))], savedOrder));
+    // Pinned, it goes after the tabs pinned; unpinned, before the others, or before the other sessions a Reaction started
+    // if one did. Saved as it is: compared with the order of the tabs started, the tab would still be pinned or not as
+    // before gasho-daemon tells otherwise.
+    const [p, o, r] = lists(arranged.filter((x) => x !== id));
+    saveOrder(rememberSessions(!pinned && byReaction(id) ? [...p, ...o, id, ...r] : [...p, id, ...o, ...r], savedOrder));
     void pinSession(machine.id, id, pinned);
   };
   const tab = (id: string, list: Sortable) => {
@@ -156,7 +167,8 @@ export function SessionTabs({
     if (!s) return null;
     const open = s.sessionId === current;
     const p = list.item(id);
-    const pinned = isPinned(id);
+    // Pinned, or started by a Reaction: its status and agent only.
+    const short = isPinned(id) || byReaction(id);
     const account = otherAccount(machine, s);
     return (
       <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction} onPin={pinTabs ? (on) => pin(id, on) : undefined}>
@@ -185,17 +197,17 @@ export function SessionTabs({
               if (!open) go({ name: "session", machine: machine.id, sessionId: s.sessionId });
             }}
             aria-current={open ? "page" : undefined}
-            // A pinned tab shows no name: the button is still called by it.
-            aria-label={pinned ? sessionLabel(s) : undefined}
+            // A short tab shows no name: the button is still called by it.
+            aria-label={short ? sessionLabel(s) : undefined}
             title={account ? `${sessionLabel(s)}（${accountName(account, unifiedAccounts)}）` : sessionLabel(s)}
-            className={cn("flex h-full min-w-0 items-center gap-2", pinned ? "px-2.5" : "pr-1 pl-2.5")}
+            className={cn("flex h-full min-w-0 items-center gap-2", short ? "px-2.5" : "pr-1 pl-2.5")}
           >
             <StatusDot {...sessionDot(machine, s, unread)} />
-            {(marks || pinned) && <AgentMark agent={sessionAgent(s)} />}
-            {!pinned && account && <AccountMark account={account} />}
-            {!pinned && <span className="truncate">{sessionLabel(s)}</span>}
+            {(marks || short) && <AgentMark agent={sessionAgent(s)} />}
+            {!short && account && <AccountMark account={account} />}
+            {!short && <span className="truncate">{sessionLabel(s)}</span>}
             {/* Work Claude started that runs on in the background (listed above the chat box, where it can be stopped). */}
-            {!pinned && machine.connected && s.background?.length ? (
+            {!short && machine.connected && s.background?.length ? (
               <LoaderCircle
                 role="img"
                 aria-label={`バックグラウンドで ${s.background.length} 件実行中`}
@@ -205,7 +217,7 @@ export function SessionTabs({
               </LoaderCircle>
             ) : null}
           </button>
-          {!pinned && <CloseTabButton machine={machine} session={s} onAction={onAction} />}
+          {!short && <CloseTabButton machine={machine} session={s} onAction={onAction} />}
         </motion.div>
       </SessionContextMenu>
     );
@@ -240,6 +252,11 @@ export function SessionTabs({
               </button>
             </LaunchMenu>
           )}
+          {!hidden && reactionIds.length > 0 && (
+            <div role="group" aria-label="Reaction が起動したセッション" className="flex shrink-0 gap-1 before:my-2 before:mr-1 before:w-px before:bg-border">
+              {reactionSort.order.map((id) => tab(id, reactionSort))}
+            </div>
+          )}
           <PluginWorktreeTabs worktree={worktree} open={view} />
           {error && (
             <p role="alert" title={error} className="self-center truncate text-xs text-red-400">
@@ -247,7 +264,7 @@ export function SessionTabs({
             </p>
           )}
           <p className="sr-only" aria-live="polite">
-            {pinnedSort.announcement || sort.announcement}
+            {pinnedSort.announcement || sort.announcement || reactionSort.announcement}
           </p>
         </motion.nav>
         {/* Outside the tabs, so it stays in view however far they scroll. */}
