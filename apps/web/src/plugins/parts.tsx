@@ -96,6 +96,14 @@ export class PluginBoundary extends Component<BoundaryProps, { error?: Error }> 
 }
 
 /**
+ * What a part of a session is given. `replyCardEnd` is always true: the session screen shows the agents' replies in
+ * cards. It stays in the plugin API for the plugins that read it, as a screen of plugin API 1.28 or older leaves it out.
+ */
+function sessionContext(part: PluginPart, machine: MachineInfo, session: SessionInfo): SessionContext {
+  return { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+}
+
+/**
  * A part of a plugin, in its scope and boundary. The version it is drawn with (PluginPart.version) makes a new version
  * start afresh, with its own hooks. What the plugin draws sits in an element of its own, the only place its web.css
  * applies to (registry.ts); `bare` leaves that out where Gasho draws the part itself (header items) or nothing is drawn
@@ -221,7 +229,7 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
       </SidePanel>
     );
   }
-  const ctx: SessionContext = { machine: m, session: s, daemon: readiness(part.info, m.id), replyCardEnd: true };
+  const ctx = sessionContext(part, m, s);
   return (
     <PanelScopeContext.Provider value={{ docked, onClose }}>
       <SessionScopeContext.Provider value={ctx}>
@@ -295,7 +303,7 @@ export function PluginHeaderItems({
 }
 
 function HeaderItem({ part, item, machine, session, panel }: { part: PluginPart; item: SessionHeaderItem; machine: MachineInfo; session: SessionInfo; panel: SessionPanel | undefined }) {
-  const ctx: SessionContext = { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+  const ctx = sessionContext(part, machine, session);
   if (item.when && !item.when(ctx)) return null;
   return (
     <SessionScopeContext.Provider value={ctx}>
@@ -377,7 +385,7 @@ export function PluginConversationEnd({ machine, session }: { machine: MachineIn
 }
 
 function ConversationEndPart({ part, item, machine, session }: { part: PluginPart; item: ConversationEndItem; machine: MachineInfo; session: SessionInfo }) {
-  const ctx: SessionContext = { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+  const ctx = sessionContext(part, machine, session);
   if (item.when && !item.when(ctx)) return null;
   const Shown = item.component;
   return (
@@ -418,7 +426,7 @@ export function PluginReplyCardEnd({ machine, session }: { machine: MachineInfo;
 }
 
 function ReplyCardEndPart({ part, item, machine, session }: { part: PluginPart; item: ReplyCardEndItem; machine: MachineInfo; session: SessionInfo }) {
-  const ctx: SessionContext = { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+  const ctx = sessionContext(part, machine, session);
   if (item.when && !item.when(ctx)) return null;
   const Shown = item.component;
   return (
@@ -450,7 +458,7 @@ export function PluginComposerFooter({ machine, session }: { machine: MachineInf
 }
 
 function ComposerFooterPart({ part, item, machine, session }: { part: PluginPart; item: ComposerFooterItem; machine: MachineInfo; session: SessionInfo }) {
-  const ctx: SessionContext = { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+  const ctx = sessionContext(part, machine, session);
   if (item.when && !item.when(ctx)) return null;
   const Shown = item.component;
   return (
@@ -489,7 +497,7 @@ export function PluginSessionFooter({ machine, session, side }: { machine: Machi
 }
 
 function SessionFooterPart({ part, item, machine, session }: { part: PluginPart; item: SessionFooterItem; machine: MachineInfo; session: SessionInfo }) {
-  const ctx: SessionContext = { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+  const ctx = sessionContext(part, machine, session);
   if (item.when && !item.when(ctx)) return null;
   const Shown = item.component;
   return (
@@ -580,7 +588,7 @@ function AnswerSelectionPart({
   session: SessionInfo;
   selection: AnswerSelection;
 }) {
-  const ctx: SessionContext = { machine, session, daemon: readiness(part.info, machine.id), replyCardEnd: true };
+  const ctx = sessionContext(part, machine, session);
   if (item.when && !item.when({ ...ctx, selection })) return null;
   const Shown = item.component;
   return (
@@ -706,7 +714,7 @@ export function useFileViewer(path: string): { part: PluginPart; viewer: FileVie
 export function PluginFileView({ part, viewer, fallback, ...props }: FileViewerProps & { part: PluginPart; viewer: FileViewer; fallback: ReactNode }) {
   const View = viewer.component;
   return (
-    <SessionScopeContext.Provider value={{ machine: props.machine, session: props.session, daemon: readiness(part.info, props.machine.id), replyCardEnd: true }}>
+    <SessionScopeContext.Provider value={sessionContext(part, props.machine, props.session)}>
       <Part part={part} fallback={fallback}>
         <View {...props} />
       </Part>
@@ -730,7 +738,7 @@ export function useAttachmentViewer(name: string): { part: PluginPart; viewer: A
 export function PluginAttachmentView({ part, viewer, ...props }: AttachmentViewerProps & { part: PluginPart; viewer: AttachmentViewer }) {
   const View = viewer.component;
   return (
-    <SessionScopeContext.Provider value={{ machine: props.machine, session: props.session, daemon: readiness(part.info, props.machine.id), replyCardEnd: true }}>
+    <SessionScopeContext.Provider value={sessionContext(part, props.machine, props.session)}>
       <Part part={part}>
         <View {...props} />
       </Part>

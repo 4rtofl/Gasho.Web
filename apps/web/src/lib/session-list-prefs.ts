@@ -8,8 +8,8 @@
 // worktrees first. Of the groupings of the worktrees (P18, lib/worktree-groupings): the one picked, and the same orders
 // and folding, one key per grouping; what was kept of a plugin's grouping that Gasho took in (lib/worktree-groupings,
 // takenIn) is read as Gasho's own one's. Of the worktrees nested under those they were started from (lib/worktree-nesting):
-// whether to nest them, and the parents folded. A private window or blocked storage keeps them for this page view only, as
-// lib/order does.
+// whether to nest them, and the parents folded. Of the sidebar's Reactions (4rtofl/Gasho.Epic#950): whether their
+// AvatarStack is folded. A private window or blocked storage keeps them for this page view only, as lib/order does.
 import { useCallback, useSyncExternalStore } from "react";
 import type { CategoryPrefs, RememberedList } from "./session-list.ts";
 import { keptAsPlugin, takenIn, type GroupingChoice } from "./worktree-groupings.ts";
@@ -189,4 +189,20 @@ export function foldParent(key: string, folded: boolean): void {
   const now = nestingNow();
   const rest = now.folded.filter((k) => k !== key);
   write(NESTING_KEY, { ...now, folded: folded ? [...rest, key].slice(-MAX_FOLDED_PARENTS) : rest });
+}
+
+/** Whether the sidebar's Reactions are folded: their heading alone shows, without the AvatarStack (4rtofl/Gasho.Epic#950). */
+const REACTIONS_FOLDED_KEY = "gasho.sidebar.reactionsFolded";
+
+/** Whether this browser folded the sidebar's Reactions: what was kept, or not (also for what cannot be read). */
+export const reactionsFolded = (): boolean => read(REACTIONS_FOLDED_KEY, (v) => v === true || undefined) === true;
+
+/** Whether this browser folded the sidebar's Reactions, as it changes. */
+export function useReactionsFolded(): boolean {
+  return useSyncExternalStore(subscribe, reactionsFolded);
+}
+
+/** Folds the sidebar's Reactions, or unfolds them (nothing is kept then). */
+export function foldReactions(folded: boolean): void {
+  if (reactionsFolded() !== folded) write(REACTIONS_FOLDED_KEY, folded || undefined);
 }

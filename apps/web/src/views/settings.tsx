@@ -19,7 +19,6 @@ import { AGENT_NAME, OTHER_AGENTS, adjustsEffort, agentDefaultProblems, agentMod
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
 import { NOTIFICATION_KINDS } from "@/lib/push";
 import { go } from "@/lib/route";
-import { useSettingsSectionOpen } from "@/lib/settings-sections";
 import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, setHomeNotificationKinds, useAppState } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { versionRows, versionsText } from "@/lib/versions";
@@ -80,15 +79,12 @@ const SAMPLE: TranscriptEntry[] = [
 /** The size of the conversation's text on the session screen, with a sample of a conversation to see it by. */
 export function ChatTextSection() {
   const [size, setSize] = useChatTextSize();
-  const [open, setOpen] = useSettingsSectionOpen("chat-text");
   return (
     <SettingsSection
       icon={<Type className="size-4" />}
       title="会話の文字の大きさ"
       description="セッション画面の会話の文字です。入力欄の文字は変わりません。"
       scope="browser"
-      open={open}
-      onOpenChange={setOpen}
       bodyClassName="space-y-4"
       actions={
         <div className="flex items-center gap-3 text-sm">
@@ -255,7 +251,6 @@ export function useAgentDefaults(agent: Exclude<AgentKind, "claude">) {
 export function HomeNotificationsSection() {
   const { server, connected } = useAppState();
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useSettingsSectionOpen("home-notifications");
   // The kinds last sent, shown and changed further while the Gasho server's list is still the one they were made from
   // (as PushSettingsSection).
   const [sent, setSent] = useState<{ from: NotificationKind[]; kinds: NotificationKind[] }>();
@@ -280,8 +275,6 @@ export function HomeNotificationsSection() {
       title="ホームに出す通知"
       scope="server"
       description="ホームの通知の一覧と「ホーム」の横の数、サイドバーとタブのベルに出す種類です。どのブラウザーでも同じです。オフにした種類の通知も残り、この端末に届く通知は「この端末に通知する」で決めます。"
-      open={open}
-      onOpenChange={setOpen}
       actions={<span className="text-sm">{summary}</span>}
       notes={error && <p className="text-xs text-red-400">{error}</p>}
     >
@@ -314,15 +307,12 @@ export function VersionsSection() {
     return () => clearTimeout(timer);
   }, [copied]);
   const openUpdates = () => go({ name: "devices", section: "updates" });
-  const [open, setOpen] = useSettingsSectionOpen("versions");
 
   return (
     <SettingsSection
       icon={<Info className="size-4" />}
       title="バージョン"
       description="いま動いている Gasho のバージョンです。不具合を伝えるときは、まとめてコピーして貼ってください。"
-      open={open}
-      onOpenChange={setOpen}
       actions={
         <MorphingButton
           status={copied.status}

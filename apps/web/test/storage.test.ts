@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // What this browser keeps in localStorage beside the hooks that read it: the worktrees kept in the sidebar
-// (lib/remembered-worktrees), the grouping of the worktrees picked and the plugin list shown last (lib/session-list-prefs),
-// the sections of the settings screen kept open (lib/settings-sections), the conversations open outside Gasho whose
-// banner was closed (lib/outside-dismissed). Each module keeps what it read, so each case
+// (lib/remembered-worktrees), the grouping of the worktrees picked, the plugin list shown last and the sidebar's Reactions
+// folded (lib/session-list-prefs), the sections of the settings screen kept open (lib/settings-sections), the
+// conversations open outside Gasho whose banner was closed (lib/outside-dismissed). Each module keeps what it read, so each case
 // loads it afresh over a storage of its own. npm run test:coverage
 // counts only one of these loads of a file, so it shows the two modules less covered than they are.
 import assert from "node:assert/strict";
@@ -181,6 +181,27 @@ test("the plugin list shown last is saved when it changes, and forgotten when no
   assert.equal(s.items.has("gasho.sessionList"), false);
   rememberList(undefined);
   assert.equal(s.writes.length, 3);
+});
+
+test("the sidebar's Reactions folded are kept, nothing once unfolded; what cannot be read is unfolded", async () => {
+  const s = storage();
+  const { foldReactions, reactionsFolded } = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
+  assert.equal(reactionsFolded(), false);
+  foldReactions(false);
+  assert.equal(s.writes.length, 0);
+  foldReactions(true);
+  assert.equal(s.items.get("gasho.sidebar.reactionsFolded"), "true");
+  assert.equal(reactionsFolded(), true);
+  foldReactions(false);
+  assert.equal(s.items.has("gasho.sidebar.reactionsFolded"), false);
+  storage({ "gasho.sidebar.reactionsFolded": "true" });
+  assert.equal((await fresh<Prefs>("../src/lib/session-list-prefs.ts")).reactionsFolded(), true);
+  storage({ "gasho.sidebar.reactionsFolded": '"yes"' });
+  assert.equal((await fresh<Prefs>("../src/lib/session-list-prefs.ts")).reactionsFolded(), false);
+  storage({}, true);
+  const blocked = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
+  blocked.foldReactions(true);
+  assert.equal(blocked.reactionsFolded(), true);
 });
 
 test("the sections kept open are read again when another tab changed them, not opened from what this page read before", async () => {

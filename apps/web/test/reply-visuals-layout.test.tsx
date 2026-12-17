@@ -13,19 +13,19 @@ import { expect, test } from "vitest";
 import { VisualEnv } from "@/components/reply-visuals/env";
 import { FenceView } from "@/components/reply-visuals/fence-view";
 
-type Fixture = { name: string; json: string; ok: boolean; component: string | null };
+type Fixture = { name: string; json: string; ok: boolean; component: string | null; off?: string[] };
 const fixtures: Fixture[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures/reply-visuals.json"), "utf8"));
-const drawn = fixtures.filter((f) => f.ok);
+const drawn = fixtures.filter((f) => f.ok && !f.off);
 
 const draw = (code: string) =>
   render(
-    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false }}>
+    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false, dataTable: true }}>
       <FenceView language="gasho-ui" code={code} />
     </VisualEnv.Provider>,
   );
 
-test("the fixtures draw all 9 parts", () => {
-  expect(new Set(drawn.map((f) => f.component)).size).toBe(9);
+test("the fixtures draw all 10 parts", () => {
+  expect(new Set(drawn.map((f) => f.component)).size).toBe(10);
 });
 
 for (const f of drawn) {

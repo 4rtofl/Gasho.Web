@@ -13,6 +13,8 @@ import type {
   RegisteredRepo,
   SessionInfo,
   TranscriptEntry,
+  TranscriptTurn,
+  TurnTitle,
 } from "@gasho/protocol";
 
 type Capabilities = Omit<Extract<DaemonToHub, { type: "capabilities" }>, "type">;
@@ -32,6 +34,13 @@ export interface FakeDaemonOptions {
   repos?: RegisteredRepo[];
   /** The conversation of each session, by its id, that transcript.get reads. */
   transcripts?: Record<string, TranscriptEntry[]>;
+  /**
+   * Lists the turns of the conversations, as gasho-daemon does since the pages (4rtofl/Gasho.Epic#312; for Codex and
+   * Antigravity, since 4rtofl/Gasho.Daemon#264): transcript.get gives them when asked (`turns`), and append tells each
+   * turn an instruction begins (transcript.turn). Off, it is a gasho-daemon of before, which lists none: the screen
+   * shows the conversation as a whole (SessionPages' fallback).
+   */
+  turns?: boolean;
 }
 
 /** For a handler that answers late. */
@@ -53,12 +62,66 @@ export function commandResult(msg: { requestId: string }, result: Extract<Daemon
   return { type: "command.result", requestId: msg.requestId, result };
 }
 
+/** The text of an entry's text blocks. */
+const textOf = (e: TranscriptEntry) => e.blocks.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
+
+/** Whether an entry is an instruction of the person's, which begins a turn (as gasho-daemon's turns.rs tells). */
+function beginsTurn(e: TranscriptEntry): boolean {
+  if (e.role !== "user" || e.interrupted || e.queued || e.isSidechain) return false;
+  if (e.blocks.every((b) => b.type === "tool_result")) return false;
+  return !textOf(e).startsWith("<bash-stdout>");
+}
+
+const MARKS: Record<string, TurnTitle["state"]> = { "✅": "done", "⏳": "progress", "❓": "ask" };
+
+/**
+ * The title of a turn whose last reply's first line begins with ✅, ⏳ or ❓ (by: "mark"), as gasho-daemon makes it
+ * where Claude Code's Haiku is not there to make one of the rest.
+ */
+function markTitle(entries: readonly TranscriptEntry[]): TurnTitle | undefined {
+  const last = entries.findLast((e) => e.role === "assistant" && !e.isSidechain && textOf(e).trim());
+  const line = last ? textOf(last).trim().split("\n")[0]! : "";
+  const mark = [...line][0];
+  const state = mark ? MARKS[mark] : undefined;
+  if (!state) return undefined;
+  const text = line
+    .slice(mark!.length)
+    .replace(/^\s*(途中|確認)?[:：]?\s*/, "")
+    .slice(0, 20);
+  return { text, state, by: "mark" };
+}
+
+/**
+ * The turns of a conversation as gasho-daemon lists them: one at each instruction of the person's, with its prompt,
+ * when its last entry was written, and its title once its reply has a mark (`titled`: the turns whose work is done).
+ */
+export function transcriptTurns(entries: readonly TranscriptEntry[], titled: (i: number, count: number) => boolean = () => true): TranscriptTurn[] {
+  const starts = entries.flatMap((e, i) => (beginsTurn(e) ? [i] : []));
+  return starts.map((index, k) => {
+    const e = entries[index]!;
+    const own = entries.slice(index, starts[k + 1] ?? entries.length);
+    const text = textOf(e);
+    const shell = /^<bash-input>([\s\S]*)<\/bash-input>$/.exec(text);
+    const title = titled(k, starts.length) ? markTitle(own) : undefined;
+    const endTs = own.at(-1)?.ts;
+    return {
+      index,
+      uuid: e.uuid,
+      ...(e.ts ? { ts: e.ts } : {}),
+      prompt: (shell ? `!${shell[1]}` : text).slice(0, 300),
+      ...(endTs && own.length > 1 ? { endTs } : {}),
+      ...(title ? { title } : {}),
+    };
+  });
+}
+
 /** The page of a session's conversation that transcript.get asks for, from the conversations the daemon was given. */
 export function transcriptPage(d: FakeDaemon, msg: HubMessage<"transcript.get">): DaemonToHub {
   const all = d.transcripts[msg.sessionId] ?? [];
   const end = Math.min(msg.before ?? all.length, all.length);
   const start = Math.max(0, end - msg.limit);
-  return { type: "transcript.page", requestId: msg.requestId, sessionId: msg.sessionId, entries: all.slice(start, end), start, total: all.length };
+  const page = { type: "transcript.page", requestId: msg.requestId, sessionId: msg.sessionId, entries: all.slice(start, end), start, total: all.length } as const;
+  return d.turns && msg.turns ? { ...page, turns: d.turnsOf(msg.sessionId) } : page;
 }
 
 /** What a request of the Gasho server is answered with when the test gave no handler for it. */
@@ -115,6 +178,8 @@ export class FakeDaemon {
   capabilities: Capabilities;
   repos: RegisteredRepo[];
   transcripts: Record<string, TranscriptEntry[]>;
+  /** Whether it lists the turns of the conversations (FakeDaemonOptions.turns). */
+  readonly turns: boolean;
   /** Every message of the Gasho server, oldest first. */
   readonly received: HubToDaemon[] = [];
   private url: string;
@@ -135,6 +200,7 @@ export class FakeDaemon {
     this.sessions = o.sessions ?? [];
     this.repos = o.repos ?? [];
     this.transcripts = { ...o.transcripts };
+    this.turns = o.turns ?? false;
     this.capabilities = {
       canLaunch: true,
       folders: [],
@@ -197,6 +263,7 @@ export class FakeDaemon {
       sessions: this.sessions,
       repos: this.repos,
       transcripts: this.transcripts,
+      turns: this.turns,
       ...(this.fakeDaemons ? { fakeDaemons: this.fakeDaemons } : {}),
     });
     this.fakeDaemons?.push(d);
@@ -234,10 +301,36 @@ export class FakeDaemon {
     this.send({ type: "repos", repos });
   }
 
-  /** Adds entries to a session's conversation and sends them, as when Claude Code writes its transcript. */
+  /**
+   * The turns of a session's conversation, as transcript.get gives them: titled but for the latest while the session
+   * works (its title is made once its work is done: endTurn).
+   */
+  turnsOf(sessionId: string): TranscriptTurn[] {
+    const working = this.sessions.find((s) => s.sessionId === sessionId)?.status === "busy";
+    return transcriptTurns(this.transcripts[sessionId] ?? [], (i, count) => !working || i < count - 1);
+  }
+
+  /**
+   * Adds entries to a session's conversation and sends them, as when Claude Code writes its transcript; listing the
+   * turns, it tells each turn they begin after them (transcript.turn), as gasho-daemon does.
+   */
   append(sessionId: string, entries: TranscriptEntry[]): void {
-    this.transcripts[sessionId] = [...(this.transcripts[sessionId] ?? []), ...entries];
+    const before = this.transcripts[sessionId] ?? [];
+    this.transcripts[sessionId] = [...before, ...entries];
     this.send({ type: "transcript.append", sessionId, entries });
+    if (!this.turns) return;
+    const known = before.filter(beginsTurn).length;
+    for (const turn of transcriptTurns(this.transcripts[sessionId], () => false).slice(known)) this.send({ type: "transcript.turn", sessionId, turn });
+  }
+
+  /**
+   * The latest turn of a session's work is done: tells it again with when it ended and its title (from the mark of
+   * its reply), as gasho-daemon does once the session stops (with turns listed only).
+   */
+  endTurn(sessionId: string): void {
+    if (!this.turns) return;
+    const turn = transcriptTurns(this.transcripts[sessionId] ?? []).at(-1);
+    if (turn) this.send({ type: "transcript.turn", sessionId, turn });
   }
 
   /** The first message of the Gasho server of this type (that `match` accepts), once it has come. */

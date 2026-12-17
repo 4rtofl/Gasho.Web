@@ -31,23 +31,14 @@ import type { PendingMessage } from "@/lib/pending";
 import { isShellInput } from "@/lib/shell";
 import { loadTranscript, type TranscriptState } from "@/lib/store";
 import {
-  activityBody,
-  entriesOf,
   lastSaid,
   firstPlainLine,
   saidAfterCalls,
   pageSteps,
-  promptText,
   callsOf,
-  replyCalls,
   replyMarkdown,
-  type ReplySegment,
-  replySegments,
-  replyStatus,
   type ReplyStatus,
   type ReplyStep,
-  replySteps,
-  workingBody,
   workingSteps,
 } from "@/lib/reply-turns";
 import { sameItem, transcriptItems, type ToolUse, type TranscriptItem } from "@/lib/transcript-items";
@@ -586,9 +577,9 @@ const Row = memo(
 );
 
 /**
- * The rows of the conversation. `liveFrom`: where the latest turn starts, when the rows are not in turns' cards (a
- * plugin's conversation): its replies are being written while `generating`, and their figures come in with motion once
- * it has been seen at its work. The other turns' are drawn as they are.
+ * The rows of the conversation. `liveFrom`: where the latest turn starts: its replies are being written while
+ * `generating`, and their figures come in with motion once it has been seen at its work. The other turns' are drawn as
+ * they are.
  */
 const Rows = memo(function Rows({ items, liveFrom, generating = false }: { items: TranscriptItem[]; liveFrom?: number; generating?: boolean }) {
   const live = useVisualTurn(generating);
@@ -951,7 +942,7 @@ function WorkingTurn({
 
 /**
  * A card of Claude's reply: the header with the session's model, the turn's state and `timestamp`, `heading` (the
- * page's, in bold), the activity of its `steps`, `children` (its body), copy (the Markdown of Claude's texts) and
+ * page's, in bold), `children` (its body), copy (the Markdown of Claude's texts) and
  * regenerate (`prompt` sent again, when given), and `end` at its bottom (the plugins' parts of the latest card, P24). A
  * failure to regenerate is said under the buttons.
  */
@@ -961,7 +952,6 @@ export function ReplyCard({
   statusLabel,
   timestamp,
   heading,
-  steps,
   copyText,
   prompt,
   end,
@@ -971,14 +961,13 @@ export function ReplyCard({
 }: {
   cards: ReplyCards;
   status: ReplyStatus;
-  /** The latest turn's card: with `activity` (ReplyCards), it shows the work that runs on once the turn is done. */
+  /** The latest turn's card: it shows the work that runs on once the turn is done. */
   latest?: boolean;
   /** What the header says in place of the status's own words. */
   statusLabel?: string;
   /** When the turn ended and how long it took ("15:07 · 40 分"), at the right of the header. */
   timestamp?: string;
   heading?: ReactNode;
-  steps: ReplyStep[];
   copyText: () => string;
   prompt?: string;
   end?: ReactNode;
@@ -1050,8 +1039,8 @@ export function PageReplyCard({
   entries: readonly LoadedEntry[];
   answers?: readonly LoadedEntry[];
   /**
-   * With `steps` (ReplyCards), the entries of the pages before, oldest first, as far as they are loaded: the latest
-   * page goes on with the steps of the one before when it waited with steps not done.
+   * The entries of the pages before, oldest first, as far as they are loaded: the latest page goes on with the steps of
+   * the one before when it waited with steps not done.
    */
   before?: readonly (readonly LoadedEntry[])[];
   /** The latest page's card: see ReplyCard. */
@@ -1089,7 +1078,6 @@ export function PageReplyCard({
       statusLabel={waiting && awaiting ? waitingLabel(awaiting) : statusLabel}
       timestamp={waiting ? undefined : timestamp}
       heading={heading}
-      steps={steps}
       copyText={copyText}
       prompt={prompt}
       end={end}
@@ -1115,150 +1103,6 @@ export function PageReplyCard({
       </VisualTurnOf>
     </ToolResults.Provider>
   );
-}
-
-/** Whether two turns show the same: the same message, and the same rows (sameItem). */
-function sameTurn(a: Extract<ReplySegment, { kind: "turn" }>, b: Extract<ReplySegment, { kind: "turn" }>): boolean {
-  return a.key === b.key && a.prompt === b.prompt && a.items.length === b.items.length && a.items.every((x, i) => sameItem(x, b.items[i]!));
-}
-
-/**
- * A turn's card. Drawn again only when its rows, its state, or what it offers change: the cards of a long conversation
- * are not drawn again on every message from the Gasho server, only the latest one, and in it only its changed rows
- * (Row). Its activity reads ToolResults, as the folds do. `end`: the plugins' parts at its bottom (the latest card's).
- */
-const TurnCard = memo(
-  function TurnCard({
-    turn,
-    status,
-    cards,
-    latest,
-    carried,
-    end,
-  }: {
-    turn: Extract<ReplySegment, { kind: "turn" }>;
-    status: ReplyStatus;
-    cards: ReplyCards;
-    latest: boolean;
-    carried?: readonly WorkStep[];
-    end?: ReactNode;
-  }) {
-    const awaiting = useAwaiting(latest);
-    const waitOn = waitsWithSteps(status, awaiting);
-    const waiting = useMemo(
-      () => (waitOn ? waitingSteps(replyCalls(turn.items), refusedIn(entriesOf(turn.items)), carried) : undefined),
-      [waitOn, turn.items, carried],
-    );
-    const working = showsWorking(status, awaiting) && !waiting;
-    const body = useMemo(() => (working ? workingBody(turn.items) : activityBody(turn.items, waiting !== undefined)), [turn.items, working, waiting]);
-    const steps = useMemo(() => replySteps(turn.items, working), [turn.items, working]);
-    const copyText = useCallback(() => replyMarkdown(entriesOf(turn.items)), [turn.items]);
-    // Only the latest turn regenerates, and not while Claude works on it.
-    const prompt = latest && status !== "generating" ? promptText(turn.prompt) : undefined;
-    return (
-      <ErrorBoundary fallback={() => <RowError />}>
-        <VisualTurnOf generating={status === "generating"}>
-          {working ? (
-            <WorkingTurn steps={steps} generating={status === "generating"} awaiting={awaiting} carried={carried} end={end}>
-              {body.length > 0 && <Rows items={body} />}
-            </WorkingTurn>
-          ) : waiting && awaiting ? (
-            <CardWithSteps steps={waiting} awaiting={awaiting}>
-              <ReplyCard cards={cards} status={status} latest={latest} statusLabel={waitingLabel(awaiting)} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-                {body.length > 0 && <Rows items={body} />}
-              </ReplyCard>
-            </CardWithSteps>
-          ) : (
-            <ReplyCard cards={cards} status={status} latest={latest} steps={steps} copyText={copyText} prompt={prompt} end={end}>
-              {body.length > 0 && <Rows items={body} />}
-            </ReplyCard>
-          )}
-        </VisualTurnOf>
-      </ErrorBoundary>
-    );
-  },
-  (prev, next) =>
-    prev.status === next.status &&
-    prev.cards === next.cards &&
-    prev.latest === next.latest &&
-    prev.end === next.end &&
-    prev.carried === next.carried &&
-    sameTurn(prev.turn, next.turn),
-);
-
-/** Whether the latest of the segments shows as a card: a turn with rows, or one Claude works on. */
-export function latestCardShown(segments: readonly ReplySegment[], working: boolean): boolean {
-  const last = segments.at(-1);
-  return last?.kind === "turn" && (last.items.length > 0 || working);
-}
-
-/**
- * The rows of the conversation with Claude's replies in cards. `working`: the session is at its work; the latest turn
- * is being generated (with nothing of it yet, its card shows only then). `end`: at the bottom of the latest card.
- */
-const TurnRows = memo(function TurnRows({ segments, cards, working, end }: { segments: ReplySegment[]; cards: ReplyCards; working: boolean; end?: ReactNode }) {
-  const lastAt = segments.length - 1;
-  const carried = useCarried(segments);
-  return (
-    <>
-      {segments.map((seg, i) => {
-        if (seg.kind === "row") return <Row key={seg.item.key} item={seg.item} />;
-        const latest = i === lastAt;
-        if (seg.items.length === 0 && !(latest && working)) return null;
-        return (
-          <TurnCardOf
-            key={seg.key}
-            turn={seg}
-            cards={cards}
-            latest={latest}
-            generating={latest && working}
-            carried={latest ? carried : undefined}
-            end={latest ? end : undefined}
-          />
-        );
-      })}
-    </>
-  );
-});
-
-/** How many turns before the latest one its steps are carried from, at most (a chain of waits). */
-const CARRIED_TURNS = 8;
-
-/**
- * The steps the latest turn goes on with: those of the turns before it, when the one just
- * before waited with steps not done. The same object while the turns before do not change.
- */
-function useCarried(segments: readonly ReplySegment[]): readonly WorkStep[] | undefined {
-  const turns = useMemo(() => {
-    if (segments.at(-1)?.kind !== "turn") return [];
-    return segments
-      .slice(0, -1)
-      .filter((s): s is Extract<ReplySegment, { kind: "turn" }> => s.kind === "turn")
-      .slice(-CARRIED_TURNS);
-  }, [segments]);
-  const key = turns.map((t) => `${t.key}:${t.items.length}`).join(",");
-  // By the turns before (`key`): not put together again on every row of the latest turn.
-  return useMemo(() => carriedInto(turns.map((t): TurnCalls => ({ calls: replyCalls(t.items), refused: refusedIn(entriesOf(t.items)) }))), [key]);
-}
-
-/** A turn's card, with its state read from its entries. */
-function TurnCardOf({
-  turn,
-  cards,
-  latest,
-  generating,
-  carried,
-  end,
-}: {
-  turn: Extract<ReplySegment, { kind: "turn" }>;
-  cards: ReplyCards;
-  latest: boolean;
-  generating: boolean;
-  carried?: readonly WorkStep[];
-  end?: ReactNode;
-}) {
-  const status = useMemo(() => replyStatus(entriesOf(turn.items), generating), [turn.items, generating]);
-  return <TurnCard turn={turn} status={status} cards={cards} latest={latest} carried={carried} end={end} />;
 }
 
 /**
@@ -1372,8 +1216,9 @@ interface Anchor {
  * conversation not read yet says why it is not shown. `selection`: what is shown by text selected in one of Claude's
  * answers (the plugins' parts, P22), and the function that ends it; without it, selections are not read. `working`:
  * the session is at its work (Claude works, or waits for an answer); only then is a tool call without its result shown
- * as running. `cards`: Claude's replies are shown in cards, a turn to a card (the session screen; a plugin's
- * conversation has none); the rows are then found inside the cards too ([data-row], [data-sent] anywhere in the list).
+ * as running. The conversation as a whole, with no cards: a plugin's conversation, and the session screen's for a
+ * gasho-daemon or Gasho server that gives no turns (SessionPages' fallback); the agents' replies in cards are on the
+ * pages (SessionPages).
  */
 export function Transcript({
   state,
@@ -1384,16 +1229,8 @@ export function Transcript({
   end,
   source,
   selection: shownBySelection,
-  cards,
-  cardEnd,
 }: {
   state: TranscriptState | undefined;
-  cards?: ReplyCards;
-  /**
-   * With `cards`: what comes at the bottom of the latest card (the plugins' parts there, P24); at the end of the
-   * conversation, above `end`, when the latest turn has no card.
-   */
-  cardEnd?: ReactNode;
   working?: boolean;
   pending?: PendingMessage[];
   onLoadOlder: () => void;
@@ -1444,11 +1281,8 @@ export function Transcript({
 
   const toolResults = useMemo(() => toolResultsOf(entries, working), [entries, working]);
   const items = useMemo(() => transcriptItems(entries, start, toolResults.called), [entries, start, toolResults]);
-  // With the cards, the rows in turns; the plugins' parts of the latest card go in it when there is one.
-  const segments = useMemo(() => (cards ? replySegments(items) : undefined), [cards, items]);
-  // Without the cards, where the latest turn starts: at the last message the person sent.
+  // Where the latest turn starts: at the last message the person sent.
   const latestTurnFrom = useMemo(() => items.findLastIndex((item) => sentEntry(item) !== undefined) + 1, [items]);
-  const cardInLatest = segments !== undefined && latestCardShown(segments, working);
   const [textSize] = useChatTextSize();
   // The messages sent, newest first.
   const sent = useMemo<NavSectionItem[]>(
@@ -1606,15 +1440,13 @@ export function Transcript({
   // the conversation's box narrows when a panel opens beside it. While at the bottom, keep the newest entry, and what
   // comes after it, above the chat box.
   const hasFooter = footer !== undefined;
-  const hasEnd = end !== undefined || (cards !== undefined && cardEnd !== undefined);
+  const hasEnd = end !== undefined;
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
       boxSize.current = { width: el.clientWidth, height: el.clientHeight };
       el.style.setProperty("--transcript-height", `${el.clientHeight}px`);
-      // How tall the chat box at the bottom is: the steps that stick at the top end over it (components/waiting-steps.tsx).
-      el.style.setProperty("--transcript-footer-height", `${footerBox.current?.offsetHeight ?? 0}px`);
       if (atBottom.current && !jumpGoesOn()) el.scrollTop = el.scrollHeight;
       findReading();
     });
@@ -1757,7 +1589,7 @@ export function Transcript({
           ) : (
             <SentFilesSource.Provider value={source}>
               <ToolResults.Provider value={toolResults}>
-                {cards && segments ? <TurnRows segments={segments} cards={cards} working={working} end={cardInLatest ? cardEnd : undefined} /> : <Rows items={items} liveFrom={latestTurnFrom} generating={working} />}
+                <Rows items={items} liveFrom={latestTurnFrom} generating={working} />
               </ToolResults.Provider>
             </SentFilesSource.Provider>
           )}
@@ -1766,7 +1598,6 @@ export function Transcript({
           ))}
           {hasEnd && (
             <div ref={endBox} className="flex flex-col gap-4 empty:hidden">
-              {cards && !cardInLatest && cardEnd}
               {end}
             </div>
           )}

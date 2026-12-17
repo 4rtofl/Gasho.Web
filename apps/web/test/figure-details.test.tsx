@@ -27,7 +27,7 @@ function measure(width: number) {
 
 const draw = (code: string) =>
   render(
-    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false }}>
+    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false, dataTable: true }}>
       <FenceView language="gasho-ui" code={code} />
     </VisualEnv.Provider>,
   );
