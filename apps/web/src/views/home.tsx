@@ -520,7 +520,7 @@ function BentoItem({ id, name, sort, className, children }: { id: string; name: 
 /** A tile of the grid, with the same surface as the number tiles; it fills its place. */
 function Tile({ title, icon, className, children }: { title?: string; icon?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={cn(TILE, "flex h-full flex-col p-4", className)} style={{ boxShadow: TILE_SHADOW }}>
+    <section className={cn(TILE, TILE_SHADOW, "flex h-full flex-col p-4", className)}>
       {title && (
         <h2 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
           <span className="text-neutral-500">{icon}</span>
