@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "ctrl-enter-send"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -65,6 +65,12 @@ export const REACTIONS = "reactions";
  * REPLY_DATA_TABLE of lib/reply-visuals/spec.ts, which check.ts reads too.
  */
 export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
+
+/**
+ * 「Ctrl+Enter で送信する」 in the settings' 「一般」 (4rtofl/Gasho.Epic#1035, lib/ctrl-enter-send.ts): on, Enter adds a
+ * line in the chat box and Ctrl+Enter (⌘+Enter) sends. Off: neither the category 「一般」 nor the setting is shown.
+ */
+export const CTRL_ENTER_SEND = "ctrl-enter-send";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

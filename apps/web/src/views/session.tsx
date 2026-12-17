@@ -29,6 +29,7 @@ import {
   sessionLabel,
   waitingLabel,
 } from "@/lib/format";
+import { useEnterToSend } from "@/lib/ctrl-enter-send";
 import { promptDraft, useDraftBox, usePicks, useUnsent } from "@/lib/drafts";
 import {
   addPending,
@@ -557,6 +558,7 @@ function Composer({
   // The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). Without it,
   // ultracode is in the effort menu and fast mode is not offered.
   const promptTools = useBetaFeature(PROMPT_TOOLS);
+  const enterToSend = useEnterToSend();
   const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = otherAccount(machine, s)?.api;
@@ -709,6 +711,7 @@ function Composer({
         </div>
       ) : (
       <PromptInput
+        enterToSend={enterToSend}
         onSend={async ({ text, files }) => {
           setError(undefined);
           setWarning(undefined);

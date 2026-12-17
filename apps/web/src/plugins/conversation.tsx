@@ -12,6 +12,7 @@ import type { PluginInfo } from "@gasho/protocol";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { Transcript as TranscriptView } from "@/components/transcript";
 import { PromptInput } from "@/components/ui/prompt-input";
+import { useEnterToSend } from "@/lib/ctrl-enter-send";
 import { promptDraft } from "@/lib/drafts";
 import { addPending, noneWaiting, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
 import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector } from "@/lib/store";
@@ -123,6 +124,7 @@ export function MessageInput({
   className,
 }: MessageInputProps) {
   const info = usePluginInfo();
+  const enterToSend = useEnterToSend();
   const { m, s } = useAppSelector((st) => {
     const m = st.machines.find((x) => x.id === machine);
     return { m, s: m?.sessions.find((x) => x.sessionId === sessionId) };
@@ -165,6 +167,7 @@ export function MessageInput({
     <div className={cn("flex min-h-0 flex-col", className)}>
       {m && s && <HibernationNotice machine={m} session={s} />}
       <PromptInput
+        enterToSend={enterToSend}
         onSend={async ({ text }) => {
           setSaid(undefined);
           // With the buttons, what they picked and the session does not use yet; without, what the plugin gave.
