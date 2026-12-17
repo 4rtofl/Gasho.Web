@@ -461,6 +461,8 @@ export function SessionPages({
                     latest={latestTurn}
                     earlier={earlier}
                     cardEnd={latestTurn ? cardEnd : undefined}
+                    error={state.error}
+                    onRetry={() => from !== undefined && loadTranscript(machine.id, s.sessionId, true, from)}
                   />
                 )}
               </VisualTurnOf>
@@ -559,6 +561,8 @@ function PageView({
   latest,
   earlier,
   cardEnd,
+  error,
+  onRetry,
 }: {
   machine: MachineInfo;
   session: SessionInfo;
@@ -583,6 +587,10 @@ function PageView({
   earlier?: readonly (readonly LoadedEntry[])[];
   /** At the bottom of the page's card; at the bottom of the page when it has none. */
   cardEnd?: ReactNode;
+  /** Why the conversation could not be read: while the page's entries are not loaded, said in place of 「読み込み中…」. */
+  error?: string;
+  /** Reads the page's entries again. */
+  onRetry: () => void;
 }) {
   const turn = turns[i]!;
   const next = turns[i + 1];
@@ -671,7 +679,18 @@ function PageView({
         </>
       ) : (
         <>
-          {!parts ? (
+          {!parts && error ? (
+            <p className="flex flex-wrap items-center gap-3 text-[13px]">
+              <span className="min-w-0 break-words text-red-400">会話を読み込めませんでした：{error}</span>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="shrink-0 rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                もう一度
+              </button>
+            </p>
+          ) : !parts ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle className="size-4 animate-spin" />
               読み込み中…
