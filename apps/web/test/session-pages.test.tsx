@@ -27,6 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   // What one test sent would be the next one's newest page.
   const key = transcriptKey("m1", "s1");
   for (const p of pendingOf(key)) removePending(key, p.id);
@@ -313,6 +314,40 @@ test("while the image's preview of the file panel has the focus, ← → go to t
   expect(screen.queryByRole("group", { name: /のプレビュー$/ })).toBeNull();
   await user.keyboard("{ArrowLeft}");
   expect(screen.getByRole("heading", { name: /テストを 3 件足した/ })).toBeTruthy();
+});
+
+test("while the edge of the sidebar or of the side panel has the focus, ← → move that edge, not the pages", async () => {
+  const user = userEvent.setup();
+  // happy-dom lays nothing out: without room beside the conversation, the panel stays at its narrowest and its edge cannot move.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+  location.hash = "#/s/m1/s1/files";
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業" })])] });
+  render(<App />);
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length, turns });
+  await screen.findByText("3 / 3");
+
+  const sidebar = screen.getByRole("separator", { name: "サイドバーの幅" });
+  act(() => sidebar.focus());
+  await user.keyboard("{ArrowRight}");
+  expect(sidebar.getAttribute("aria-valuenow")).toBe("256");
+  await user.keyboard("{ArrowLeft}");
+  expect(sidebar.getAttribute("aria-valuenow")).toBe("248");
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+
+  const panel = screen.getByRole("separator", { name: "パネルの幅" });
+  act(() => panel.focus());
+  // Its edge is on the left: ← makes it wider.
+  await user.keyboard("{ArrowLeft}");
+  expect(panel.getAttribute("aria-valuenow")).toBe("418");
+  await user.keyboard("{ArrowRight}");
+  expect(panel.getAttribute("aria-valuenow")).toBe("410");
+  expect(screen.getByText("3 / 3")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "PR を作るか確認" })).toBeTruthy();
+
+  // Off the edge, they flip the pages again.
+  act(() => panel.blur());
+  await user.keyboard("{ArrowLeft}");
+  expect(screen.getByText("2 / 3")).toBeTruthy();
 });
 
 // The skills used, as tags of their names (4rtofl/Gasho.Epic#322).
