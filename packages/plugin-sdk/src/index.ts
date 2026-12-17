@@ -523,10 +523,12 @@ export interface AttachmentViewerProps {
 }
 
 /**
- * What shows the files of some extensions that the user attached in a session's conversation (P23). Their chips in the
- * conversation can be pressed only while a plugin shows their extension; pressed, the component opens in a dialog that
- * covers the screen, below a line with the file's name and a button that closes it. When several plugins show an
- * extension, the first in the plugins' order does. Plugin API 1.25.
+ * What shows the files of some extensions that the user attached in a session's conversation (P23). Another file's chip
+ * in the conversation can be pressed only while a plugin shows its extension. An image (png, jpg, jpeg, gif, webp,
+ * avif, bmp, svg) shows as a small picture of it, and opens without a plugin too: in Gasho's own view of an image,
+ * unless a plugin shows its extension. Either opens only while the session's working server is connected. Pressed, the
+ * component opens in a dialog that covers the screen, below a line with the file's name and a button that closes it.
+ * When several plugins show an extension, the first in the plugins' order does. Plugin API 1.25.
  */
 export interface AttachmentViewer {
   id: string;
@@ -603,7 +605,10 @@ export interface PluginDefinition {
   fileViewers?: FileViewer[];
   /** Parts shown next to text selected in Claude's answers (P22). Plugin API 1.21. */
   answerSelection?: AnswerSelectionItem[];
-  /** Views of the files attached in a session's conversation, opened from their chips (P23). Plugin API 1.25. */
+  /**
+   * Views of the files attached in a session's conversation, opened from their chips, or an image's small picture, in
+   * place of Gasho's own view of an image (P23). Plugin API 1.25.
+   */
   attachmentViewers?: AttachmentViewer[];
 }
 
