@@ -81,6 +81,9 @@ test("on, Enter adds a line, Ctrl+Enter and ⌘+Enter send, and an Enter that en
   const hub = await connectHub({ machines: [managed()], beta: beta(true) });
   render(<SessionView machine="m" sessionId="s" onSessionAction={() => {}} onAskTrust={() => {}} />);
   const sent = () => hub.commands().filter((c) => c.type === "session.input");
+  // The hint under the box says so.
+  expect(screen.getByText("Ctrl（⌘）＋Enter で送信、Enter で改行。Esc で返答を止めます。")).toBeTruthy();
+  expect(screen.getByText(/で改行/, { selector: "p:not(.sr-only)" }).textContent).toMatch(/Ctrl\s*↵\s*で送信\s*↵\s*で改行/);
 
   write("1 行目");
   press({});
@@ -132,6 +135,7 @@ test("turned off, Enter sends and Shift+Enter adds a line, as before", async () 
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
   await screen.findByRole("textbox", { name: "メッセージ" });
+  expect(screen.getByText("Enter で送信、Shift＋Enter で改行。Esc で返答を止めます。")).toBeTruthy();
   write("1 行目");
   press({ shiftKey: true });
   expect(text()).toBe("1 行目\n");
