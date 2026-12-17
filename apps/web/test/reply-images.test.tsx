@@ -11,7 +11,7 @@ import { Transcript } from "@/components/transcript";
 import { localImage } from "@/lib/reply-images";
 import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
-import { openPages } from "./pages";
+import { openPages, pagesSession } from "./pages";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -108,3 +108,67 @@ for (const cards of [false, true]) {
     expect(screen.getByText("画像：ウェブ").closest("a")?.getAttribute("href")).toBe("https://example.com/a.png");
   });
 }
+
+// The branches of components/reply-image (4rtofl/Gasho.Epic#579): an SVG in the session's folder, which file.get gives
+// as text, shown from a data URL of it; and the session's working server offline, where the pictures read from it go
+// back to their links.
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#38f"/><text y="15">a&b #1</text></svg>';
+const BRANCHES = ["図: ![構成図](docs/arch.svg)", "文字: ![文字の画像](notes.png)", "外: ![送った](/tmp/c.png)", "Web: ![ウェブ](https://example.com/a.png)"].join("\n");
+const branchEntries: TranscriptEntry[] = [
+  { uuid: "u1", role: "user", blocks: [{ type: "text", text: "図を貼って" }] },
+  { uuid: "a1", role: "assistant", blocks: [{ type: "text", text: BRANCHES }] },
+];
+
+/** As open, on branchEntries; `offline` takes the session's working server away, as the screen it is in learns it. */
+async function openBranches(cards: boolean) {
+  if (cards) {
+    const hub = await openPages(branchEntries, { session: { cwd: "/repo" } });
+    const offline = () => hub.say({ type: "machine", machine: machine("m1", [pagesSession({ session: { cwd: "/repo" } })], { connected: false, lastSeen: 1 }) });
+    return { hub, offline };
+  }
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
+  const state: TranscriptState = { entries: branchEntries, start: 0, total: branchEntries.length, loading: false };
+  const { rerender } = render(<Transcript state={state} onLoadOlder={() => {}} source={source} />);
+  const offline = async () => rerender(<Transcript state={state} onLoadOlder={() => {}} source={{ ...source, online: false }} />);
+  return { hub, offline };
+}
+
+for (const cards of [false, true]) {
+  const where = cards ? "in a card" : "in a plugin's conversation";
+
+  test(`${where}, an SVG in the session's folder, which file.get gives as text, shows from a data URL of its text; another image given as text is a link`, async () => {
+    const { hub } = await openBranches(cards);
+    expect(hub.sent.filter((m) => m.type === "file.get").map((m) => m.type === "file.get" && m.path)).toEqual(expect.arrayContaining(["docs/arch.svg", "notes.png"]));
+    await hub.say({ type: "file", machine: "m1", sessionId: "s1", path: "docs/arch.svg", file: { path: "docs/arch.svg", size: SVG.length, mtime: 0, text: SVG, writable: true } });
+    const svg = screen.getByRole("img", { name: "構成図" });
+    expect(svg.getAttribute("src")).toBe(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(SVG)}`);
+    expect(svg.getAttribute("aria-busy")).toBeNull();
+    // Only an SVG is drawn from its text: a .png that came as text is not an image.
+    await hub.say({ type: "file", machine: "m1", sessionId: "s1", path: "notes.png", file: { path: "notes.png", size: 4, mtime: 0, text: "text", writable: true } });
+    expect(screen.queryByRole("img", { name: "文字の画像" })).toBeNull();
+    expect(screen.getByText("画像：文字の画像")).toBeTruthy();
+  });
+
+  test(`${where}, while the session's working server is offline, the pictures read from it are links again; one on the web stays`, async () => {
+    const { hub, offline } = await openBranches(cards);
+    await hub.say({ type: "file", machine: "m1", sessionId: "s1", path: "docs/arch.svg", file: { path: "docs/arch.svg", size: SVG.length, mtime: 0, text: SVG, writable: true } });
+    expect(screen.getByRole("img", { name: "構成図" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "送った" })).toBeTruthy();
+
+    await offline();
+    for (const alt of ["構成図", "文字の画像", "送った"]) {
+      expect(screen.queryByRole("img", { name: alt })).toBeNull();
+      expect(screen.getByText(`画像：${alt}`)).toBeTruthy();
+    }
+    expect(screen.getByText("画像：構成図").closest("a")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "ウェブ" }).getAttribute("src")).toBe("https://example.com/a.png");
+  });
+}
+
+test("opened while the session's working server is offline, nothing is read from it: its pictures are links", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
+  render(<Transcript state={{ entries: branchEntries, start: 0, total: branchEntries.length, loading: false }} onLoadOlder={() => {}} source={{ ...source, online: false }} />);
+  expect(hub.sent.filter((m) => m.type === "file.get")).toEqual([]);
+  for (const alt of ["構成図", "文字の画像", "送った"]) expect(screen.getByText(`画像：${alt}`)).toBeTruthy();
+  expect(screen.queryAllByRole("img").map((img) => img.getAttribute("alt"))).toEqual(["ウェブ"]);
+});

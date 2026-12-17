@@ -165,3 +165,51 @@ test("「取り消す」は端末の名前と注意の文のダイアログで�
   await waitFor(() => expect(getAppState().auth).toBe("unregistered"));
   expect(server.sent.at(-1)).toEqual({ method: "POST", path: "/api/logout", body: {} });
 });
+
+test("取り消せなかったときは、理由をダイアログの中に出してダイアログを閉じず、このブラウザなら未登録にしない（revokeDevice・unregisterThisBrowser）", async () => {
+  const user = userEvent.setup();
+  await connectHub({ machines: [machine("m1", [], { name: "macbook" })] });
+  const server = devicesServer(
+    [
+      { id: "b1", kind: "browser", name: "iPhone", createdAt: 0, current: true },
+      { id: "m1", kind: "machine", name: "macbook", createdAt: 1 },
+    ],
+    (method) => {
+      // The working server's: the Gasho server refuses it. This browser's: no answer at all.
+      if (method === "DELETE") return Response.json({ error: "disk full" }, { status: 500 });
+      throw new TypeError("Failed to fetch");
+    },
+  );
+  vi.stubGlobal("fetch", server.fetch);
+  render(<DevicesView />);
+  await screen.findByRole("list", { name: "ブラウザ" });
+  const revokeOf = async (part: HTMLElement) => user.click((await menuOf(user, part)).getByRole("menuitem", { name: "登録を取り消す" }));
+  /** Revokes from the dialog opened, and returns it once it tells why it could not. */
+  const failsIn = async (dialog: HTMLElement) => {
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "登録を取り消す" }));
+    return (await within(dialog).findByRole("alert")).textContent;
+  };
+
+  await revokeOf(screen.getByRole("article", { name: "macbook" }));
+  let dialog = screen.getByRole("alertdialog");
+  expect(await failsIn(dialog)).toBe("エラー（500）：disk full");
+  expect(server.sent).toEqual([{ method: "DELETE", path: "/api/devices/m1", body: {} }]);
+  // Still open, the reason in it only, and it can be tried again or cancelled.
+  expect(screen.getByRole("alertdialog")).toBe(dialog);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "登録を取り消す" }).disabled).toBe(false);
+  await user.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  // Not revoked: still listed.
+  expect(screen.getByRole("article", { name: "macbook" })).toBeTruthy();
+
+  await revokeOf(within(browsers()).getByRole("listitem", { name: "iPhone" }));
+  dialog = screen.getByRole("alertdialog");
+  expect(await failsIn(dialog)).toBe("Gasho サーバーにつながりません。");
+  expect(server.sent.at(-1)).toEqual({ method: "POST", path: "/api/logout", body: {} });
+  expect(screen.getByRole("alertdialog")).toBe(dialog);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(getAppState().auth).not.toBe("unregistered");
+  expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "登録を取り消す" }).disabled).toBe(false);
+});
