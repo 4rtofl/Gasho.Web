@@ -6,7 +6,7 @@
 // with the chat's settings, and the SDK's Transcript and MessageInput, on a page of the plugin (sample-plugin.ts). Plugin
 // API 1.24 (4rtofl/Gasho.Epic#209): useResumeSession and useWakeSession, to open a chat again whose session ended.
 import { EditorView } from "@codemirror/view";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PluginInfo, TranscriptEntry } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
@@ -107,6 +107,17 @@ test("MessageInput says why it cannot send: no permission, an unknown session", 
   page.unmount();
   render(<PluginPageView plugin="notes" page="chat" params={{ session: "gone" }} />);
   expect((await screen.findAllByText(/このセッション（gone）は見つかりません。/)).length).toBeGreaterThan(0);
+});
+
+test("MessageInput takes no files: it sends only the text", async () => {
+  await connectHub({ machines: [machine("m1", [chat], { profiles: ["chat"] })], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "c1" }} />);
+  const box = await screen.findByRole("textbox", { name: "メッセージ" });
+  expect(screen.queryByRole("button", { name: "ファイルを添付" })).toBeNull();
+  const file = new File(["a"], "memo.txt", { type: "text/plain" });
+  fireEvent.paste(box, { clipboardData: { files: [file], types: ["Files"], getData: () => "" } });
+  fireEvent.drop(box, { dataTransfer: { files: [file], types: ["Files"] } });
+  expect(screen.queryByRole("list", { name: "添付ファイル" })).toBeNull();
 });
 
 test("a plugin opens a chat again whose session ended, and gets the new session's id", async () => {

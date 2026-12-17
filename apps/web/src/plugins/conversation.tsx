@@ -188,6 +188,8 @@ export function MessageInput({
         models={picked?.models ?? []}
         {...(picked ? { model: picked.model, onModelChange: picked.onModelChange, modelPending: picked.modelPending, actions: picked.actions } : {})}
         draft={promptDraft(key)}
+        // SendInput carries no files: a file attached would be lost.
+        allowAttachments={false}
         maxLength={20_000}
         placeholder={placeholder ?? "メッセージを入力…"}
         hint={false}
