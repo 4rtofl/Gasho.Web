@@ -331,7 +331,7 @@ function Panel({ title, subtitle, actions, children }: { title: React.ReactNode;
 
 function Tile({ title, icon, className, children }: { title?: string; icon?: React.ReactNode; className?: string; children?: React.ReactNode }) {
   return (
-    <section className={cn(TILE, "flex h-full flex-col p-4", className)} style={{ boxShadow: TILE_SHADOW }}>
+    <section className={cn(TILE, TILE_SHADOW, "flex h-full flex-col p-4", className)}>
       {title && (
         <h2 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
           <span className="text-neutral-500">{icon}</span>
