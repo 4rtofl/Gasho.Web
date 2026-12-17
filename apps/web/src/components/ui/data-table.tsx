@@ -767,8 +767,10 @@ export function DataTable<T extends { id: Id }>({
       )}
 
       <div
-        className={cx(!cards && "overflow-hidden rounded-2xl bg-white dark:bg-background", !cards && ring)}
-        style={!cards ? { boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 24px 48px -32px rgba(0,0,0,0.2)" } : undefined}
+        className={cx(
+          !cards && "overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_24px_48px_-32px_rgba(0,0,0,0.2)] dark:bg-background",
+          !cards && ring,
+        )}
       >
         {cards && header}
         <motion.div

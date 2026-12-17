@@ -95,7 +95,7 @@ function VisualFrame({ spec, animate }: { spec: VisualSpec; animate: boolean }) 
   return (
     <figure data-reply-visual={spec.component} className="relative my-4 min-w-0" aria-label={spec.title ?? COMPONENT_NAMES[spec.component]}>
       {layout.surface ? (
-        <div className={cn(TILE, "p-4 sm:p-5")} style={{ boxShadow: TILE_SHADOW }}>
+        <div className={cn(TILE, TILE_SHADOW, "p-4 sm:p-5")}>
           {header}
           {body}
         </div>
