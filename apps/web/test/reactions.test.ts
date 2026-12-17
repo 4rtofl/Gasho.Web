@@ -9,7 +9,6 @@ import type { Automation, AutomationRun, MachineInfo } from "@gasho/protocol";
 import {
   byLastRun,
   cannotRunText,
-  decidedTexts,
   glyphOf,
   groupReactions,
   initials,
@@ -113,17 +112,6 @@ test("a draft and one in the pull request's worktree cannot run now; the rest ca
   assert.equal(cannotRunText(draft("d")), "いつ何をするかが決まると動かせます");
   assert.match(cannotRunText(reaction("w", { folder: { type: "worktree" } })) ?? "", /今すぐは動かせません/);
   assert.equal(cannotRunText(reaction("p", { enabled: false })), undefined);
-});
-
-test("the band says what was decided, and that nothing is for a draft", () => {
-  assert.deepEqual(decidedTexts(draft("d")), [{ text: "いつ何をするかは、まだ決まっていません。下の会話で決めます。" }]);
-  const texts = decidedTexts(reaction("r", { chrome: true }));
-  assert.deepEqual(
-    texts.map((t) => t.label),
-    [undefined, "条件", "フォルダー", "送る文"],
-  );
-  assert.equal(texts[2]?.text, "/w/web（Chrome つき）");
-  assert.equal(texts[3]?.text, "/fix");
 });
 
 test("posts not read: one ran after its conversation was last opened; one never seen is taken as read when seen", () => {

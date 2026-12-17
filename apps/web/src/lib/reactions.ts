@@ -7,7 +7,6 @@
 // they ran (the latest first), splits them into drafts, enabled and paused ones, and marks those with posts not read in
 // this browser. Plain functions, tested with node --test (test/reactions.test.ts).
 import type { Automation, AutomationRun, MachineInfo } from "@gasho/protocol";
-import { conditionTexts, folderText, triggerText } from "./automations.ts";
 
 /** The emoji offered for a Reaction, after 「絵文字なし」: 24 cells in all. */
 export const REACTION_EMOJIS: readonly string[] = [
@@ -120,18 +119,6 @@ export function cannotRunText(a: Pick<Automation, "draft" | "folder">): string |
   if (a.draft) return "いつ何をするかが決まると動かせます";
   if (a.folder?.type === "worktree") return "PR のブランチの worktree で動く Reaction は、動かす PR が決まらないので、今すぐは動かせません";
   return undefined;
-}
-
-/** What the band under a conversation's heading says of what was decided: the event, its conditions, folder and prompt. */
-export function decidedTexts(a: Automation): { label?: string; text: string; mono?: boolean }[] {
-  if (a.draft || !a.trigger || !a.folder) return [{ text: "いつ何をするかは、まだ決まっていません。下の会話で決めます。" }];
-  const conditions = conditionTexts(a.trigger);
-  return [
-    { text: triggerText(a.trigger) },
-    ...(conditions.length > 0 ? [{ label: "条件", text: conditions.join("、") }] : []),
-    { label: "フォルダー", text: `${folderText(a)}${a.chrome ? "（Chrome つき）" : ""}`, mono: a.folder.type === "path" },
-    ...(a.prompt !== undefined ? [{ label: "送る文", text: a.prompt, mono: true }] : []),
-  ];
 }
 
 /**
