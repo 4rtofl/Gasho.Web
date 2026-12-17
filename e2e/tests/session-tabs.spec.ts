@@ -5,12 +5,14 @@
 // The row above a session: the tabs of the sessions in its worktree (and their order, dragged with a mouse) and "＋",
 // the tabs of the sessions a Reaction started after it, each tab's menu (rename, fork, remove, and pinning a tab a
 // person started),
-// the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho.
+// the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho. A plugin's
+// tabs in the row, and the row without the sessions' tabs while a plugin lists the sessions in the sidebar.
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import type { BetaFeature, BetaInfo, SessionInfo } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { frames, pointOn, startDrag } from "./home-sidebar.ts";
+import { plugin } from "./plugin-helpers.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
 
 const WORKTREE = { path: "/work/gasho", repo: "/work/gasho", branch: "main" };
@@ -171,6 +173,118 @@ test("タブはマウスのドラッグで並び替わり、Esc で戻り、読�
   // The other worktree's tabs are in the order they started.
   await page.goto(`/#/s/${daemon.machineId}/${id(9)}`);
   await expect(labels).toHaveText(["別の一つ目", "別の二つ目"]);
+});
+
+/** The names of a row's buttons, left to right: by their aria-label if they have one (the "×"s, "＋"), else their text. */
+const rowNames = (row: Locator) => row.getByRole("button").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""));
+
+const HISTORY = "過去の会話";
+const LAUNCH = "この worktree で新しいセッションを起動";
+/**
+ * The tabs e2e/plugins/e2e-parts gives a worktree with a branch, after the sessions' tabs, by their text (rowNames); the
+ * first has a badge, and is called "E2E タブ 2" (PLUGIN_TAB).
+ */
+const PLUGIN_TABS = ["E2E タブ2", "E2E 無い画面"];
+const PLUGIN_TAB = "E2E タブ 2";
+
+// The row with a plugin's tabs in it (e2e/plugins/e2e-parts), and without the sessions' tabs while a plugin lists the
+// sessions in the sidebar (e2e/plugins/e2e-session-list, hideSessionTabs): only the sessions' tabs are dragged
+// (4rtofl/Gasho.Epic#282).
+test.describe("プラグインのタブのある行", () => {
+  test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
+
+  test("並べ替えたタブも「×」で削除できる。過去の会話のボタン・「＋」・プラグインのタブはドラッグで動かず、タブもそれらを越えない", async ({ page, hub }, testInfo) => {
+    test.skip(testInfo.project.use.hasTouch === true, "指ではタブを並べ替えない（マウスのドラッグの試験）");
+    const daemon = await openTabs(page, hub);
+    daemon.handle("session.remove", (m) => {
+      daemon.setSessions(daemon.sessions.filter((s) => s.sessionId !== m.sessionId));
+      return commandResult(m);
+    });
+    const row = tabsOf(page);
+    const named = (name: string) => row.getByRole("button", { name, exact: true });
+    const leftOf = async (l: Locator) => pointOn(l, -((await l.boundingBox())!.width / 2) + 2, 0);
+    const tabs = (...names: string[]) => [HISTORY, ...names.flatMap((n) => [n, `${n} を削除`]), LAUNCH, ...PLUGIN_TABS];
+    const start = tabs("一つ目", "二つ目", "三つ目");
+    await expect(named(PLUGIN_TABS[1]!)).toBeVisible();
+    expect(await rowNames(row)).toEqual(start);
+    const url = page.url();
+
+    // Pressed and moved onto a tab with the mouse, the ones fixed in the row stay, and move no tab either.
+    for (const [from, onto] of [
+      [HISTORY, "三つ目"],
+      [LAUNCH, "一つ目"],
+      [PLUGIN_TAB, "一つ目"],
+    ] as const) {
+      const d = await startDrag(page, false, named(from));
+      await d.to(await leftOf(tab(page, onto)));
+      expect(await rowNames(row), `${from} を ${onto} へ`).toEqual(start);
+      await d.drop();
+      await frames(page);
+      expect(await rowNames(row), `${from} を ${onto} へ`).toEqual(start);
+    }
+    // Nothing opened or started.
+    expect(page.url()).toBe(url);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(daemon.received.filter((m) => m.type === "session.launch")).toHaveLength(0);
+
+    // A tab dragged onto the history's button goes first of the tabs, after it; onto a plugin's tab, last, before "＋".
+    let d = await startDrag(page, false, tab(page, "三つ目"));
+    await d.to(await pointOn(named(HISTORY)));
+    await expect.poll(() => rowNames(row)).toEqual(tabs("三つ目", "一つ目", "二つ目"));
+    await d.drop();
+    await frames(page);
+    d = await startDrag(page, false, tab(page, "一つ目"));
+    await d.to(await pointOn(named(PLUGIN_TABS[1]!)));
+    await expect.poll(() => rowNames(row)).toEqual(tabs("三つ目", "二つ目", "一つ目"));
+    await d.drop();
+    await frames(page);
+    expect(await rowNames(row)).toEqual(tabs("三つ目", "二つ目", "一つ目"));
+
+    // The tabs moved are removed by their "×", and the others keep the order they were dragged into.
+    await row.getByRole("button", { name: "三つ目 を削除" }).click();
+    expect(await daemon.waitFor("session.remove")).toMatchObject({ sessionId: THREE });
+    await expect.poll(() => rowNames(row)).toEqual(tabs("二つ目", "一つ目"));
+    await row.getByRole("button", { name: "一つ目 を削除" }).click();
+    await expect.poll(() => daemon.received.filter((m) => m.type === "session.remove").map((m) => m.sessionId)).toEqual([THREE, ONE]);
+    await expect.poll(() => rowNames(row)).toEqual(tabs("二つ目"));
+    await expect(openTab(page)).toHaveText("二つ目");
+  });
+
+  test.describe("hideSessionTabs のプラグインがあるとき", () => {
+    test.use({ hubOptions: { plugins: [plugin("e2e-session-list"), plugin("e2e-parts")] } });
+
+    test("セッションのタブの無い行は、マウスでも指でもドラッグで何も変わらない", async ({ page, hub }, testInfo) => {
+      const touch = testInfo.project.use.hasTouch === true;
+      const daemon = await hub.fakeDaemon({ name: "mac", sessions: [tabSession(ONE, "一つ目", 2 * HOUR), tabSession(TWO, "二つ目", HOUR)] });
+      await page.goto(`/#/s/${daemon.machineId}/${ONE}`);
+      const row = page.getByRole("navigation", { name: "この worktree", exact: true });
+      const named = (name: string) => row.getByRole("button", { name, exact: true });
+      await expect(named(PLUGIN_TABS[1]!)).toBeVisible();
+      const start = [HISTORY, ...PLUGIN_TABS];
+      expect(await rowNames(row)).toEqual(start);
+      const url = page.url();
+
+      for (const [from, onto] of [
+        [HISTORY, PLUGIN_TABS[1]!],
+        [PLUGIN_TABS[1]!, HISTORY],
+        [PLUGIN_TAB, PLUGIN_TABS[1]!],
+      ] as const) {
+        const d = await startDrag(page, touch, named(from));
+        await d.to(await pointOn(named(onto)));
+        expect(await rowNames(row), `${from} を ${onto} へ`).toEqual(start);
+        await d.drop();
+        await frames(page);
+        expect(await rowNames(row), `${from} を ${onto} へ`).toEqual(start);
+      }
+      expect(page.url()).toBe(url);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // No order kept for the worktree's tabs.
+      expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("gasho.sessionTabs:")))).toEqual([]);
+      // A plugin's tab still opens its screen when pressed.
+      await named(PLUGIN_TAB).click();
+      await expect(page).toHaveURL(/#\/w\/.+\/p\/e2e-parts\/view\?n=1$/);
+    });
+  });
 });
 
 test("Reaction が起動したセッションのタブは「＋」の右に区切って短い形で並び、ホバーで名前が出て、その中でだけ並び替わる。無い worktree には区切りが出ない", async ({ page, hub }, testInfo) => {

@@ -5,9 +5,11 @@
 // The conversation of the session screen: how its entries are drawn, how it is read (a page at a time, from the newest),
 // and where it is scrolled to.
 import { readFile } from "node:fs/promises";
+import { crc32, deflateSync } from "node:zlib";
 import type { SentFiles } from "@gasho/protocol";
 import { fakeSession, runsGo, textEntry, transcriptPage } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
+import { frames } from "./home-sidebar.ts";
 import {
   entry,
   gate,
@@ -104,6 +106,76 @@ test("プラグインが無くても、添付の画像の札を押すとダイ�
   });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+/** A PNG of `width`×`height` pixels of one colour. */
+function png(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB
+  const line = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [0x33, 0x88, 0xff]).flat())]);
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => line)));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// happy-dom lays nothing out: the box a small picture takes before its image has come is measured here
+// (4rtofl/Gasho.Epic#345).
+test("添付の画像の縮小表示は、画像を読み込む前と後で同じ枠を取り、会話の高さも後の発言の位置も変わらない", async ({ page, hub }) => {
+  const dir = "/Users/e2e/.local/share/gasho/attachments/5d0c9a3e";
+  const shots = [`${dir}/20261118T101010-1-wide.png`, `${dir}/20261118T101010-2-tall.png`];
+  // Larger than the box, one wider and one taller than it: had it no size of its own, each would stretch it.
+  const images = [png(640, 400), png(300, 900)];
+  const loading = gate();
+  await openSession(page, hub, {
+    transcript: [entry("user", [{ type: "text", text: `見て\n\n@${shots[0]}\n@${shots[1]}` }]), textEntry("assistant", "2 枚とも見ました。")],
+    setup: (d) =>
+      d.handle("media.get", async (msg) => {
+        await loading.wait;
+        const at = shots.indexOf(msg.path);
+        return at < 0 ? { type: "media", requestId: msg.requestId, notFound: true } : mediaAnswer(msg, images[at]!, "image/png");
+      }),
+  });
+  const conversation = page.locator(".chat-text");
+  const pictures = ["wide.png", "tall.png"].map((name) => conversation.getByRole("img", { name }));
+  const after = conversation.getByText("2 枚とも見ました。", { exact: true });
+  await expect(after).toBeVisible();
+  for (const p of pictures) await expect(p).toBeVisible();
+
+  /** The pictures' boxes, and where the reply after them is, in the conversation as a whole (scrolled or not). */
+  const measure = () =>
+    after.evaluate((el, names) => {
+      const scroller = el.closest(".overflow-y-auto")!;
+      const top = scroller.getBoundingClientRect().top - scroller.scrollTop;
+      const boxes = names.map((name) => {
+        const r = scroller.querySelector(`img[alt="${name}"]`)!.parentElement!.getBoundingClientRect();
+        return { width: r.width, height: r.height, top: r.top - top };
+      });
+      return { boxes, after: el.getBoundingClientRect().top - top, height: scroller.scrollHeight };
+    }, ["wide.png", "tall.png"]);
+  const loaded = () => Promise.all(pictures.map((p) => p.evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth)));
+
+  expect(await loaded()).toEqual([0, 0]);
+  const before = await measure();
+  // 128×96 (w-32 h-24), side by side.
+  expect(before.boxes.map((b) => [b.width, b.height])).toEqual([
+    [128, 96],
+    [128, 96],
+  ]);
+  expect(before.boxes[1]!.top).toBe(before.boxes[0]!.top);
+
+  loading.open();
+  await expect.poll(loaded).toEqual([640, 300]);
+  await frames(page);
+  expect(await measure()).toEqual(before);
 });
 
 test("会話の欄は横にスクロールしない。コードブロックは中で横にスクロールする", async ({ page, hub }) => {
