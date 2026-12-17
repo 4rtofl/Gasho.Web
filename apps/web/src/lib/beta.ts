@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "session-account-switch"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -58,6 +58,12 @@ export const SESSION_TAB_PIN = "session-tab-pin";
  * did is posted. Off, and with a gasho-daemon that does not tell canReactions: the item 「自動処理」 and its screen.
  */
 export const REACTIONS = "reactions";
+
+/**
+ * 「アカウントを切り替え」 in a session's "＋" menu (4rtofl/Gasho.Epic#994): gasho-daemon hibernates a session of Claude
+ * Code and wakes it with another account, on the same conversation (components/switch-account.tsx). Off: no such item.
+ */
+export const SESSION_ACCOUNT_SWITCH = "session-account-switch";
 
 /**
  * The table of a reply's figures (4rtofl/Gasho.Epic#851): a gasho-ui block of component data-table is EasyUI's
