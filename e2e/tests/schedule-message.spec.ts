@@ -101,6 +101,7 @@ test("＋ に「メッセージを予約」が出て、選んだ日時に送る�
   await plus(page).click();
   const menu = page.getByRole("menu", { name: "メニュー" });
   await expect(menu.getByRole("menuitem")).toHaveText(["ファイルを添付", "メッセージを予約"]);
+  await page.screenshot({ path: test.info().outputPath("schedule-plus-menu.png") });
   await menu.getByRole("menuitem", { name: "メッセージを予約" }).click();
 
   // The session tells no usage limits: the next 15-minute slot from now. A day before today cannot be picked.
@@ -112,13 +113,18 @@ test("＋ に「メッセージを予約」が出て、選んだ日時に送る�
   if (yesterday.getMonth() === new Date(before).getMonth()) {
     await expect(dialog.getByRole("button", { name: `${yesterday.getMonth() + 1}月${yesterday.getDate()}日`, exact: true })).toBeDisabled();
   }
+  await page.screenshot({ path: test.info().outputPath("schedule-picker.png") });
   await dialog.getByRole("button", { name: "確定" }).click();
   await expect(dialog).toBeHidden();
 
   const chosen = page.getByRole("status").filter({ hasText: "に送信" });
   await expect(chosen).toBeVisible();
   await chatBox(page).fill("続きをお願いします");
-  await page.getByRole("button", { name: "予約", exact: true }).click();
+  const schedule = page.getByRole("button", { name: "予約", exact: true });
+  await expect(schedule).toBeEnabled();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("schedule-chosen.png") });
+  await schedule.click();
   await expect.poll(() => scheduled.sent.length).toBe(1);
   const create = scheduled.sent[0]!;
   expect(create).toMatchObject({ type: "schedule.create", sessionId: SESSION_ID, text: "続きをお願いします" });
@@ -159,6 +165,7 @@ test("予約の日時を変更すると schedule.edit、取り消すと schedule
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(`${tokyoLabel(sendAt)}に送信`);
   await expect(rows.nth(1)).toContainText("gasho-daemon が止まっていたあいだに送る時刻を過ぎたので、送りませんでした");
+  await page.screenshot({ path: test.info().outputPath("schedule-list.png") });
 
   await rows.nth(0).getByRole("button", { name: "変更" }).click();
   const dialog = picker(page);
