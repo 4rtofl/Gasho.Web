@@ -7,7 +7,7 @@
 // (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23), the bottom of the latest
 // reply's card (P24); what shows when the plugin is not there, disabled, or cannot be loaded; a part that throws while
 // it is drawn; and a page in a window of its own (4rtofl/Gasho.Epic#316). The plugin is e2e/plugins/e2e-parts, linked before the Gasho server starts.
-import { type FakeDaemon, fakeSession, type GashoHub, textEntry } from "../harness/index.ts";
+import { type FakeDaemon, fakeSession, type GashoHub, runsGo, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { installedCard, installedPlugin, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
 import { onPhone } from "./screen.ts";
@@ -16,10 +16,14 @@ import { mediaAnswer, PNG } from "./session-helpers.ts";
 const SESSION = "0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d10";
 const FOLDER = "/work/app";
 
-/** A working server with one session in the worktree of the branch feat/1-x. */
-function machine(hub: GashoHub): Promise<FakeDaemon> {
+/**
+ * A working server with one session in the worktree of the branch feat/1-x; `turns`: one that lists the turns, so that
+ * the session screen shows its pages, with the cards.
+ */
+function machine(hub: GashoHub, turns = false): Promise<FakeDaemon> {
   return hub.fakeDaemon({
     name: "mac",
+    turns,
     sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業", gitBranch: "feat/1-x", worktree: { path: FOLDER, repo: FOLDER, branch: "feat/1-x" } })],
     transcripts: { [SESSION]: [textEntry("user", "こんにちは"), textEntry("assistant", "はい、どうぞ。")] },
   });
@@ -372,7 +376,8 @@ test.describe("返答のカードの下端", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
 
   test("最新の返答のカードの下端に部品を出し、プラグインは場所があると知る", async ({ page, hub }) => {
-    const d = await machine(hub);
+    test.skip(!runsGo("hub"), "やりとりの一覧を中継する Go の gasho-hub（GASHO_E2E_HUB_BIN）が要る");
+    const d = await machine(hub, true);
     await page.goto(sessionUrl(d));
     const main = page.getByRole("main");
     const card = main.getByRole("article", { name: "AI の返答" });

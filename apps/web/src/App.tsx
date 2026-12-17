@@ -120,7 +120,7 @@ import { LaunchDialog, type LaunchInitial } from "@/views/launch";
 import { PairView } from "@/views/pair";
 import { PluginsView } from "@/views/plugins";
 import { SessionState, SessionView } from "@/views/session";
-import { SettingsNavView, SettingsSidebar } from "@/views/settings-nav";
+import { SettingsView, SettingsSidebar } from "@/views/settings-nav";
 import { WorktreeView } from "@/views/worktree";
 
 /** Where this browser keeps the order the sidebar's worktrees were dragged into, and the repositories they are narrowed to. */
@@ -1200,7 +1200,7 @@ export function App() {
             <PartBoundary what="この画面" resetKey={shown}>
               {route.name === "home" && <HomeView />}
               {route.name === "devices" && <DevicesView />}
-              {route.name === "settings" && <SettingsNavView />}
+              {route.name === "settings" && <SettingsView />}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
               {route.name === "automations" && (reactions ? <ReactionsView route={route} /> : <AutomationsView />)}

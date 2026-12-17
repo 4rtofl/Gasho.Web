@@ -83,8 +83,7 @@ function waitForUpdate(outcome: () => string, signal: AbortSignal): Promise<stri
 
 /**
  * The 端末 screen's updates: gasho-web's state (useWebUpdate), the versions this tab updated each one to (the Gasho
- * server's under ""), what 「すべて更新」 can update now, and its run. Kept by DevicesView above the screen, so that the
- * run goes on while the screen is drawn again (the Gasho server restarts in a run).
+ * server's under ""), what 「すべて更新」 can update now, and its run, while the 端末 screen is open (DevicesView).
  */
 export interface DeviceUpdates {
   web: WebUpdateState;

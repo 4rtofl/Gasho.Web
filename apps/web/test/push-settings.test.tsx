@@ -9,7 +9,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import type { NotificationKind } from "@gasho/protocol";
 import { PushSettingsSection } from "@/components/push-settings";
-import { setSettingsSectionOpen } from "@/lib/settings-sections";
 import { HomeNotificationsSection } from "@/views/settings";
 import { connectHub } from "./hub";
 
@@ -41,7 +40,6 @@ afterEach(() => {
 
 test("a kind turned off right after another, before the Gasho server says the first, keeps both off", async () => {
   pushBrowser();
-  setSettingsSectionOpen("push", true);
   const user = userEvent.setup();
   const hub = await connectHub();
   await hub.say({ type: "push", push: { publicKey: KEY, subscriptions: [{ endpoint: ENDPOINT, kinds: ["done", "permission", "error"] }] } });
@@ -57,10 +55,9 @@ test("a kind turned off right after another, before the Gasho server says the fi
 const server = (homeNotificationKinds?: NotificationKind[]) => ({ version: "1.24.0", update: { canUpdate: false }, homeNotificationKinds });
 const on = (name: RegExp) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
 /** What the section says beside its heading. */
-const summary = () => screen.getByRole("heading", { name: /ホームに出す通知/ }).nextElementSibling?.textContent;
+const summary = () => screen.getByRole("heading", { name: /ホームに出す通知/ }).parentElement?.nextElementSibling?.textContent;
 
 test("the kinds the home shows are sent to the Gasho server as they are turned, and follow those another screen sets", async () => {
-  setSettingsSectionOpen("home-notifications", true);
   const user = userEvent.setup();
   const hub = await connectHub({ server: server(["done", "permission", "idle", "error"]) });
   render(<HomeNotificationsSection />);
