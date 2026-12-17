@@ -22,6 +22,10 @@ import { sendCommand, useBetaFeature } from "@/lib/store";
 /** A little longer than the Gasho server waits: the session hibernates, then starts again with the account. */
 export const SWITCH_WAIT_MS = 120_000;
 
+/** A choice of the dialog, as those of the dialog that lets a session use a Senju's screens (screen-grants.tsx). */
+const OPTION =
+  "flex cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2 text-sm has-[:checked]:border-primary/70 has-[:checked]:bg-primary/[0.06] has-[:disabled]:cursor-default has-[:disabled]:opacity-50";
+
 export const SWITCH_NOT_CLAUDE = "アカウントを切り替えられるのは、Claude Code のセッションだけです。";
 export const SWITCH_API_STAYS = "API 接続で動いている会話は、ほかのアカウントへ切り替えられません（会話の中身を、別の接続先へ送らないため）。";
 export const SWITCH_IN_TURN = "ターンの最中は、アカウントを切り替えられません。待ち状態になってから切り替えてください。";
@@ -122,14 +126,11 @@ export function SwitchAccountDialog({ machine, session, onClose }: { machine: Ma
                 {own && <p>今のアカウント：{accountChoiceName(own, unified)}</p>}
               </div>
             </Dialog.Description>
-            <fieldset className="mt-4 space-y-1" disabled={busy}>
+            <fieldset className="mt-4 space-y-1.5" disabled={busy}>
               <legend className="sr-only">切り替え先のアカウント</legend>
               {targets.map((a) => (
-                <label
-                  key={a.id}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-raised has-[:disabled]:cursor-default has-[:disabled]:opacity-60"
-                >
-                  <input type="radio" name="account" value={a.id} checked={account?.id === a.id} onChange={() => setPicked(a.id)} />
+                <label key={a.id} className={OPTION}>
+                  <input type="radio" name="account" value={a.id} checked={account?.id === a.id} onChange={() => setPicked(a.id)} className="mt-1 accent-primary" />
                   <span className="min-w-0 flex-1 truncate">{accountChoiceName(a, unified)}</span>
                   {planLabel(a.plan) && <span className="shrink-0 text-xs text-muted-foreground">{planLabel(a.plan)}</span>}
                 </label>
