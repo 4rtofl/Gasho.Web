@@ -57,6 +57,8 @@ export function ResizeHandle({
       aria-valuenow={width}
       aria-valuemin={min}
       aria-valuemax={max}
+      // Its ←/→, which the pages of the session screen would otherwise take to flip (4rtofl/Gasho.Epic#1003).
+      aria-keyshortcuts="ArrowLeft ArrowRight"
       tabIndex={0}
       title="ドラッグで幅を変える（ダブルクリックで元の幅）"
       onPointerDown={(e) => {

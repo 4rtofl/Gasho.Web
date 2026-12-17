@@ -125,7 +125,8 @@ const overScreen = (t: EventTarget | null, screen: HTMLElement | null): boolean 
 
 /**
  * A key the part with the focus says it takes (aria-keyshortcuts: the image's preview of the file panel, its ← → to the
- * images before and after it) is that part's: the page shown stays (4rtofl/Gasho.Epic#758).
+ * images before and after it; the edge of a pane, its ← → to its width) is that part's: the page shown stays
+ * (4rtofl/Gasho.Epic#758, #1003).
  */
 const takenBy = (t: EventTarget | null, key: string): boolean => t instanceof Element && t.closest(`[aria-keyshortcuts~="${key}"]`) !== null;
 
