@@ -5,8 +5,8 @@
 // The Reactions screen (#/automations, 4rtofl/Gasho.Epic#823, Beta feature reactions): the automations of the working
 // servers whose gasho-daemon keeps them as Reactions, in two columns as Just Chat's chat screen. On the left,
 // 「新しい Reaction」, 「記録」 and the Reactions under 作りかけ, 有効 and 停止中; on the right, the conversation of the one
-// open (its heading with its switch, ▷, ✎ and 🗑, a band of what was decided, and the conversation as a session's screen
-// shows it, with its runs posted among the turns), or the records of the runs. The conversation is a Claude Code session
+// open (its heading with its switch, ▷, ✎ and 🗑, and the conversation as a session's screen shows it, with its runs
+// posted among the turns), or the records of the runs. The conversation is a Claude Code session
 // gasho-daemon keeps for the Reaction (Automation.chatSessionId): one not there yet is asked for (automation.chat).
 import { AlertTriangle, ArrowLeft, ArrowUpRight, History, LoaderCircle, Play, Plus, Pencil, SquarePen, Trash2, Zap } from "lucide-react";
 import { Dialog } from "radix-ui";
@@ -29,7 +29,6 @@ import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { loadRuns, openedNow, seeReactions, useLastOpened, useOpened, useRuns } from "@/lib/reaction-store";
 import {
   cannotRunText,
-  decidedTexts,
   glyphOf,
   groupReactions,
   isUnread,
@@ -209,7 +208,7 @@ export function ReactionsView({ route }: { route: ReactionsRoute }) {
   );
 }
 
-/** The conversation of a Reaction, with its heading and the band of what was decided. */
+/** The conversation of a Reaction, under its heading. */
 function ReactionChat({ reaction: r, runs, focusRun, onEdit }: { reaction: ListedReaction; runs?: AutomationRun[]; focusRun?: string; onEdit: () => void }) {
   const { machine: m, automation: a } = r;
   const [busy, setBusy] = useState<"set" | "run" | "remove">();
@@ -251,7 +250,6 @@ function ReactionChat({ reaction: r, runs, focusRun, onEdit }: { reaction: Liste
     if (!res.ok) return setError(res.error ?? "削除できませんでした。");
     go({ name: "automations" });
   };
-  const decided = decidedTexts(a);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -310,14 +308,6 @@ function ReactionChat({ reaction: r, runs, focusRun, onEdit }: { reaction: Liste
           </div>
         )}
       </header>
-      <p aria-label="決めたこと" className="flex flex-wrap gap-x-3 gap-y-0.5 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
-        {decided.map((d, i) => (
-          <span key={i} className="min-w-0 break-words">
-            {d.label && `${d.label}：`}
-            <span className={d.mono ? "font-mono" : undefined}>{d.text}</span>
-          </span>
-        ))}
-      </p>
       {(error || a.error) && (
         <p role="alert" className="border-b border-border px-3 py-1.5 text-xs break-words text-red-400">
           {error ?? a.error}
@@ -452,7 +442,6 @@ function RunPost({ n, machine: m, name, run }: { n: number; machine: MachineInfo
           status="complete"
           statusLabel={skipped ? "見送り" : "完了"}
           timestamp={run.finishedAt ? `${monthDayTime(run.finishedAt).slice(-5)}${minutes !== undefined ? ` · ${minutes} 分` : ""}` : undefined}
-          steps={[]}
           copyText={() => run.summary ?? skipped ?? ""}
           actions={
             session ? (

@@ -10,7 +10,7 @@ import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginManifest } from "@
 import { DESKTOP } from "@/lib/media";
 import { monogram } from "@/lib/plugins-grid";
 import { PluginsView } from "@/views/plugins";
-import { UNDO_MS } from "@/views/plugins-grid";
+import { UNDO_MS } from "@/views/plugins";
 import { connectHub, type Hub, machine } from "./hub";
 
 test("the catalog cannot be read again while the page is not connected to the Gasho server, as nothing would ask for it", async () => {
@@ -52,7 +52,7 @@ test("the card of a plugin Gasho took in asks for it to be removed", async () =>
   expect(noted("メモ")).toBe(false);
 });
 
-// The grid of cards (4rtofl/Gasho.Epic#331, views/plugins-grid.tsx).
+// The grid of cards (4rtofl/Gasho.Epic#331, views/plugins.tsx).
 describe("the grid of cards", () => {
   const installed = (id: string, name: string, manifest: Partial<PluginManifest> = {}, info: Partial<PluginInfo> = {}): PluginInfo => ({
     id,

@@ -184,6 +184,12 @@ export type SidebarSection = {
    * shows the items.
    */
   body?: React.ReactNode;
+  /**
+   * Gasho: with `onFoldedChange`, a button at the right end of the title's row folds or unfolds the section: folded, the full
+   * sidebar shows the title alone, without its items or `body`. The icon-only sidebar shows them as before.
+   */
+  folded?: boolean;
+  onFoldedChange?: (folded: boolean) => void;
 };
 
 const SidebarContext = React.createContext<{
@@ -792,6 +798,19 @@ function Panel({
             {/* Changes the list in place: the drawer stays open to show it. */}
             {section.secondaryAction && <SectionAction action={section.secondaryAction} />}
             {section.action && <SectionAction action={section.action} onNavigate={onNavigate} />}
+            {/* At the row's right end, after the buttons, as the native app's (Gasho.GPUI). */}
+            {section.onFoldedChange && (
+              <button
+                type="button"
+                onClick={() => section.onFoldedChange?.(!section.folded)}
+                aria-expanded={!section.folded}
+                aria-label={`${section.title} を${section.folded ? "開く" : "畳む"}`}
+                title={section.folded ? "開く" : "畳む"}
+                className="grid size-5 shrink-0 place-items-center rounded-md text-neutral-400 outline-none transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-white"
+              >
+                <ChevronRight className={cn("size-3.5 transition-transform duration-200", !section.folded && "rotate-90")} />
+              </button>
+            )}
           </div>
         ))}
       {!collapsed && section.notice && <p className="px-2.5 pb-1 text-[11px] leading-4 text-amber-500 dark:text-amber-400">{section.notice}</p>}
@@ -811,27 +830,29 @@ function Panel({
     </>
   );
 
-  const renderItems = (section: SidebarSection) => (
-    <>
-      {section.body !== undefined && !collapsed ? (
-        section.body
-      ) : section.sort ? (
-        <SortableItems items={section.items} sort={section.sort} onSorting={onSorting}>
-          {(item, list, still) => renderItem(item, list, still)}
-        </SortableItems>
-      ) : (
-        section.items.map((item) => renderItem(item))
-      )}
-      {section.groups &&
-        (section.itemMove ? (
-          <MovableGroupItems groups={section.groups} move={section.itemMove} onSorting={onSorting}>
-            {(movable) => renderGroups(section, movable)}
-          </MovableGroupItems>
+  // Gasho: folded, the full sidebar shows the section's title alone.
+  const renderItems = (section: SidebarSection) =>
+    section.folded && section.onFoldedChange && !collapsed ? null : (
+      <>
+        {section.body !== undefined && !collapsed ? (
+          section.body
+        ) : section.sort ? (
+          <SortableItems items={section.items} sort={section.sort} onSorting={onSorting}>
+            {(item, list, still) => renderItem(item, list, still)}
+          </SortableItems>
         ) : (
-          renderGroups(section)
-        ))}
-    </>
-  );
+          section.items.map((item) => renderItem(item))
+        )}
+        {section.groups &&
+          (section.itemMove ? (
+            <MovableGroupItems groups={section.groups} move={section.itemMove} onSorting={onSorting}>
+              {(movable) => renderGroups(section, movable)}
+            </MovableGroupItems>
+          ) : (
+            renderGroups(section)
+          ))}
+      </>
+    );
 
   const highlight = (part: Part) => {
     const box = hoverBoxes[part];

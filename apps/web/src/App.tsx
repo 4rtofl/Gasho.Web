@@ -63,7 +63,7 @@ import {
   type HeldOrder,
   type ListedSession,
 } from "@/lib/session-list";
-import { foldParent, setNesting, useGroupingPrefs, useNestingPrefs, useSessionListPrefs } from "@/lib/session-list-prefs";
+import { foldParent, foldReactions, setNesting, useGroupingPrefs, useNestingPrefs, useReactionsFolded, useSessionListPrefs } from "@/lib/session-list-prefs";
 import { useSessionLauncher } from "@/lib/session-launch";
 import { appleBrowser, shortcutKeys, useShortcuts } from "@/lib/shortcuts";
 import {
@@ -120,7 +120,7 @@ import { LaunchDialog, type LaunchInitial } from "@/views/launch";
 import { PairView } from "@/views/pair";
 import { PluginsView } from "@/views/plugins";
 import { SessionState, SessionView } from "@/views/session";
-import { SettingsNavView, SettingsSidebar } from "@/views/settings-nav";
+import { SettingsView, SettingsSidebar } from "@/views/settings-nav";
 import { WorktreeView } from "@/views/worktree";
 
 /** Where this browser keeps the order the sidebar's worktrees were dragged into, and the repositories they are narrowed to. */
@@ -376,6 +376,7 @@ export function App() {
   const entries = useSidebarEntries();
   // The automations are Reactions (4rtofl/Gasho.Epic#823): the sidebar has them in place of 自動処理.
   const reactions = useReactionsShown();
+  const reactionsFolded = useReactionsFolded();
   const badges = usePluginBadges();
   const sidebarPrefs = useSidebarItemsPrefs();
   // Every worktree with sessions is kept, so that it stays in the sidebar once they are gone.
@@ -922,7 +923,8 @@ export function App() {
           },
         ];
   // The Reactions (4rtofl/Gasho.Epic#823), between the items and the worktrees: their AvatarStack, or one icon in the
-  // icon-only sidebar. Its title opens the Reactions screen.
+  // icon-only sidebar. Its title opens the Reactions screen; the button at its row's right end folds the AvatarStack
+  // away (4rtofl/Gasho.Epic#950), as this browser keeps it.
   const reactionsSection: SidebarSection | undefined = reactions
     ? {
         title: "Reactions",
@@ -930,6 +932,8 @@ export function App() {
         titleCurrent: route.name === "automations",
         items: [{ id: "automations", label: "Reactions", icon: <ReactionsIcon /> }],
         body: <ReactionsStack onOpen={() => setMobileOpen(false)} />,
+        folded: reactionsFolded,
+        onFoldedChange: foldReactions,
       }
     : undefined;
   const sections: SidebarSection[] = [
@@ -1196,7 +1200,7 @@ export function App() {
             <PartBoundary what="この画面" resetKey={shown}>
               {route.name === "home" && <HomeView />}
               {route.name === "devices" && <DevicesView />}
-              {route.name === "settings" && <SettingsNavView />}
+              {route.name === "settings" && <SettingsView />}
               {route.name === "plugins" && <PluginsView />}
               {route.name === "beta" && <BetaView />}
               {route.name === "automations" && (reactions ? <ReactionsView route={route} /> : <AutomationsView />)}
