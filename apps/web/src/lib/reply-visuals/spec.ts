@@ -14,6 +14,13 @@ export const VISUAL_LANG = "gasho-ui";
 export const MAX_JSON_BYTES = 64 * 1024;
 /** The most points a block may hold. */
 export const MAX_POINTS = 2000;
+/** The most columns, rows and cells (columns × rows) of a data-table. */
+export const MAX_COLUMNS = 8;
+export const MAX_ROWS = 500;
+export const MAX_CELLS = 2000;
+
+/** The Beta feature of data-table (4rtofl/Gasho.Epic#851): Off, it is not a part a block can name. */
+export const REPLY_DATA_TABLE = "reply-data-table";
 
 /** How numbers are written. Without `style`, a plain number (with `unit` after it). */
 export interface FormatSpec {
@@ -123,6 +130,32 @@ export interface CandlestickSpec extends Base {
   bars: { time: string; open: number; high: number; low: number; close: number; volume?: number }[];
 }
 
+/** What a column of a data-table holds: text, a number (written as `format` says), a series of numbers, a change in %. */
+export type DataTableColumnType = "text" | "number" | "sparkline" | "delta";
+
+export interface DataTableColumnSpec {
+  key: string;
+  label: string;
+  type: DataTableColumnType;
+  /** The card's title on a narrow screen: the first column when none is. */
+  primary?: boolean;
+  /** How the numbers of a number or sparkline column are written: the block's `format` when left out. */
+  format?: FormatSpec;
+  /** Which way of a delta column is good: "up" when left out. */
+  goodWhen?: GoodWhen;
+}
+
+/** A cell: a text column's string or number, a number or delta column's number, a sparkline column's numbers. */
+export type DataTableCell = string | number | number[];
+
+export interface DataTableSpec extends Base {
+  component: "data-table";
+  columns: DataTableColumnSpec[];
+  /** The rows, by the columns' keys; a cell left out is empty. */
+  rows: Record<string, DataTableCell>[];
+  defaultSort?: { key: string; dir: "asc" | "desc" };
+}
+
 export type VisualSpec =
   | StatCardSpec
   | BarChartSpec
@@ -132,7 +165,8 @@ export type VisualSpec =
   | HeatmapSpec
   | TrafficCardSpec
   | EarningsSpec
-  | CandlestickSpec;
+  | CandlestickSpec
+  | DataTableSpec;
 
 export type VisualComponent = VisualSpec["component"];
 
@@ -153,8 +187,20 @@ export const COMPONENT_NAMES: Readonly<Record<VisualComponent, string>> = {
   "traffic-card": "Traffic Card",
   earnings: "Earnings",
   "candlestick-chart": "Candlestick Chart",
+  "data-table": "Data Table",
 };
 
+/** Which of the Beta features of the parts are On (all Off when left out). */
+export interface VisualFeatures {
+  /** data-table (REPLY_DATA_TABLE). */
+  dataTable?: boolean;
+}
+
+/** The parts a block can name, with these features. */
+export const componentsFor = (features: VisualFeatures = {}): VisualComponent[] =>
+  (Object.keys(COMPONENT_NAMES) as VisualComponent[]).filter((c) => c !== "data-table" || features.dataTable === true);
+
+/** All the parts, whatever is On. */
 export const COMPONENTS = Object.keys(COMPONENT_NAMES) as VisualComponent[];
 
 export const isComponent = (id: string): id is VisualComponent => Object.hasOwn(COMPONENT_NAMES, id);
