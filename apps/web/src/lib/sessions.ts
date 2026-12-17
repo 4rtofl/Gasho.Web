@@ -223,6 +223,31 @@ export function worktreeKey(machine: string, path: string): string {
   return [machine, path].join("\u001f");
 }
 
+/**
+ * Whether a session's screen shows the same of working server `b` as of `a` (4rtofl/Gasho.Web#310): the same fields
+ * but its sessions, the session itself, and the sessions of its worktree (its tabs, and those run outside Gasho), in
+ * the same order. A change of a session of another worktree (its tokens, say) is not one: the screen keeps `a`. The
+ * sessions are the same objects while they do not change (the store keeps them, lib/store.ts withSessions).
+ */
+export function sameForSession(a: MachineInfo | undefined, b: MachineInfo | undefined, sessionId: string): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (k === "sessions" || k === "sessionsSeq") continue;
+    if (a[k as keyof MachineInfo] !== b[k as keyof MachineInfo]) return false;
+  }
+  const s = b.sessions.find((x) => x.sessionId === sessionId);
+  if (s !== a.sessions.find((x) => x.sessionId === sessionId)) return false;
+  // Not listed: the screen tells why from the whole list (a session moved to a new id, say).
+  if (!s) return a.sessions === b.sessions;
+  const worktree = worktreeId(b.id, s);
+  const of = (m: MachineInfo) => m.sessions.filter((x) => worktreeId(m.id, x) === worktree);
+  const was = of(a);
+  const now = of(b);
+  return was.length === now.length && was.every((x, i) => x === now[i]);
+}
+
 /** A repository's name: its GitHub repository's, or its folder's (without ".git", for a bare one). */
 const repoName = (folder: string, github: GitHubRepo | undefined) => github?.name ?? basename(folder).replace(/\.git$/, "");
 

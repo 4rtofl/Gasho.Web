@@ -265,6 +265,15 @@ export interface SessionInfo {
    * gasho-daemon before it was added.
    */
   automationId?: string;
+  /**
+   * The automation (a Reaction, 4rtofl/Gasho.Epic#823) that started this session when it ran (AutomationRun.sessionId):
+   * the screens put its tab apart from those of the sessions a person started (4rtofl/Gasho.Epic#955). Not the
+   * automation whose conversation the session is (`automationId`): that one has no reactionId. gasho-daemon keeps it
+   * with the session when it hibernates and comes back, is opened again (session.resume), and when gasho-daemon
+   * restarts; the automation may have been removed since. A session this one starts (`launchedBy`), and a fork of it,
+   * have none. Absent for the rest, and from a gasho-daemon before it was added.
+   */
+  reactionId?: string;
 }
 
 /**
@@ -2076,7 +2085,16 @@ export type FromHost =
 // gasho-daemon -> gasho-hub
 export type DaemonToHub =
   | { type: "hello"; machineId: string; token: string; daemonVersion: string }
+  /** The working server's whole list of sessions: always to a Gasho server that did not say it takes sessions.changed. */
   | { type: "sessions"; sessions: SessionInfo[] }
+  /**
+   * Only the sessions that changed or were added since the list sent last (sessions or sessions.changed), to a Gasho
+   * server that said it takes it (hub.features); the first list on a connection is a whole sessions. `ids`: every
+   * session's id in the list's order, sent only when the order or the set changed (those not in it are gone); when it
+   * is absent, the order and the set stay as they were. A Gasho server that finds in `ids` one it has no session for
+   * keeps its list and asks for the whole of it (sessions.get). 4rtofl/Gasho.Epic#927.
+   */
+  | { type: "sessions.changed"; ids?: string[]; sessions: SessionInfo[] }
   | { type: "transcript.append"; sessionId: string; entries: TranscriptEntry[] }
   /**
    * A turn of a conversation that began (sent after the transcript.append with its instruction) or changed (its title
@@ -2220,6 +2238,14 @@ export type DaemonToHub =
 // gasho-hub -> gasho-daemon
 export type HubToDaemon =
   | { type: "welcome" }
+  /**
+   * What this Gasho server takes beyond what every one does, sent after welcome: "sessions.changed" (only the sessions
+   * that changed, rather than the whole list each time). gasho-daemon forgets it at each welcome; an older one ignores
+   * this, and an older Gasho server does not send it, so it gets the whole list (sessions). 4rtofl/Gasho.Epic#927.
+   */
+  | { type: "hub.features"; features: "sessions.changed"[] }
+  /** Sends the whole list of sessions again (sessions): a Gasho server that could not apply a sessions.changed. */
+  | { type: "sessions.get" }
   /**
    * What the working server's own launches of Claude Code (`gasho-daemon session launch`, which do not pass through the
    * Gasho server) start with: its default effort level and model (ServerInfo.defaultEffort, defaultModel). Sent after

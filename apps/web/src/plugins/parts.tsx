@@ -256,6 +256,16 @@ function ordered<T extends { order?: number }>(parts: PluginPart[], pick: (def: 
     .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
 }
 
+/**
+ * The working server as the store has it now, while `on` (a plugin's part is there), else `machine` itself: a session's
+ * screen keeps the working server it shows while only the sessions of other worktrees change (views/session.tsx), and
+ * a plugin's part still gets the latest on every change, as before (4rtofl/Gasho.Web#310). Without parts, nothing is
+ * drawn again for it.
+ */
+function useLatestMachine(machine: MachineInfo, on: boolean): MachineInfo {
+  return useAppSelector((st) => (on ? (st.machines.find((m) => m.id === machine.id) ?? machine) : machine), Object.is);
+}
+
 /** The header items of the plugins whose `order` is in [from, to), for a place in the header's row. */
 export function PluginHeaderItems({
   machine,
@@ -272,11 +282,12 @@ export function PluginHeaderItems({
 }) {
   const { parts } = usePluginRegistry();
   const items = ordered(parts, (def) => def.sessionHeader, from, to);
+  const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
       {items.map(({ part, item }) => (
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null} bare>
-          <HeaderItem part={part} item={item} machine={machine} session={session} panel={panel} />
+          <HeaderItem part={part} item={item} machine={latest} session={session} panel={panel} />
         </Part>
       ))}
     </>
@@ -351,12 +362,14 @@ function HeaderButton({ part, item, ctx, panel }: { part: PluginPart; item: Sess
 /** The plugins' parts at the end of a session's conversation, below its newest entry. */
 export function PluginConversationEnd({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { parts } = usePluginRegistry();
+  const items = ordered(parts, (def) => def.conversationEnd);
+  const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
-      {ordered(parts, (def) => def.conversationEnd).map(({ part, item }) => (
+      {items.map(({ part, item }) => (
         // A `when` that throws leaves the part out, as a header item's does.
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null}>
-          <ConversationEndPart part={part} item={item} machine={machine} session={session} />
+          <ConversationEndPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
     </>
@@ -390,12 +403,14 @@ export function useReplyCardEndParts(): boolean {
  */
 export function PluginReplyCardEnd({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { parts } = usePluginRegistry();
+  const items = ordered(parts, (def) => def.replyCardEnd);
+  const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
-      {ordered(parts, (def) => def.replyCardEnd).map(({ part, item }) => (
+      {items.map(({ part, item }) => (
         // A `when` that throws leaves the part out, as a header item's does.
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null}>
-          <ReplyCardEndPart part={part} item={item} machine={machine} session={session} />
+          <ReplyCardEndPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
     </>
@@ -420,12 +435,14 @@ function ReplyCardEndPart({ part, item, machine, session }: { part: PluginPart; 
 /** The plugins' parts in the line under a session's chat box, left of the character count. */
 export function PluginComposerFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { parts } = usePluginRegistry();
+  const items = ordered(parts, (def) => def.composerFooter);
+  const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
-      {ordered(parts, (def) => def.composerFooter).map(({ part, item }) => (
+      {items.map(({ part, item }) => (
         // A `when` that throws leaves the part out, as a header item's does.
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null}>
-          <ComposerFooterPart part={part} item={item} machine={machine} session={session} />
+          <ComposerFooterPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
     </>
@@ -457,12 +474,14 @@ export function useComposerFooterParts(): boolean {
 /** The plugins' parts on one side of the footer of a session's screen. */
 export function PluginSessionFooter({ machine, session, side }: { machine: MachineInfo; session: SessionInfo; side: "left" | "right" }) {
   const { parts } = usePluginRegistry();
+  const items = ordered(parts, (def) => def.sessionFooter?.filter((item) => (item.side ?? "right") === side));
+  const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
-      {ordered(parts, (def) => def.sessionFooter?.filter((item) => (item.side ?? "right") === side)).map(({ part, item }) => (
+      {items.map(({ part, item }) => (
         // A `when` that throws leaves the part out, as a header item's does.
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null}>
-          <SessionFooterPart part={part} item={item} machine={machine} session={session} />
+          <SessionFooterPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
     </>
@@ -509,6 +528,7 @@ export function PluginAnswerSelection({
 }) {
   const { parts } = usePluginRegistry();
   const items = ordered(parts, (def) => def.answerSelection);
+  const latest = useLatestMachine(machine, items.length > 0);
   // contextElement: the popup moves as what scrolls the answer scrolls, and is hidden when the answer is scrolled away.
   const anchor = useMemo(
     () => ({ current: { getBoundingClientRect: () => selection.range.getBoundingClientRect(), contextElement: selection.container } }),
@@ -537,7 +557,7 @@ export function PluginAnswerSelection({
             {items.map(({ part, item }) => (
               // Drawn anew for every selection; a `when` that throws leaves the part out, as a header item's does.
               <Part key={`${part.info.id}.${item.id}.${selection.id}`} part={part} fallback={null} bare>
-                <AnswerSelectionPart part={part} item={item} machine={machine} session={session} selection={selected} />
+                <AnswerSelectionPart part={part} item={item} machine={latest} session={session} selection={selected} />
               </Part>
             ))}
           </div>
@@ -589,13 +609,15 @@ function worktreeInfo(w: WorktreeSessions): WorktreeInfo {
 export function PluginWorktreeTabs({ worktree, open }: { worktree: WorktreeSessions; open?: WorktreeView }) {
   const { parts } = usePluginRegistry();
   const items = ordered(parts, (def) => def.worktreeTabs);
+  const machine = useLatestMachine(worktree.machine, items.length > 0);
+  const shown = machine === worktree.machine ? worktree : { ...worktree, machine };
   return (
     // Without any tab (none of the hooks gave one), nothing shows, the line before them neither.
     <div className="flex shrink-0 gap-1 empty:hidden before:my-2 before:mr-1 before:w-px before:bg-border">
       {items.map(({ part, item }) => (
         // A hook that throws leaves its tabs out, as a header item's `when` does.
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null} bare>
-          <WorktreeTabs part={part} item={item} worktree={worktree} open={open} />
+          <WorktreeTabs part={part} item={item} worktree={shown} open={open} />
         </Part>
       ))}
     </div>

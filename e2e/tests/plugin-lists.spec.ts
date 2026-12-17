@@ -14,13 +14,16 @@ import { installedCard, plugin, sidebar } from "./plugin-helpers.ts";
 
 const REPO = "/work/app";
 
-/** Three sessions in three worktrees of one repository: one waits for an answer. */
+/** Three sessions in three worktrees of one repository: one waits for an answer, and a Reaction started another. */
 function machine(hub: GashoHub): Promise<FakeDaemon> {
-  const session = (n: number, name: string, branch: string, status: "waiting" | "idle") => {
+  const session = (n: number, name: string, branch: string, status: "waiting" | "idle", reactionId?: string) => {
     const path = n === 0 ? REPO : `${REPO}-${n}`;
-    return fakeSession({ sessionId: `0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d1${n}`, cwd: path, name, status, gitBranch: branch, worktree: { path, repo: REPO, branch } });
+    return fakeSession({ sessionId: `0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d1${n}`, cwd: path, name, status, gitBranch: branch, worktree: { path, repo: REPO, branch }, reactionId });
   };
-  return hub.fakeDaemon({ name: "mac", sessions: [session(1, "確認の作業", "feat/1-a", "waiting"), session(2, "待機の作業", "fix/2-b", "idle"), session(0, "その他へ", "main", "idle")] });
+  return hub.fakeDaemon({
+    name: "mac",
+    sessions: [session(1, "確認の作業", "feat/1-a", "waiting"), session(2, "待機の作業", "fix/2-b", "idle", "reaction-1"), session(0, "その他へ", "main", "idle")],
+  });
 }
 
 /** The labels of all the sidebar's buttons, each on one line. */
@@ -78,6 +81,8 @@ test.describe("セッションの一覧（P17）", () => {
       await expect(tabs.getByRole("button", { name: "過去の会話" })).toBeVisible();
       await expect(tabs.getByRole("button", { name: "待機の作業" })).toHaveCount(0);
       await expect(tabs.getByRole("button", { name: "この worktree で新しいセッションを起動" })).toHaveCount(0);
+      // Nor those a Reaction started, after "＋".
+      await expect(tabs.getByRole("group", { name: "Reaction が起動したセッション" })).toHaveCount(0);
     });
 
     await test.step("一覧を出しているあいだ、worktree の分け方は使わないと、プラグインの画面に出す", async () => {
