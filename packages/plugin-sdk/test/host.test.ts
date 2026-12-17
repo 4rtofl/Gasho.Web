@@ -93,6 +93,25 @@ export default defineDaemonPlugin({
     big: (params, ctx) => ctx.emit("big", "a".repeat(300 * 1024)),
     noTopic: (params, ctx) => ctx.emit("", 1),
     huge: () => "a".repeat(16 * 1024 * 1024),
+    // ctx.session.run: what the agent wrote and how it ended, or why it did not run.
+    run: async (params, ctx) => {
+      const text = (s) => new Promise((resolve) => { let t = ""; s.setEncoding("utf8"); s.on("data", (d) => (t += d)); s.on("end", () => resolve(t)); });
+      const p = ctx.session.run(params.args, params.options);
+      if (params.input !== undefined) {
+        // Cut in the middle of a character: it goes to gasho-daemon whole.
+        const bytes = Buffer.from(params.input);
+        p.stdin.write(bytes.subarray(0, 1));
+        p.stdin.write(bytes.subarray(1));
+        p.stdin.end();
+      }
+      if (params.stop) p.stop();
+      try {
+        const [code, stdout, stderr] = await Promise.all([p.exited, text(p.stdout), text(p.stderr)]);
+        return { code, stdout, stderr, runnable: ctx.session.runnable ?? null };
+      } catch (e) {
+        return { error: e.message, user: e.gashoPluginError === true, runnable: ctx.session.runnable ?? null };
+      }
+    },
   },
 });
 `;
@@ -185,9 +204,9 @@ function run(file: string) {
       send({ t: "init", plugin: "hello", machine: { id: "m1", name: "mac" }, settings, local: { folders: ["/work"], dataDir } });
     },
     /** Sends a call and returns its id. */
-    call(method: string, params: unknown = null, settings: Record<string, unknown> = {}): number {
+    call(method: string, params: unknown = null, settings: Record<string, unknown> = {}, session: SessionWire = SESSION): number {
       const id = nextId++;
-      send({ t: "call", id, method, params, session: SESSION, settings });
+      send({ t: "call", id, method, params, session, settings });
       return id;
     },
     result(id: number) {
@@ -375,5 +394,74 @@ test("imported, daemon.js only exports the plugin: gasho-daemon's plugin-host ru
     assert.ok(fs.existsSync(path.join(dataDir, "stopped")));
   } finally {
     child.kill("SIGKILL");
+  }
+});
+
+/** A session whose agent gasho-daemon runs for plugins (plugin API 1.31, the Beta feature plugin-session-run on). */
+const RUNNABLE: SessionWire = { ...SESSION, run: { ok: true } };
+
+test("ctx.session.run asks gasho-daemon to run the session's agent, and gives what it wrote and its end", async () => {
+  const p = await started();
+  try {
+    const call = p.call("run", { args: ["-p", "今どこ？"], options: { cwd: "/work/peek", timeoutMs: 1500.4 } }, {}, RUNNABLE);
+    const asked = await p.box.take((m) => m.t === "run");
+    assert.ok(asked.t === "run");
+    // Whole numbers only; the session is the call's.
+    assert.deepEqual(asked, { t: "run", id: asked.id, sessionId: "s1", args: ["-p", "今どこ？"], cwd: "/work/peek", stdin: false, timeoutMs: 1500 });
+    p.send({ t: "run.output", id: asked.id, stream: "stdout", data: "あ" });
+    p.send({ t: "run.output", id: asked.id, stream: "stderr", data: "warn\n" });
+    p.send({ t: "run.output", id: asked.id, stream: "stdout", data: "い" });
+    p.send({ t: "run.exit", id: asked.id, code: 3 });
+    const r = await p.result(call);
+    assert.deepEqual(r.ok && r.data, { code: 3, stdout: "あい", stderr: "warn\n", runnable: { ok: true } });
+
+    // Its stdin, kept open with `stdin`, goes to gasho-daemon as text, then closes.
+    const talk = p.call("run", { args: ["acp"], options: { stdin: true }, input: "あ\n" }, {}, RUNNABLE);
+    const t = await p.box.take((m) => m.t === "run");
+    assert.ok(t.t === "run" && t.stdin && t.cwd === undefined);
+    assert.deepEqual(await p.box.take((m) => m.t === "run.input"), { t: "run.input", id: t.id, data: "あ\n" });
+    assert.deepEqual(await p.box.take((m) => m.t === "run.input"), { t: "run.input", id: t.id, end: true });
+    p.send({ t: "run.exit", id: t.id, code: 0 });
+    assert.equal(await p.result(talk).then((r) => r.ok && (r.data as { code: number }).code), 0);
+
+    // Why it did not start, as gasho-daemon says it, is for the person.
+    const out = p.call("run", { args: [] }, {}, { ...SESSION, run: { ok: false, reason: "ログアウトしています。" } });
+    const o = await p.box.take((m) => m.t === "run");
+    p.send({ t: "run.exit", id: (o as { id: number }).id, error: "ログアウトしています。" });
+    assert.deepEqual(await p.result(out).then((r) => r.ok && r.data), {
+      error: "ログアウトしています。",
+      user: true,
+      runnable: { ok: false, reason: "ログアウトしています。" },
+    });
+  } finally {
+    p.child.kill("SIGKILL");
+  }
+});
+
+test("ctx.session.run is stopped by stop() and by the call's abort, and fails at once where gasho-daemon does not run agents", async () => {
+  const p = await started();
+  try {
+    const stopped = p.call("run", { args: ["x"], stop: true }, {}, RUNNABLE);
+    const s = await p.box.take((m) => m.t === "run");
+    assert.deepEqual(await p.box.take((m) => m.t === "run.stop"), { t: "run.stop", id: (s as { id: number }).id });
+    // Ended by the signal: no exit code.
+    p.send({ t: "run.exit", id: (s as { id: number }).id });
+    assert.deepEqual(await p.result(stopped).then((r) => r.ok && r.data), { code: null, stdout: "", stderr: "", runnable: { ok: true } });
+
+    const aborted = p.call("run", { args: ["x"] }, {}, RUNNABLE);
+    const a = await p.box.take((m) => m.t === "run");
+    p.send({ t: "abort", id: aborted });
+    assert.deepEqual(await p.box.take((m) => m.t === "run.stop"), { t: "run.stop", id: (a as { id: number }).id });
+    p.send({ t: "run.exit", id: (a as { id: number }).id });
+    assert.equal(await p.result(aborted).then((r) => r.ok && (r.data as { code: unknown }).code), null);
+
+    // An older gasho-daemon, or the Beta feature off: SessionWire.run is absent, and nothing is asked of gasho-daemon.
+    const old = await ask(p, "run", { args: ["x"] });
+    const told = old.ok && (old.data as { error: string; user: boolean; runnable: unknown });
+    assert.ok(told && told.user && told.runnable === null);
+    assert.match(told.error, /plugin-session-run/);
+    await assert.rejects(p.box.take((m) => m.t === "run", 300));
+  } finally {
+    p.child.kill("SIGKILL");
   }
 });
