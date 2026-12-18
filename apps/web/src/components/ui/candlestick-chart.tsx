@@ -1126,10 +1126,10 @@ export function CandlestickChart({
       aria-busy={loading || undefined}
       aria-label={ariaLabel ?? `${symbol} candlestick chart`}
       className={cx(
-        "relative w-full min-w-0 overflow-hidden rounded-[20px] bg-[var(--cc-surface)] font-sans text-[var(--cc-text)] ring-1 ring-[var(--cc-border)]",
+        "relative w-full min-w-0 overflow-hidden rounded-[20px] bg-[var(--cc-surface)] font-sans text-[var(--cc-text)] shadow-(--cc-shadow) ring-1 ring-[var(--cc-border)]",
         className,
       )}
-      style={{ ...shellStyle, boxShadow: palette.shadow }}
+      style={shellStyle}
     >
       {/* Header */}
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-4 pt-4 sm:px-5 sm:pt-5">

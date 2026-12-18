@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "session-account-switch"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "session-account-switch", "tab-question-bubble"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -71,6 +71,12 @@ export const SESSION_ACCOUNT_SWITCH = "session-account-switch";
  * REPLY_DATA_TABLE of lib/reply-visuals/spec.ts, which check.ts reads too.
  */
 export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
+
+/**
+ * The bubble 「✋質問」 under a session's tab, for 5 seconds, when the session comes to wait for an answer: a question of
+ * Claude's or a permission it asks for (4rtofl/Gasho.Epic#958, components/question-bubble). Off: only its dot tells.
+ */
+export const TAB_QUESTION_BUBBLE = "tab-question-bubble";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

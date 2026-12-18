@@ -384,8 +384,7 @@ export function Earnings({
     <section
       ref={cardRef}
       aria-label={title}
-      className={`w-full min-w-0 rounded-[22px] bg-white p-4 text-neutral-700 antialiased dark:bg-background dark:text-neutral-300 sm:p-6 ${ring} ${className}`}
-      style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 28px 56px -36px rgba(0,0,0,0.25)" }}
+      className={`w-full min-w-0 rounded-[22px] bg-white p-4 text-neutral-700 antialiased shadow-[0_1px_2px_rgba(0,0,0,0.04),0_28px_56px_-36px_rgba(0,0,0,0.25)] dark:bg-background dark:text-neutral-300 sm:p-6 ${ring} ${className}`}
     >
       {/* header */}
       <div className="flex items-center justify-between gap-3">
