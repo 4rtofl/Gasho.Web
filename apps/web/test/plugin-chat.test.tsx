@@ -8,8 +8,9 @@
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PluginInfo, TranscriptEntry } from "@gasho/protocol";
+import type { BetaInfo, MachineInfo, PluginInfo, TranscriptEntry } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
+import { BETA_FEATURES } from "@/lib/beta";
 import { PluginPageView } from "@/plugins/parts";
 import { connectHub, machine, session } from "./hub";
 
@@ -109,14 +110,73 @@ test("MessageInput says why it cannot send: no permission, an unknown session", 
   expect((await screen.findAllByText(/このセッション（gone）は見つかりません。/)).length).toBeGreaterThan(0);
 });
 
-test("MessageInput takes no files: it sends only the text", async () => {
-  await connectHub({ machines: [machine("m1", [chat], { profiles: ["chat"] })], plugins: [info()] });
-  render(<PluginPageView plugin="notes" page="chat" params={{ session: "c1" }} />);
-  const box = await screen.findByRole("textbox", { name: "メッセージ" });
+// Files in MessageInput: the Beta feature chat-attachments (4rtofl/Gasho.Epic#1002).
+const attachments = (enabled: boolean): BetaInfo => ({
+  channel: "beta",
+  features: [{ id: "chat-attachments", name: "プラグインの Chat からの添付", description: "", epic: "4rtofl/Gasho.Epic#1002", status: "trial", default: true, requires: {}, on: enabled, chosen: false, enabled, missing: [] }],
+  concluded: [],
+});
+const takesFiles: Partial<MachineInfo> = { profiles: ["chat"], features: ["files"] };
+// Each test has a chat of its own: what is left in a chat's box stays between the tests.
+const chatOf = (id: string) => session(id, { cwd: `/data/chats/${id}`, profile: "chat" });
+const paste = (...files: File[]) => fireEvent.paste(screen.getByRole("textbox", { name: "メッセージ" }), { clipboardData: { files, types: ["Files"], getData: () => "" } });
+const drop = (...files: File[]) => fireEvent.drop(screen.getByRole("textbox", { name: "メッセージ" }), { dataTransfer: { files, types: ["Files"] } });
+
+test("the screen tells the Gasho server it knows chat-attachments", () => {
+  expect(BETA_FEATURES).toContain("chat-attachments");
+});
+
+test("MessageInput sends the files attached to it with the text, and gives them back when they are refused", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ beta: attachments(true), machines: [machine("m1", [chatOf("f1")], takesFiles)], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "f1" }} />);
+  expect(await screen.findByRole("button", { name: "ファイルを添付" })).toBeTruthy();
+  paste(new File(["a"], "memo.txt", { type: "text/plain" }));
+  drop(new File(["b"], "shot.png", { type: "image/png" }));
+  write("これは何？");
+  await user.click(screen.getByRole("button", { name: "送信" }));
+  await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.input" }));
+  expect(hub.commands().at(-1)).toMatchObject({
+    sessionId: "f1",
+    text: "これは何？",
+    files: [
+      { name: "memo.txt", data: btoa("a") },
+      { name: "shot.png", data: btoa("b") },
+    ],
+    via: "notes",
+  });
+  expect(screen.queryByRole("list", { name: "添付ファイル" })).toBeNull();
+
+  await hub.answer({ ok: false, error: "Antigravity のチャットに添付できるのは、画像だけです。" });
+  expect(await screen.findByText("Antigravity のチャットに添付できるのは、画像だけです。")).toBeTruthy();
+  expect((await screen.findByRole("list", { name: "添付ファイル" })).textContent).toContain("memo.txt");
+  expect(editor().state.doc.toString()).toBe("これは何？");
+});
+
+test("MessageInput sends no more than 10MB of files at once, and says so", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ beta: attachments(true), machines: [machine("m1", [chatOf("f2")], takesFiles)], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "f2" }} />);
+  await screen.findByRole("button", { name: "ファイルを添付" });
+  const sixMegabytes = new Uint8Array(6 * 1024 * 1024);
+  paste(new File([sixMegabytes], "a.bin"), new File([sixMegabytes], "b.bin"));
+  await user.click(screen.getByRole("button", { name: "送信" }));
+  expect(await screen.findByText("添付できるのは、合わせて 10MB までです。")).toBeTruthy();
+  expect((await screen.findByRole("list", { name: "添付ファイル" })).textContent).toContain("b.bin");
+  expect(hub.commands().filter((c) => c.type === "session.input")).toEqual([]);
+});
+
+test.each<[string, boolean, Partial<MachineInfo>]>([
+  ["while chat-attachments is off", false, takesFiles],
+  ["for a working server that takes no files", true, { profiles: ["chat"], features: ["model"] }],
+])("MessageInput takes no files %s", async (_, enabled, extra) => {
+  await connectHub({ beta: attachments(enabled), machines: [machine("m1", [chatOf("f3")], extra)], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "f3" }} />);
+  await screen.findByRole("textbox", { name: "メッセージ" });
   expect(screen.queryByRole("button", { name: "ファイルを添付" })).toBeNull();
   const file = new File(["a"], "memo.txt", { type: "text/plain" });
-  fireEvent.paste(box, { clipboardData: { files: [file], types: ["Files"], getData: () => "" } });
-  fireEvent.drop(box, { dataTransfer: { files: [file], types: ["Files"] } });
+  paste(file);
+  drop(file);
   expect(screen.queryByRole("list", { name: "添付ファイル" })).toBeNull();
 });
 
