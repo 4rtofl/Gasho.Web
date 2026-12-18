@@ -1457,13 +1457,13 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
       <div
         {...dragProps}
         className={cx(
-          "relative rounded-[24px] bg-white p-2 ring-1 transition-[box-shadow] duration-200 dark:bg-surface",
+          // The ring is a box-shadow too: a box-shadow in the style would take its place.
+          "relative rounded-[24px] bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-24px_rgba(0,0,0,0.25)] ring-1 transition-[box-shadow] duration-200 dark:bg-surface",
           shellMode
             ? "ring-amber-500/50 focus-within:ring-amber-500/70 dark:ring-amber-400/40 dark:focus-within:ring-amber-400/60"
             : "ring-black/[0.08] focus-within:ring-black/25 dark:ring-white/[0.09] dark:focus-within:ring-white/25",
           disabled && "opacity-60",
         )}
-        style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -24px rgba(0,0,0,0.25)" }}
       >
         {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px]">{top}</div>}
         {/* attachment chips */}
