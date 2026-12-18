@@ -147,7 +147,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
       <Popover.Anchor asChild>
         <footer
           aria-label="セッションの状態"
-          className="@container shrink-0 border-t border-border bg-background text-muted-foreground"
+          className="@container shrink-0 bg-transparent text-muted-foreground"
           // The iPhone's home indicator: the footer takes its room, right under the chat box.
           style={{ paddingBottom: "var(--safe-bottom)" }}
         >

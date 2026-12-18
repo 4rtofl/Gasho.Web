@@ -332,8 +332,7 @@ export function TrafficCard({
     <section
       ref={cardRef}
       aria-label={title}
-      className={`w-full min-w-0 select-none rounded-[20px] bg-white p-5 text-neutral-700 antialiased [--traffic-slab:#ffffff] dark:bg-background dark:text-neutral-300 dark:[--traffic-slab:var(--background)] ${ring} ${className}`}
-      style={{ boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 24px 48px -32px rgba(0,0,0,0.18)" }}
+      className={`w-full min-w-0 select-none rounded-[20px] bg-white p-5 text-neutral-700 antialiased shadow-[0_1px_2px_rgba(0,0,0,0.04),0_24px_48px_-32px_rgba(0,0,0,0.18)] [--traffic-slab:#ffffff] dark:bg-background dark:text-neutral-300 dark:[--traffic-slab:var(--background)] ${ring} ${className}`}
     >
       {/* header */}
       <div className="flex items-start justify-between gap-3">

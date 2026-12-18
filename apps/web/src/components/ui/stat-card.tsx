@@ -35,7 +35,8 @@ const pctText = (x: number) => `${Math.abs(x) >= 10 ? Math.round(x) : x.toFixed(
 /** The surface of every tile on the home screen (the same as the Stat Card's). */
 export const TILE =
   "min-w-0 rounded-2xl bg-white text-neutral-700 ring-1 ring-black/[0.07] dark:bg-background dark:text-neutral-300 dark:ring-white/[0.07]";
-export const TILE_SHADOW = "0 1px 2px rgba(0,0,0,0.04), 0 18px 36px -28px rgba(0,0,0,0.2)";
+/** The tiles' shadow: a class, since the ring of TILE is a box-shadow too, which a box-shadow in the style would replace. */
+export const TILE_SHADOW = "shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_36px_-28px_rgba(0,0,0,0.2)]";
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/70 dark:focus-visible:ring-white/40";
 
 /** Container width via ResizeObserver. */
@@ -248,8 +249,7 @@ export function StatCard({
       onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
       onKeyDown={onKey}
       onBlur={() => setActive(null)}
-      className={cx(TILE, "group relative flex select-none flex-col overflow-hidden pt-4 transition-[box-shadow] duration-200", focus, !spark && "pb-4", className)}
-      style={{ boxShadow: TILE_SHADOW }}
+      className={cx(TILE, TILE_SHADOW, "group relative flex select-none flex-col overflow-hidden pt-4 transition-[box-shadow] duration-200", focus, !spark && "pb-4", className)}
     >
       {/* On a narrow tile the delta pill goes under the label instead of cutting it short. */}
       <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 px-4">

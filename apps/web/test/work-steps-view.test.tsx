@@ -167,6 +167,34 @@ test("a turn after a wait goes on with the steps of the turn before until it set
   expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
 });
 
+test("the calls carried from the page before keep their states, and its errors are counted", async () => {
+  const user = userEvent.setup();
+  const before = [
+    said("user", "出して"),
+    setSteps("s1", ["PR を出す", "in_progress"], ["CI を待つ", "pending"]),
+    result("s1"),
+    call(bash("c1", "gh pr create")),
+    result("c1", "no commits", true),
+    call(bash("c2", "gh pr create --draft")),
+    result("c2"),
+    setSteps("s2", ["PR を出す", "completed"], ["CI を待つ", "in_progress"]),
+    result("s2"),
+    call(bash("w1", "gasho-daemon session wait --for CI --then 報告")),
+    result("w1"),
+  ];
+  await view([...before, said("user", "CI が終わりました"), call(bash("c3", "gh run view"))]);
+  const region = screen.getByRole("region", { name: "作業の工程" });
+  expect(within(region).getByText("エラー 1 件", { selector: "div > span" })).toBeTruthy();
+  expect(stepItems()[0]!.textContent).toContain("ツール 2 件 · エラー 1 件");
+  await user.click(stepRow("PR を出す"));
+  const calls = within(stepsList()).getByRole("list", { name: "PR を出すのツール" });
+  expect(Array.from(calls.querySelectorAll<HTMLElement>("[data-work-call]")).map((r) => r.dataset.workCall)).toEqual(["error", "success"]);
+  // The call of the page shown runs.
+  await user.click(stepRow("CI を待つ"));
+  const now = within(stepsList()).getByRole("list", { name: "CI を待つのツール" });
+  expect(Array.from(now.querySelectorAll<HTMLElement>("[data-work-call]")).map((r) => r.dataset.workCall)).toEqual(["running"]);
+});
+
 test("a turn with no set_steps shows the activity as before", async () => {
   const plain = [said("user", "テスト"), call(bash("c1", "npm test"))];
   await view(plain);

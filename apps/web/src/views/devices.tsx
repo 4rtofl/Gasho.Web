@@ -404,34 +404,52 @@ function SummaryPanel({
   onUpdateAll: () => void;
 }) {
   const mark = SUMMARY_MARK[summary.mark];
+  const update = summary.update && count > 0;
   return (
-    <section ref={ref} aria-label="全体の状態" className="flex scroll-mt-4 flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface/40 px-5 py-4">
-      <span aria-hidden className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", mark.className)}>
-        <mark.icon className={cn("size-5", mark.spin && "animate-spin")} />
-      </span>
-      <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
-        <p className="text-[17px] font-semibold">{summary.title}</p>
-        {summary.sub && <p className="text-[13px] text-muted-foreground">{summary.sub}</p>}
-        {summary.bar !== undefined && (
-          <div aria-hidden className="mt-1 h-1 rounded-full bg-surface-raised">
-            <div className="h-1 rounded-full bg-foreground/80 transition-[width] duration-1000" style={{ width: `${Math.round(summary.bar * 100)}%` }} />
+    <section ref={ref} aria-label="全体の状態" className="@container scroll-mt-4 rounded-2xl border border-border bg-surface/40 px-5 py-4">
+      {/* 「今すぐ調べる」 stays at the right end however narrow the card is (4rtofl/Gasho.Epic#970). 「すべて更新」 and the
+          changes go under the sentence below 40rem (where the sentence would get under about 260px beside them), and
+          beside it from there, 8px from 「今すぐ調べる」 as before (-mr-2 against the column gap). */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 @min-[40rem]:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+        <span aria-hidden className={cn("col-start-1 row-start-1 flex size-11 items-center justify-center rounded-xl", mark.className)}>
+          <mark.icon className={cn("size-5", mark.spin && "animate-spin")} />
+        </span>
+        <div className="col-start-2 row-start-1 flex min-w-0 flex-col gap-1">
+          <p className="text-[17px] font-semibold">{summary.title}</p>
+          {summary.sub && <p className="text-[13px] text-muted-foreground">{summary.sub}</p>}
+          {summary.bar !== undefined && (
+            <div aria-hidden className="mt-1 h-1 rounded-full bg-surface-raised">
+              <div className="h-1 rounded-full bg-foreground/80 transition-[width] duration-1000" style={{ width: `${Math.round(summary.bar * 100)}%` }} />
+            </div>
+          )}
+        </div>
+        {update && (
+          <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-2 @min-[40rem]:col-span-1 @min-[40rem]:col-start-3 @min-[40rem]:row-start-1 @min-[40rem]:-mr-2">
+            {changes && (
+              <a
+                href={changes}
+                target="_blank"
+                rel="noreferrer"
+                className="-ml-2 inline-flex h-9 items-center gap-1 px-2 text-[13px] text-foreground/80 hover:text-foreground @min-[40rem]:ml-0"
+              >
+                変更を見る
+                <ExternalLink aria-hidden className="size-3.5" />
+              </a>
+            )}
+            <button type="button" className={cn(BUTTON_PRIMARY, "h-9 px-4 text-[13px]")} onClick={onUpdateAll}>
+              すべて更新（{count}）
+            </button>
           </div>
         )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {summary.update && count > 0 && changes && (
-          <a href={changes} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1 px-2 text-[13px] text-foreground/80 hover:text-foreground">
-            変更を見る
-            <ExternalLink aria-hidden className="size-3.5" />
-          </a>
-        )}
-        {summary.update && count > 0 && (
-          <button type="button" className={cn(BUTTON_PRIMARY, "h-9 px-4 text-[13px]")} onClick={onUpdateAll}>
-            すべて更新（{count}）
-          </button>
-        )}
         {summary.check && (
-          <button type="button" aria-label="今すぐ調べる" title="今すぐ調べる" className={cn(ICON_BUTTON, "border border-border")} disabled={checking} onClick={checkLatest}>
+          <button
+            type="button"
+            aria-label="今すぐ調べる"
+            title="今すぐ調べる"
+            className={cn(ICON_BUTTON, "col-start-3 row-start-1 border border-border @min-[40rem]:col-start-4")}
+            disabled={checking}
+            onClick={checkLatest}
+          >
             <RefreshCw aria-hidden className={cn("size-[15px]", checking && "animate-spin")} />
           </button>
         )}

@@ -1005,15 +1005,19 @@ function PanelLink({
 
 /**
  * The page of a session that is not shown. `listed`: the working server lists it, as one Gasho did not start. One just
- * started from this page says so until its working server lists it (see startingSession).
+ * started from this page says so until its working server lists it (see startingSession). Before the Gasho server's
+ * first snapshot, no working server is known yet: the session is to come, not missing.
  */
 function SessionNotShown({ machine, machineId, sessionId, listed }: { machine?: MachineInfo; machineId: string; sessionId: string; listed: boolean }) {
   const now = useNow(1_000);
+  const synced = useAppSelector((st) => st.synced);
   const starting = !listed && machine?.connected === true && startingSession(machineId, sessionId, now);
   return (
     <div className="mx-auto max-w-3xl p-6 text-sm text-muted-foreground">
       <BackLink />
-      {starting ? (
+      {!synced ? (
+        <p className="mt-4">読み込み中…</p>
+      ) : starting ? (
         <p role="status" className="mt-4 flex items-center gap-2">
           <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
           セッションを起動しています。まもなく表示されます。

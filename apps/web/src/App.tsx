@@ -38,6 +38,7 @@ import { hubUpdateToTell } from "@/lib/server-update";
 import { useChoices } from "@/lib/flag";
 import { sessionLabel } from "@/lib/format";
 import { prepareClap } from "@/lib/clap";
+import { followQuestionBubbles } from "@/lib/question-bubbles";
 import { TAPS, countTap, type GasshoFrom, type Taps } from "@/lib/gassho";
 import { DESKTOP, useMediaQuery, useWindowWidth } from "@/lib/media";
 import { arrangeSessions, rememberSessions, reorderShown, useSavedOrder } from "@/lib/order";
@@ -285,6 +286,8 @@ type AppLatest = {
 };
 
 export function App() {
+  // Which sessions come to wait for an answer, from the start: one may before its tab is drawn (lib/question-bubbles).
+  useEffect(() => followQuestionBubbles(), []);
   const route = useRoute();
   // A link from before the GitHub plugin (…/issues, …/pull/<n>) opens the plugin's panel; the address bar gets its URL.
   useEffect(() => {
