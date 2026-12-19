@@ -19,8 +19,10 @@
 // while when the session comes to wait for an answer (see question-bubble), once the tab is in view.
 // The sessions a Reaction started (SessionInfo.reactionId, 4rtofl/Gasho.Epic#955) come after "＋", apart behind a line
 // (none when there are none), as short as the pinned tabs and also without their "×" (the menu's 削除 removes them),
-// before the plugins' tabs. They are dragged among themselves only, in the same order kept as the others. Pinned, one
-// goes among the pinned tabs; unpinned, back before the other sessions a Reaction started.
+// before the plugins' tabs. They are dragged among themselves only, in the same order kept as the others. Short as the
+// pinned tabs are, they look pinned already: their menu does not pin them (4rtofl/Gasho.Web#328). One pinned before
+// (by an earlier version of the screen) still goes among the pinned tabs, and its menu unpins it, back before the other
+// sessions a Reaction started.
 import { motion } from "framer-motion";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -162,8 +164,8 @@ export function SessionTabs({
   const reactionSort = useSortable({ ids: reactionIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...otherIds, ...ids]), label });
   const pin = (id: string, pinned: boolean) => {
     // Pinned, it goes after the tabs pinned; unpinned, before the others, or before the other sessions a Reaction started
-    // if one did. Saved as it is: compared with the order of the tabs started, the tab would still be pinned or not as
-    // before gasho-daemon tells otherwise.
+    // if one did (pinned before: its menu no longer pins it). Saved as it is: compared with the order of the tabs
+    // started, the tab would still be pinned or not as before gasho-daemon tells otherwise.
     const [p, o, r] = lists(arranged.filter((x) => x !== id));
     saveOrder(rememberSessions(!pinned && byReaction(id) ? [...p, ...o, id, ...r] : [...p, id, ...o, ...r], savedOrder));
     void pinSession(machine.id, id, pinned);
@@ -177,7 +179,14 @@ export function SessionTabs({
     const short = isPinned(id) || byReaction(id);
     const account = otherAccount(machine, s);
     return (
-      <SessionContextMenu key={s.sessionId} machine={machine} session={s} onPick={onAction} onPin={pinTabs ? (on) => pin(id, on) : undefined}>
+      <SessionContextMenu
+        key={s.sessionId}
+        machine={machine}
+        session={s}
+        onPick={onAction}
+        // A session a Reaction started is not pinned from its menu; one pinned before is still unpinned.
+        onPin={pinTabs && (isPinned(id) || !byReaction(id)) ? (on) => pin(id, on) : undefined}
+      >
         {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
         <motion.div
           ref={(el: HTMLDivElement | null) => {

@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The tabs of the sessions a Reaction started (SessionInfo.reactionId, 4rtofl/Gasho.Epic#955): after "＋", apart behind
-// a line, with their status and agent only and without their "×". Pinned, one goes among the pinned tabs. A worktree
-// without them shows no line after "＋".
+// a line, with their status and agent only and without their "×". Their menu does not pin them (4rtofl/Gasho.Web#328);
+// one pinned before goes among the pinned tabs, and its menu unpins it. A worktree without them shows no line after "＋".
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BetaFeature, MachineInfo, SessionInfo } from "@gasho/protocol";
@@ -75,7 +75,21 @@ test("a worktree without sessions a Reaction started shows no line after ＋", a
   expect(tabNames()).toEqual(["人の作業", "あとの作業", "この worktree で新しいセッションを起動"]);
 });
 
-test("a session a Reaction started that is pinned goes among the pinned tabs, and unpinned back after ＋", async () => {
+test("the menu of a session a Reaction started does not pin it, while that of a session a person started does", async () => {
+  const user = userEvent.setup();
+  await tabs(mac("menu", [person, reacted, later]), true);
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "レビュー #1" }) });
+  // The menu is open, with its other items.
+  expect(await screen.findByRole("menuitem", { name: "名前を変更…" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "タブを固定" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "固定を解除" })).toBeNull();
+  await user.keyboard("{Escape}");
+
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "人の作業" }) });
+  expect(await screen.findByRole("menuitem", { name: "タブを固定" })).toBeTruthy();
+});
+
+test("a session a Reaction started that was pinned before goes among the pinned tabs, and unpinned back after ＋", async () => {
   const user = userEvent.setup();
   const hub = await tabs(mac("pin", [person, { ...reacted, pinned: true }, later, reactedAgain]), true);
   expect(tabNames()).toEqual(["レビュー #1", "人の作業", "あとの作業", "この worktree で新しいセッションを起動", "レビュー #2"]);
@@ -87,11 +101,10 @@ test("a session a Reaction started that is pinned goes among the pinned tabs, an
   // Before the other sessions a Reaction started.
   expect(JSON.parse(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("pin", "/repo")}`) ?? "[]")).toEqual(["s1", "s3", "s2", "s4"]);
 
+  // The other, not pinned, is not pinned from its menu.
   await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "レビュー #2" }) });
-  await user.click(screen.getByRole("menuitem", { name: "タブを固定" }));
-  expect(hub.commands().at(-1)).toMatchObject({ type: "session.pin", sessionId: "s4", pinned: true });
-  await hub.answer({ ok: true });
-  expect(JSON.parse(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("pin", "/repo")}`) ?? "[]")).toEqual(["s2", "s4", "s1", "s3"]);
+  expect(await screen.findByRole("menuitem", { name: "名前を変更…" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "タブを固定" })).toBeNull();
 });
 
 test("while the Beta feature session-tab-pin is off, a session a Reaction started that was pinned stays after ＋", async () => {

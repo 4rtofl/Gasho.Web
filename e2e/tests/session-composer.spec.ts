@@ -239,6 +239,8 @@ test("「n/20000」で文字数を出し、20000 文字を超えると送れな�
 test("ボタン・ドロップ・貼り付けで添付し、外すボタンで外して、ファイルを送る", async ({ page, hub }) => {
   const daemon = await openSession(page, hub);
   const box = chatBox(page);
+  // Nothing adds to the "＋" menu here, so the attach button stays as it was (4rtofl/Gasho.Epic#849).
+  await expect(page.getByRole("button", { name: "メニュー" })).toHaveCount(0);
   await attach(page, [{ name: "a.txt" }]);
   await expect(attachments(page)).toHaveCount(1);
 
