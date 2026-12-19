@@ -6,8 +6,8 @@
 // apart from React so that it can be tested: the tone of a share, which limits to show (those gasho-daemon read with
 // get_usage, those the status line reported, or both), and how numbers and times are written. Taken over from the
 // usage plugin of GashoPlugins (4rtofl/Gasho.Legacy#298). A session of Codex shows the limits of the plan Codex uses
-// instead (4rtofl/Gasho.Epic#56).
-import type { CodexLimits, MachineInfo, PlanLimits, PlanUsage, PlanUsageWindow } from "@gasho/protocol";
+// instead (4rtofl/Gasho.Epic#56), and one of Antigravity those of its model's group (4rtofl/Gasho.Epic#1053).
+import type { AntigravityUsage, CodexLimits, MachineInfo, PlanLimits, PlanUsage, PlanUsageWindow } from "@gasho/protocol";
 
 /** How a share looks: as the text around it, then amber from 70%, then red from 90%. */
 export type Tone = "normal" | "warn" | "danger";
@@ -58,6 +58,8 @@ export interface LimitRow {
   model?: string;
   /** The length of its window as the footer names it ("30日"), for a limit of Codex (kind "window"). */
   span?: string;
+  /** The group of Antigravity's models it is of, when the footer names it (it shows more than one group). */
+  group?: string;
   window: PlanUsageWindow;
   /** When get_usage read it, for a row older than the rest (`LimitsView.at`). */
   at?: number;
@@ -119,6 +121,25 @@ export function codexLimitRows(limits: CodexLimits | undefined): LimitRow[] {
   return rows;
 }
 
+/**
+ * The limits of an account of Antigravity: the 5-hour and weekly ones of each group of models, named with the group as
+ * agy names it. With `model` (the name of the session's model), those of its group only; all, each named in the footer
+ * too, when no group has it.
+ */
+export function antigravityRows(usage: AntigravityUsage | undefined, model?: string): LimitRow[] {
+  const groups = usage?.groups ?? [];
+  const own = model !== undefined ? groups.filter((g) => g.models.includes(model)) : [];
+  const shown = own.length > 0 ? own : groups;
+  const named = own.length === 0 && groups.length > 1;
+  return shown.flatMap((g) => {
+    const rows: LimitRow[] = [];
+    const group = named ? { group: g.name } : {};
+    if (g.fiveHour) rows.push({ key: `${g.name}:five-hour`, kind: "five-hour", label: `5時間の上限（${g.name}）`, ...group, window: g.fiveHour });
+    if (g.weekly) rows.push({ key: `${g.name}:seven-day`, kind: "seven-day", label: `週の上限（${g.name}）`, ...group, window: g.weekly });
+    return rows;
+  });
+}
+
 const PLAN_NAMES: Record<string, string> = {
   free: "Free",
   go: "Go",
@@ -172,8 +193,15 @@ export function shortReset(kind: LimitKind, resetsAt: number, now: number): stri
   return `${d.getMonth() + 1}/${d.getDate()} まで`;
 }
 
-/** The footer's name of a limit: "5時間", "週", "Fable 週", "30日" (and "5h", "週", "Fable", "30日" on a phone). */
-export function shortLabel(row: Pick<LimitRow, "kind" | "model" | "span">, phone: boolean): string {
+/**
+ * The footer's name of a limit: "5時間", "週", "Fable 週", "30日" (and "5h", "週", "Fable", "30日" on a phone); one of a
+ * group of Antigravity's models it names ("Gemini Models 5時間").
+ */
+export function shortLabel(row: Pick<LimitRow, "kind" | "model" | "span" | "group">, phone: boolean): string {
+  return row.group !== undefined ? `${row.group} ${limitName(row, phone)}` : limitName(row, phone);
+}
+
+function limitName(row: Pick<LimitRow, "kind" | "model" | "span">, phone: boolean): string {
   switch (row.kind) {
     case "five-hour":
       return phone ? "5h" : "5時間";
