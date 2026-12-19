@@ -614,6 +614,8 @@ function RowView({ item }: { item: TranscriptItem }) {
  */
 export interface ReplyCards {
   model?: string;
+  /** What a pointer on the model's name tells (lib/cvp.ts: 「CVP（Defense Access）」). */
+  modelTitle?: string;
   speaker: string;
   onRegenerate?: (text: string, page?: boolean) => Promise<string | undefined>;
   /** The agent that answers: the icon in the cards' headers. */
@@ -995,7 +997,7 @@ export function ReplyCard({
         }
       : undefined;
   return (
-    <AIResponse status={sending ? "generating" : status} modelName={cards.model} copyText={copyText} onRegenerate={regenerate} className="p-3.5 sm:p-4">
+    <AIResponse status={sending ? "generating" : status} modelName={cards.model} modelTitle={cards.modelTitle} copyText={copyText} onRegenerate={regenerate} className="p-3.5 sm:p-4">
       <AIResponseHeader
         title={cards.speaker}
         statusLabel={statusLabel}

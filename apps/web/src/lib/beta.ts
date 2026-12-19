@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "tab-question-bubble"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "tab-question-bubble", "cvp-model-label"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -71,6 +71,13 @@ export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
  * Claude's or a permission it asks for (4rtofl/Gasho.Epic#958, components/question-bubble). Off: only its dot tells.
  */
 export const TAB_QUESTION_BUBBLE = "tab-question-bubble";
+
+/**
+ * 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (4rtofl/Gasho.Epic#1069,
+ * lib/cvp.ts): on the home screen's cards, the reply cards and the chat box's model picker; and the switch 「CVP が有効」
+ * in the 「…」 of an account of Claude Code (unified-accounts). Off: neither is shown.
+ */
+export const CVP_MODEL_LABEL = "cvp-model-label";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

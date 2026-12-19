@@ -8,8 +8,10 @@
 // is one of them, by its address, and is not listed while it is not logged in. What can be done to a row is in its
 // 「…」: made its kind's default, logged out (an API connection: removed). The + by the working server's name adds one:
 // the kind picked opens a dialog of its steps (the page to open, then the code typed back here or Codex's device code
-// waited for), or the form of an API connection. A gasho-daemon that does not add a kind says so in the menu.
-import { Check, Copy, Ellipsis, ExternalLink, Eye, EyeOff, LoaderCircle, LogIn, LogOut, Plug, Plus, Trash2, X } from "lucide-react";
+// waited for), or the form of an API connection. A gasho-daemon that does not add a kind says so in the menu. With the
+// Beta feature cvp-model-label (4rtofl/Gasho.Epic#1069), the 「…」 of an account of Claude Code also switches whether
+// CVP is on for it (account.cvp.set), where its gasho-daemon keeps that (canSetAccountCvp), and its row says 「CVP」.
+import { Check, Copy, Ellipsis, ExternalLink, Eye, EyeOff, LoaderCircle, LogIn, LogOut, Plug, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AccountLogin, AgentAccount, MachineInfo } from "@gasho/protocol";
@@ -43,7 +45,8 @@ import {
 import { readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_STATUS_LABEL } from "@/lib/agents";
 import { sessionLabel } from "@/lib/format";
-import { sendCommand, useAppSelector } from "@/lib/store";
+import { CVP_MODEL_LABEL } from "@/lib/beta";
+import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn, copyToClipboard } from "@/lib/utils";
 
 const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
@@ -88,6 +91,9 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
   const list = unifiedAccounts(m);
   const offline = !m.connected;
   const usage = readsAccountUsage(m);
+  // Whether CVP is on for an account of Claude Code (the Beta feature cvp-model-label), where gasho-daemon keeps it.
+  const cvpShown = useBetaFeature(CVP_MODEL_LABEL);
+  const setsCvp = cvpShown && m.canSetAccountCvp === true;
   const [adding, setAdding] = useState<AccountProvider>();
   // What is being done (one thing at a time, for the row of `busy`), what went wrong, and what was done.
   const [busy, setBusy] = useState<string>();
@@ -143,6 +149,15 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
           : `${nameOf(u)} を ${PROVIDER_NAME[u.provider]} の既定にしました。新しく始めるセッションから使います。`,
     );
   };
+  const setCvp = (u: UnifiedAccount, enabled: boolean) =>
+    run(
+      u,
+      () => sendCommand(m.id, { type: "account.cvp.set", agent: "claude", account: u.account.id, enabled }, ACCOUNT_WAIT_MS),
+      () =>
+        enabled
+          ? `${nameOf(u)} の CVP を有効にしました。このアカウントのセッションのモデル名に「CVP」と出します。`
+          : `${nameOf(u)} の CVP を無効にしました。`,
+    );
   // Switching Codex stops its turns under way: asked first when there are some.
   const askDefault = (u: UnifiedAccount) => {
     const turns = u.agent === "codex" ? codexTurnsToStop(m) : 0;
@@ -183,6 +198,8 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
               onDefault={() => askDefault(u)}
               onLogout={() => setAsking({ kind: "logout", item: u })}
               onLogin={addsProvider(m, u.provider) ? () => setAdding(u.provider) : undefined}
+              cvp={cvpShown && u.provider === "claude" && u.account.cvp === true}
+              onCvp={setsCvp && u.provider === "claude" ? (on) => void setCvp(u, on) : undefined}
             />
           ))}
         </ul>
@@ -309,6 +326,8 @@ function AccountRow({
   onDefault,
   onLogout,
   onLogin,
+  cvp,
+  onCvp,
 }: {
   item: UnifiedAccount;
   /** Its plan's usage, where it is read. */
@@ -319,12 +338,16 @@ function AccountRow({
   onLogout: () => void;
   /** Logs in again (an account no longer logged in): the dialog of its kind. */
   onLogin?: () => void;
+  /** Whether CVP is on for it, as its row says (cvp-model-label). */
+  cvp: boolean;
+  /** Switches it (account.cvp.set): an account of Claude Code, where gasho-daemon keeps it. */
+  onCvp?: (on: boolean) => void;
 }) {
   const a = u.account;
   const name = nameOf(u);
   const loggedOut = a.status === "loginRequired";
   // A logged-in account shows its plan alone: "使えます" tells nothing here.
-  const sub = [PROVIDER_NAME[u.provider], u.provider === "api" ? a.api?.model : planLabel(a.plan), a.status !== "available" && AGENT_STATUS_LABEL[a.status]]
+  const sub = [PROVIDER_NAME[u.provider], u.provider === "api" ? a.api?.model : planLabel(a.plan), cvp && "CVP", a.status !== "available" && AGENT_STATUS_LABEL[a.status]]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -349,7 +372,7 @@ function AccountRow({
           ログイン
         </button>
       )}
-      <RowMenu item={u} name={name} disabled={disabled} busy={busy} onDefault={onDefault} onLogout={onLogout} />
+      <RowMenu item={u} name={name} disabled={disabled} busy={busy} onDefault={onDefault} onLogout={onLogout} cvp={cvp} onCvp={onCvp} />
     </li>
   );
 }
@@ -362,6 +385,8 @@ function RowMenu({
   busy,
   onDefault,
   onLogout,
+  cvp,
+  onCvp,
 }: {
   item: UnifiedAccount;
   name: string;
@@ -369,6 +394,8 @@ function RowMenu({
   busy: boolean;
   onDefault: () => void;
   onLogout: () => void;
+  cvp: boolean;
+  onCvp?: (on: boolean) => void;
 }) {
   const api = u.provider === "api";
   const canDefault = !u.account.default && !api && u.account.status === "available";
@@ -392,6 +419,21 @@ function RowMenu({
                 <Check />
                 {PROVIDER_NAME[u.provider]} の既定にする
               </DropdownMenu.Item>
+              <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
+            </>
+          )}
+          {onCvp && (
+            <>
+              <DropdownMenu.CheckboxItem checked={cvp} onCheckedChange={(on) => onCvp(on)} className={MENU_ITEM}>
+                <ShieldCheck aria-hidden className={cvp ? "text-emerald-500" : "text-muted-foreground"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block">CVP が有効</span>
+                  <span className="block text-[11px] text-muted-foreground">セッションのモデル名に「CVP」と出す</span>
+                </span>
+                <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", cvp ? "bg-emerald-500" : "bg-surface-hover")}>
+                  <span className={cn("absolute top-0.5 size-3 rounded-full bg-white transition-[left]", cvp ? "left-3.5" : "left-0.5")} />
+                </span>
+              </DropdownMenu.CheckboxItem>
               <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
             </>
           )}
