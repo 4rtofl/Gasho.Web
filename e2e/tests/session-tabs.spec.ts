@@ -3,15 +3,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The row above a session: the tabs of the sessions in its worktree (and their order, dragged with a mouse) and "＋",
-// the tabs of the sessions a Reaction started after it, each tab's menu (rename, fork, remove),
+// the tabs of the sessions a Reaction started after it, each tab's menu (rename, fork, remove, and pinning a tab a
+// person started),
 // the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho. A plugin's
 // tabs in the row, and the row without the sessions' tabs while a plugin lists the sessions in the sidebar.
-import type { Locator, Page, TestInfo } from "@playwright/test";
-import type { SessionInfo } from "@gasho/protocol";
+import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
+import type { BetaFeature, BetaInfo, SessionInfo } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { frames, pointOn, startDrag } from "./home-sidebar.ts";
 import { plugin } from "./plugin-helpers.ts";
+import { CLIENT_SOCKET } from "./screen.ts";
 
 const WORKTREE = { path: "/work/gasho", repo: "/work/gasho", branch: "main" };
 const HOUR = 3_600_000;
@@ -337,6 +339,65 @@ test("Reaction が起動したセッションのタブは「＋」の右に区�
   await page.goto(`/#/s/${daemon.machineId}/${id(9)}`);
   await expect(openTab(page)).toHaveText("別の作業");
   await expect(reactions).toHaveCount(0);
+});
+
+/**
+ * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that session-tab-pin is
+ * enabled, and that every working server pins tabs (canPinSessions): whether gasho-hub has it and relays that, and the
+ * parts it needs, are gasho-hub's to test. Set before the page opens.
+ */
+async function tabPinBeta(context: BrowserContext): Promise<void> {
+  const feature: BetaFeature = {
+    id: "session-tab-pin",
+    name: "session-tab-pin",
+    description: "",
+    epic: "4rtofl/Gasho.Epic#800",
+    status: "trial",
+    default: true,
+    requires: {},
+    on: true,
+    chosen: false,
+    enabled: true,
+    missing: [],
+  };
+  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((text) => {
+      if (typeof text !== "string") return ws.send(text);
+      const m = JSON.parse(text) as { type: string; beta?: BetaInfo; machines?: { canPinSessions?: boolean }[]; machine?: { canPinSessions?: boolean } };
+      // The snapshot's working servers, and one told again ("machine"): other messages name theirs by its id.
+      for (const x of [...(m.type === "snapshot" ? (m.machines ?? []) : []), ...(m.type === "machine" && m.machine ? [m.machine] : [])]) x.canPinSessions = true;
+      if (m.type === "snapshot" || m.type === "beta") {
+        const others = (m.beta?.features ?? []).filter((f) => f.id !== feature.id);
+        m.beta = { channel: "beta", concluded: [], ...m.beta, features: [...others, feature] };
+      }
+      ws.send(JSON.stringify(m));
+    });
+  });
+}
+
+test("Reaction が起動したセッションのタブのメニューには「タブを固定」が出ず、人が起動したセッションのタブには出る", async ({ page, hub, context }, testInfo) => {
+  await tabPinBeta(context);
+  const R1 = id(5);
+  await openTabs(page, hub, {
+    sessions: [tabSession(ONE, "一つ目", 3 * HOUR), tabSession(TWO, "二つ目", 2 * HOUR), tabSession(R1, "PR のレビュー #1", 1 * HOUR, { reactionId: "reaction-review" })],
+  });
+  const reaction = tab(page, "PR のレビュー #1");
+  await expect(reaction).toBeVisible();
+
+  // Short as a pinned tab, it is not pinned from its menu: the other items stay.
+  const menu = await openMenu(page, reaction, testInfo);
+  await expect(menu.getByText("PR のレビュー #1", { exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText(["名前を変更…", "フォーク…", "削除…"]);
+  await page.screenshot({ path: testInfo.outputPath("reaction-tab-menu.png") });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  // A tab a person started is pinned from its menu, as before.
+  const person = await openMenu(page, tab(page, "一つ目"), testInfo);
+  await expect(person.getByText("一つ目", { exact: true })).toBeVisible();
+  await expect(person.getByRole("menuitem", { name: "タブを固定" })).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("person-tab-menu.png") });
 });
 
 test("タブの「＋」で信頼するかを聞かれると、確認を出し、信頼を選んだときだけ起動する", async ({ page, hub }) => {

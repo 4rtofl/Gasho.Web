@@ -19,6 +19,7 @@ import { type PagePost, type Paging, SessionPages } from "@/components/session-p
 import { Pondering } from "@/components/pondering";
 import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
+import { useSwitchAccount } from "@/components/switch-account";
 import { accountName, otherAccount } from "@/lib/accounts";
 import { adjustsEffort, AGENT_SPEAKER, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
 import {
@@ -625,6 +626,8 @@ function Composer({
   // The pages show what Claude asks in place of the box, until 指示を書く; a new request shows again.
   const [writingFor, setWritingFor] = useState<string>();
   const asking = s.permissionRequests?.[0];
+  // 「アカウントを切り替え」 in the "＋" menu (4rtofl/Gasho.Epic#994), while its Beta feature is enabled.
+  const switchAccount = useSwitchAccount(machine, s);
 
   if (!s.managed) {
     return (
@@ -688,6 +691,7 @@ function Composer({
       {!carded && <PermissionRequests machine={machine} session={s} />}
       {showsBackground && <BackgroundTasks machine={machine} session={s} open={backgroundOpen} />}
       <HibernationNotice machine={machine} session={s} />
+      {switchAccount.dialog}
       <ScheduledMessages machine={machine} session={s} now={Date.now} onError={setError} />
       {sendAt !== undefined && !carded && (
         <ChosenSendAt at={sendAt} onChange={() => setPickingSendAt(true)} onClear={() => setSendAt(undefined)} />
@@ -812,8 +816,8 @@ function Composer({
         streaming={busy}
         onStop={() => void stop()}
         disabled={offline}
-        menuItems={
-          scheduling
+        menuItems={[
+          ...(scheduling
             ? [
                 {
                   id: "schedule",
@@ -822,8 +826,9 @@ function Composer({
                   onSelect: () => setPickingSendAt(true),
                 },
               ]
-            : []
-        }
+            : []),
+          ...(switchAccount.item ? [switchAccount.item] : []),
+        ]}
         sendLabel={sendAt !== undefined ? "予約" : undefined}
         models={
           api
