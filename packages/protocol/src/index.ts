@@ -935,6 +935,11 @@ export interface MachineInfo {
   canCancelInput?: boolean;
   /** Whether gasho-daemon pins a session's tab and unpins it (session.pin). */
   canPinSessions?: boolean;
+  /**
+   * Whether gasho-daemon switches a running session of Claude Code to another account (session.switchAccount): sent only
+   * while the Beta feature session-account-switch is enabled.
+   */
+  canSwitchAccount?: boolean;
   /** Whether gasho-daemon lists the GitHub repositories its GitHub CLI can clone (repo.cloneable). */
   canListCloneable?: boolean;
   /** Whether gasho-daemon removes a worktree with its sessions (worktree.remove). */
@@ -2157,6 +2162,8 @@ export type DaemonToHub =
       canCancelInput?: boolean;
       /** Answers session.pin. */
       canPinSessions?: boolean;
+      /** Answers session.switchAccount. */
+      canSwitchAccount?: boolean;
       /** Answers repo.cloneable. */
       canListCloneable?: boolean;
       /** Answers worktree.remove. */
@@ -2752,6 +2759,13 @@ export type SessionCommand =
    * be pinned. Refused while the Beta feature session-tab-pin is not enabled.
    */
   | { type: "session.pin"; sessionId: string; pinned: boolean }
+  /**
+   * Switches a session of Claude Code started from Gasho to another of its accounts (AgentAccount.id), going on with the
+   * same conversation: gasho-daemon hibernates it and wakes it with the account. A hibernated session only takes the
+   * account, for when it wakes. Refused mid-turn, while an input waits or work runs in it, and while the Beta feature
+   * session-account-switch is not enabled (canSwitchAccount).
+   */
+  | { type: "session.switchAccount"; sessionId: string; account: string }
   /**
    * Starts a copy of a session started from Gasho, with its conversation so far, in the same folder
    * (`claude --resume <id> --fork-session`, or Codex's thread/fork). The session itself goes on as it was. `account`:
