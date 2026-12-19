@@ -61,8 +61,11 @@ function needed(told: Told, part: "web" | "daemon"): string | undefined {
 
 /**
  * The parts as a person has them for cvp-model-label, gasho-hub's judgment left as it is. The page: served by a
- * gasho-web of the version the feature needs (requires.web), as /web/config.json says it (the one built from go/ says
- * the version of its source, 4rtofl/Gasho.Epic#232, older than any such need). And what a fake gasho-daemon says of
+ * gasho-web of the version the feature needs (requires.web), as /web/config.json says it. The gasho-web the tests build
+ * from go/ says the version of its source at any commit (1.27.4, 4rtofl/Gasho.Epic#232), older than any such need, so
+ * gasho-hub would judge the web too old; and building it under another version (in the harness) would change what
+ * every other test runs with (web-update.spec.ts and the like). So only this file's pages are told so, and only the
+ * version: gasho-hub judges as it does for a person. And what a fake gasho-daemon says of
  * itself: the version the feature needs (requires.daemon), and the Beta features it knows, with cvp-model-label when
  * `declares` (and unified-accounts). Skips the test with a gasho-hub that does not have the feature in its list.
  */
