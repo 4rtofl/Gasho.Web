@@ -181,6 +181,11 @@ export interface PromptInputProps {
    * without, it stays the attach button.
    */
   menuItems?: PromptMenuItem[];
+  /**
+   * What the send button does instead of sending at once, as its name (「予約」 while a time to send at is chosen,
+   * 4rtofl/Gasho.Epic#849). Not while the box is empty and the reply streams (Stop).
+   */
+  sendLabel?: string;
   /** Extra buttons next to the model picker */
   actions?: ReactNode;
   /** Footer line under the box. `false` hides it */
@@ -804,6 +809,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     autoFocus = false,
     enterToSend,
     menuItems = [],
+    sendLabel: sendWordGiven,
     actions,
     hint,
     safeArea = false,
@@ -1387,7 +1393,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     );
 
   const stopShown = streaming && !text.trim() && attachments.length === 0;
-  const sendLabel = stopShown ? "停止" : shellMode ? "実行" : "送信";
+  const sendLabel = stopShown ? "停止" : (sendWordGiven ?? (shellMode ? "実行" : "送信"));
   const sendReady = stopShown || canSend;
 
   return (
