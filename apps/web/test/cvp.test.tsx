@@ -35,6 +35,8 @@ const feature = (id: string, enabled: boolean): BetaFeature => ({
 const beta = (enabled = true): BetaInfo => ({ channel: "beta", features: [feature("cvp-model-label", enabled), feature("unified-accounts", true)], concluded: [] });
 
 const BY_ACCOUNT: SessionCvp = { enabled: true, source: "account" };
+// What gasho-daemon sends from 4rtofl/Gasho.Epic#1080 on (the state read from a refusal of the API): the screen is
+// ready for it, the protocol having the fields.
 const BY_REFUSAL: SessionCvp = { enabled: true, tier: "defense", source: "refusal" };
 const NOT_BY_REFUSAL: SessionCvp = { enabled: false, source: "refusal" };
 

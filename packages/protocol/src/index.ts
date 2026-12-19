@@ -18,7 +18,9 @@ export type BackgroundTaskKind = "shell" | "monitor" | "agent" | "workflow";
 /**
  * Where a session's state of the Cyber Verification Program comes from (4rtofl/Gasho.Epic#1069). account: the setting
  * of its account (AgentAccount.cvp); refusal: the latest refusal of the API its transcript records with the program's
- * state (Claude Code's stop_details.cyber_verification), which goes before the setting for this session only.
+ * state (Claude Code's stop_details.cyber_verification), which goes before the setting for this session only and never
+ * changes it. "refusal" and SessionCvp.tier are sent from 4rtofl/Gasho.Epic#1080 on: gasho-daemon sends only "account"
+ * for now, without a tier.
  */
 export type CvpSource = "account" | "refusal";
 
@@ -29,7 +31,8 @@ export interface SessionCvp {
   /**
    * The access it has (source "refusal" only, when the API told it and gasho-daemon knows it): "defense" (Defense
    * Access), "red_team" (Red Team Access) or "specialized" (Specialized Access). The screens show their own words for
-   * it, never the value, and nothing for one they do not know.
+   * it, never the value, and nothing for one they do not know. Sent from 4rtofl/Gasho.Epic#1080 on: gasho-daemon sends
+   * none for now.
    */
   tier?: string;
   source: CvpSource;
@@ -206,8 +209,9 @@ export interface SessionInfo {
   fast?: boolean;
   /**
    * Sessions of Claude Code: whether the Cyber Verification Program (CVP) is on for the session (4rtofl/Gasho.Epic#1069).
-   * Present only when its account's setting is on (AgentAccount.cvp), or when the transcript has a refusal of the API
-   * that tells its state; that state, the latter, comes before the setting. Absent for the rest.
+   * Present when the session's account has it on (AgentAccount.cvp; sessions started from Gasho); absent otherwise, and
+   * from a gasho-daemon before it was added (canSetAccountCvp). The state read from a refusal of the API (source
+   * "refusal", with its tier) comes with 4rtofl/Gasho.Epic#1080.
    */
   cvp?: SessionCvp;
   /** A session of an agent that lists its models (AgentInfo.models): the effort level it uses, as the agent names it. */
@@ -2203,6 +2207,11 @@ export type DaemonToHub =
       canReadAccountUsage?: boolean;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
       update?: DaemonUpdateInfo;
+      /**
+       * The ids of the Beta features this gasho-daemon knows (4rtofl/Gasho.Epic#262; Gasho.Hub's docs/beta-features.md):
+       * `[]` when it knows none. Once it says them, the Gasho server sends it beta. Its version is hello's daemonVersion.
+       */
+      betaFeatures?: string[];
       /** Answers automation.set and automation.runs. */
       canAutomations?: boolean;
       /** Answers automation.create, automation.edit, automation.remove, automation.run and automation.chat. */
