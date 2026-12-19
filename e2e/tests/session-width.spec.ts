@@ -120,11 +120,15 @@ test.describe("めくる形のページと入力欄の角", () => {
 
     // 4px in from each top corner: outside the curve of 24px, under the chat box's top.
     for (const x of [box.x + 4, box.x + box.width - 4]) {
-      const inCard = await card.evaluate((el, [px, py]) => {
-        const at = el.ownerDocument.elementFromPoint(px!, py!);
-        return at !== null && el.contains(at);
+      // What is there, said when it is not in the card: the tag, the classes and the place of the box.
+      const at = await card.evaluate((el, [px, py]) => {
+        const hit = el.ownerDocument.elementFromPoint(px!, py!);
+        if (!hit) return { inCard: false, what: "なし" };
+        const r = hit.getBoundingClientRect();
+        const what = `<${hit.tagName.toLowerCase()} class="${hit.getAttribute("class") ?? ""}"> (${r.x}, ${r.y}, ${r.width}×${r.height})`;
+        return { inCard: el.contains(hit), what };
       }, [x, box.y + 4]);
-      expect(inCard, `(${x}, ${box.y + 4}) は返答のカードの中`).toBe(true);
+      expect(at.inCard, `(${x}, ${box.y + 4}) は返答のカードの中。そこにあるのは ${at.what}`).toBe(true);
     }
   });
 
