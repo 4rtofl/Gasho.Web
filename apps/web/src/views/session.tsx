@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-import { ArrowLeft, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
+import { ArrowLeft, CalendarClock, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
+import { ChosenSendAt, ScheduledMessages, SchedulePicker } from "@/components/schedule-message";
 import { BackgroundToggle, EffortPicker, effortChoices, MODELS, ToolsPicker } from "@/components/session-controls";
 import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
@@ -49,7 +50,8 @@ import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
 import { CVP_MARK, cvpModelName, cvpTitle, useSessionCvp } from "@/lib/cvp";
-import { PROMPT_TOOLS, UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { PROMPT_TOOLS, SCHEDULED_MESSAGES, UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { defaultSendAt } from "@/lib/schedule";
 import {
   loadTranscript,
   sendCommand,
@@ -566,6 +568,11 @@ function Composer({
   // 「Opus 5.5 CVP」 in the model picker (the Beta feature cvp-model-label), whichever model is picked.
   const cvp = useSessionCvp(s);
   const modelMark = cvp ? { text: CVP_MARK, title: cvpTitle(cvp) } : undefined;
+  // ＋'s 「メッセージを予約」 (4rtofl/Gasho.Epic#849): the time the message being written is to be sent at, if chosen.
+  const scheduling = useBetaFeature(SCHEDULED_MESSAGES) && machine.canScheduleMessages === true;
+  const [sendAt, setSendAt] = useState<number>();
+  const [pickingSendAt, setPickingSendAt] = useState(false);
+  useEffect(() => setSendAt(undefined), [key]);
   const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = otherAccount(machine, s)?.api;
@@ -694,14 +701,32 @@ function Composer({
       {showsBackground && <BackgroundTasks machine={machine} session={s} open={backgroundOpen} />}
       <HibernationNotice machine={machine} session={s} />
       {switchAccount.dialog}
+      <ScheduledMessages machine={machine} session={s} now={Date.now} onError={setError} />
+      {sendAt !== undefined && !carded && (
+        <ChosenSendAt at={sendAt} onChange={() => setPickingSendAt(true)} onClear={() => setSendAt(undefined)} />
+      )}
+      {pickingSendAt && (
+        <SchedulePicker
+          initial={sendAt ?? defaultSendAt(s, Date.now())}
+          now={Date.now()}
+          onClose={() => setPickingSendAt(false)}
+          onPick={(at) => {
+            setSendAt(at);
+            setPickingSendAt(false);
+            input.current?.focus();
+          }}
+        />
+      )}
       {carded ? (
         <div
+          data-chat-box=""
           className={cn(
             "rounded-[24px] border bg-surface p-2",
             asking.questions || asking.toolName === "AskUserQuestion" ? "border-[#1d3a5c]" : "border-[#5a4314]",
           )}
         >
-          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px]">{top}</div>
+          {/* The corners for the pointer too, as in PromptInput's top. */}
+          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px] [&>:first-child]:rounded-t-[inherit]">{top}</div>
           <PermissionRequests machine={machine} session={s} keys={paging.keys} prefix={paging.prefix} />
           <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
             {(s.queuedInputs?.length ?? 0) > 0 && (
@@ -729,6 +754,14 @@ function Composer({
             setError(message);
             throw new Error(message);
           };
+          if (sendAt !== undefined) {
+            // gasho-daemon keeps it and sends it then (4rtofl/Gasho.Epic#849); files are sent at once only.
+            if (files.length > 0) fail("添付ファイルつきのメッセージは予約できません。添付を外すか、予約をやめてください。");
+            const r = await sendCommand(machine.id, { type: "schedule.create", sessionId: s.sessionId, text, sendAt });
+            if (!r.ok) fail(r.error ?? "予約できませんでした。");
+            setSendAt(undefined);
+            return;
+          }
           if (files.reduce((n, f) => n + f.size, 0) > MAX_FILES_BYTES) fail("添付できるのは、合わせて 10MB までです。");
           // Switch only what was picked and differs from what the session uses (any pick, while its model is not known).
           const switchTo = picked && picked !== current ? picked : undefined;
@@ -794,7 +827,20 @@ function Composer({
         streaming={busy}
         onStop={() => void stop()}
         disabled={offline}
-        menuItems={switchAccount.item ? [switchAccount.item] : undefined}
+        menuItems={[
+          ...(scheduling
+            ? [
+                {
+                  id: "schedule",
+                  label: "メッセージを予約",
+                  icon: <CalendarClock className="size-[18px]" />,
+                  onSelect: () => setPickingSendAt(true),
+                },
+              ]
+            : []),
+          ...(switchAccount.item ? [switchAccount.item] : []),
+        ]}
+        sendLabel={sendAt !== undefined ? "予約" : undefined}
         models={
           api
             ? apiModelOptions(api.model)

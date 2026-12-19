@@ -186,6 +186,11 @@ export interface PromptInputProps {
    * without, it stays the attach button.
    */
   menuItems?: PromptMenuItem[];
+  /**
+   * What the send button does instead of sending at once, as its name (「予約」 while a time to send at is chosen,
+   * 4rtofl/Gasho.Epic#849). Not while the box is empty and the reply streams (Stop).
+   */
+  sendLabel?: string;
   /** Extra buttons next to the model picker */
   actions?: ReactNode;
   /** Footer line under the box. `false` hides it */
@@ -813,6 +818,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     autoFocus = false,
     enterToSend,
     menuItems = [],
+    sendLabel: sendWordGiven,
     actions,
     hint,
     safeArea = false,
@@ -1390,7 +1396,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     );
 
   const stopShown = streaming && !text.trim() && attachments.length === 0;
-  const sendLabel = stopShown ? "停止" : shellMode ? "実行" : "送信";
+  const sendLabel = stopShown ? "停止" : (sendWordGiven ?? (shellMode ? "実行" : "送信"));
   const sendReady = stopShown || canSend;
 
   return (
@@ -1459,6 +1465,8 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
 
       <div
         {...dragProps}
+        // The chat box itself, as the footer of the pages knows it (pass-to-page, index.css).
+        data-chat-box=""
         className={cx(
           // The ring is a box-shadow too: a box-shadow in the style would take its place.
           "relative rounded-[24px] bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-24px_rgba(0,0,0,0.25)] ring-1 transition-[box-shadow] duration-200 dark:bg-surface",
@@ -1468,7 +1476,9 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
           disabled && "opacity-60",
         )}
       >
-        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px]">{top}</div>}
+        {/* What is at the top takes the corners too: WebKit does not clip where a child takes the pointer to the
+            rounded corners of an overflow-hidden parent, only where it is drawn (4rtofl/Gasho.Web#363). */}
+        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px] [&>:first-child]:rounded-t-[inherit]">{top}</div>}
         {/* attachment chips */}
         <AnimatePresence initial={false}>
           {attachments.length > 0 && (

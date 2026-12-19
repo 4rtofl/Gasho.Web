@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "session-account-switch", "tab-question-bubble", "cvp-model-label"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "antigravity-usage", "cvp-model-label"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -73,10 +73,25 @@ export const SESSION_ACCOUNT_SWITCH = "session-account-switch";
 export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
 
 /**
+ * Messages sent at a time chosen from the chat box's ＋ (4rtofl/Gasho.Epic#849): gasho-daemon keeps them and sends
+ * them then, also while no screen is open. Off, and with a gasho-daemon that does not tell canScheduleMessages: ＋ has
+ * no 「メッセージを予約」.
+ */
+export const SCHEDULED_MESSAGES = "scheduled-messages";
+
+/**
  * The bubble 「✋質問」 under a session's tab, for 5 seconds, when the session comes to wait for an answer: a question of
  * Claude's or a permission it asks for (4rtofl/Gasho.Epic#958, components/question-bubble). Off: only its dot tells.
  */
 export const TAB_QUESTION_BUBBLE = "tab-question-bubble";
+
+/**
+/**
+ * The usage limits of Antigravity's accounts (4rtofl/Gasho.Epic#1053): each group of models' 5-hour and weekly ones, in
+ * the accounts and in the footer of a session of Antigravity, where gasho-daemon reads them (canReadAntigravityUsage).
+ * Off: neither shows them.
+ */
+export const ANTIGRAVITY_USAGE = "antigravity-usage";
 
 /**
  * 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (4rtofl/Gasho.Epic#1069,

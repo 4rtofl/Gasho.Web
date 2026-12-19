@@ -515,8 +515,30 @@ export interface PlanUsage {
   account?: string;
 }
 
+/** A group of Antigravity's models, which share a 5-hour limit and a weekly one (a group of `agy usage`). */
+export interface AntigravityUsageGroup {
+  /** The group's name, as agy names it ("Gemini Models", …). */
+  name: string;
+  /** The names of the group's models, as agy names them (those of its models' list); empty when agy does not tell them. */
+  models: string[];
+  /** The 5-hour limit (window "5h"); `resetsAt` absent when agy tells no time. */
+  fiveHour?: PlanUsageWindow;
+  /** The weekly limit (window "weekly"). */
+  weekly?: PlanUsageWindow;
+}
+
+/**
+ * The usage limits of an account of Antigravity, as gasho-daemon read them with `agy usage --json`: each group of
+ * models has limits of its own. `groups` is empty when agy could not tell them (not installed, or not logged in).
+ */
+export interface AntigravityUsage {
+  /** When they were read (ms since the epoch, the working server's clock). */
+  at: number;
+  groups: AntigravityUsageGroup[];
+}
+
 /** The agents whose accounts' usage limits usage.get reads. */
-export type UsageAgent = "claude" | "codex";
+export type UsageAgent = "claude" | "codex" | "antigravity";
 
 /** What the Gasho server knows of a working server's plan usage (usage.get): kept in memory, also while it is offline. */
 export interface MachineUsage {
@@ -524,6 +546,8 @@ export interface MachineUsage {
   usage?: PlanUsage;
   /** Codex's: the usage limits of the account, as its app-server told them (usage.get with agent codex). */
   codex?: CodexLimits;
+  /** Antigravity's: the usage limits of the account, as `agy usage` told them (usage.get with agent antigravity). */
+  antigravity?: AntigravityUsage;
   /** Why the latest read failed, when it did (after `usage`, if any). */
   error?: string;
   /** A read is under way. */
@@ -1001,6 +1025,11 @@ export interface MachineInfo {
    * a usage.get with agent or account for it.
    */
   canReadAccountUsage?: boolean;
+  /**
+   * Whether gasho-daemon reads the usage limits of Antigravity's accounts too (usage.get with agent antigravity): while
+   * the Beta feature antigravity-usage is enabled and agy is found. Absent from an older one.
+   */
+  canReadAntigravityUsage?: boolean;
   /** Whether Gasho can update this gasho-daemon, and how an update goes (absent from one older than updates from Gasho). */
   update?: DaemonUpdateInfo;
   /**
@@ -1033,7 +1062,39 @@ export interface MachineInfo {
    * an older gasho-daemon.
    */
   automations?: Automation[];
+  /**
+   * Whether gasho-daemon keeps messages to send at a time (schedule.create, schedule.edit, schedule.cancel): while the
+   * Beta feature scheduled-messages is enabled for it (4rtofl/Gasho.Epic#849). Absent otherwise, and from an older one.
+   */
+  canScheduleMessages?: boolean;
+  /**
+   * The messages to be sent at a time and those that could not be sent (ScheduledMessage), the earliest made first.
+   * Told only while the Beta feature scheduled-messages is enabled for its gasho-daemon.
+   */
+  scheduledMessages?: ScheduledMessage[];
 }
+
+/**
+ * A message gasho-daemon sends to a session at a time (4rtofl/Gasho.Epic#849, the Beta feature scheduled-messages). At
+ * `sendAt` gasho-daemon sends `text` as `gasho-daemon session send` does, and the message leaves the list. One that
+ * could not be sent stays, "failed" with why (`error`), until it is cancelled (schedule.cancel).
+ */
+export interface ScheduledMessage {
+  id: string;
+  /** The session it goes to. */
+  sessionId: string;
+  text: string;
+  /** When it is sent: ms since the epoch (UTC), as chosen in the screen's time zone. */
+  sendAt: number;
+  /** When it was made (ms since the epoch). */
+  createdAt: number;
+  state: ScheduledMessageState;
+  /** Why it was not sent: only when `state` is "failed". */
+  error?: string;
+}
+
+/** waiting: to be sent at its time. failed: not sent (ScheduledMessage.error says why). */
+export type ScheduledMessageState = "waiting" | "failed";
 
 /**
  * What starts an automation's session: an event on GitHub, or a time (Gasho.Hub's docs/automations.md). `repo`: the
@@ -2205,6 +2266,8 @@ export type DaemonToHub =
       canSetAccountCvp?: boolean;
       /** Answers usage.get with agent and account. */
       canReadAccountUsage?: boolean;
+      /** Answers usage.get with agent antigravity (while the Beta feature antigravity-usage is enabled). */
+      canReadAntigravityUsage?: boolean;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
       update?: DaemonUpdateInfo;
       /**
@@ -2253,9 +2316,17 @@ export type DaemonToHub =
   /**
    * The answer to usage.get: the plan's usage limits, or why they could not be read. `agent` and `account` are those of
    * usage.get, absent when it had none (the default account of Claude Code). Claude Code's limits are in `usage`,
-   * Codex's in `codex`.
+   * Codex's in `codex`, Antigravity's in `antigravity`.
    */
-  | { type: "usage"; agent?: UsageAgent; account?: string; usage?: PlanUsage; codex?: CodexLimits; error?: string }
+  | {
+      type: "usage";
+      agent?: UsageAgent;
+      account?: string;
+      usage?: PlanUsage;
+      codex?: CodexLimits;
+      antigravity?: AntigravityUsage;
+      error?: string;
+    }
   /**
    * The tokens used per day: the whole last year once connected, then the days whose totals changed, at most once a
    * minute. Each is the day's total, so that telling it again changes nothing.
@@ -2341,8 +2412,8 @@ export type HubToDaemon =
   /**
    * Reads the Claude.ai plan's usage limits with Claude Code's get_usage (answered with usage). A read of the last 30
    * seconds is told again rather than read anew. With `agent` and `account` (canReadAccountUsage), the limits of that
-   * account of that agent: Codex's are read with its app-server's account/rateLimits/read. Absent: the default account
-   * of Claude Code.
+   * account of that agent: Codex's are read with its app-server's account/rateLimits/read, Antigravity's with
+   * `agy usage --json` (canReadAntigravityUsage). Absent: the default account of Claude Code.
    */
   | { type: "usage.get"; agent?: UsageAgent; account?: string }
   /**
@@ -2936,6 +3007,16 @@ export type SessionCommand =
    */
   | { type: "automation.chat"; id: string }
   /**
+   * Keeps `text` to send to the session at `sendAt` (ms since the epoch; ScheduledMessage), as an input typed then would
+   * be (canScheduleMessages). Refused when `sendAt` is not after gasho-daemon's clock. The result names it
+   * (`scheduledId`).
+   */
+  | { type: "schedule.create"; sessionId: string; text: string; sendAt: number }
+  /** Sends a message waiting at another time (as schedule.create's `sendAt`); one that failed waits again. */
+  | { type: "schedule.edit"; id: string; sendAt: number }
+  /** Takes a message back: one waiting is not sent, one that failed leaves the list. */
+  | { type: "schedule.cancel"; id: string }
+  /**
    * Lets a session use a Senju's screens at `level` for the rest of the session (SessionInfo.screenGrants), as an
    * answer "always" does; operate moves the grant from the session that had it (SenjuInfo.operator). The Beta feature
    * senju: only to a gasho-daemon that has it enabled (an older one does not answer).
@@ -3009,6 +3090,8 @@ export interface CommandResult {
   automationRuns?: AutomationRun[];
   /** automation.create: the automation made. */
   automationId?: string;
+  /** schedule.create: the message kept (ScheduledMessage.id). */
+  scheduledId?: string;
 }
 
 /** A skill or custom command that a session's Claude Code takes after "/". */
