@@ -1538,73 +1538,76 @@ export function Transcript({
             )}
           </AnimatePresence>
         </div>
-        <div
-          ref={rowsBox}
-          className="chat-text mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-4 pb-12 md:px-6"
-          style={chatTextStyle(textSize)}
-        >
-          {topRow && (
-            // Always the same height, so that what is on screen does not move when it changes.
-            <div className="flex h-6 shrink-0 items-center justify-center gap-2 text-xs text-muted-foreground">
-              {failed ? (
-                <>
-                  <span className="min-w-0 truncate text-red-400">会話を読み込めませんでした：{state?.error}</span>
-                  {start > 0 && (
-                    <button
-                      type="button"
-                      onClick={onLoadOlder}
-                      className="shrink-0 rounded-full border border-border px-2.5 py-0.5 hover:text-foreground"
-                    >
-                      もう一度
-                    </button>
-                  )}
-                </>
-              ) : loading || held > 0 ? (
-                <>
-                  <LoaderCircle className="size-3.5 animate-spin" />
-                  前の会話を読み込んでいます…
-                </>
-              ) : null}
-            </div>
-          )}
-          {state?.error && all.length === 0 && (
-            <p className="text-center text-sm break-words text-red-400">
-              会話を読み込めませんでした：{state.error}
-              {/* The latest page is asked for once, as the session opens or its working server connects. */}
-              {source && (
-                <button
-                  type="button"
-                  onClick={() => loadTranscript(source.machine, source.sessionId)}
-                  className="ml-2 rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  もう一度
-                </button>
-              )}
-            </p>
-          )}
-          {!state && source?.online === false ? (
-            // Not asked for while offline (see SessionView): it is read once the working server connects.
-            <p className="text-center text-sm text-muted-foreground">working server がオフラインなので、会話を読めません。つながったら読み込みます。</p>
-          ) : !state || (state.loading && entries.length === 0) ? (
-            <p className="text-center text-sm text-muted-foreground">読み込み中…</p>
-          ) : entries.length === 0 && !state.error ? (
-            pendingCount === 0 && <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>
-          ) : (
-            <SentFilesSource.Provider value={source}>
-              <ToolResults.Provider value={toolResults}>
-                <Rows items={items} liveFrom={latestTurnFrom} generating={working} />
-              </ToolResults.Provider>
-            </SentFilesSource.Provider>
-          )}
-          {pending?.map((p) => (
-            <PendingView key={p.id} message={p} />
-          ))}
-          {hasEnd && (
-            <div ref={endBox} className="flex flex-col gap-4 empty:hidden">
-              {end}
-            </div>
-          )}
-          {selection && shownBySelection?.(selection, closeSelection)}
+        {/* The shape of the chat box's below: the padding outside the column of 768px (4rtofl/Gasho.Epic#1055). */}
+        <div className="flex flex-1 flex-col px-4 md:px-6">
+          <div
+            ref={rowsBox}
+            className="chat-text mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 pt-4 pb-12"
+            style={chatTextStyle(textSize)}
+          >
+            {topRow && (
+              // Always the same height, so that what is on screen does not move when it changes.
+              <div className="flex h-6 shrink-0 items-center justify-center gap-2 text-xs text-muted-foreground">
+                {failed ? (
+                  <>
+                    <span className="min-w-0 truncate text-red-400">会話を読み込めませんでした：{state?.error}</span>
+                    {start > 0 && (
+                      <button
+                        type="button"
+                        onClick={onLoadOlder}
+                        className="shrink-0 rounded-full border border-border px-2.5 py-0.5 hover:text-foreground"
+                      >
+                        もう一度
+                      </button>
+                    )}
+                  </>
+                ) : loading || held > 0 ? (
+                  <>
+                    <LoaderCircle className="size-3.5 animate-spin" />
+                    前の会話を読み込んでいます…
+                  </>
+                ) : null}
+              </div>
+            )}
+            {state?.error && all.length === 0 && (
+              <p className="text-center text-sm break-words text-red-400">
+                会話を読み込めませんでした：{state.error}
+                {/* The latest page is asked for once, as the session opens or its working server connects. */}
+                {source && (
+                  <button
+                    type="button"
+                    onClick={() => loadTranscript(source.machine, source.sessionId)}
+                    className="ml-2 rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    もう一度
+                  </button>
+                )}
+              </p>
+            )}
+            {!state && source?.online === false ? (
+              // Not asked for while offline (see SessionView): it is read once the working server connects.
+              <p className="text-center text-sm text-muted-foreground">working server がオフラインなので、会話を読めません。つながったら読み込みます。</p>
+            ) : !state || (state.loading && entries.length === 0) ? (
+              <p className="text-center text-sm text-muted-foreground">読み込み中…</p>
+            ) : entries.length === 0 && !state.error ? (
+              pendingCount === 0 && <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>
+            ) : (
+              <SentFilesSource.Provider value={source}>
+                <ToolResults.Provider value={toolResults}>
+                  <Rows items={items} liveFrom={latestTurnFrom} generating={working} />
+                </ToolResults.Provider>
+              </SentFilesSource.Provider>
+            )}
+            {pending?.map((p) => (
+              <PendingView key={p.id} message={p} />
+            ))}
+            {hasEnd && (
+              <div ref={endBox} className="flex flex-col gap-4 empty:hidden">
+                {end}
+              </div>
+            )}
+            {selection && shownBySelection?.(selection, closeSelection)}
+          </div>
         </div>
         {hasFooter && (
           // At most as tall as the conversation's box: a footer taller than it would keep its top out of view (it sticks
