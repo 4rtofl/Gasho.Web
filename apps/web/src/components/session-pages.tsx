@@ -236,14 +236,20 @@ export function SessionPages({
   const asWhole = state !== undefined && !state.loading && state.askedTurns === true && !state.turns;
   // How tall the pages' box is, as Transcript says of its own: the steps beside a reply's card that stick at its top
   // end over the chat box, which is under the box (components/waiting-steps.tsx). And how wide the room is that the box
-  // keeps for its scrollbar on each side (--gutter): the page's column takes it out of its padding, to have the edges of
-  // the chat box under the box, which has no scrollbar (4rtofl/Gasho.Epic#1055).
+  // keeps for its scrollbar at its left and at its right (--gutter-left, --gutter-right): the page's column takes it out
+  // of its padding, to have the edges of the chat box under the box, which has no scrollbar (4rtofl/Gasho.Epic#1055).
+  // Measured on each side, from where the box's content starts and ends: a browser without scrollbar-gutter (WebKit)
+  // keeps no room at the left, and its scrollbar takes room at the right only.
   useLayoutEffect(() => {
     const el = article.current;
     if (!el) return;
     const measure = () => {
       el.style.setProperty("--transcript-height", `${el.clientHeight}px`);
-      el.style.setProperty("--gutter", `${(el.offsetWidth - el.clientWidth) / 2}px`);
+      const inner = el.firstElementChild;
+      if (!inner) return;
+      const [box, content] = [el.getBoundingClientRect(), inner.getBoundingClientRect()];
+      el.style.setProperty("--gutter-left", `${Math.max(0, content.left - box.left)}px`);
+      el.style.setProperty("--gutter-right", `${Math.max(0, box.right - content.right)}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -429,8 +435,9 @@ export function SessionPages({
           if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 2 * Math.abs(t.clientY - from.y)) go(cur + (dx > 0 ? -1 : 1));
         }}
       >
-        {/* The shape of the chat box's below: the padding outside the column of 768px, less the scrollbar's room. */}
-        <div className="px-[max(0px,calc(1rem_-_var(--gutter,0px)))] md:px-[max(0px,calc(1.5rem_-_var(--gutter,0px)))]">
+        {/* The shape of the chat box's below: the padding outside the column of 768px, less the scrollbar's room on
+            each side. */}
+        <div className="pr-[max(0px,calc(1rem_-_var(--gutter-right,0px)))] pl-[max(0px,calc(1rem_-_var(--gutter-left,0px)))] md:pr-[max(0px,calc(1.5rem_-_var(--gutter-right,0px)))] md:pl-[max(0px,calc(1.5rem_-_var(--gutter-left,0px)))]">
           <div className="chat-text mx-auto w-full max-w-3xl pt-6 pb-8" style={chatTextStyle(textSize)}>
             {!state || (!turns && (state.loading || !state.error)) ? (
               <p className="text-center text-sm text-muted-foreground">
