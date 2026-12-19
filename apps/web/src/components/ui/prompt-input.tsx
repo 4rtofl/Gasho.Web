@@ -1281,6 +1281,8 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
 
       <div
         {...dragProps}
+        // The chat box itself, as the footer of the pages knows it (pass-to-page, index.css).
+        data-chat-box=""
         className={cx(
           // The ring is a box-shadow too: a box-shadow in the style would take its place.
           "relative rounded-[24px] bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-24px_rgba(0,0,0,0.25)] ring-1 transition-[box-shadow] duration-200 dark:bg-surface",

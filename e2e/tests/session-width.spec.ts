@@ -95,6 +95,70 @@ test.describe("めくる形のページ", () => {
   });
 });
 
+/** Two turns, each with a reply longer than the screen: a page before the latest one shows the pill to go back. */
+const twoTurns = [
+  entry("user", [{ type: "text", text: "1 件目の指示" }]),
+  entry("assistant", [{ type: "text", text: ANSWER }]),
+  entry("user", [{ type: "text", text: "2 件目の指示" }]),
+  entry("assistant", [{ type: "text", text: ANSWER }]),
+];
+
+// The page's column goes on under the top of the chat box, by its corners' radius (4rtofl/Gasho.Web#363): outside the
+// rounded corners, the reply's card shows, not the screen's ground. The chat box, the pill and the end of the page are
+// where they were.
+test.describe("めくる形のページと入力欄の角", () => {
+  test.skip(!runsGo("hub"), "やりとりの一覧を中継する Go の gasho-hub（GASHO_E2E_HUB_BIN）が要る");
+
+  test("入力欄の上の左右の角の丸みの外側に、返答のカードがある", async ({ page, hub, isMobile }, info) => {
+    if (!isMobile) await page.setViewportSize({ width: 1440, height: 800 });
+    await openSession(page, hub, { transcript, daemon: { turns: true } });
+    const card = page.getByRole("main").getByRole("article", { name: "AI の返答" });
+    await expect(card.getByText("段落 40：", { exact: false })).toBeAttached();
+    await expect(chatCard(page)).toBeVisible();
+    const box = (await chatCard(page).boundingBox())!;
+    await page.screenshot({ path: info.outputPath("corners.png"), clip: { x: box.x - 16, y: box.y - 40, width: box.width + 32, height: 80 } });
+
+    // 4px in from each top corner: outside the curve of 24px, under the chat box's top.
+    for (const x of [box.x + 4, box.x + box.width - 4]) {
+      const inCard = await card.evaluate((el, [px, py]) => {
+        const at = el.ownerDocument.elementFromPoint(px!, py!);
+        return at !== null && el.contains(at);
+      }, [x, box.y + 4]);
+      expect(inCard, `(${x}, ${box.y + 4}) は返答のカードの中`).toBe(true);
+    }
+  });
+
+  test("最後まで送ると、ページの最後と入力欄の間は 32px で、最後の行は入力欄に隠れない", async ({ page, hub, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1440, height: 800 });
+    await openSession(page, hub, { transcript, daemon: { turns: true } });
+    const card = page.getByRole("main").getByRole("article", { name: "AI の返答" });
+    const lastLine = card.getByText("段落 40：", { exact: false });
+    await expect(lastLine).toBeAttached();
+    await expect(chatCard(page)).toBeVisible();
+    const scroller = page.locator(".chat-text").locator("xpath=ancestor::div[contains(@class, 'overflow-y-auto')][1]");
+    await scroller.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    const [c, line, input] = await Promise.all([card.boundingBox(), lastLine.boundingBox(), chatCard(page).boundingBox()]);
+    expect(Math.abs(input!.y - (c!.y + c!.height) - 32)).toBeLessThanOrEqual(1);
+    expect(line!.y + line!.height).toBeLessThan(input!.y);
+  });
+
+  test("前のページで、「最新に戻る」の丸いボタンは入力欄の 8px 上にある", async ({ page, hub, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1440, height: 800 });
+    await openSession(page, hub, { transcript: twoTurns, daemon: { turns: true } });
+    await expect(chatCard(page)).toBeVisible();
+    await page.getByRole("button", { name: "前のやりとり" }).click();
+    const pill = page.getByRole("button", { name: /最新（2 件目）に戻る/ });
+    await expect(pill).toBeVisible();
+    // On a page before the latest one, the chat box's placeholder says what sending does from there.
+    const input = await page.locator("[aria-placeholder^='送ると']").locator("xpath=ancestor::div[contains(@class,'rounded-[24px]')][1]").boundingBox();
+    const p = await pill.boundingBox();
+    expect(Math.abs(input!.y - (p!.y + p!.height) - 8)).toBeLessThanOrEqual(1);
+    // The pill takes the click, over the page's column.
+    await pill.click();
+    await expect(pill).toBeHidden();
+  });
+});
+
 test.describe("会話の一覧", () => {
   for (const w of WIDTHS) {
     test(`${w.name}で、会話の行の左右の端が入力欄の左右の端とそろう`, async ({ page, hub, isMobile }, info) => {

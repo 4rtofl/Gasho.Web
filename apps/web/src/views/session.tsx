@@ -683,6 +683,7 @@ function Composer({
       <HibernationNotice machine={machine} session={s} />
       {carded ? (
         <div
+          data-chat-box=""
           className={cn(
             "rounded-[24px] border bg-surface p-2",
             asking.questions || asking.toolName === "AskUserQuestion" ? "border-[#1d3a5c]" : "border-[#5a4314]",
