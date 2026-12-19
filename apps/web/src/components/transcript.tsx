@@ -94,11 +94,14 @@ const ToolResults = createContext<ToolResultsOf>({
  * neither Claude nor the person wrote after it: Claude writes nothing while it waits for a result, so a call that a
  * reply or the person's words (or the mark of an interruption) came after has stopped without one (it was interrupted,
  * or the session ended), as all of them have once the work is over. Claude Code's notes (system entries: a notice that
- * background work ended, a command's note) are written while a call waits too, and do not end it.
+ * background work ended, a command's note) are written while a call waits too, and do not end it. `before`: the entries
+ * of the pages before (PageReplyCard's), read only for the results of the calls their steps carry into this page
+ * (4rtofl/Gasho.Epic#1005); their calls are not this part's (`called`).
  */
-function toolResultsOf(entries: readonly TranscriptEntry[], working = false): ToolResultsOf {
+function toolResultsOf(entries: readonly TranscriptEntry[], working = false, before: readonly (readonly TranscriptEntry[])[] = []): ToolResultsOf {
   const calls = new Set<string>();
   const results = new Map<string, ToolResult>();
+  for (const e of before.flat()) for (const b of e.blocks) if (b.type === "tool_result" && b.toolUseId) results.set(b.toolUseId, b);
   let open = new Set<string>();
   for (const e of entries) {
     if (!e.isSidechain && e.role !== "system" && e.blocks.some((b) => b.type === "text" || b.type === "image")) open = new Set();
@@ -1064,7 +1067,7 @@ export function PageReplyCard({
   );
   const waiting = useMemo(() => (waitOn ? waitingSteps(callsOf(entries), refusedIn(entries), carried) : undefined), [waitOn, entries, carried]);
   const working = showsWorking(status, awaiting) && !waiting;
-  const toolResults = useMemo(() => toolResultsOf(entries, generating), [entries, generating]);
+  const toolResults = useMemo(() => toolResultsOf(entries, generating, before), [entries, generating, before]);
   const steps = useMemo(
     () => pageSteps(answers?.length && !working ? entries.filter((e) => !answers.includes(e)) : entries, generating || working),
     [entries, answers, generating, working],

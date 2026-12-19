@@ -18,6 +18,7 @@ import { type PagePost, type Paging, SessionPages } from "@/components/session-p
 import { Pondering } from "@/components/pondering";
 import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
+import { useSwitchAccount } from "@/components/switch-account";
 import { accountName, otherAccount } from "@/lib/accounts";
 import { adjustsEffort, AGENT_SPEAKER, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
 import {
@@ -620,6 +621,8 @@ function Composer({
   // The pages show what Claude asks in place of the box, until 指示を書く; a new request shows again.
   const [writingFor, setWritingFor] = useState<string>();
   const asking = s.permissionRequests?.[0];
+  // 「アカウントを切り替え」 in the "＋" menu (4rtofl/Gasho.Epic#994), while its Beta feature is enabled.
+  const switchAccount = useSwitchAccount(machine, s);
 
   if (!s.managed) {
     return (
@@ -683,6 +686,7 @@ function Composer({
       {!carded && <PermissionRequests machine={machine} session={s} />}
       {showsBackground && <BackgroundTasks machine={machine} session={s} open={backgroundOpen} />}
       <HibernationNotice machine={machine} session={s} />
+      {switchAccount.dialog}
       {carded ? (
         <div
           className={cn(
@@ -784,6 +788,7 @@ function Composer({
         streaming={busy}
         onStop={() => void stop()}
         disabled={offline}
+        menuItems={switchAccount.item ? [switchAccount.item] : undefined}
         models={
           api
             ? apiModelOptions(api.model)
@@ -1008,15 +1013,19 @@ function PanelLink({
 
 /**
  * The page of a session that is not shown. `listed`: the working server lists it, as one Gasho did not start. One just
- * started from this page says so until its working server lists it (see startingSession).
+ * started from this page says so until its working server lists it (see startingSession). Before the Gasho server's
+ * first snapshot, no working server is known yet: the session is to come, not missing.
  */
 function SessionNotShown({ machine, machineId, sessionId, listed }: { machine?: MachineInfo; machineId: string; sessionId: string; listed: boolean }) {
   const now = useNow(1_000);
+  const synced = useAppSelector((st) => st.synced);
   const starting = !listed && machine?.connected === true && startingSession(machineId, sessionId, now);
   return (
     <div className="mx-auto max-w-3xl p-6 text-sm text-muted-foreground">
       <BackLink />
-      {starting ? (
+      {!synced ? (
+        <p className="mt-4">読み込み中…</p>
+      ) : starting ? (
         <p role="status" className="mt-4 flex items-center gap-2">
           <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
           セッションを起動しています。まもなく表示されます。
