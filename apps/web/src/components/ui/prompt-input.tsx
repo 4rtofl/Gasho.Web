@@ -80,6 +80,20 @@ export interface PromptAttachment {
   previewUrl?: string;
 }
 
+/**
+ * An item of the box's "＋" menu, listed after "ファイルを添付" (4rtofl/Gasho.Epic#849). While the box is given none,
+ * the menu's place is the attach button, as before.
+ */
+export interface PromptMenuItem {
+  id: string;
+  label: string;
+  /** Drawn at the item's left, 18 px (as the box's own icons). */
+  icon?: ReactNode;
+  /** Why it cannot be chosen now: shown under its label. Absent while it can. */
+  disabledReason?: string;
+  onSelect: () => void;
+}
+
 export interface PromptSubmit {
   text: string;
   files: File[];
@@ -162,6 +176,16 @@ export interface PromptInputProps {
    * ⌘/Ctrl+Enter always sends. Default: true on desktop, false on touch devices
    */
   enterToSend?: boolean;
+  /**
+   * Items of the "＋" menu after "ファイルを添付". With any, the attach button becomes "＋", which opens the menu;
+   * without, it stays the attach button.
+   */
+  menuItems?: PromptMenuItem[];
+  /**
+   * What the send button does instead of sending at once, as its name (「予約」 while a time to send at is chosen,
+   * 4rtofl/Gasho.Epic#849). Not while the box is empty and the reply streams (Stop).
+   */
+  sendLabel?: string;
   /** Extra buttons next to the model picker */
   actions?: ReactNode;
   /** Footer line under the box. `false` hides it */
@@ -257,6 +281,7 @@ function Ico({ d, className = "h-[18px] w-[18px]", sw = 1.8 }: { d: string; clas
 }
 const P = {
   clip: "m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9",
+  plus: "M12 5v14M5 12h14",
   up: "M12 19V5M5.5 11.5 12 5l6.5 6.5",
   chevron: "m6 9 6 6 6-6",
   check: "M5 12.5l4.5 4.5L19 7.5",
@@ -275,49 +300,31 @@ const softBtn =
   "text-neutral-500 transition-[color,background-color,transform] duration-150 active:scale-[0.94] [-webkit-tap-highlight-color:transparent] [@media(hover:hover)]:hover:bg-black/[0.05] [@media(hover:hover)]:hover:text-neutral-900 dark:[@media(hover:hover)]:hover:bg-white/[0.07] dark:[@media(hover:hover)]:hover:text-neutral-100";
 
 /* ========================================================================== */
-/*  Model picker                                                              */
+/*  Lists opened from a button (the model picker, the "＋" menu)               */
 /* ========================================================================== */
 
-function ModelPicker({
-  models,
-  value,
-  onChange,
-  disabled,
-  pending = false,
-}: {
-  models: PromptModel[];
-  value: string;
-  onChange: (id: string) => void;
-  disabled?: boolean;
-  pending?: boolean;
-}) {
-  const reduce = useReducedMotion();
-  const uid = useId();
+type ListPos = { left: number; width: number; maxHeight: number; top?: number; bottom?: number };
+
+/**
+ * A list opened from a button and drawn over the page (a portal), kept inside the viewport: its width capped at
+ * `maxWidth`, nudged horizontally when the button is near an edge, flipped below the button when there is more room
+ * there, and scrolled on short screens. A press outside the button and the list closes it.
+ */
+function useAnchoredList(maxWidth: number) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const typed = useRef({ s: "", t: undefined as ReturnType<typeof setTimeout> | undefined });
   const [open, setOpen] = useState(false);
   const [dropUp, setDropUp] = useState(true);
-  const [pos, setPos] = useState<{ left: number; width: number; maxHeight: number; top?: number; bottom?: number }>({
-    left: 0,
-    width: 320,
-    maxHeight: 360,
-    top: 0,
-  });
-  const selected = Math.max(0, models.findIndex((m) => m.id === value));
-  const [active, setActive] = useState(selected);
-  const current = models[selected];
+  const [pos, setPos] = useState<ListPos>({ left: 0, width: maxWidth, maxHeight: 360, top: 0 });
 
-  // Keep the portal-rendered list inside the viewport: cap its width, nudge it
-  // horizontally when the button is near an edge, and flip/scroll on short screens.
   const place = useCallback(() => {
     const r = btnRef.current?.getBoundingClientRect();
     if (!r) return;
     const margin = 8;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const width = Math.min(320, vw - margin * 2);
+    const width = Math.min(maxWidth, vw - margin * 2);
     const left = Math.min(Math.max(margin, r.left), Math.max(margin, vw - width - margin));
     const below = vh - r.bottom - margin * 2;
     const above = r.top - margin * 2;
@@ -328,22 +335,7 @@ function ModelPicker({
         ? { left, width, maxHeight: Math.max(120, Math.min(360, above)), bottom: vh - r.top + margin }
         : { left, width, maxHeight: Math.max(120, Math.min(360, below)), top: r.bottom + margin },
     );
-  }, []);
-
-  const show = () => {
-    place();
-    setActive(selected);
-    setOpen(true);
-    requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }));
-  };
-  const hide = (refocus = true) => {
-    setOpen(false);
-    if (refocus) btnRef.current?.focus({ preventScroll: true });
-  };
-  const choose = (i: number) => {
-    onChange(models[i].id);
-    hide();
-  };
+  }, [maxWidth]);
 
   useEffect(() => {
     if (!open) return;
@@ -364,6 +356,50 @@ function ModelPicker({
       window.removeEventListener("scroll", onReflow, true);
     };
   }, [open, place]);
+
+  return { btnRef, listRef, wrapRef, open, setOpen, dropUp, pos, place };
+}
+
+/* ========================================================================== */
+/*  Model picker                                                              */
+/* ========================================================================== */
+
+function ModelPicker({
+  models,
+  value,
+  onChange,
+  disabled,
+  pending = false,
+}: {
+  models: PromptModel[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+  pending?: boolean;
+}) {
+  const reduce = useReducedMotion();
+  const uid = useId();
+  const { btnRef, listRef, wrapRef, open, setOpen, dropUp, pos, place } = useAnchoredList(320);
+  const typed = useRef({ s: "", t: undefined as ReturnType<typeof setTimeout> | undefined });
+  const selected = Math.max(0, models.findIndex((m) => m.id === value));
+  const [active, setActive] = useState(selected);
+  const current = models[selected];
+
+  const show = () => {
+    place();
+    setActive(selected);
+    setOpen(true);
+    requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }));
+  };
+  const hide = (refocus = true) => {
+    setOpen(false);
+    if (refocus) btnRef.current?.focus({ preventScroll: true });
+  };
+  const choose = (i: number) => {
+    onChange(models[i].id);
+    hide();
+  };
+
   useEffect(() => () => clearTimeout(typed.current.t), []);
 
   const onListKey = (e: ReactKeyboardEvent) => {
@@ -470,6 +506,143 @@ function ModelPicker({
                 </div>
               );
             })}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+/* ========================================================================== */
+/*  "＋" menu                                                                  */
+/* ========================================================================== */
+
+/**
+ * The "＋" button at the left of the toolbar and its menu (4rtofl/Gasho.Epic#849): "ファイルを添付" first, then the
+ * items the box is given. Opens and is moved through like the model picker (↑↓, Home, End, Enter, Esc). An item that
+ * cannot be chosen says why under its label.
+ */
+function PlusMenu({ items, disabled }: { items: PromptMenuItem[]; disabled?: boolean }) {
+  const reduce = useReducedMotion();
+  const uid = useId();
+  const { btnRef, listRef, wrapRef, open, setOpen, dropUp, pos, place } = useAnchoredList(280);
+  const [active, setActive] = useState(0);
+
+  const show = () => {
+    place();
+    setActive(0);
+    setOpen(true);
+    requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }));
+  };
+  const hide = (refocus = true) => {
+    setOpen(false);
+    if (refocus) btnRef.current?.focus({ preventScroll: true });
+  };
+  const choose = (i: number) => {
+    const item = items[i];
+    if (!item || item.disabledReason) return;
+    hide(false);
+    item.onSelect();
+  };
+
+  const onListKey = (e: ReactKeyboardEvent) => {
+    const n = items.length;
+    if (e.key === "ArrowDown") setActive((a) => (a + 1) % n);
+    else if (e.key === "ArrowUp") setActive((a) => (a - 1 + n) % n);
+    else if (e.key === "Home") setActive(0);
+    else if (e.key === "End") setActive(n - 1);
+    else if (e.key === "Enter" || e.key === " ") choose(active);
+    else if (e.key === "Escape") hide();
+    else if (e.key === "Tab") hide(false);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  return (
+    <div ref={wrapRef} className="relative shrink-0">
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={`${uid}-menu`}
+        aria-label="メニュー"
+        title="ファイルを添付など"
+        onClick={() => (open ? hide(false) : show())}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            show();
+          }
+        }}
+        className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl sm:h-9 sm:w-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
+      >
+        <Ico d={P.plus} className={cx("h-[18px] w-[18px] transition-transform duration-200", open && "rotate-45")} sw={2} />
+      </button>
+
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={listRef}
+                id={`${uid}-menu`}
+                role="menu"
+                tabIndex={-1}
+                aria-label="メニュー"
+                aria-activedescendant={`${uid}-${active}`}
+                onKeyDown={onListKey}
+                initial={{ opacity: 0, scale: reduce ? 1 : 0.96, y: reduce ? 0 : dropUp ? 6 : -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: reduce ? 1 : 0.97, transition: { duration: 0.12 } }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                style={{
+                  position: "fixed",
+                  left: pos.left,
+                  top: pos.top,
+                  bottom: pos.bottom,
+                  width: pos.width,
+                  maxHeight: pos.maxHeight,
+                  transformOrigin: dropUp ? "bottom left" : "top left",
+                }}
+                className="z-[100] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-xl outline-none ring-1 ring-black/[0.08] dark:bg-popover dark:ring-white/[0.1]"
+              >
+                {items.map((item, i) => (
+                  <div
+                    key={item.id}
+                    id={`${uid}-${i}`}
+                    role="menuitem"
+                    aria-disabled={item.disabledReason ? true : undefined}
+                    onPointerEnter={() => setActive(i)}
+                    onClick={() => choose(i)}
+                    className={cx(
+                      "flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-100",
+                      item.disabledReason ? "cursor-default" : "cursor-pointer",
+                      i === active && "bg-black/[0.05] dark:bg-white/[0.07]",
+                    )}
+                  >
+                    {item.icon && (
+                      <span className={cx("grid size-[18px] shrink-0 place-items-center text-neutral-500", item.disabledReason && "opacity-40")}>
+                        {item.icon}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={cx(
+                          "block truncate text-[13.5px] font-medium text-neutral-900 dark:text-neutral-100",
+                          item.disabledReason && "opacity-40",
+                        )}
+                      >
+                        {item.label}
+                      </span>
+                      {item.disabledReason && <span className="mt-0.5 block text-[12px] leading-snug text-neutral-500">{item.disabledReason}</span>}
+                    </span>
+                  </div>
+                ))}
               </motion.div>
             )}
           </AnimatePresence>,
@@ -635,6 +808,8 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     disabled = false,
     autoFocus = false,
     enterToSend,
+    menuItems = [],
+    sendLabel: sendWordGiven,
     actions,
     hint,
     safeArea = false,
@@ -1212,7 +1387,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     );
 
   const stopShown = streaming && !text.trim() && attachments.length === 0;
-  const sendLabel = stopShown ? "停止" : shellMode ? "実行" : "送信";
+  const sendLabel = stopShown ? "停止" : (sendWordGiven ?? (shellMode ? "実行" : "送信"));
   const sendReady = stopShown || canSend;
 
   return (
@@ -1373,6 +1548,29 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
                 シェル
               </span>
             )}
+            {menuItems.length > 0 && (
+              <PlusMenu
+                disabled={disabled}
+                items={
+                  allowAttachments
+                    ? [
+                        {
+                          id: "attach",
+                          label: "ファイルを添付",
+                          icon: <Ico d={P.clip} />,
+                          disabledReason: shellMode
+                            ? "シェルのコマンドには添付できません"
+                            : attachments.length >= maxFiles
+                              ? `添付できるファイルは ${maxFiles} 個までです`
+                              : undefined,
+                          onSelect: () => fileInput.current?.click(),
+                        },
+                        ...menuItems,
+                      ]
+                    : menuItems
+                }
+              />
+            )}
             {allowAttachments && (
               <>
                 <input
@@ -1386,6 +1584,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
                     e.target.value = "";
                   }}
                 />
+                {menuItems.length === 0 && (
                 <button
                   type="button"
                   disabled={disabled || shellMode || attachments.length >= maxFiles}
@@ -1396,6 +1595,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
                 >
                   <Ico d={P.clip} />
                 </button>
+                )}
               </>
             )}
             {models.length > 0 && (

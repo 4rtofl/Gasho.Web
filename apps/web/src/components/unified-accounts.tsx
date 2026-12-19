@@ -40,10 +40,11 @@ import {
   type UnifiedAccount,
   unifiedAccounts,
 } from "@/lib/accounts";
-import { readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
+import { readsAccountUsage, readsAntigravityUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_STATUS_LABEL } from "@/lib/agents";
+import { ANTIGRAVITY_USAGE } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
-import { sendCommand, useAppSelector } from "@/lib/store";
+import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn, copyToClipboard } from "@/lib/utils";
 
 const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
@@ -51,13 +52,14 @@ const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 te
 /** Every working server's accounts, those connected first. */
 export function UnifiedAccountsPanel() {
   const machines = useAppSelector((s) => s.machines, Object.is);
-  useAccountUsageReads(machines.flatMap((m) => ACCOUNT_AGENTS.flatMap((agent) => usageTargets(m, agent))));
+  const agyUsage = useBetaFeature(ANTIGRAVITY_USAGE);
+  useAccountUsageReads(machines.flatMap((m) => [...ACCOUNT_AGENTS, "antigravity" as const].flatMap((agent) => usageTargets(m, agent, agyUsage))));
   if (machines.length === 0) return <p className="px-1 py-2 text-sm text-muted-foreground">working server がまだありません。</p>;
   const shown = [...machines].sort((a, b) => Number(b.connected) - Number(a.connected));
   return (
     <div className="space-y-3">
       {shown.map((m) => (
-        <MachineAccounts key={m.id} machine={m} />
+        <MachineAccounts key={m.id} machine={m} agyUsage={agyUsage} />
       ))}
     </div>
   );
@@ -83,11 +85,15 @@ type Asking =
 const nameOf = (u: UnifiedAccount) => accountName(u.account, true);
 const rowKey = (u: UnifiedAccount) => `${u.agent}/${u.account.id}`;
 
-function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
+/** `agyUsage`: the Beta feature antigravity-usage is enabled. */
+function MachineAccounts({ machine: m, agyUsage }: { machine: MachineInfo; agyUsage: boolean }) {
   const manages = managesAccounts(m);
   const list = unifiedAccounts(m);
   const offline = !m.connected;
   const usage = readsAccountUsage(m);
+  const antigravity = readsAntigravityUsage(m, agyUsage);
+  const showsUsage = (u: UnifiedAccount) =>
+    u.provider !== "api" && u.account.status === "available" && (u.agent === "antigravity" ? antigravity : usage);
   const [adding, setAdding] = useState<AccountProvider>();
   // What is being done (one thing at a time, for the row of `busy`), what went wrong, and what was done.
   const [busy, setBusy] = useState<string>();
@@ -177,7 +183,7 @@ function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
             <AccountRow
               key={rowKey(u)}
               item={u}
-              usage={usage && u.provider !== "api" && u.agent !== "antigravity" && u.account.status === "available" ? <AccountUsage machine={m} agent={u.agent as "claude" | "codex"} account={u.account.id} /> : undefined}
+              usage={showsUsage(u) ? <AccountUsage machine={m} agent={u.agent} account={u.account.id} /> : undefined}
               disabled={offline || busy !== undefined}
               busy={busy === rowKey(u)}
               onDefault={() => askDefault(u)}

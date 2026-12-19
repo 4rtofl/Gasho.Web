@@ -38,7 +38,7 @@ import {
   safeUrl,
   sortedAccounts,
 } from "@/lib/accounts";
-import { accountUsageLine, accountUsageOf, readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
+import { accountUsageLine, accountUsageOf, antigravityUsageLines, readsAccountUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_LOGIN_COMMAND, AGENT_NAME, AGENT_STATUS_LABEL } from "@/lib/agents";
 import { UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
@@ -389,10 +389,26 @@ function ApiRow({ account: a }: { account: AgentAccount }) {
   );
 }
 
-/** The usage of an account's plan, as last read: its share of each limit, or that it is being read, or why it was not. */
+/**
+ * The usage of an account's plan, as last read: its share of each limit, or that it is being read, or why it was not.
+ * Antigravity's: a line for each group of models, and nothing when agy told none (not logged in).
+ */
 export function AccountUsage({ machine: m, agent, account }: { machine: MachineInfo; agent: UsageAgent; account: string }) {
   const known = useAppSelector((s) => accountUsageOf(s.usage, s.accountUsage, m, agent, account), Object.is);
   const now = useNow(60_000);
+  if (agent === "antigravity") {
+    const lines = antigravityUsageLines(known, now);
+    if (lines.length === 0) return known?.error ? <span title={known.error} className="block truncate text-[11px] text-amber-600 dark:text-amber-400">{known.error}</span> : null;
+    return (
+      <>
+        {lines.map((line) => (
+          <span key={line} title={line} className="block truncate text-[11px] tabular-nums text-muted-foreground">
+            {line}
+          </span>
+        ))}
+      </>
+    );
+  }
   const line = accountUsageLine(known, agent, now);
   const none = agent === "claude" && known?.usage?.available === false;
   const text = line ?? (none ? "Claude.ai のプランではないので、使用量の上限はありません" : known?.reading ? "使用量を読んでいます…" : known?.error);

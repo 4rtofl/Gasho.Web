@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "tab-question-bubble"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "antigravity-usage"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -60,6 +60,12 @@ export const SESSION_TAB_PIN = "session-tab-pin";
 export const REACTIONS = "reactions";
 
 /**
+ * 「アカウントを切り替え」 in a session's "＋" menu (4rtofl/Gasho.Epic#994): gasho-daemon hibernates a session of Claude
+ * Code and wakes it with another account, on the same conversation (components/switch-account.tsx). Off: no such item.
+ */
+export const SESSION_ACCOUNT_SWITCH = "session-account-switch";
+
+/**
  * The table of a reply's figures (4rtofl/Gasho.Epic#851): a gasho-ui block of component data-table is EasyUI's
  * DataTable, sorted, searched and shown 20 rows at a time. Off: such a block is one that cannot be read. Its id is
  * REPLY_DATA_TABLE of lib/reply-visuals/spec.ts, which check.ts reads too.
@@ -67,10 +73,24 @@ export const REACTIONS = "reactions";
 export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
 
 /**
+ * Messages sent at a time chosen from the chat box's ＋ (4rtofl/Gasho.Epic#849): gasho-daemon keeps them and sends
+ * them then, also while no screen is open. Off, and with a gasho-daemon that does not tell canScheduleMessages: ＋ has
+ * no 「メッセージを予約」.
+ */
+export const SCHEDULED_MESSAGES = "scheduled-messages";
+
+/**
  * The bubble 「✋質問」 under a session's tab, for 5 seconds, when the session comes to wait for an answer: a question of
  * Claude's or a permission it asks for (4rtofl/Gasho.Epic#958, components/question-bubble). Off: only its dot tells.
  */
 export const TAB_QUESTION_BUBBLE = "tab-question-bubble";
+
+/**
+ * The usage limits of Antigravity's accounts (4rtofl/Gasho.Epic#1053): each group of models' 5-hour and weekly ones, in
+ * the accounts and in the footer of a session of Antigravity, where gasho-daemon reads them (canReadAntigravityUsage).
+ * Off: neither shows them.
+ */
+export const ANTIGRAVITY_USAGE = "antigravity-usage";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
