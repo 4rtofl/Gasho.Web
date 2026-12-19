@@ -1292,7 +1292,9 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
           disabled && "opacity-60",
         )}
       >
-        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px]">{top}</div>}
+        {/* What is at the top takes the corners too: WebKit does not clip where a child takes the pointer to the
+            rounded corners of an overflow-hidden parent, only where it is drawn (4rtofl/Gasho.Web#363). */}
+        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px] [&>:first-child]:rounded-t-[inherit]">{top}</div>}
         {/* attachment chips */}
         <AnimatePresence initial={false}>
           {attachments.length > 0 && (
