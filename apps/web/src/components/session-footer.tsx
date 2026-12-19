@@ -18,16 +18,21 @@
 // every minute while the details are open. The newer of the two is shown; the models' weekly limits come only from
 // get_usage. Where gasho-daemon reads each account's (4rtofl/Gasho.Epic#500), both
 // are those of the session's own account: get_usage's read with it, and the status line of the sessions with it.
+//
+// A session of Antigravity shows the limits of its account's group of models that has the session's model, as agy
+// usage tells them (the Beta feature antigravity-usage, 4rtofl/Gasho.Epic#1053), read as Claude Code's are.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, PlanLimits, SessionInfo } from "@gasho/protocol";
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
-import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, sessionAccount } from "@/lib/account-usage";
+import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, readsAntigravityUsage, sessionAccount } from "@/lib/account-usage";
 import { otherAccount } from "@/lib/accounts";
 import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
+import { ANTIGRAVITY_USAGE } from "@/lib/beta";
 import {
+  antigravityRows,
   clampPercent,
   codexLimitRows,
   codexPlanName,
@@ -45,7 +50,7 @@ import {
   type LimitsView,
   type Tone,
 } from "@/lib/plan-usage";
-import { sendToHub, useAppSelector } from "@/lib/store";
+import { sendToHub, useAppSelector, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginSessionFooter } from "@/plugins/parts";
@@ -67,21 +72,36 @@ const TONE_BAR: Record<Tone, string> = {
   danger: "bg-red-500",
 };
 
-/** usage.get's fields for the usage of an account of Claude Code other than the default (`named`); none for the default's. */
-const askFor = (named: string | undefined) => (named !== undefined ? { agent: "claude" as const, account: named } : {});
+/** Whose usage usage.get reads: an account of Antigravity, or of Claude Code (none for its default). */
+type Asked = { agent: "antigravity"; account: string | undefined } | { agent: "claude"; account: string | undefined };
+
+/** usage.get's fields for the usage of `asked`: none for the default account of Claude Code. */
+const askFor = (asked: Asked) =>
+  asked.agent === "antigravity"
+    ? { agent: asked.agent, ...(asked.account !== undefined ? { account: asked.account } : {}) }
+    : asked.account !== undefined
+      ? { agent: asked.agent, account: asked.account }
+      : {};
 
 /**
  * Asks the Gasho server to have the working server read its plan usage again when what is known is too old: while the
- * page is on screen, and sooner while the details are open. `named`: the account of Claude Code to read it with.
+ * page is on screen, and sooner while the details are open. `asked`: the account to read it with, none when the
+ * session's has none to read.
  */
-function useUsageReads(machine: MachineInfo, claude: boolean, open: boolean, named: string | undefined): void {
+function useUsageReads(machine: MachineInfo, asked: Asked | undefined, open: boolean): void {
   const visible = usePageVisible();
   const tick = useNow(ASK_EVERY_MS);
-  const can = claude && machine.connected && machine.canReadUsage === true;
+  const can = asked !== undefined && machine.connected && (asked.agent === "antigravity" || machine.canReadUsage === true);
+  const fields = JSON.stringify(asked ? askFor(asked) : {});
   useEffect(() => {
-    if (can && visible) sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: open ? DETAILS_MAX_AGE_MS : FOOTER_MAX_AGE_MS, ...askFor(named) });
-  }, [can, visible, open, tick, machine.id, named]);
+    if (can && visible)
+      sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: open ? DETAILS_MAX_AGE_MS : FOOTER_MAX_AGE_MS, ...(JSON.parse(fields) as ReturnType<typeof askFor>) });
+  }, [can, visible, open, tick, machine.id, fields]);
 }
+
+/** The name of the model a session of Antigravity runs on, as agy names it (as its groups of models name it too). */
+const agyModelName = (machine: MachineInfo, session: SessionInfo) =>
+  session.model !== undefined ? (machine.agents?.antigravity?.models?.find((m) => m.id === session.model)?.name ?? session.model) : undefined;
 
 /** The limits of the plan Codex uses, in a session of Codex. */
 const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
@@ -93,21 +113,28 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   // A session of an API connection (4rtofl/Gasho.Epic#715) has no Claude.ai plan to show the limits of.
   const api = otherAccount(machine, session)?.api !== undefined;
   const claude = sessionAgent(session) === "claude" && !api;
+  const agyUsage = useBetaFeature(ANTIGRAVITY_USAGE);
+  const agy = sessionAgent(session) === "antigravity" && readsAntigravityUsage(machine, agyUsage);
   // The limits of the session's own account, where they are read per account; else the working server's, as before.
   const perAccount = claude && readsAccountUsage(machine);
-  const account = perAccount ? sessionAccount(machine, session) : undefined;
+  const account = perAccount || agy ? sessionAccount(machine, session) : undefined;
   const named = namedAccount(machine, account);
   const { connected, me, memory, known } = useAppSelector((s) => ({
     connected: s.connected,
     me: s.me,
     memory: s.memory[machine.id],
-    known: perAccount ? accountUsageOf(s.usage, s.accountUsage, machine, "claude", account) : s.usage[machine.id],
+    known: agy
+      ? accountUsageOf(s.usage, s.accountUsage, machine, "antigravity", account)
+      : perAccount
+        ? accountUsageOf(s.usage, s.accountUsage, machine, "claude", account)
+        : s.usage[machine.id],
   }));
   const phone = !useMediaQuery(DESKTOP);
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
-  useUsageReads(machine, claude, open, named);
+  const asked: Asked | undefined = agy ? { agent: "antigravity", account } : claude ? { agent: "claude", account: named } : undefined;
+  useUsageReads(machine, asked, open);
 
   // From the working server as the store has it: the limits are the latest that any of its sessions reported, and the
   // session's screen keeps its working server while only the sessions of other worktrees change (views/session.tsx).
@@ -121,7 +148,8 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   const view = claude ? limitsView(known?.usage, reported) : undefined;
   const mem = machine.connected ? memory : undefined;
   const context = session.context;
-  const rows = (claude ? footerRows(view) : codexLimitRows(codexLimitsOf(session))).flatMap((row) => {
+  const agyRows = agy ? antigravityRows(known?.antigravity, agyModelName(machine, session)) : [];
+  const rows = (claude ? footerRows(view) : agy ? agyRows : codexLimitRows(codexLimitsOf(session))).flatMap((row) => {
     const percent = shownPercent(row.window, now);
     return percent === undefined ? [] : [{ row, percent }];
   });
@@ -245,6 +273,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
               known={known}
               named={named}
               api={api}
+              {...(agy ? { antigravity: { rows: agyRows, account } } : {})}
               {...(phone ? { phone: { connected, deviceName: me?.name, memory: mem } } : {})}
             />
           </div>
@@ -414,6 +443,7 @@ export function UsageDetails({
   known,
   named,
   api,
+  antigravity,
   phone,
 }: {
   machine: MachineInfo;
@@ -424,6 +454,8 @@ export function UsageDetails({
   named?: string;
   /** The session runs with an API connection: no plan's limits. */
   api?: boolean;
+  /** A session of Antigravity whose account's usage is read: its model's group's limits, and the account. */
+  antigravity?: { rows: LimitRow[]; account: string | undefined };
   /** On a phone, what its footer shows only by a dot or a share: the connection, this browser's name and the memory. */
   phone?: { connected: boolean; deviceName?: string; memory?: MachineMemory };
 }) {
@@ -456,6 +488,25 @@ export function UsageDetails({
         : modelsNote;
   const context = session.context;
   const offline = !machine.connected && <p className="text-xs text-muted-foreground">working server がオフラインです。最後に受け取った値を出しています。</p>;
+  if (antigravity) {
+    const read = known?.antigravity;
+    return (
+      <div className="flex flex-col gap-3">
+        {phone && <Connection connected={phone.connected} deviceName={phone.deviceName} />}
+        {memory && <Memory machine={machine} memory={memory} />}
+        {context && <Context context={context} divided={Boolean(memory)} now={now} />}
+        {read && antigravity.rows.length > 0 && (
+          <section className={cn("flex flex-col gap-2", (context || memory) && "border-t border-border pt-3")}>
+            {antigravity.rows.map((row) => (
+              <Limit key={row.key} row={row} now={now} />
+            ))}
+            <p className="text-xs text-muted-foreground">agy usage から読んだ値（{relativeTime(read.at, now)}）</p>
+          </section>
+        )}
+        {offline}
+      </div>
+    );
+  }
   if (sessionAgent(session) !== "claude" || api) {
     const limits = codexLimitsOf(session);
     const rows = codexLimitRows(limits);
@@ -517,7 +568,7 @@ export function UsageDetails({
                 <button
                   type="button"
                   disabled={reading}
-                  onClick={() => sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: 0, ...askFor(named) })}
+                  onClick={() => sendToHub({ type: "usage.get", machine: machine.id, maxAgeMs: 0, ...askFor({ agent: "claude", account: named }) })}
                   className="h-6 shrink-0 cursor-pointer rounded-md border border-border bg-surface px-2 text-xs font-medium text-foreground outline-none hover:border-border-hover hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
                   読み直す
