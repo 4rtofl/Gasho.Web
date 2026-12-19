@@ -16,18 +16,24 @@ export type SessionStatus = "busy" | "waiting" | "idle" | "unknown";
 export type BackgroundTaskKind = "shell" | "monitor" | "agent" | "workflow";
 
 /**
- * A session's state of the Cyber Verification Program (SessionInfo.cvp, 4rtofl/Gasho.Epic#1069). `source`: "account",
- * from its account's setting (AgentAccount.cvp); "refusal", from the last refusal of the API in its transcript
- * (Claude Code's stop_details.cyber_verification), which alone tells `tier` (absent when it does not).
+ * Where a session's state of the Cyber Verification Program comes from (4rtofl/Gasho.Epic#1069). account: the setting
+ * of its account (AgentAccount.cvp); refusal: the latest refusal of the API its transcript records with the program's
+ * state (Claude Code's stop_details.cyber_verification), which goes before the setting for this session only.
  */
-export interface SessionCvp {
-  enabled: boolean;
-  tier?: CvpTier;
-  source: "account" | "refusal";
-}
+export type CvpSource = "account" | "refusal";
 
-/** The tiers of the Cyber Verification Program: Defense Access, Red Team Access and Specialized Access. */
-export type CvpTier = "defense" | "red_team" | "specialized";
+/** A session's state of the Cyber Verification Program (SessionInfo.cvp). */
+export interface SessionCvp {
+  /** Whether the program covers the session: the screens show "CVP" after the model's name. */
+  enabled: boolean;
+  /**
+   * The access it has (source "refusal" only, when the API told it and gasho-daemon knows it): "defense" (Defense
+   * Access), "red_team" (Red Team Access) or "specialized" (Specialized Access). The screens show their own words for
+   * it, never the value, and nothing for one they do not know.
+   */
+  tier?: string;
+  source: CvpSource;
+}
 
 /** What an agent waits for before it goes on by itself (SessionInfo.awaiting), as `gasho-daemon session wait` was told. */
 export interface SessionAwaiting {
@@ -977,7 +983,7 @@ export interface MachineInfo {
   canAddApiAccount?: boolean;
   /**
    * Whether gasho-daemon keeps whether CVP is on for an account of Claude Code (account.cvp.set, AgentAccount.cvp,
-   * 4rtofl/Gasho.Epic#1069). Absent from an older one.
+   * 4rtofl/Gasho.Epic#1069) and sends SessionInfo.cvp. Absent from an older one.
    */
   canSetAccountCvp?: boolean;
   /**
@@ -2184,7 +2190,7 @@ export type DaemonToHub =
       canPickAntigravityAccount?: boolean;
       /** Answers account.api.add. */
       canAddApiAccount?: boolean;
-      /** Answers account.cvp.set, and sends AgentAccount.cvp. */
+      /** Answers account.cvp.set, and sends AgentAccount.cvp and SessionInfo.cvp. */
       canSetAccountCvp?: boolean;
       /** Answers usage.get with agent and account. */
       canReadAccountUsage?: boolean;

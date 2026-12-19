@@ -6,7 +6,7 @@
 // cvp-model-label, 4rtofl/Gasho.Epic#1069): 「Opus 5.5 CVP」, the same on the home screen's cards, the reply cards and
 // the chat box's model picker, and what a pointer on it tells. gasho-daemon decides whether it is on (SessionInfo.cvp:
 // the account's setting, or a refusal of the API in the transcript, which comes first); the screen only shows it.
-import type { CvpTier, SessionCvp, SessionInfo } from "@gasho/protocol";
+import type { SessionCvp, SessionInfo } from "@gasho/protocol";
 import { CVP_MODEL_LABEL } from "@/lib/beta";
 import { useBetaFeature } from "@/lib/store";
 
@@ -18,6 +18,9 @@ export interface CvpModelName {
   name: string;
   title?: string;
 }
+
+/** The tiers gasho-daemon tells (SessionCvp.tier). */
+type CvpTier = "defense" | "red_team" | "specialized";
 
 /** The tiers as the program names them. */
 const TIER_NAMES: Record<CvpTier, string> = { defense: "Defense Access", red_team: "Red Team Access", specialized: "Specialized Access" };

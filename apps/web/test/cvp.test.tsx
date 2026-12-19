@@ -63,7 +63,7 @@ test("the name gets 「CVP」 only while CVP is on, and the pointer tells the ti
   expect(cvpTitle({ enabled: true, tier: "red_team", source: "refusal" })).toBe("CVP（Red Team Access）");
   expect(cvpTitle({ enabled: true, tier: "specialized", source: "refusal" })).toBe("CVP（Specialized Access）");
   // A tier this screen does not know is as none.
-  expect(cvpTitle({ enabled: true, tier: "other" as never, source: "refusal" })).toBe("CVP が有効");
+  expect(cvpTitle({ enabled: true, tier: "other", source: "refusal" })).toBe("CVP が有効");
   expect(tierName("toString")).toBeUndefined();
 });
 
