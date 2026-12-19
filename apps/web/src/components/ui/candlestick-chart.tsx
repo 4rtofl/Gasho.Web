@@ -445,8 +445,8 @@ interface HoverState {
 export function CandlestickChart({
   data = SAMPLE_CANDLESTICK_DATA,
   symbol = "NVDA",
-  name = "NVIDIA Corporation",
-  exchange = "NASDAQ",
+  name,
+  exchange,
   currency = "USD",
   locale = "en-US",
   pricePrecision = 2,
@@ -1149,7 +1149,7 @@ export function CandlestickChart({
                 </span>
               )}
             </div>
-            <p className="truncate text-[11px] leading-tight text-[var(--cc-muted)]">{name}</p>
+            {name && <p className="truncate text-[11px] leading-tight text-[var(--cc-muted)]">{name}</p>}
           </div>
         </div>
 
