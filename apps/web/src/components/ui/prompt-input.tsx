@@ -157,6 +157,11 @@ export interface PromptInputProps {
   onModelChange?: (id: string) => void;
   /** The model picked differs from what is in use, and is switched to when sending: the picker shows a dot. */
   modelPending?: boolean;
+  /**
+   * Gasho: what the picker shows after the model's name ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts), whichever is picked,
+   * and what a pointer on it tells.
+   */
+  modelMark?: { text: string; title?: string };
 
   placeholder?: string;
   maxLength?: number;
@@ -370,12 +375,14 @@ function ModelPicker({
   onChange,
   disabled,
   pending = false,
+  mark,
 }: {
   models: PromptModel[];
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
   pending?: boolean;
+  mark?: { text: string; title?: string };
 }) {
   const reduce = useReducedMotion();
   const uid = useId();
@@ -433,8 +440,8 @@ function ModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${uid}-list`}
-        aria-label={`モデル：${current?.name}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
-        title={pending ? "送るときに切り替えます" : undefined}
+        aria-label={`モデル：${current?.name}${mark ? ` ${mark.text}` : ""}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
+        title={pending ? "送るときに切り替えます" : mark?.title}
         onClick={() => (open ? hide(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -445,6 +452,7 @@ function ModelPicker({
         className={`relative inline-flex h-10 items-center gap-1.5 rounded-xl pl-3 pr-2 text-[13px] font-medium sm:h-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
       >
         <span className="max-w-[7rem] truncate sm:max-w-[9.5rem]">{current?.name}</span>
+        {mark && <span className="-ml-0.5 shrink-0">{mark.text}</span>}
         <Ico d={P.chevron} className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} sw={2} />
         {pending && <span aria-hidden className="absolute top-1.5 right-1 size-1.5 rounded-full bg-amber-400" />}
       </button>
@@ -798,6 +806,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     defaultModel,
     onModelChange,
     modelPending = false,
+    modelMark,
     placeholder = "メッセージを入力…",
     maxLength = 8000,
     maxHeight = 224,
@@ -1604,6 +1613,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
                 value={activeModelId}
                 disabled={disabled}
                 pending={modelPending}
+                mark={modelMark}
                 onChange={(id) => {
                   setModelId(id);
                   onModelChange?.(id);
