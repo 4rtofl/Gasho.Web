@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The sections and hooks of the settings that the settings screen (views/settings-nav, 4rtofl/Gasho.Epic#320) draws:
-// the size of the conversation's text on the session screen, with a sample of a conversation to see it by; the default
-// agent, and each agent's default model and effort level, which are the Gasho server's, the same for every browser; the
-// kinds of notification the home shows; and the versions of Gasho running now.
-import { Check, CircleAlert, Copy, Home, Info, RotateCcw, Type } from "lucide-react";
+// whether Ctrl+Enter sends from the chat box (the Beta feature ctrl-enter-send); the size of the conversation's text on
+// the session screen, with a sample of a conversation to see it by; the default agent, and each agent's default model
+// and effort level, which are the Gasho server's, the same for every browser; the kinds of notification the home shows;
+// and the versions of Gasho running now.
+import { Check, CircleAlert, Copy, Home, Info, Keyboard, RotateCcw, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AgentKind, EffortLevel, NotificationKind, SessionModel, TranscriptEntry } from "@gasho/protocol";
 import { SettingsSection } from "@/components/settings-section";
@@ -17,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morphing-button";
 import { AGENT_NAME, OTHER_AGENTS, adjustsEffort, agentDefaultProblems, agentModelsOf, agentOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
+import { useCtrlEnterSendSetting } from "@/lib/ctrl-enter-send";
 import { NOTIFICATION_KINDS } from "@/lib/push";
 import { go } from "@/lib/route";
 import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, setHomeNotificationKinds, useAppState } from "@/lib/store";
@@ -75,6 +77,20 @@ const SAMPLE: TranscriptEntry[] = [
     ],
   },
 ];
+
+/** Whether Ctrl+Enter (⌘+Enter) sends from the chat box and Enter adds a line, in this browser. */
+export function CtrlEnterSendSection() {
+  const [on, setOn] = useCtrlEnterSendSetting();
+  return (
+    <SettingsSection
+      icon={<Keyboard className="size-4" />}
+      title="Ctrl+Enter で送信する"
+      description="オンのときは、入力欄で Enter は改行になり、Ctrl+Enter（macOS は ⌘+Enter）で送信します。オフのときは、Enter で送信し、Shift+Enter で改行します。タッチ端末では、オフのとき Enter で改行します。"
+      scope="browser"
+      actions={<Switch checked={on} onCheckedChange={setOn} aria-label="Ctrl+Enter で送信する" />}
+    />
+  );
+}
 
 /** The size of the conversation's text on the session screen, with a sample of a conversation to see it by. */
 export function ChatTextSection() {
