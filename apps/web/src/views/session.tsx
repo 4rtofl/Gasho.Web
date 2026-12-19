@@ -710,12 +710,14 @@ function Composer({
       )}
       {carded ? (
         <div
+          data-chat-box=""
           className={cn(
             "rounded-[24px] border bg-surface p-2",
             asking.questions || asking.toolName === "AskUserQuestion" ? "border-[#1d3a5c]" : "border-[#5a4314]",
           )}
         >
-          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px]">{top}</div>
+          {/* The corners for the pointer too, as in PromptInput's top. */}
+          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px] [&>:first-child]:rounded-t-[inherit]">{top}</div>
           <PermissionRequests machine={machine} session={s} keys={paging.keys} prefix={paging.prefix} />
           <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
             {(s.queuedInputs?.length ?? 0) > 0 && (

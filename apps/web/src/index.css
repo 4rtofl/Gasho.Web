@@ -131,6 +131,20 @@
     @apply font-sans;
     }
 }
+/* The chat box's footer on the pages, over the bottom of the page's column (components/session-pages.tsx,
+   4rtofl/Gasho.Web#363): what only holds the chat box (the boxes it is in, and their padding) lets the pointer through
+   to the page under it, outside the chat box's rounded corners too. The chat box and all else in those boxes take it
+   again, with what is in them as before (a pointer-events-none of their own, a utility, is in the layer after this). */
+@layer components {
+  .pass-to-page,
+  .pass-to-page :has([data-chat-box]) {
+    pointer-events: none;
+  }
+  :is(.pass-to-page, .pass-to-page :has([data-chat-box])) > :not(:has([data-chat-box])) {
+    pointer-events: auto;
+  }
+}
+
 /* The conversation of the session screen (and its sample on the settings screen), at the text size picked on the
    settings screen: --chat-scale is set on it (lib/chat-text.ts), 1 being the standard size. Tailwind's text-xs …
    text-lg read these variables, so the text in it follows; the sizes it gives in px are written as
