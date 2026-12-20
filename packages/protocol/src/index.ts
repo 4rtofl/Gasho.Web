@@ -1027,6 +1027,11 @@ export interface MachineInfo {
    */
   canScheduleMessages?: boolean;
   /**
+   * Whether gasho-daemon takes session.launch's `tables` (4rtofl/Gasho.Epic#1016). Absent from an older one, which
+   * refuses a session.launch with a field it does not know: the screen sends `tables` only where this is true.
+   */
+  canLaunchTables?: boolean;
+  /**
    * The messages to be sent at a time and those that could not be sent (ScheduledMessage), the earliest made first.
    * Told only by a gasho-daemon that keeps them (canScheduleMessages).
    */
@@ -2130,6 +2135,8 @@ export type DaemonToHub =
       canPinSessions?: boolean;
       /** Answers session.switchAccount. */
       canSwitchAccount?: boolean;
+      /** Takes session.launch's `tables`. */
+      canLaunchTables?: boolean;
       /** Answers repo.cloneable. */
       canListCloneable?: boolean;
       /** Answers worktree.remove. */
@@ -2636,8 +2643,8 @@ export type SessionCommand =
    * the kind of session to start (SessionProfile); an ordinary one when absent. Refused by a working server whose
    * `profiles` does not list it. `account`: the agent's account to start with (AgentAccount.id), on a working server that
    * can pick one (canPickAccount, canPickCodexAccount); the agent's default account when absent. `tables`: the screen
-   * draws gasho-ui's data-table, so the session is told it may answer with one (4rtofl/Gasho.Epic#1016); an older
-   * gasho-daemon ignores it.
+   * draws gasho-ui's data-table, so the session is told it may answer with one (4rtofl/Gasho.Epic#1016); sent only to a
+   * gasho-daemon that says it takes it (MachineInfo.canLaunchTables): an older one refuses the launch.
    */
   | {
       type: "session.launch";
