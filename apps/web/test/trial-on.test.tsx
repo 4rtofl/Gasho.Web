@@ -80,10 +80,20 @@ test("with a Gasho server that tells neither Beta features nor a channel, the ho
 
 test("a session started from the screen asks gasho-daemon for the rules of data-table (tables), a trial feature kept on", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: OLD_BETA_OFF, machines: [machine("a", [], { name: "A", canLaunch: true, daemonVersion: "1.99.0", folders: ["/a/one"] })] });
+  const a = machine("a", [], { name: "A", canLaunch: true, canLaunchTables: true, daemonVersion: "1.99.0", folders: ["/a/one"] });
+  const hub = await connectHub({ beta: OLD_BETA_OFF, machines: [a] });
   render(<LaunchPanel onClose={() => {}} />);
   await user.click(screen.getByRole("button", { name: "起動する" }));
   expect(hub.commands().at(-1)).toMatchObject({ type: "session.launch", machine: "a", cwd: "/a/one", tables: true });
+});
+
+test("a gasho-daemon that does not say it takes tables (an older one, which refuses a field it does not know) is not sent it", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ machines: [machine("a", [], { name: "A", canLaunch: true, daemonVersion: "1.99.0", folders: ["/a/one"] })] });
+  render(<LaunchPanel onClose={() => {}} />);
+  await user.click(screen.getByRole("button", { name: "起動する" }));
+  expect(hub.commands().at(-1)).toMatchObject({ type: "session.launch", machine: "a", cwd: "/a/one" });
+  expect(hub.commands().at(-1)).not.toHaveProperty("tables");
 });
 
 test("the 端末 screen offers the latest versions as updates, even those an older Gasho server looked up on Stable, and says nothing of Stable", async () => {

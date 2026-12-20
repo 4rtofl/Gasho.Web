@@ -295,7 +295,7 @@ test("添付は 5 個・1 個 10MB・合計 10MB まで。超えると文を出�
   expect(daemon.received.filter((m) => m.type === "session.input")).toHaveLength(0);
 });
 
-test("モデル（既定・「いま」の札）・Effort・Ultracode は、いまと違うものを選ぶと次に送るときに切り替わり、Effort（とそのメニューの Ultracode）には切り替わるまで琥珀色の点が付く", async ({ page, hub }) => {
+test("モデル（既定・「いま」の札）・Effort・Ultracode は、いまと違うものを選ぶと次に送るときに切り替わり、Effort とツールのボタンには切り替わるまで琥珀色の点が付く", async ({ page, hub }) => {
   const daemon = await openSession(page, hub, {
     session: { model: "Opus 5.5", effort: "medium", ultracode: false },
     daemon: {
@@ -328,33 +328,39 @@ test("モデル（既定・「いま」の札）・Effort・Ultracode は、い�
   await expect(page.getByRole("button", { name: "Effort：High（送るときに切り替えます）" })).toBeVisible();
   await expect(dot(effort)).toBeVisible();
 
-  // Ultracode is in the same menu, which stays open after it is turned over.
-  await page.getByRole("button", { name: "Effort：High（送るときに切り替えます）" }).click();
+  // Ultracode is in the button of tools beside it (4rtofl/Gasho.Epic#780), whose menu stays open after it is turned over.
+  const tools = page.getByRole("button", { name: /^ツール/ });
+  await tools.click();
   const ultracode = page.getByRole("menuitemcheckbox", { name: /Ultracode/ });
   await expect(ultracode).toHaveAttribute("aria-checked", "false");
   await ultracode.click();
   await expect(ultracode).toHaveAttribute("aria-checked", "true");
   await expect(ultracode).toContainText("送るときに切り替えます");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Effort：High・Ultracode オン（送るときに切り替えます）" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ツール：Ultracode オン（送るときに切り替えます）" })).toBeVisible();
+  await expect(dot(tools)).toBeVisible();
 
   await chatBox(page).fill("切り替えて続けて");
   await sendButton(page).click();
   expect(await daemon.waitFor("session.input")).toMatchObject({ text: "切り替えて続けて", model: "default", effort: "high", ultracode: true });
 
-  // Once the session runs with them, the dot goes.
+  // Once the session runs with them, the dots go.
   daemon.updateSession(SESSION_ID, { model: "Sonnet 5.5 (default)", effort: "high", ultracode: true });
-  await expect(page.getByRole("button", { name: "Effort：High・Ultracode オン" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ツール：Ultracode オン" })).toBeVisible();
   await expect(dot(effort)).toHaveCount(0);
+  await expect(dot(tools)).toHaveCount(0);
 
   // What the working server could not switch is dropped, and the session keeps what it had.
   daemon.handle("session.input", (msg) =>
     commandResult(msg, { ok: true, unapplied: ["effort", "ultracode"], warning: "Effort と Ultracode を切り替えられませんでした" }),
   );
-  await page.getByRole("button", { name: "Effort：High・Ultracode オン" }).click();
+  await tools.click();
   await expect(ultracode).toContainText("いまオン");
   await ultracode.click();
   await expect(ultracode).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Effort：High" }).click();
   await page.getByRole("menuitemradio", { name: /Max/ }).click();
   await expect(page.getByRole("button", { name: "Effort：Max（送るときに切り替えます）" })).toBeVisible();
   await expect(dot(effort)).toBeVisible();
@@ -463,7 +469,7 @@ test("書きかけ（文・添付・選んだもの）はセッションごと�
   });
   await chatBox(page).fill("A の書きかけ");
   await attach(page, [{ name: "a.txt" }]);
-  await page.getByRole("button", { name: /^Effort：/ }).click();
+  await page.getByRole("button", { name: /^ツール/ }).click();
   await page.getByRole("menuitemcheckbox", { name: /Ultracode/ }).click();
   await page.keyboard.press("Escape");
 
@@ -471,7 +477,7 @@ test("書きかけ（文・添付・選んだもの）はセッションごと�
   await expect(page.getByRole("heading", { name: "other-session" })).toBeVisible();
   await expect(chatBox(page)).toHaveEditorText("");
   await expect(attachments(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Effort：/ })).not.toHaveAccessibleName(/Ultracode オン/);
+  await expect(page.getByRole("button", { name: /^ツール/ })).not.toHaveAccessibleName(/Ultracode オン/);
   await chatBox(page).fill("B の書きかけ");
 
   await page.goto("/#/");
@@ -479,7 +485,7 @@ test("書きかけ（文・添付・選んだもの）はセッションごと�
   await expect(page.getByRole("heading", { name: "e2e-session" })).toBeVisible();
   await expect(chatBox(page)).toHaveEditorText("A の書きかけ");
   await expect(attachments(page).filter({ hasText: "a.txt" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Effort：/ })).toHaveAccessibleName(/Ultracode オン/);
+  await expect(page.getByRole("button", { name: /^ツール/ })).toHaveAccessibleName(/Ultracode オン/);
 
   await page.goto(sessionPath(daemon, OTHER_SESSION_ID));
   await expect(chatBox(page)).toHaveEditorText("B の書きかけ");

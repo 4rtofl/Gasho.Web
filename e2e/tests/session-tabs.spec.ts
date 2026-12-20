@@ -416,7 +416,7 @@ test("タブのメニューが、Chromium では右クリックとコンテキ�
 
   const menu = await openMenu(page, tab(page, "一つ目"), testInfo);
   await expect(menu.getByText("一つ目", { exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveText(["名前を変更…", "フォーク…", "削除…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["名前を変更…", "フォーク…", "タブを固定", "削除…"]);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   // Not the open tab: the menu opened (on a touch screen, the finger lifted) without opening its session. (While the
@@ -617,7 +617,8 @@ test("オフラインと gasho-daemon 0.9 未満では、メニューの項目�
   await page.goto(`/#/s/${old.machineId}/${id(7)}`);
   let menu = await openMenu(page, tab(page, "古いセッション"), testInfo);
   await expect(menu.getByText("old の gasho-daemon を 0.9.0 以上に更新すると使えます。")).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  // 「タブを固定」 too, which a gasho-daemon that does not pin (canPinSessions) cannot do either.
+  await expect(menu.getByRole("menuitem")).toHaveCount(4);
   for (const item of await menu.getByRole("menuitem").all()) await expect(item).toBeDisabled();
   await page.keyboard.press("Escape");
 
@@ -634,7 +635,8 @@ test("オフラインと gasho-daemon 0.9 未満では、メニューの項目�
   await expect(page.getByText("working server がオフラインです。")).toBeVisible();
   menu = await openMenu(page, tab(page, "二つ目"), testInfo);
   await expect(menu.getByText("mac はオフラインです。")).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  // 「タブを固定」 too, which a gasho-daemon that does not pin (canPinSessions) cannot do either.
+  await expect(menu.getByRole("menuitem")).toHaveCount(4);
   for (const item of await menu.getByRole("menuitem").all()) await expect(item).toBeDisabled();
 });
 

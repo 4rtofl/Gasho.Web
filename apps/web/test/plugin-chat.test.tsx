@@ -52,7 +52,6 @@ test("a plugin starts a chat with its settings, where the working server starts 
     model: "sonnet",
     effort: "low",
     profile: "chat",
-    tables: true,
   });
   await hub.answer({ ok: true, sessionId: "c1" });
   expect(await screen.findByText("起動しました c1")).toBeTruthy();
