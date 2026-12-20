@@ -69,20 +69,12 @@ jobs:
 
   # install.sh of a release, as a machine runs it (scripts/check-install.sh), into the runner's own home: gasho-web is
   # built (scripts/native.ts) and packed with the screen (scripts/pack.ts) as a release is, and installed from a folder
-  # laid out as gasho.4rtofl.org/web/ is. On Linux a stand-in for systemctl (scripts/fake-systemd/) runs the service; on
-  # macOS, launchd of the runner.
+  # laid out as gasho.4rtofl.org/web/ is. A stand-in for systemctl (scripts/fake-systemd/) runs the service. macOS's:
+  # the darwin-arm64 job below.
   install:
-    name: install.sh (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    name: install.sh (linux-x64)
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux-x64
-            runner: ubuntu-latest
-          - platform: darwin-arm64
-            runner: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,26 +88,18 @@ jobs:
       - run: npm ci
       # Built as the release builds it (web-<version>), for check-release.ts.
       - run: GASHO_WEB_BUILD="web-$(node --input-type=module -e 'import { webVersion } from "./scripts/version.ts"; console.log(webVersion("."))')" npm run web:build
-      - run: node scripts/native.ts ${{ matrix.platform }}
+      - run: node scripts/native.ts linux-x64
       - run: node scripts/pack.ts
       - run: node scripts/check-release.ts
       - run: sh scripts/check-install.sh dist/release
 
   # The update of gasho-web as a machine runs it (scripts/check-update.sh): this source's release, and the same source
   # built as the next version (scripts/next-release.ts), served as gasho.4rtofl.org/web/ serves them, with a stand-in for
-  # gasho-hub (scripts/fake-hub.ts).
+  # gasho-hub (scripts/fake-hub.ts). macOS's: the darwin-arm64 job below.
   update:
-    name: update (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    name: update (linux-x64)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux-x64
-            runner: ubuntu-latest
-          - platform: darwin-arm64
-            runner: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -130,7 +114,7 @@ jobs:
       - run: npm run web:build
         env:
           GASHO_WEB_BUILD: web-check
-      - run: node scripts/native.ts ${{ matrix.platform }}
+      - run: node scripts/native.ts linux-x64
       - run: node scripts/pack.ts
       - name: the release and the next version
         run: |
@@ -138,9 +122,56 @@ jobs:
           to=$(node --input-type=module -e 'import { nextVersion } from "./scripts/next-release.ts"; console.log(nextVersion(process.argv[1]))' "$from")
           mkdir -p dist/releases
           cp -R dist/release "dist/releases/$from"
-          node scripts/next-release.ts "$to" --platform ${{ matrix.platform }}
+          node scripts/next-release.ts "$to" --platform linux-x64
           printf 'FROM=%s\nTO=%s\n' "$from" "$to" >>"$GITHUB_ENV"
       - run: sh scripts/check-update.sh dist/releases "$FROM" "$TO"
+
+  # On macOS, launchd of the runner runs the service: install.sh and the update, as the two jobs above check them on
+  # Linux, one after the other in one job, as macOS runners are few and shared by every repository of the account. Between
+  # them the runner is made a machine without gasho-web again (scripts/ci-darwin-reset.sh). Its name is the required
+  # check's. Pull requests only: a push to main brings what its pull request checked already.
+  darwin:
+    name: update (darwin-arm64)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+      - run: npm ci
+      - run: node scripts/native.ts darwin-arm64
+      # install.sh: the screen built as the release builds it (web-<version>), for check-release.ts.
+      - name: the screen of the release
+        run: GASHO_WEB_BUILD="web-$(node --input-type=module -e 'import { webVersion } from "./scripts/version.ts"; console.log(webVersion("."))')" npm run web:build
+      - run: node scripts/pack.ts
+      - run: node scripts/check-release.ts
+      - name: install.sh
+        run: sh scripts/check-install.sh dist/release
+      - name: a machine without gasho-web
+        run: sh scripts/ci-darwin-reset.sh
+      # The update: the screen built as web-check, as the Linux job builds it.
+      - name: the screen of the update
+        run: npm run web:build
+        env:
+          GASHO_WEB_BUILD: web-check
+      - run: node scripts/pack.ts
+      - name: the release and the next version
+        run: |
+          from=$(node -p 'JSON.parse(require("fs").readFileSync("dist/release/manifest.json", "utf8")).version')
+          to=$(node --input-type=module -e 'import { nextVersion } from "./scripts/next-release.ts"; console.log(nextVersion(process.argv[1]))' "$from")
+          mkdir -p dist/releases
+          cp -R dist/release "dist/releases/$from"
+          node scripts/next-release.ts "$to" --platform darwin-arm64
+          printf 'FROM=%s\nTO=%s\n' "$from" "$to" >>"$GITHUB_ENV"
+      - name: the update
+        run: sh scripts/check-update.sh dist/releases "$FROM" "$TO"
 
   # The Cloudflare Worker of gasho.4rtofl.org/web/ (infra/install): its tests, on Node.js 24's own test runner, need
   # no npm install.
