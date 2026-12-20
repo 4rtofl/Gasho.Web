@@ -873,22 +873,5 @@
     ],
     "warnings": [],
     "block": null
-  },
-  {
-    "name": "err:table-off",
-    "json": "{\n  \"component\": \"data-table\",\n  \"title\": \"依存の版\",\n  \"source\": \"package.json\",\n  \"columns\": [\n    {\n      \"key\": \"name\",\n      \"label\": \"依存\",\n      \"type\": \"text\"\n    },\n    {\n      \"key\": \"version\",\n      \"label\": \"版\",\n      \"type\": \"text\"\n    },\n    {\n      \"key\": \"size\",\n      \"label\": \"大きさ\",\n      \"type\": \"number\",\n      \"format\": {\n        \"unit\": \"KB\"\n      }\n    }\n  ],\n  \"rows\": [\n    {\n      \"name\": \"react\",\n      \"version\": \"19.2.0\",\n      \"size\": 7.4\n    },\n    {\n      \"name\": \"framer-motion\",\n      \"version\": \"12.4.1\",\n      \"size\": 118\n    },\n    {\n      \"name\": \"lucide-react\",\n      \"version\": \"0.511.0\"\n    }\n  ]\n}",
-    "off": [
-      "reply-data-table"
-    ],
-    "ok": false,
-    "component": "data-table",
-    "errors": [
-      {
-        "path": "component",
-        "message": "「data-table」という部品はありません（stat-card・bar-chart・donut-chart・interactive-area-chart・funnel-chart・activity-heatmap・traffic-card・earnings・candlestick-chart）"
-      }
-    ],
-    "warnings": [],
-    "block": null
   }
 ]

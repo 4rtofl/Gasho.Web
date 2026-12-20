@@ -5,12 +5,11 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import type { BetaInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { WorktreeActionDialog, WorktreeContextMenu, type WorktreeActionRequest } from "@/components/worktree-menu";
 import { showNotice, useNotice } from "@/lib/notice";
 import { worktreesByLastUse } from "@/lib/sessions";
-import { connectHub, machine, session } from "./hub";
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 const inWorktree = session("s1", { cwd: "/w/issue-255", worktree: { path: "/w/issue-255", repo: "/w/gasho", branch: "feat/255-worktree-name" } });
 const worktreeOf = (names?: Record<string, string>) =>
@@ -120,61 +119,6 @@ test("on a row of the worktrees selected together, the menu is theirs and picks 
   expect(onPick).toHaveBeenCalledWith({ action: "remove", worktree: selected[1], worktrees: selected });
 });
 
-test("the worktrees selected together are removed one by one; those that cannot be are left out, and those with changes stay until pressed again", async () => {
-  const user = userEvent.setup();
-  const selected = selectedOf();
-  const hub = await connectHub({ machines: [selected[0]!.machine] });
-  const onClose = vi.fn();
-  render(<WorktreeActionDialog request={{ action: "remove", worktree: selected[0]!, worktrees: selected }} onClose={onClose} onAsk={vi.fn()} />);
-
-  expect(screen.getByRole("heading", { name: "2 件の worktree を削除しますか？" })).toBeTruthy();
-  expect(within(screen.getByRole("list", { name: "削除しない worktree" })).getByText(/main の worktree/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "2 件を削除する" }));
-  expect(hub.commands()).toMatchObject([{ type: "worktree.remove", path: "/w/issue-255", branch: "feat/255-worktree-name" }]);
-  await hub.answer({ ok: true, ended: ["s1"] });
-  await vi.waitFor(() => expect(hub.commands()).toHaveLength(2));
-  expect(hub.commands()[1]).toMatchObject({ type: "worktree.remove", path: "/w/issue-264" });
-  expect(hub.commands()[1] && "force" in hub.commands()[1]!).toBe(false);
-  await hub.answer({ ok: false, error: "未コミットの変更が 2 件あります。", changes: { uncommitted: 2, unpushed: 0 } });
-
-  expect(screen.getByRole("alert").textContent).toMatch(/1 件の worktree は、未コミットの変更か push していない commit があるため/);
-  expect(screen.getByText("未コミットの変更 2 件があります")).toBeTruthy();
-  expect(screen.getByText("削除しました")).toBeTruthy();
-  expect(onClose).not.toHaveBeenCalled();
-  // The second press removes only the one left, its changes and all.
-  await user.click(screen.getByRole("button", { name: "変更を捨てて削除" }));
-  expect(hub.commands()).toHaveLength(3);
-  expect(hub.commands()[2]).toMatchObject({ type: "worktree.remove", path: "/w/issue-264", force: true });
-  await hub.answer({ ok: true, ended: ["s2"] });
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-});
-
-test("when removing with its changes lost fails for another reason, that reason shows, not the changes again", async () => {
-  const user = userEvent.setup();
-  const hub = await connectHub({ machines: [worktreeOf().machine] });
-  render(<WorktreeActionDialog request={{ action: "remove", worktree: worktreeOf() }} onClose={vi.fn()} onAsk={vi.fn()} />);
-  await user.click(screen.getByRole("button", { name: "削除する" }));
-  await hub.answer({ ok: false, error: "未コミットの変更が 2 件あります。", changes: { uncommitted: 2, unpushed: 0 } });
-  expect(screen.getByRole("alert").textContent).toMatch(/未コミットの変更 2 件があるため/);
-  await user.click(screen.getByRole("button", { name: "変更を捨てて削除" }));
-  expect(hub.commands().at(-1)).toMatchObject({ type: "worktree.remove", force: true });
-  await hub.answer({ ok: false, error: "worktree のフォルダーを消せませんでした（使用中です）。" });
-  expect(screen.getByRole("alert").textContent).toBe("worktree のフォルダーを消せませんでした（使用中です）。");
-});
-
-test("when removing fails after its sessions ended, they no longer show as sessions that end with it", async () => {
-  const user = userEvent.setup();
-  const worktree = worktreeOf();
-  const hub = await connectHub({ machines: [worktree.machine] });
-  render(<WorktreeActionDialog request={{ action: "remove", worktree }} onClose={vi.fn()} onAsk={vi.fn()} />);
-  expect(within(screen.getByRole("list", { name: "一緒に終了するセッション" })).getAllByRole("listitem")).toHaveLength(1);
-  await user.click(screen.getByRole("button", { name: "削除する" }));
-  await hub.answer({ ok: false, error: "worktree のフォルダーを消せませんでした（使用中です）。", ended: worktree.sessions.map((s) => s.sessionId) });
-  expect(screen.getByRole("alert").textContent).toBe("worktree のフォルダーを消せませんでした（使用中です）。");
-  expect(screen.queryByRole("list", { name: "一緒に終了するセッション" })).toBeNull();
-  expect(screen.getByText(/^worktree のフォルダーを削除します/)).toBeTruthy();
-});
-
 test("once some of the worktrees selected together are renamed and others are not, a second press renames only the others", async () => {
   const user = userEvent.setup();
   const selected = selectedOf();
@@ -232,27 +176,8 @@ test("the worktrees selected together are renamed by replacing a text, each one'
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
-// With the Beta feature worktree-remove-background (4rtofl/Gasho.Epic#804): the dialog closes once pressed, and the
-// removal goes on in the background.
-const background: BetaInfo = {
-  channel: "beta",
-  features: [
-    {
-      id: "worktree-remove-background",
-      name: "worktree の削除を裏で進める",
-      description: "",
-      epic: "4rtofl/Gasho.Epic#804",
-      status: "trial",
-      default: true,
-      requires: { web: "1.0.0" },
-      on: true,
-      chosen: false,
-      enabled: true,
-      missing: [],
-    },
-  ],
-  concluded: [],
-};
+// The dialog closes once pressed, and the removal goes on in the background (4rtofl/Gasho.Epic#804, a trial feature kept
+// shown, 4rtofl/Gasho.Web#384).
 function Notice() {
   return <p data-testid="notice">{useNotice()}</p>;
 }
@@ -260,7 +185,7 @@ function Notice() {
 test("removing in the background closes the dialog before the answer, the menu tells it is being removed, and changes that would be lost ask again", async () => {
   const user = userEvent.setup();
   const worktree = worktreeOf();
-  const hub = await connectHub({ machines: [worktree.machine], beta: background });
+  const hub = await connectHub({ machines: [worktree.machine] });
   const onClose = vi.fn();
   const onAsk = vi.fn<(r: WorktreeActionRequest) => void>();
   const { unmount } = render(<WorktreeActionDialog request={{ action: "remove", worktree }} onClose={onClose} onAsk={onAsk} />);
@@ -298,10 +223,10 @@ test("removing in the background closes the dialog before the answer, the menu t
   expect(onAsk).toHaveBeenCalledTimes(1);
 });
 
-test("removing in the background tells at the top of the screen why it did not remove the worktree", async () => {
+test("removing in the background tells at the top of the screen why it did not remove the worktree, also with a Gasho server that tells worktree-remove-background Off (an older one, on Stable)", async () => {
   const user = userEvent.setup();
   const worktree = worktreeOf();
-  const hub = await connectHub({ machines: [worktree.machine], beta: background });
+  const hub = await connectHub({ machines: [worktree.machine], beta: OLD_BETA_OFF });
   const onAsk = vi.fn();
   render(
     <>
@@ -319,7 +244,7 @@ test("removing in the background tells at the top of the screen why it did not r
 test("the worktrees selected together are removed in the background one after another; a failure is told, and one with changes is asked again alone", async () => {
   const user = userEvent.setup();
   const selected = selectedOf();
-  const hub = await connectHub({ machines: [selected[0]!.machine], beta: background });
+  const hub = await connectHub({ machines: [selected[0]!.machine] });
   const onClose = vi.fn();
   const onAsk = vi.fn<(r: WorktreeActionRequest) => void>();
   render(
@@ -347,7 +272,7 @@ test("the worktrees selected together are removed in the background one after an
 
 test("the worktrees selected together that removing in the background left are asked again together, at the second press", async () => {
   const selected = selectedOf();
-  await connectHub({ machines: [selected[0]!.machine], beta: background });
+  await connectHub({ machines: [selected[0]!.machine] });
   const changes = new Map([
     [selected[0]!.id, { uncommitted: 1, unpushed: 0 }],
     [selected[1]!.id, { uncommitted: 0, unpushed: 3 }],

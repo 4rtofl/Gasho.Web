@@ -2,34 +2,19 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The screens of Senjus (the Beta feature senju, 4rtofl/Gasho.Epic#782): the question of a session's screen tools and
-// its three answers (with `holder`, moving the grant), a session's grants on its card on the home (やめさせる, 画面を
-// 許す), each Senju on the 端末 screen with its policy, and none of them while the feature is Off.
+// The screens of Senjus (4rtofl/Gasho.Epic#782, a trial feature kept shown, 4rtofl/Gasho.Web#384): the question of a
+// session's screen tools and its three answers (with `holder`, moving the grant), a session's grants on its card on the
+// home (やめさせる, 画面を許す), and each Senju on the 端末 screen with its policy, whatever the Gasho server says of
+// the Beta feature.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, PermissionRequestInfo, SenjuInfo } from "@gasho/protocol";
+import type { PermissionRequestInfo, SenjuInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import { PermissionRequests } from "@/components/permission-card";
-import { BETA_FEATURES } from "@/lib/beta";
 import { getAppState } from "@/lib/store";
 import { DevicesView } from "@/views/devices";
 import { HomeView } from "@/views/home";
-import { connectHub, machine, session } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "senju",
-  name: "Senju で画面を見て操作する",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#782",
-  status: "trial",
-  default: false,
-  requires: { web: "1.0.0", daemon: "1.0.0" },
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true) => ({ channel: "beta" as const, features: [feature(enabled)], concluded: [] });
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 const senju = (extra: Partial<SenjuInfo> = {}): SenjuInfo => ({
   id: "d1",
@@ -57,13 +42,9 @@ function showAsk(r: PermissionRequestInfo) {
   return render(<PermissionRequests machine={machine("m1", [s])} session={s} />);
 }
 
-test("the screen tells the Gasho server it knows senju", () => {
-  expect(BETA_FEATURES).toContain("senju");
-});
-
 test("a question of a screen tool says the Senju and the level, and is answered this once, for the session, or refused with words for the agent", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta() });
+  const hub = await connectHub();
   const { unmount } = showAsk(ask());
   const card = screen.getByLabelText("画面の許可");
   expect(within(card).getByText("DELL-PC の画面を見る")).toBeTruthy();
@@ -97,7 +78,7 @@ test("a question of a screen tool says the Senju and the level, and is answered 
 test("while another session operates the Senju, the question offers to move it here, not this once", async () => {
   const user = userEvent.setup();
   const other = session("s2", { name: "GPUI の確かめ" });
-  const hub = await connectHub({ beta: beta(), machines: [machine("m1", [other], { name: "devbox" })] });
+  const hub = await connectHub({ machines: [machine("m1", [other], { name: "devbox" })] });
   showAsk(ask({ always: undefined, screen: { device: "d1", deviceName: "DELL-PC", level: "operate", holder: { machine: "m1", sessionId: "s2" } } }));
   const card = screen.getByLabelText("画面の許可");
   expect(within(card).queryByRole("button", { name: "今回だけ" })).toBeNull();
@@ -106,12 +87,11 @@ test("while another session operates the Senju, the question offers to move it h
   expect(hub.commands().at(-1)).toMatchObject({ permissionId: "perm-1", decision: "always" });
 });
 
-test("with senju Off, a question with screen is a permission request as any other", async () => {
-  await connectHub({ beta: beta(false) });
+test("a Gasho server that tells senju Off (an older one, on Stable) does not turn the question of a screen tool into a plain permission request", async () => {
+  await connectHub({ beta: OLD_BETA_OFF });
   showAsk(ask());
-  expect(screen.queryByLabelText("画面の許可")).toBeNull();
-  expect(screen.getByText("権限の確認")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "今回だけ" })).toBeNull();
+  expect(screen.getByLabelText("画面の許可")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "今回だけ" })).toBeTruthy();
 });
 
 test("a session's card shows its grants, takes one back, and grants another Senju, moving it from the session operating it", async () => {
@@ -123,7 +103,6 @@ test("a session's card shows its grants, takes one back, and grants another Senj
   });
   const other = session("s2", { name: "GPUI の確かめ", lastActivityAt: Date.now() });
   const hub = await connectHub({
-    beta: beta(),
     machines: [machine("m1", [s, other], { name: "devbox" })],
     senju: [senju(), senju({ id: "d2", name: "Mac mini", platform: "macos", operator: { machine: "m1", sessionId: "s2" } }), senju({ id: "d3", name: "封じた", policy: "off" })],
   });
@@ -161,20 +140,18 @@ test("a session's card shows its grants, takes one back, and grants another Senj
   expect(hub.commands().at(-1)).toMatchObject({ type: "screen.grant", device: "d2", level: "view" });
 });
 
-test("with senju Off, a session's card shows no grants", async () => {
+test("with senju told Off (an older Gasho server, on Stable), a session's card shows its grants all the same", async () => {
   const s = session("s1", { name: "画面のセッション", lastActivityAt: Date.now(), screenGrants: [{ device: "d1", deviceName: "DELL-PC", level: "view" }] });
-  await connectHub({ beta: beta(false), machines: [machine("m1", [s])], senju: [senju()] });
+  await connectHub({ beta: OLD_BETA_OFF, machines: [machine("m1", [s])], senju: [senju()] });
   render(<HomeView />);
   await screen.findByRole("button", { name: /画面のセッション/ });
-  expect(screen.queryByRole("group", { name: "画面の許可" })).toBeNull();
-  expect(screen.queryByText(/DELL-PC/)).toBeNull();
+  expect(screen.getByRole("group", { name: "画面の許可" })).toBeTruthy();
 });
 
 test("the 端末 screen shows each Senju, how it stands and who operates it, and changes its policy", async () => {
   const user = userEvent.setup();
   const s = session("s2", { name: "GPUI の確かめ" });
   const hub = await connectHub({
-    beta: beta(),
     machines: [machine("m1", [s], { name: "devbox" })],
     senju: [senju({ operator: { machine: "m1", sessionId: "s2" } }), senju({ id: "d2", name: "Mac mini", platform: "macos", needsHuman: "画面収録の許可を確かめてください" })],
   });
@@ -206,9 +183,9 @@ test("the 端末 screen shows each Senju, how it stands and who operates it, and
   expect(screen.queryByRole("article", { name: "Mac mini" })).toBeNull();
 });
 
-test("with senju Off, the 端末 screen has no Senju", async () => {
-  await connectHub({ beta: beta(false), machines: [machine("m1", [])], senju: [senju()] });
+test("with senju told Off (an older Gasho server, on Stable), the 端末 screen shows the Senjus all the same", async () => {
+  await connectHub({ beta: OLD_BETA_OFF, machines: [machine("m1", [])], senju: [senju()] });
   render(<DevicesView />);
-  expect(screen.queryByRole("heading", { name: "Senju" })).toBeNull();
-  expect(screen.queryByText("DELL-PC")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Senju" })).toBeTruthy();
+  expect(screen.getByRole("article", { name: "DELL-PC" })).toBeTruthy();
 });

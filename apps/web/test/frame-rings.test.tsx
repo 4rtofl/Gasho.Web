@@ -31,7 +31,7 @@ const ringsHidden = (container: HTMLElement) =>
 for (const f of parts) {
   test(`${f.component}: a frame is drawn with its shadow`, async () => {
     const { container } = render(
-      <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false, dataTable: true }}>
+      <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false }}>
         <FenceView language="gasho-ui" code={f.json} />
       </VisualEnv.Provider>,
     );

@@ -2,32 +2,17 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The accounts as one list for each working server (the Beta feature unified-accounts, 4rtofl/Gasho.Epic#777): the rows
-// by kind and the default first, "home" as any other, the 「…」 of a row, the + and its dialogs, and a gasho-daemon that
-// does not add a kind. Antigravity's mark in its colors with the feature, the stand-in without.
+// The accounts as one list for each working server (4rtofl/Gasho.Epic#777, a trial feature kept shown,
+// 4rtofl/Gasho.Web#384): the rows by kind and the default first, "home" as any other, the 「…」 of a row, the + and its
+// dialogs, and a gasho-daemon that does not add a kind. Antigravity's mark in its colors.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AccountLogin, AgentAccount, BetaFeature, BetaInfo, MachineAccounts, MachineInfo } from "@gasho/protocol";
+import type { AccountLogin, AgentAccount, MachineAccounts, MachineInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import { AccountsButton, AccountsPanel } from "@/components/accounts";
 import { AgentMark } from "@/components/agent-mark";
 import { needsLoginUnified, unifiedAccounts } from "@/lib/accounts";
-import { connectHub, machine, session } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "unified-accounts",
-  name: "アカウントの 1 つの一覧",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#777",
-  status: "trial",
-  default: false,
-  requires: {},
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true): BetaInfo => ({ channel: "beta", features: [feature(enabled)], concluded: [] });
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 const claudeHome: AgentAccount = { id: "home", status: "available", email: "me@example.com", plan: "max", default: true };
 const claudeWork: AgentAccount = { id: "a1", status: "available", email: "work@example.com", plan: "pro", default: false };
@@ -51,7 +36,7 @@ const openAdd = async (user: ReturnType<typeof userEvent.setup>, kind: string) =
 };
 
 test("one list for each working server: by kind, the default first, with its kind, plan and the default's mark", async () => {
-  await connectHub({ beta: beta(), machines: [linux(all)] });
+  await connectHub({ machines: [linux(all)] });
   render(<AccountsPanel />);
   const rows = within(list()).getAllByRole("listitem");
   expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
@@ -76,7 +61,7 @@ test("one list for each working server: by kind, the default first, with its kin
 test("home is listed by its address, and not while it is not logged in (nor does it make the dot)", async () => {
   const notLoggedIn = { ...claudeHome, status: "loginRequired" as const, email: undefined, plan: undefined };
   const m = linux({ claude: { accounts: [notLoggedIn, claudeWork] } });
-  await connectHub({ beta: beta(), machines: [m] });
+  await connectHub({ machines: [m] });
   render(<AccountsPanel />);
   expect(within(list()).getAllByRole("listitem").map((r) => r.getAttribute("aria-label"))).toEqual(["Claude Code work@example.com"]);
   expect(unifiedAccounts(m).map((u) => u.account.id)).toEqual(["a1"]);
@@ -91,7 +76,7 @@ test("home is listed by its address, and not while it is not logged in (nor does
 
 test("a row's 「…」 makes it its kind's default", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux(all)] });
+  const hub = await connectHub({ machines: [linux(all)] });
   render(<AccountsPanel />);
   await openRowMenu(user, "Claude Code work@example.com");
   await user.click(screen.getByRole("menuitem", { name: "Claude Code の既定にする" }));
@@ -110,7 +95,7 @@ test("a row's 「…」 makes it its kind's default", async () => {
 
 test("switching Codex asks first when its turns under way would stop", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [{ ...linux(all), sessions: [session("busy", { agent: "codex", status: "busy" })] }] });
+  const hub = await connectHub({ machines: [{ ...linux(all), sessions: [session("busy", { agent: "codex", status: "busy" })] }] });
   render(<AccountsPanel />);
   await openRowMenu(user, "Codex work@example.com");
   await user.click(screen.getByRole("menuitem", { name: "Codex の既定にする" }));
@@ -124,7 +109,7 @@ test("switching Codex asks first when its turns under way would stop", async () 
 
 test("logging out asks only which account, and an API connection is removed with its key", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [{ ...linux(all), sessions: [session("s1", { title: "作業中のセッション" })] }] });
+  const hub = await connectHub({ machines: [{ ...linux(all), sessions: [session("s1", { title: "作業中のセッション" })] }] });
   render(<AccountsPanel />);
   await openRowMenu(user, "Antigravity me@gmail.com");
   await user.click(screen.getByRole("menuitem", { name: "ログアウト…" }));
@@ -154,7 +139,7 @@ test("logging out asks only which account, and an API connection is removed with
 
 test("+ adds Claude Code: the page to open, then the code typed back, in a dialog of its steps", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux(all)] });
+  const hub = await connectHub({ machines: [linux(all)] });
   render(<AccountsPanel />);
   const dialog = await openAdd(user, "Claude Code");
   expect(within(dialog).getByRole("heading", { name: "Claude Code のアカウントを追加" })).toBeTruthy();
@@ -186,7 +171,7 @@ test("+ adds Claude Code: the page to open, then the code typed back, in a dialo
 
 test("+ adds Antigravity with the code its page shows, and Codex with its device code; closed early, the login is cancelled", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux(all)] });
+  const hub = await connectHub({ machines: [linux(all)] });
   render(<AccountsPanel />);
   let dialog = await openAdd(user, "Antigravity");
   expect(hub.commands().at(-1)).toMatchObject({ type: "account.login.start", agent: "antigravity" });
@@ -212,7 +197,7 @@ test("+ adds Antigravity with the code its page shows, and Codex with its device
 
 test("+ registers an API connection: its key is sent once, and the dialog says what was added", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux(all)] });
+  const hub = await connectHub({ machines: [linux(all)] });
   render(<AccountsPanel />);
   const dialog = await openAdd(user, "API 接続");
   expect(within(dialog).getByRole("heading", { name: "API 接続を登録" })).toBeTruthy();
@@ -249,7 +234,6 @@ test("+ registers an API connection: its key is sent once, and the dialog says w
 test("a gasho-daemon that does not add a kind says so in the + menu; one that keeps no accounts shows its agents' state", async () => {
   const user = userEvent.setup();
   await connectHub({
-    beta: beta(),
     machines: [
       linux(all, { canManageAntigravityAccounts: undefined, canAddApiAccount: undefined }),
       machine("old", [], { name: "Old", agents: { claude: { status: "loginRequired", canLaunch: true } } }),
@@ -269,7 +253,7 @@ test("a gasho-daemon that does not add a kind says so in the + menu; one that ke
 
 test("the popover stays open while a dialog of its + is open", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux(all)] });
+  const hub = await connectHub({ machines: [linux(all)] });
   render(<AccountsButton />);
   await user.click(screen.getByRole("button", { name: "アカウント" }));
   await user.click(screen.getByRole("button", { name: "Linux にアカウントを追加" }));
@@ -281,8 +265,8 @@ test("the popover stays open while a dialog of its + is open", async () => {
   expect(hub.commands()).toHaveLength(0);
 });
 
-test("Antigravity's mark is its own, in its colors, with the feature, each with ids of its own; the stand-in without", async () => {
-  await connectHub({ beta: beta() });
+test("Antigravity's mark is its own, in its colors, each with ids of its own, also with a Gasho server that tells unified-accounts Off (an older one, on Stable)", async () => {
+  await connectHub({ beta: OLD_BETA_OFF });
   const { container, unmount } = render(
     <p>
       <AgentMark agent="antigravity" />
@@ -295,15 +279,10 @@ test("Antigravity's mark is its own, in its colors, with the feature, each with 
   expect(container.querySelectorAll("filter")).toHaveLength(22);
   expect(container.querySelector('path[fill="#3186FF"]')).toBeTruthy();
   unmount();
-  await connectHub({ beta: beta(false) });
-  const off = render(<AgentMark agent="antigravity" />);
-  expect(off.container.querySelector("mask")).toBeNull();
-  expect(off.container.querySelector("svg")?.getAttribute("class")).toContain("text-[#9B7BF7]");
 });
 
-test("without the feature, the accounts stay as they were", async () => {
-  await connectHub({ beta: beta(false), machines: [linux(all)] });
+test("a Gasho server that tells unified-accounts Off (an older one, on Stable) does not take the one list away", async () => {
+  await connectHub({ beta: OLD_BETA_OFF, machines: [linux(all)] });
   render(<AccountsPanel />);
-  expect(screen.getByRole("group", { name: "Claude Code" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Linux にアカウントを追加" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Linux にアカウントを追加" })).toBeTruthy();
 });

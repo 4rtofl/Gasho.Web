@@ -2,32 +2,17 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The Reactions (4rtofl/Gasho.Epic#823, Beta feature reactions): the sidebar's AvatarStack in place of 「自動処理」, the
+// The Reactions (4rtofl/Gasho.Epic#823, a trial feature kept shown, 4rtofl/Gasho.Web#384): the sidebar's AvatarStack in place of 「自動処理」, the
 // Reactions screen with its list and a Reaction's conversation (its heading, switch, ▷, ✎, 🗑, and its runs posted
-// among the pages), the records, and the dialog that makes one or changes its name and emoji. As before while the feature is off and with an older gasho-daemon.
+// among the pages), the records, and the dialog that makes one or changes its name and emoji. As before with an older gasho-daemon.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Automation, AutomationRun, BetaFeature, BetaInfo, MachineInfo, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
+import type { Automation, AutomationRun, MachineInfo, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { forgetReads, resetRuns } from "@/lib/reaction-store";
 import { foldReactions } from "@/lib/session-list-prefs";
-import { connectHub, machine, session, type Hub } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "reactions",
-  name: "Reactions",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#823",
-  status: "trial",
-  default: false,
-  requires: {},
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true): BetaInfo => ({ channel: "beta", features: [feature(enabled)], concluded: [] });
+import { connectHub, machine, OLD_BETA_OFF, session, type Hub } from "./hub";
 
 const HOUR = 3600_000;
 const now = Date.now();
@@ -106,7 +91,7 @@ test("the sidebar has the Reactions' AvatarStack in place of 「自動処理」,
     reaction("a3", { lastRunAt: now - 3 * HOUR }),
     reaction("a4", { lastRunAt: now - 4 * HOUR }),
   ];
-  await connectHub({ beta: beta(), machines: [mac(list)] });
+  await connectHub({ machines: [mac(list)] });
   const stack = await within(nav()).findByRole("group", { name: "Reactions" });
   expect(within(nav()).queryByRole("button", { name: "自動処理" })).toBeNull();
   // The latest on the left; the rest in "+N".
@@ -139,7 +124,7 @@ test("the sidebar has the Reactions' AvatarStack in place of 「自動処理」,
 test("the button at the right end of 「Reactions」's row folds the AvatarStack away and back, as this browser keeps it; the heading still opens the screen", async () => {
   const user = userEvent.setup();
   const { unmount } = render(<App />);
-  await connectHub({ beta: beta(), machines: [mac([ciFix, morning])] });
+  await connectHub({ machines: [mac([ciFix, morning])] });
   await within(nav()).findByRole("group", { name: "Reactions" });
   const fold = within(nav()).getByRole("button", { name: "Reactions を畳む" });
   expect(fold.getAttribute("aria-expanded")).toBe("true");
@@ -161,7 +146,7 @@ test("the button at the right end of 「Reactions」's row folds the AvatarStack
   // Drawn again, it stays folded.
   unmount();
   render(<App />);
-  await connectHub({ beta: beta(), machines: [mac([ciFix, morning])] });
+  await connectHub({ machines: [mac([ciFix, morning])] });
   await user.click(await within(nav()).findByRole("button", { name: "Reactions を開く" }));
   expect(within(nav()).getByRole("group", { name: "Reactions" })).toBeTruthy();
   expect(within(nav()).getByRole("button", { name: "Reactions を畳む" }).getAttribute("aria-expanded")).toBe("true");
@@ -171,7 +156,7 @@ test("the button at the right end of 「Reactions」's row folds the AvatarStack
 test("a Reaction that runs after its conversation was opened has a blue dot, until it is opened again", async () => {
   const user = userEvent.setup();
   render(<App />);
-  const hub = await connectHub({ beta: beta(), machines: [mac([ciFix], [chat("ci-fix")])] });
+  const hub = await connectHub({ machines: [mac([ciFix], [chat("ci-fix")])] });
   const stack = await within(nav()).findByRole("group", { name: "Reactions" });
   // Seen for the first time: what it posted before is not new.
   expect(within(stack).queryByRole("img", { name: "新しい投稿" })).toBeNull();
@@ -187,7 +172,7 @@ test("a Reaction that runs after its conversation was opened has a blue dot, unt
 test("the icon-only sidebar shows one smile for the Reactions, with the blue dot while any has posts not read", async () => {
   const user = userEvent.setup();
   render(<App />);
-  const hub = await connectHub({ beta: beta(), machines: [mac([ciFix])] });
+  const hub = await connectHub({ machines: [mac([ciFix])] });
   await within(nav()).findByRole("group", { name: "Reactions" });
   await user.keyboard("{Control>}b{/Control}");
   await within(nav()).findByRole("button", { name: /^Reactions/ });
@@ -197,20 +182,17 @@ test("the icon-only sidebar shows one smile for the Reactions, with the blue dot
   expect(within(icon).getByRole("img", { name: "新しい投稿" })).toBeTruthy();
 });
 
-test("while the Beta feature is off, or with an older gasho-daemon, the sidebar and the screen are as before", async () => {
+test("a Gasho server that tells reactions Off (an older one, on Stable) does not take the Reactions away; with an older gasho-daemon, the sidebar and the screen are as before", async () => {
   const user = userEvent.setup();
   render(<App />);
-  const hub = await connectHub({ beta: beta(false), machines: [mac([ciFix], [chat("ci-fix")])] });
-  await within(nav()).findByRole("button", { name: "自動処理" });
-  expect(within(nav()).queryByRole("group", { name: "Reactions" })).toBeNull();
-  // Its conversation is in no list, also while the feature is off.
+  const hub = await connectHub({ beta: OLD_BETA_OFF, machines: [mac([ciFix], [chat("ci-fix")])] });
+  expect(await within(nav()).findByRole("group", { name: "Reactions" })).toBeTruthy();
+  expect(within(nav()).queryByRole("button", { name: "自動処理" })).toBeNull();
+  // Its conversation is in no list.
   expect(within(nav()).queryByRole("button", { name: /chat-ci-fix/ })).toBeNull();
-  await user.click(within(nav()).getByRole("button", { name: "自動処理" }));
-  expect(screen.getByRole("heading", { name: "自動処理", level: 1 })).toBeTruthy();
 
-  await hub.say({ type: "beta", beta: beta() });
   await hub.say({ type: "machine", machine: machine("m1", [], { name: "mac", canAutomations: true, automations: [ciFix] }) });
-  expect(within(nav()).getByRole("button", { name: "自動処理" })).toBeTruthy();
+  await user.click(await within(nav()).findByRole("button", { name: "自動処理" }));
   expect(screen.getByRole("heading", { name: "自動処理", level: 1 })).toBeTruthy();
 });
 
@@ -218,7 +200,6 @@ test("the screen lists the Reactions under 作りかけ, 有効 and 停止中, a
   location.hash = "#/automations";
   render(<App />);
   await connectHub({
-    beta: beta(),
     machines: [mac([ciFix, morning, draft], [chat("ci-fix")]), machine("m2", [], { name: "linux", canAutomations: true, automations: [reaction("old")] })],
   });
   const list = await screen.findByRole("navigation", { name: "Reaction" });
@@ -234,7 +215,7 @@ test("a conversation starts right under its heading, with no band of what was de
   const user = userEvent.setup();
   location.hash = "#/automations/m1/ci-fix";
   render(<App />);
-  const hub = await connectHub({ beta: beta(), machines: [mac([ciFix, morning], [chat("ci-fix")])] });
+  const hub = await connectHub({ machines: [mac([ciFix, morning], [chat("ci-fix")])] });
   const heading = await screen.findByRole("heading", { name: /ci-fix/, level: 2 });
   const main = heading.closest("main")!;
   expect(within(main).getByText("mac · Claude")).toBeTruthy();
@@ -265,7 +246,7 @@ test("a conversation starts right under its heading, with no band of what was de
 test("a draft has no band either, cannot be switched on nor run, and asks for its conversation when it has none", async () => {
   location.hash = "#/automations/m1/nightly";
   render(<App />);
-  const hub = await connectHub({ beta: beta(), machines: [mac([draft])] });
+  const hub = await connectHub({ machines: [mac([draft])] });
   const main = (await screen.findByRole("heading", { name: /nightly/, level: 2 })).closest("main")!;
   expect(within(main).queryByLabelText("決めたこと")).toBeNull();
   expect(within(main).queryByText("いつ何をするかは、まだ決まっていません。下の会話で決めます。")).toBeNull();
@@ -287,7 +268,7 @@ test("the runs are posts among the conversation's pages, blue among the ticks, a
   location.hash = "#/automations/m1/ci-fix";
   render(<App />);
   const t0 = Date.parse("2026-12-15T05:00:00Z");
-  const hub = await connectHub({ beta: beta(), machines: [mac([ciFix], [chat("ci-fix"), session("run-1"), session("run-2", { status: "busy" })])] });
+  const hub = await connectHub({ machines: [mac([ciFix], [chat("ci-fix"), session("run-1"), session("run-2", { status: "busy" })])] });
   const turns: TranscriptTurn[] = [
     { index: 0, uuid: "p1", prompt: "CI が落ちたら直して", ts: new Date(t0).toISOString(), endTs: new Date(t0 + 60_000).toISOString(), title: { text: "CI を直す Reaction を決めた", state: "done", by: "haiku" } },
   ];
@@ -329,7 +310,7 @@ test("a run let pass shows why, and the records open its post in the conversatio
   location.hash = "#/automations/runs";
   render(<App />);
   const t0 = Date.parse("2026-12-15T05:00:00Z");
-  const hub = await connectHub({ beta: beta(), machines: [mac([ciFix], [chat("ci-fix")])] });
+  const hub = await connectHub({ machines: [mac([ciFix], [chat("ci-fix")])] });
   await answerRuns(hub, [run("r1", t0, { skipped: "dailyLimit" }), run("r0", t0 - HOUR, { automationId: "gone", name: "gone" })]);
   const table = await screen.findByRole("region", { name: "Reaction の記録" }).catch(() => screen.getByRole("table"));
   expect(table.textContent).toContain("1 日に起動できる数を超えたので見送りました");
@@ -345,7 +326,7 @@ test("the dialog makes a Reaction with an emoji, or the name's initials, and ref
   const user = userEvent.setup();
   location.hash = "#/automations";
   render(<App />);
-  const hub = await connectHub({ beta: beta(), machines: [mac([ciFix], [chat("ci-fix")])] });
+  const hub = await connectHub({ machines: [mac([ciFix], [chat("ci-fix")])] });
   await user.click(await screen.findByRole("button", { name: "新しい Reaction" }));
   const dialog = await screen.findByRole("dialog", { name: "新しい Reaction" });
   const cells = within(dialog).getAllByRole("radio");
@@ -378,7 +359,6 @@ test("✎ changes the name and takes the emoji away with null; with two working 
   location.hash = "#/automations/m1/ci-fix";
   render(<App />);
   const hub = await connectHub({
-    beta: beta(),
     machines: [mac([ciFix], [chat("ci-fix")]), machine("m2", [], { name: "linux", canAutomations: true, canReactions: true, automations: [] })],
   });
   await user.click(await screen.findByRole("button", { name: "名前と絵文字を変える" }));

@@ -62,7 +62,38 @@ class FakeSocket {
 }
 
 /** What the Gasho server answers itself, with server.result. */
-const SERVER_REQUESTS = new Set<ClientToHub["type"]>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "beta.set", "server.channel.set", "sidebarItems.set", "senju.policy.set"]);
+const SERVER_REQUESTS = new Set<string>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "sidebarItems.set", "senju.policy.set"]);
+
+/**
+ * The trial features of the Beta features (4rtofl/Gasho.Epic#262) as a Gasho server older than 4rtofl/Gasho.Epic#1016
+ * told them, on the Stable channel: every one of them Off. The page keeps them shown all the same (4rtofl/Gasho.Web#384):
+ * it reads none of this.
+ */
+export const OLD_BETA_OFF = {
+  channel: "stable",
+  features: [
+    "sidebar-items",
+    "unified-accounts",
+    "prompt-tools",
+    "qwen-code",
+    "worktree-remove-background",
+    "session-tab-pin",
+    "reactions",
+    "senju",
+    "reply-data-table",
+    "chat-attachments",
+    "session-account-switch",
+    "scheduled-messages",
+    "tab-question-bubble",
+    "plugin-session-run",
+    "antigravity-usage",
+    "tab-shortcuts",
+  ].map((id) => ({ id, name: id, description: "", epic: "4rtofl/Gasho.Epic#262", status: "trial", default: true, requires: {}, on: false, chosen: true, enabled: false, missing: [] })),
+  concluded: [],
+};
+
+/** What a Gasho server says: also what an older one said and the page no longer reads (the Beta features: `beta`). */
+type Said = HubToClient | { type: "beta"; beta: unknown };
 
 export interface Hub {
   /** The URL the page's WebSocket was opened to. */
@@ -72,7 +103,7 @@ export interface Hub {
   /** The commands for working servers among them (not those the Gasho server answers itself, such as worktree.name). */
   commands(): SentCommand[];
   /** Tells the page something, as the Gasho server does, on the connection open now (after reopen(), the new one). */
-  say(m: HubToClient): Promise<void>;
+  say(m: Said): Promise<void>;
   /**
    * Answers a request as the Gasho server does: a command for a working server, a plugin's command (plugin.result) or
    * one the Gasho server answers itself (server.result). The last one sent, unless one is given.
@@ -95,7 +126,7 @@ const standIn: typeof globalThis.fetch = async (input) =>
  * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given).
  * `fetch` answers the page's HTTP requests in place of the stand-in's (standIn).
  */
-export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
+export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> & { beta?: unknown } = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
   vi.stubGlobal("fetch", fetch ?? standIn);
   vi.stubGlobal("WebSocket", FakeSocket);
   await act(() => start());
@@ -106,7 +137,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> = {},
     socket.onopen?.();
   });
   let open = socket;
-  const say = (m: HubToClient) =>
+  const say = (m: Said) =>
     act(async () => {
       open.onmessage?.({ data: JSON.stringify(m) });
     });
