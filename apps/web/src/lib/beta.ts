@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "antigravity-usage"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "antigravity-usage"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -84,6 +84,12 @@ export const SCHEDULED_MESSAGES = "scheduled-messages";
  * Claude's or a permission it asks for (4rtofl/Gasho.Epic#958, components/question-bubble). Off: only its dot tells.
  */
 export const TAB_QUESTION_BUBBLE = "tab-question-bubble";
+
+/**
+ * Files attached in a plugin's chat box (MessageInput of the SDK, 4rtofl/Gasho.Epic#1002, plugins/conversation.tsx), sent
+ * as the session screen's are. Off: that box takes none.
+ */
+export const CHAT_ATTACHMENTS = "chat-attachments";
 
 /**
  * The usage limits of Antigravity's accounts (4rtofl/Gasho.Epic#1053): each group of models' 5-hour and weekly ones, in

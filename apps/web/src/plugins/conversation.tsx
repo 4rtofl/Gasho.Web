@@ -8,13 +8,17 @@
 // sessions leave out.
 import { useEffect, useMemo, useState } from "react";
 import type { CallResult, MessageInputProps, SendInput, SendInputResult, TranscriptProps } from "@gasho/plugin-sdk";
-import type { PluginInfo } from "@gasho/protocol";
+import type { InputFile, PluginInfo } from "@gasho/protocol";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { Transcript as TranscriptView } from "@/components/transcript";
 import { PromptInput } from "@/components/ui/prompt-input";
+import { canDo } from "@/lib/agents";
+import { CHAT_ATTACHMENTS } from "@/lib/beta";
 import { promptDraft } from "@/lib/drafts";
+import { encodeFiles, filesProblem } from "@/lib/input-files";
 import { addPending, noneWaiting, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
-import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector } from "@/lib/store";
+import { inputFeatures } from "@/lib/session-models";
+import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector, useBetaFeature } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useMessagePickers } from "./message-pickers";
@@ -24,13 +28,23 @@ const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッシ�
 
 /**
  * Sends a message from a plugin to a session (useSendInput, MessageInput): it shows at the end of the conversation at
- * once (lib/pending), and the operations log says which plugin sent it (`via`).
+ * once (lib/pending), and the operations log says which plugin sent it (`via`). `files` are those attached in
+ * MessageInput's box; a plugin's own call (SendInput) has none.
  */
-export async function sendFromPlugin(info: PluginInfo, input: SendInput): Promise<CallResult<SendInputResult>> {
+export async function sendFromPlugin(info: PluginInfo, input: SendInput, files: readonly File[] = []): Promise<CallResult<SendInputResult>> {
   const { machine, sessionId, text, model, effort, ultracode, agentModel, agentEffort } = input;
   if (!info.manifest.permissions?.includes("session.input")) return { ok: false, error: noInput(info) };
+  const tooLarge = filesProblem(files);
+  if (tooLarge) return { ok: false, error: tooLarge };
   const key = transcriptKey(machine, sessionId);
-  const pending = addPending(key, { text: text.trim(), files: [], after: getAppState().transcripts[key]?.total ?? 0 });
+  const pending = addPending(key, { text: text.trim(), files: files.map((f) => f.name), after: getAppState().transcripts[key]?.total ?? 0 });
+  let encoded: InputFile[];
+  try {
+    encoded = await encodeFiles(files);
+  } catch {
+    removePending(key, pending);
+    return { ok: false, error: "添付したファイルを読み込めませんでした。" };
+  }
   const r = await sendCommand(
     machine,
     {
@@ -42,6 +56,7 @@ export async function sendFromPlugin(info: PluginInfo, input: SendInput): Promis
       ...(ultracode !== undefined ? { ultracode } : {}),
       ...(agentModel ? { agentModel } : {}),
       ...(agentEffort ? { agentEffort } : {}),
+      ...(encoded.length > 0 ? { files: encoded } : {}),
       via: info.id,
     },
     // A little longer than the Gasho server waits for the working server.
@@ -104,10 +119,11 @@ export function Transcript({ machine, sessionId, footer, className }: Transcript
 }
 
 /**
- * A chat box for a session (MessageInput; needs the permission "session.input"): text only, sent as useSendInput sends
- * it. While the session works, its send button stops it when the box is empty (and Esc does). What is typed is kept per
- * session, as in the session screen's chat box. With `pickers` (plugin API 1.30),
- * the buttons of the model and the effort level (plugins/message-pickers.tsx).
+ * A chat box for a session (MessageInput; needs the permission "session.input"): a text, sent as useSendInput sends it,
+ * and files where the Beta feature chat-attachments is enabled and the session takes them. While the session works, its
+ * send button stops it when the box is empty (and Esc does). What is typed is kept per session, as in the session
+ * screen's chat box. With `pickers` (plugin API 1.30), the buttons of the model and the effort level
+ * (plugins/message-pickers.tsx).
  */
 export function MessageInput({
   machine,
@@ -142,6 +158,8 @@ export function MessageInput({
     : sessionProblem(machine, sessionId, { machine: m !== undefined, session: s !== undefined, managed: s?.managed === true });
   const offline = m?.connected !== true;
   const busy = s?.status === "busy";
+  const attachmentsOn = useBetaFeature(CHAT_ATTACHMENTS);
+  const takesFiles = attachmentsOn && m !== undefined && s !== undefined && inputFeatures(m).includes("files") && canDo(m, s, "files");
   const status = problem ?? (offline ? "working server がオフラインです。" : s?.pendingInputs ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。` : undefined);
 
   const pickersOn = pickers === true;
@@ -165,13 +183,13 @@ export function MessageInput({
     <div className={cn("flex min-h-0 flex-col", className)}>
       {m && s && <HibernationNotice machine={m} session={s} />}
       <PromptInput
-        onSend={async ({ text }) => {
+        onSend={async ({ text, files }) => {
           setSaid(undefined);
           // With the buttons, what they picked and the session does not use yet; without, what the plugin gave.
           const switchTo = picked
             ? picked.switch
             : { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(agentModel ? { agentModel } : {}), ...(agentEffort ? { agentEffort } : {}) };
-          const r = await sendFromPlugin(info, { machine, sessionId, text, ...switchTo });
+          const r = await sendFromPlugin(info, { machine, sessionId, text, ...switchTo }, files);
           if (!r.ok && !r.unknown) {
             setSaid({ text: r.error, error: true });
             // Back in the box, to be sent again.
@@ -188,6 +206,7 @@ export function MessageInput({
         models={picked?.models ?? []}
         {...(picked ? { model: picked.model, onModelChange: picked.onModelChange, modelPending: picked.modelPending, actions: picked.actions } : {})}
         draft={promptDraft(key)}
+        allowAttachments={takesFiles}
         maxLength={20_000}
         placeholder={placeholder ?? "メッセージを入力…"}
         hint={false}

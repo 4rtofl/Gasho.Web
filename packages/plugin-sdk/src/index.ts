@@ -937,7 +937,11 @@ export interface MessagePicks {
   agentEffort?: string;
 }
 
-/** A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). */
+/**
+ * A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). Where Gasho's Beta
+ * feature "chat-attachments" is enabled and the session's agent takes files, people can attach some, and the box sends
+ * them with the text: the plugin has nothing to do, and is not told of them.
+ */
 export interface MessageInputProps {
   /** The working server (machine id). */
   machine: string;
@@ -1116,7 +1120,7 @@ export interface GashoSdk {
    */
   Transcript: ComponentType<TranscriptProps>;
   /**
-   * A chat box that sends text to a session (plugin API 1.23; needs the permission "session.input"; see
+   * A chat box that sends messages to a session (plugin API 1.23; needs the permission "session.input"; see
    * MessageInputProps), as useSendInput does. While the session works, its send button stops it when the box is empty.
    */
   MessageInput: ComponentType<MessageInputProps>;
