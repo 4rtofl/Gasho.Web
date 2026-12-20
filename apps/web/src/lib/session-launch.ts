@@ -41,6 +41,8 @@ function launchSession(machine: string, input: LaunchInput): Promise<CommandResu
       ...(input.effort ? { effort: input.effort } : {}),
       ...(input.profile ? { profile: input.profile } : {}),
       ...(input.account ? { account: input.account } : {}),
+      // The screen draws gasho-ui's data-table in replies: the session is told it may answer with one.
+      tables: true,
     },
     LAUNCH_WAIT_MS,
   );

@@ -122,13 +122,14 @@ const SOURCE_HUB_VERSION = "1.27.4";
 /**
  * Whether the Gasho server is the Go gasho-hub of `version` or later, for a test of what that version brought. Up to
  * SOURCE_HUB_VERSION only: a build of a later commit says that one too, so a later version would skip the test with
- * the very gasho-hub it needs. What came later is told by what gasho-hub sends the page (as beta.spec.ts does).
+ * the very gasho-hub it needs. What came later is told by what gasho-hub sends the page (as switch-account.spec.ts
+ * does).
  */
 export function goHubFrom(version: string): boolean {
   if (!versionAtLeast(SOURCE_HUB_VERSION, version)) {
     throw new Error(
       `gasho-hub ${version} からの機能は、版では判定できません。ソースからビルドした gasho-hub は、どのコミットでも ${SOURCE_HUB_VERSION} を名乗ります（4rtofl/Gasho.Epic#232）。` +
-        "gasho-hub が画面に送ったもので判定してください（e2e/tests/beta.spec.ts）。",
+        "gasho-hub が画面に送ったもので判定してください（e2e/tests/switch-account.spec.ts の followSwitch）。",
     );
   }
   return runsGo("hub") && versionAtLeast(gashoVersion("hub"), version);

@@ -86,11 +86,6 @@ export type Route =
   /** The plugins screen (docs/plugins.md). */
   | { name: "plugins" }
   /**
-   * The Beta features (4rtofl/Gasho.Epic#262), shown in the sidebar on the Beta channel. `feature`: the one whose detail
-   * is shown beside the list (#/beta/<feature>).
-   */
-  | { name: "beta"; feature?: string }
-  /**
    * The automations of the working servers (4rtofl/Gasho.Epic#251), shown in the sidebar while they are enabled. As the
    * Reactions screen (4rtofl/Gasho.Epic#823): the conversation of the automation `id` of the working server `machine`
    * (#/automations/<machine>/<id>), with its post of the run `run` shown (?run=<id>); the records of the runs (`runs`,
@@ -120,9 +115,6 @@ export function parseHash(hash: string): Route {
   const category = hash.match(/^#\/settings\/([a-z][a-z-]*)$/);
   if (category?.[1]) return { name: "settings", category: category[1] };
   if (hash === "#/plugins") return { name: "plugins" };
-  if (hash === "#/beta") return { name: "beta" };
-  const feature = hash.match(/^#\/beta\/([a-z][a-z0-9-]*)$/);
-  if (feature?.[1]) return { name: "beta", feature: feature[1] };
   if (hash === "#/automations") return { name: "automations" };
   if (hash === "#/automations/runs") return { name: "automations", runs: true };
   const reaction = hash.match(/^#\/automations\/([^/?]+)\/([^/?]+)(?:\?run=([^&]+))?$/);
@@ -217,7 +209,6 @@ export function hrefOf(r: Route): string {
   if (r.name === "devices") return r.section ? `#/devices/${r.section}` : "#/devices";
   if (r.name === "settings") return r.plugin ? `#/settings/p/${encodeURIComponent(r.plugin)}` : r.category ? `#/settings/${r.category}` : "#/settings";
   if (r.name === "plugins") return "#/plugins";
-  if (r.name === "beta") return r.feature ? `#/beta/${r.feature}` : "#/beta";
   if (r.name === "automations") {
     if (r.runs) return "#/automations/runs";
     if (!r.machine || !r.id) return "#/automations";
@@ -251,12 +242,10 @@ export function hrefOf(r: Route): string {
 }
 
 /**
- * The page `r` shows, apart from the panel beside it, the section scrolled to and the Beta feature whose detail is shown
- * beside the list: another page starts at its top.
+ * The page `r` shows, apart from the panel beside it and the section scrolled to: another page starts at its top.
  */
 export function pageOf(r: Route): string {
   if (r.name === "devices") return hrefOf({ name: "devices" });
-  if (r.name === "beta") return hrefOf({ name: "beta" });
   // The Reactions screen keeps its list while another conversation opens in it.
   if (r.name === "automations") return hrefOf({ name: "automations" });
   if (r.name === "plugin") return hrefOf({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });

@@ -2,49 +2,20 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The table of a reply's figures (the Beta feature reply-data-table, 4rtofl/Gasho.Epic#851): a data-table block of
-// Claude's reply is EasyUI's DataTable, sorted, searched past 10 rows and shown 20 rows at a time, cards on a narrow
-// screen; Off, it is a block that cannot be read. On the pages (a conversation whose turns gasho-daemon lists) and on
-// the conversation drawn whole (one whose turns it does not), scrolled to its end, the screen's main box does not
-// scroll (4rtofl/Gasho.Web#229).
+// The table of a reply's figures (reply-data-table, 4rtofl/Gasho.Epic#851): a data-table block of Claude's reply is
+// EasyUI's DataTable, sorted, searched past 10 rows and shown 20 rows at a time, cards on a narrow screen. On the pages
+// (a conversation whose turns gasho-daemon lists) and on the conversation drawn whole (one whose turns it does not),
+// scrolled to its end, the screen's main box does not scroll (4rtofl/Gasho.Web#229).
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { BrowserContext, Page } from "@playwright/test";
-import type { BetaFeature } from "@gasho/protocol";
+import type { Page } from "@playwright/test";
 import { transcriptPage } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { CLIENT_SOCKET } from "./screen.ts";
 import { entry, openSession, scrollConversation } from "./session-helpers.ts";
 
 type Fixture = { name: string; json: string };
 const fixtures: Fixture[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../apps/web/test/fixtures/reply-visuals.json"), "utf8"));
 const block = (name: string) => "```gasho-ui\n" + fixtures.find((f) => f.name === name)!.json + "\n```";
-
-/** Tells every page of the context, in place of what gasho-hub tells of the Beta features, whether reply-data-table is On. */
-async function replyDataTable(context: BrowserContext, enabled: boolean): Promise<void> {
-  const feature: BetaFeature = {
-    id: "reply-data-table",
-    name: "返答の表",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#851",
-    status: "trial",
-    default: false,
-    requires: {},
-    on: enabled,
-    chosen: true,
-    enabled,
-    missing: [],
-  };
-  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
-    const server = ws.connectToServer();
-    server.onMessage((text) => {
-      if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
-    });
-  });
-}
 
 const reply = [
   "リポジトリごとの試験を、試験の数の多い順に並べました。",
@@ -75,9 +46,8 @@ const figure = (page: Page, name: string) => page.locator(`figure[data-reply-vis
 
 for (const paged of [true, false]) {
   for (const width of [400, 800, 1280]) {
-    test(`${paged ? "ページ表示" : "会話の全体"}・幅 ${width}：表が出て、最後まで回しても main がずれない`, async ({ page, hub, context, browserName }) => {
+    test(`${paged ? "ページ表示" : "会話の全体"}・幅 ${width}：表が出て、最後まで回しても main がずれない`, async ({ page, hub, browserName }) => {
       test.skip(browserName !== "chromium", "幅を決めて測るのは Chromium で");
-      await replyDataTable(context, true);
       await page.setViewportSize({ width, height: 900 });
       await openTables(page, hub, paged);
       const tests = figure(page, "リポジトリごとの試験");
@@ -106,9 +76,8 @@ for (const paged of [true, false]) {
   }
 }
 
-test("見出しで並べ替え、検索で絞り、「さらに表示」で 20 行ずつ出す", async ({ page, hub, context, browserName }) => {
+test("見出しで並べ替え、検索で絞り、「さらに表示」で 20 行ずつ出す", async ({ page, hub, browserName }) => {
   test.skip(browserName !== "chromium", "広い画面の表の操作");
-  await replyDataTable(context, true);
   await page.setViewportSize({ width: 1280, height: 900 });
   await openTables(page, hub, true);
   const tests = figure(page, "リポジトリごとの試験");
@@ -141,13 +110,4 @@ test("見出しで並べ替え、検索で絞り、「さらに表示」で 20 �
   await expect(tests.getByRole("checkbox")).toHaveCount(0);
   await tests.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: test.info().outputPath("data-table-search.png") });
-});
-
-test("Beta 機能 reply-data-table が Off なら、data-table のブロックは描けないブロックとして出る", async ({ page, hub, context }) => {
-  await replyDataTable(context, false);
-  await openTables(page, hub, true);
-  const errors = page.locator("[data-reply-visual-error]");
-  await expect(errors).toHaveCount(2);
-  await expect(errors.first()).toContainText("「data-table」という部品はありません");
-  await expect(page.locator('figure[data-reply-visual="data-table"]')).toHaveCount(0);
 });

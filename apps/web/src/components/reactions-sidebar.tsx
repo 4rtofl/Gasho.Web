@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The sidebar's Reactions (4rtofl/Gasho.Epic#823, Beta feature reactions): under its items, the heading 「Reactions」
+// The sidebar's Reactions (4rtofl/Gasho.Epic#823): under its items, the heading 「Reactions」
 // (which opens the conversation opened last) and EasyUI's AvatarStack of the Reactions of every working server, in the
 // order they ran (the latest on the left, on top), five at most; the rest are in the dropdown of "+N", in the same
 // order. Each shows its emoji or its name's initials, dim while it is paused, with a blue dot while it has posts not
@@ -14,20 +14,18 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useId, useMemo, useState, type ReactElement } from "react";
 import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TITLE } from "@/components/panel";
 import { AvatarStack, type AvatarStackItem } from "@/components/ui/avatar-stack";
-import { REACTIONS } from "@/lib/beta";
 import { byLastRun, glyphOf, isUnread, listReactions, monthDayTime, showsReactions, stackTip, type ListedReaction } from "@/lib/reactions";
 import { seeReactions, useOpened } from "@/lib/reaction-store";
 import { go } from "@/lib/route";
-import { useAppSelector, useBetaFeature } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** The Reactions shown at most in the stack: the rest are in the dropdown of "+N". */
 export const STACK_MAX = 5;
 
-/** Whether the screen shows the automations as Reactions: the Beta feature is on, and a gasho-daemon keeps them. */
+/** Whether the screen shows the automations as Reactions: a gasho-daemon keeps them. */
 export function useReactionsShown(): boolean {
-  const on = useBetaFeature(REACTIONS);
-  return useAppSelector((s) => showsReactions(on, s.machines));
+  return useAppSelector((s) => showsReactions(s.machines));
 }
 
 /** Every working server's Reactions in the order they ran, and those not read in this browser. */

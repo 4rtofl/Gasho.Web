@@ -4,8 +4,8 @@
 
 // Package hub is what gasho-web asks of gasho-hub, the Gasho server: whether a browser is registered (its cookie, as
 // the browser sent it to gasho-web, passed to gasho-hub's /api/me), the protocol gasho-hub speaks (/api/health), which
-// a version of gasho-web's screen needs at least (4rtofl/Gasho.Epic#4), and its release channel (/api/health too,
-// 4rtofl/Gasho.Epic#261), which says where gasho-web's latest version is looked up.
+// a version of gasho-web's screen needs at least (4rtofl/Gasho.Epic#4). The release channel it may still say is not read:
+// gasho-web's latest version is the latest release, whatever the channel (4rtofl/Gasho.Epic#1016).
 package hub
 
 import (
@@ -28,10 +28,6 @@ const (
 	// NoProtocol is the protocol of a gasho-hub whose /api/health does not say one (1.0.2 and the TypeScript one): 1, as
 	// the screen takes it (4rtofl/Gasho.Web#9).
 	NoProtocol = 1
-	// Beta and Stable are the release channels (4rtofl/Gasho.Hub docs/release-channel.md). A gasho-hub whose /api/health
-	// says none, or one gasho-web does not know, is on Beta.
-	Beta   = "beta"
-	Stable = "stable"
 )
 
 // ErrNotRegistered is the answer for a browser gasho-hub does not know (401).
@@ -95,8 +91,6 @@ func Registered(ctx context.Context, base, cookie string) error {
 type Health struct {
 	// Protocol is the protocol it speaks, NoProtocol when it says none.
 	Protocol int
-	// Channel is its release channel: Beta or Stable (Beta when it says none, or one not known).
-	Channel string
 }
 
 // HealthOf is what gasho-hub at base says of itself (/api/health, which needs no login).
@@ -110,15 +104,11 @@ func HealthOf(ctx context.Context, base string) (Health, error) {
 	}
 	var health struct {
 		Protocol *float64 `json:"protocol"`
-		Channel  any      `json:"channel"`
 	}
 	if err := json.Unmarshal(body, &health); err != nil {
 		return Health{}, &Unreachable{fmt.Errorf("/api/health が JSON ではありません：%v", err)}
 	}
-	h := Health{Protocol: NoProtocol, Channel: Beta}
-	if health.Channel == Stable {
-		h.Channel = Stable
-	}
+	h := Health{Protocol: NoProtocol}
 	if health.Protocol != nil {
 		p := *health.Protocol
 		if p != float64(int(p)) || p < 0 {

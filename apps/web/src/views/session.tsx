@@ -49,7 +49,6 @@ import { daemonAtLeast, rememberOpened, sameForSession, shownStatus, startingSes
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
-import { PROMPT_TOOLS, SCHEDULED_MESSAGES, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { defaultSendAt } from "@/lib/schedule";
 import {
   loadTranscript,
@@ -59,7 +58,6 @@ import {
   transcriptKey,
   type TranscriptState,
   useAppSelector,
-  useBetaFeature,
 } from "@/lib/store";
 import { encodeFiles, filesProblem } from "@/lib/input-files";
 import { apiModelOptions, canBeFast, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
@@ -136,7 +134,6 @@ function useSessionScreen(machine: string, sessionId: string) {
 }
 
 function SessionScreen({ machine, sessionId, panel, onSessionAction = NO_ACTION, onAskTrust = NO_ACTION, embed }: SessionViewProps) {
-  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const { m, t, agents } = useSessionScreen(machine, sessionId);
   const now = useNow();
   const headerShown = useSessionHeaderShown();
@@ -260,7 +257,7 @@ function SessionScreen({ machine, sessionId, panel, onSessionAction = NO_ACTION,
                     title={account.api ? `このセッションの API 接続（${account.api.model}）` : "このセッションのアカウント（既定でないもの）"}
                   >
                     <CircleUserRound className="size-3 shrink-0" />
-                    <span className="max-w-56 truncate">{accountName(account, unifiedAccounts)}</span>
+                    <span className="max-w-56 truncate">{accountName(account)}</span>
                   </span>
                 )}
               </p>
@@ -546,11 +543,8 @@ function Composer({
     agentModel: pickedAgentModel,
     agentEffort: pickedAgentEffort,
   } = picks;
-  // The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). Without it,
-  // ultracode is in the effort menu and fast mode is not offered.
-  const promptTools = useBetaFeature(PROMPT_TOOLS);
   // ＋'s 「メッセージを予約」 (4rtofl/Gasho.Epic#849): the time the message being written is to be sent at, if chosen.
-  const scheduling = useBetaFeature(SCHEDULED_MESSAGES) && machine.canScheduleMessages === true;
+  const scheduling = machine.canScheduleMessages === true;
   const [sendAt, setSendAt] = useState<number>();
   const [pickingSendAt, setPickingSendAt] = useState(false);
   useEffect(() => setSendAt(undefined), [key]);
@@ -565,7 +559,7 @@ function Composer({
   const features = inputFeatures(machine).filter((f) => canDo(machine, s, f));
   // Fast mode, where the working server switches it, and not on Sonnet or Haiku (picked, or used now): on those, /fast
   // would switch the model to Opus.
-  const offersFast = promptTools && features.includes("fast") && canBeFast(machine, picked, s.model);
+  const offersFast = features.includes("fast") && canBeFast(machine, picked, s.model);
   // A session of Codex or Antigravity switches among its agent's own models and their effort levels, in place of Claude
   // Code's.
   const own = ownModels(machine, s);
@@ -846,21 +840,19 @@ function Composer({
                 value={pickedEffort ?? s.effort}
                 current={s.effort}
                 onChange={(level) => setPicks((p) => ({ ...p, effort: level as EffortLevel }))}
-                ultracode={!promptTools && features.includes("ultracode") ? ultracodeChoice : undefined}
                 disabled={offline}
               />
             )}
-            {promptTools && (
-              <ToolsPicker
-                ultracode={features.includes("ultracode") ? ultracodeChoice : undefined}
-                fast={
-                  offersFast
-                    ? { value: pickedFast ?? fast, current: fast, onChange: (on) => setPicks((p) => ({ ...p, fast: on })) }
-                    : undefined
-                }
-                disabled={offline}
-              />
-            )}
+            {/* The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). */}
+            <ToolsPicker
+              ultracode={features.includes("ultracode") ? ultracodeChoice : undefined}
+              fast={
+                offersFast
+                  ? { value: pickedFast ?? fast, current: fast, onChange: (on) => setPicks((p) => ({ ...p, fast: on })) }
+                  : undefined
+              }
+              disabled={offline}
+            />
             {/* Only the effort levels of the model the next reply runs on (none while the list does not have it). */}
             {features.includes("effort") && next?.efforts?.length ? (
               <EffortPicker

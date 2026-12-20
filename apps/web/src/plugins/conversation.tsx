@@ -13,12 +13,11 @@ import { HibernationNotice } from "@/components/hibernation-notice";
 import { Transcript as TranscriptView } from "@/components/transcript";
 import { PromptInput } from "@/components/ui/prompt-input";
 import { canDo } from "@/lib/agents";
-import { CHAT_ATTACHMENTS } from "@/lib/beta";
 import { promptDraft } from "@/lib/drafts";
 import { encodeFiles, filesProblem } from "@/lib/input-files";
 import { addPending, noneWaiting, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
 import { inputFeatures } from "@/lib/session-models";
-import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector, useBetaFeature } from "@/lib/store";
+import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useMessagePickers } from "./message-pickers";
@@ -120,7 +119,7 @@ export function Transcript({ machine, sessionId, footer, className }: Transcript
 
 /**
  * A chat box for a session (MessageInput; needs the permission "session.input"): a text, sent as useSendInput sends it,
- * and files where the Beta feature chat-attachments is enabled and the session takes them. While the session works, its
+ * and files where the session takes them (4rtofl/Gasho.Epic#957). While the session works, its
  * send button stops it when the box is empty (and Esc does). What is typed is kept per session, as in the session
  * screen's chat box. With `pickers` (plugin API 1.30), the buttons of the model and the effort level
  * (plugins/message-pickers.tsx).
@@ -158,8 +157,7 @@ export function MessageInput({
     : sessionProblem(machine, sessionId, { machine: m !== undefined, session: s !== undefined, managed: s?.managed === true });
   const offline = m?.connected !== true;
   const busy = s?.status === "busy";
-  const attachmentsOn = useBetaFeature(CHAT_ATTACHMENTS);
-  const takesFiles = attachmentsOn && m !== undefined && s !== undefined && inputFeatures(m).includes("files") && canDo(m, s, "files");
+  const takesFiles = m !== undefined && s !== undefined && inputFeatures(m).includes("files") && canDo(m, s, "files");
   const status = problem ?? (offline ? "working server がオフラインです。" : s?.pendingInputs ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。` : undefined);
 
   const pickersOn = pickers === true;

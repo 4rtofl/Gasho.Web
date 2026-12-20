@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The accounts as one list for each working server (the Beta feature unified-accounts, 4rtofl/Gasho.Epic#777), in the
-// sidebar's アカウント popover (a computer) and on #/accounts (a phone). A row for each account of Claude Code, Codex
+// The accounts as one list for each working server (4rtofl/Gasho.Epic#777), in the sidebar's アカウント popover (a
+// computer) and on #/accounts (a phone). A row for each account of Claude Code, Codex
 // and Antigravity and each API connection, by kind and the default first, with its kind's mark, plan and usage; "home"
 // is one of them, by its address, and is not listed while it is not logged in. What can be done to a row is in its
 // 「…」: made its kind's default, logged out (an API connection: removed). The + by the working server's name adds one:
@@ -42,9 +42,8 @@ import {
 } from "@/lib/accounts";
 import { readsAccountUsage, readsAntigravityUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_STATUS_LABEL } from "@/lib/agents";
-import { ANTIGRAVITY_USAGE } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
-import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn, copyToClipboard } from "@/lib/utils";
 
 const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
@@ -52,14 +51,13 @@ const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 te
 /** Every working server's accounts, those connected first. */
 export function UnifiedAccountsPanel() {
   const machines = useAppSelector((s) => s.machines, Object.is);
-  const agyUsage = useBetaFeature(ANTIGRAVITY_USAGE);
-  useAccountUsageReads(machines.flatMap((m) => [...ACCOUNT_AGENTS, "antigravity" as const].flatMap((agent) => usageTargets(m, agent, agyUsage))));
+  useAccountUsageReads(machines.flatMap((m) => [...ACCOUNT_AGENTS, "antigravity" as const].flatMap((agent) => usageTargets(m, agent))));
   if (machines.length === 0) return <p className="px-1 py-2 text-sm text-muted-foreground">working server がまだありません。</p>;
   const shown = [...machines].sort((a, b) => Number(b.connected) - Number(a.connected));
   return (
     <div className="space-y-3">
       {shown.map((m) => (
-        <MachineAccounts key={m.id} machine={m} agyUsage={agyUsage} />
+        <MachineAccounts key={m.id} machine={m} />
       ))}
     </div>
   );
@@ -82,16 +80,15 @@ type Asking =
   | { kind: "inUse"; item: UnifiedAccount; sessions: string[] }
   | { kind: "default"; item: UnifiedAccount; turns: number };
 
-const nameOf = (u: UnifiedAccount) => accountName(u.account, true);
+const nameOf = (u: UnifiedAccount) => accountName(u.account);
 const rowKey = (u: UnifiedAccount) => `${u.agent}/${u.account.id}`;
 
-/** `agyUsage`: the Beta feature antigravity-usage is enabled. */
-function MachineAccounts({ machine: m, agyUsage }: { machine: MachineInfo; agyUsage: boolean }) {
+function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
   const manages = managesAccounts(m);
   const list = unifiedAccounts(m);
   const offline = !m.connected;
   const usage = readsAccountUsage(m);
-  const antigravity = readsAntigravityUsage(m, agyUsage);
+  const antigravity = readsAntigravityUsage(m);
   const showsUsage = (u: UnifiedAccount) =>
     u.provider !== "api" && u.account.status === "available" && (u.agent === "antigravity" ? antigravity : usage);
   const [adding, setAdding] = useState<AccountProvider>();
@@ -503,7 +500,7 @@ function AddedView({ added, onClose }: { added: Added; onClose: () => void }) {
 }
 
 const addedOf = (provider: AccountProvider, a: AgentAccount | undefined): Added => ({
-  name: a ? accountName(a, true) : PROVIDER_NAME[provider],
+  name: a ? accountName(a) : PROVIDER_NAME[provider],
   detail: [PROVIDER_NAME[provider], provider === "api" ? a?.api?.model : planLabel(a?.plan)].filter(Boolean).join(" · "),
 });
 

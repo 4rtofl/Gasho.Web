@@ -15,7 +15,6 @@ import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PushSettingsSection } from "@/components/push-settings";
-import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { EFFORTS } from "@/components/session-controls";
 import { CategoryScopes, ScopeChip, SettingsCard, type SettingsScope } from "@/components/settings-section";
 import { AnimatedTabs } from "@/components/ui/animated-tabs";
@@ -67,7 +66,7 @@ const defaultsText = (agent: AgentKind, model: string | undefined, effort: strin
 
 /** The categories shown, in their order: those whose settings this Gasho server and its working servers have. */
 export function useSettingsCategories(): SettingsCategory[] {
-  const { server, push } = useAppState();
+  const { push } = useAppState();
   const [textSize] = useChatTextSize();
   const endpoint = useSubscriptionEndpoint(push);
   const mine = endpoint ? push?.subscriptions.find((s) => s.endpoint === endpoint) : undefined;
@@ -77,8 +76,7 @@ export function useSettingsCategories(): SettingsCategory[] {
   const codex = useAgentDefaults("codex");
   const antigravity = useAgentDefaults("antigravity");
   const qwen = useAgentDefaults("qwen");
-  const headings = server?.headings;
-  // The order of the sidebar's items (Beta feature sidebar-items): its row says how many are shown and put away.
+  // The order of the sidebar's items (4rtofl/Gasho.Epic#768): its row says how many are shown and put away.
   const sidebarIds = useSidebarEntries().map((e) => e.id);
   const sidebarPrefs = useSidebarItemsPrefs();
   const sidebarHidden = sidebarLayout(sidebarIds, sidebarPrefs).hidden.length;
@@ -121,21 +119,15 @@ export function useSettingsCategories(): SettingsCategory[] {
     ...agentRow("codex", codex, Code2, "bg-emerald-700"),
     ...agentRow("antigravity", antigravity, Code2, "bg-indigo-600"),
     ...agentRow("qwen", qwen, Code2, "bg-violet-700"),
-    ...(headings || sidebarPrefs
-      ? [
-          {
-            id: "sidebar" as const,
-            name: "サイドバー",
-            icon: PanelLeft,
-            tile: "bg-violet-600",
-            value: sidebarPrefs
-              ? `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`
-              : `worktree の見出し ${headings!.length === 0 ? "なし" : `${headings!.length} 個`}`,
-            scope: "server" as const,
-            words: sidebarPrefs ? "サイドバーの項目 並べ替え 隠す その他のツール" : undefined,
-          },
-        ]
-      : []),
+    {
+      id: "sidebar" as const,
+      name: "サイドバー",
+      icon: PanelLeft,
+      tile: "bg-violet-600",
+      value: `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`,
+      scope: "server" as const,
+      words: "サイドバーの項目 並べ替え 隠す その他のツール",
+    },
     ...(plugins.length > 0
       ? [
           {
@@ -309,12 +301,7 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
     case "plugins":
       return <PluginSettingsSections />;
     case "about":
-      return (
-        <>
-          <VersionsSection />
-          <ReleaseChannelSection />
-        </>
-      );
+      return <VersionsSection />;
   }
 }
 

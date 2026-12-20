@@ -2,14 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The sessions whose tab still owes its bubble 「✋質問」 (components/question-bubble; the Beta feature
-// tab-question-bubble, 4rtofl/Gasho.Epic#958). A session owes one when it comes to wait for an answer (a question of
-// Claude's, or a permission it asks for) while this page is open: not when it was already waiting as the page first saw
-// it, its orange dot tells. It owes it until its tab has shown it, on whichever worktree's tabs, once in view; and no
-// longer once it stops waiting. So it shows once each time the session comes to wait. While the Beta feature is Off, none
-// owes one.
+// The sessions whose tab still owes its bubble 「✋質問」 (components/question-bubble, 4rtofl/Gasho.Epic#958). A session
+// owes one when it comes to wait for an answer (a question of Claude's, or a permission it asks for) while this page is
+// open: not when it was already waiting as the page first saw it, its orange dot tells. It owes it until its tab has
+// shown it, on whichever worktree's tabs, once in view; and no longer once it stops waiting. So it shows once each time
+// the session comes to wait.
 import { useSyncExternalStore } from "react";
-import { betaEnabled, TAB_QUESTION_BUBBLE } from "@/lib/beta";
 import { getAppState, subscribeAppState } from "@/lib/store";
 
 const key = (machine: string, sessionId: string) => `${machine}\u001f${sessionId}`;
@@ -23,7 +21,6 @@ let unsubscribe: (() => void) | undefined;
 
 function follow(): void {
   const state = getAppState();
-  const on = betaEnabled(state.beta, TAB_QUESTION_BUBBLE);
   const seen = new Set<string>();
   let moved = false;
   for (const m of state.machines) {
@@ -34,7 +31,7 @@ function follow(): void {
       // Not while its working server is away: what it said last may be stale. Its status as said is still kept, so that
       // a session that waited on while the working server was away does not owe a bubble when it is back.
       const waiting = m.connected && s.status === "waiting";
-      if (waiting && was === false && on && !owed.has(k)) {
+      if (waiting && was === false && !owed.has(k)) {
         owed.add(k);
         moved = true;
       } else if (!waiting && owed.delete(k)) moved = true;
@@ -43,7 +40,7 @@ function follow(): void {
   }
   for (const k of waitedBefore.keys()) if (!seen.has(k)) waitedBefore.delete(k);
   for (const k of owed) {
-    if (on && seen.has(k)) continue;
+    if (seen.has(k)) continue;
     owed.delete(k);
     moved = true;
   }
