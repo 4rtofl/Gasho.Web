@@ -5,6 +5,7 @@
 // The plugin SDK for the daemon part of a Gasho plugin (daemon.js). gasho-daemon runs the daemon part in a process of
 // its own, as `node daemon.js` (host.ts) or in its plugin-host, which imports it, and calls its methods for the web
 // part (useRequest, useCall). See docs/plugins.md of Gasho.
+import type { Readable, Writable } from "node:stream";
 import type { AgentKind, GitHubRepo } from "@gasho/protocol";
 
 export type { AgentKind, GitHubRepo } from "@gasho/protocol";
@@ -36,6 +37,49 @@ export interface DaemonSession {
    * PluginError for a path gasho-daemon did not find, so that a path from a browser never reaches outside.
    */
   repo(path?: string): SessionFolder;
+  /**
+   * Whether `run` can run the session's agent now, and why not (for the person: its account is logged out, the key of
+   * its API connection cannot be read, its agent is one gasho-daemon does not run for plugins). Plugin API 1.31; absent
+   * while the Beta feature plugin-session-run is off, and from an older gasho-daemon, where `run` fails at once.
+   */
+  runnable?: { ok: true } | { ok: false; reason: string };
+  /**
+   * Runs the session's agent (Claude Code's claude, Codex's codex or Antigravity's agy: gasho-daemon picks the program)
+   * with `args`, with the account the session runs with and its connection (plugin API 1.31). gasho-daemon makes its
+   * environment (CLAUDE_CONFIG_DIR, CODEX_HOME, agy's HOME, an API connection's URL and key) and never tells it, so that
+   * what runs uses the session's account and sends the conversation nowhere else. It runs without a terminal, in a
+   * process group of its own, which stop() and `signal` end as a whole (SIGTERM, then SIGKILL after 5 s). Its output
+   * comes as text (UTF-8).
+   */
+  run(args: string[], options?: SessionRunOptions): SessionProcess;
+}
+
+/** How ctx.session.run runs the agent (plugin API 1.31). */
+export interface SessionRunOptions {
+  /** An absolute folder on the working server; ctx.dataDir by default (gasho-daemon lists no session run there). */
+  cwd?: string;
+  /** Keeps its stdin open, to talk to it (agy acp); by default it is closed at once. */
+  stdin?: boolean;
+  /** Stops it once aborted: by default, ctx.signal of the call. */
+  signal?: AbortSignal;
+  /** Stopped after this long: 10 minutes by default, from 1 second to 1 hour. */
+  timeoutMs?: number;
+}
+
+/** An agent run by ctx.session.run (plugin API 1.31). */
+export interface SessionProcess {
+  /** Its stdin, with `stdin`; without it, what is written goes nowhere. */
+  stdin: Writable;
+  stdout: Readable;
+  stderr: Readable;
+  /**
+   * Its exit code once it has ended, null when a signal ended it; by then all it wrote is in stdout and stderr, which
+   * have ended. Rejects with a PluginError when it did not start, saying why (the session's account is logged out, the
+   * program is not there, it was stopped before it started, …).
+   */
+  exited: Promise<number | null>;
+  /** Stops it: SIGTERM to its process group, SIGKILL 5 s later. Nothing once it has ended. */
+  stop(): void;
 }
 
 export interface ExecOptions {
