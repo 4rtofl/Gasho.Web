@@ -8,7 +8,7 @@
 // (plugin.view.event), and draws it anew when told the view changed (plugin.view.invalidate).
 //
 // The test plays both gasho-hub's part and gasho-daemon's in these: gasho-hub relays them only to a page that says the
-// feature, which needs gasho-web 1.109.0 and gasho-daemon 1.109.0 (4rtofl/Gasho.Hub#334), above the versions the tests
+// feature, which needs gasho-web 1.110.0 and gasho-daemon 1.110.0 (4rtofl/Gasho.Hub#334), above the versions the tests
 // run. So, on the page's connection, it tells the page the feature is enabled and that the plugin e2e-wasm (linked
 // before the Gasho server starts, with its web part) runs as a component on the working server, as gasho-hub tells of
 // one; and answers the page's plugin.view messages as gasho-daemon would, through gasho-hub, the rest going to gasho-hub.
