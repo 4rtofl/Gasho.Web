@@ -116,6 +116,7 @@ const ICONS: Record<string, LucideIcon> = {
   play: Play,
   plus: Plus,
   refresh: RefreshCw,
+  "refresh-cw": RefreshCw,
   search: Search,
   send: Send,
   settings: Settings,
