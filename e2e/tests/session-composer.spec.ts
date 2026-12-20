@@ -368,8 +368,10 @@ test("モデル（既定・「いま」の札）・Effort・Ultracode は、い�
   await sendButton(page).click();
   expect(await daemon.waitFor("session.input", (m) => m.text === "もう一度")).toMatchObject({ effort: "max", ultracode: false });
   await expect(page.getByText("Effort と Ultracode を切り替えられませんでした")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Effort：High・Ultracode オン" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ツール：Ultracode オン" })).toBeVisible();
   await expect(dot(effort)).toHaveCount(0);
+  await expect(dot(tools)).toHaveCount(0);
 });
 
 test("古い gasho-daemon では、モデル・Effort・Ultracode・添付のうち、できないものを出さない", async ({ page, hub }) => {
