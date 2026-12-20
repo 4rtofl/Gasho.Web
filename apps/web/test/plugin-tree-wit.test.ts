@@ -4,9 +4,10 @@
 
 // The tree's types (packages/protocol/src/parts.ts) and the parts the screen draws, held to the WIT they are copied
 // from: fixtures/parts.wit, a copy of Gasho.Plugins' wit/parts.wit (interface `parts`, revision 1).
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
-import { PART_TAGS, WIT_SHAPES } from "@/plugins/tree/schema";
+import { test } from "node:test";
+import { PART_TAGS, WIT_SHAPES } from "../src/plugins/tree/schema.ts";
 
 const wit = readFileSync(new URL("./fixtures/parts.wit", import.meta.url), "utf8");
 
@@ -19,7 +20,10 @@ function items(kind: "variant" | "record" | "enum"): Record<string, string[]> {
       .map((line) => line.replace(/\/\/.*$/, "").trim())
       .filter(Boolean)
       .join(" ");
-    out[m[1]!] = body
+    // The commas of generic types (tuple<string, field-value>) part no items.
+    let flat = body;
+    while (/<[^<>]*>/.test(flat)) flat = flat.replace(/<[^<>]*>/g, "");
+    out[m[1]!] = flat
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean)
@@ -31,23 +35,23 @@ function items(kind: "variant" | "record" | "enum"): Record<string, string[]> {
 const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
 test("the WIT is revision 1 of gasho:plugin@2.0.0's interface parts", () => {
-  expect(wit).toMatch(/^package gasho:plugin@2\.0\.0;/m);
-  expect(wit).toMatch(/^interface parts \{/m);
+  assert.match(wit, /^package gasho:plugin@2\.0\.0;/m);
+  assert.match(wit, /^interface parts \{/m);
 });
 
 test("the screen draws every part of the WIT's variant part, and no other", () => {
-  expect([...PART_TAGS]).toEqual(items("variant").part);
+  assert.deepEqual([...PART_TAGS], items("variant").part);
 });
 
 test("the variants are those of the WIT, case for case", () => {
-  expect(WIT_SHAPES.variants).toEqual(items("variant"));
+  assert.deepEqual(WIT_SHAPES.variants, items("variant"));
 });
 
 test("the records have the WIT's fields, in camelCase", () => {
   const records = Object.fromEntries(Object.entries(items("record")).map(([name, fields]) => [name, fields.map(camel)]));
-  expect(WIT_SHAPES.records).toEqual(records);
+  assert.deepEqual(WIT_SHAPES.records, records);
 });
 
 test("the enums have the WIT's cases, as written", () => {
-  expect(WIT_SHAPES.enums).toEqual(items("enum"));
+  assert.deepEqual(WIT_SHAPES.enums, items("enum"));
 });

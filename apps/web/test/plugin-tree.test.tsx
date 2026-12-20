@@ -82,7 +82,8 @@ test("text shows in its style and tone, cut after its lines, selectable when ask
   expect(screen.getByText("注意").className).toContain("font-semibold");
   expect(screen.getByText("注意").className).toContain("text-red");
   const cut = screen.getByText("たくさんの行");
-  expect(cut.style.webkitLineClamp).toBe("2");
+  expect(cut.style.getPropertyValue("--lines")).toBe("2");
+  expect(cut.className).toContain("line-clamp-(--lines)");
   expect(cut.className).toContain("select-text");
   expect(container.querySelectorAll('[data-part="text"]')).toHaveLength(3);
 });
@@ -384,7 +385,8 @@ test("terminal, transcript and message-input are Gasho's own parts for the sessi
   // Without the permission "terminal", the terminal says so, as the SDK's does.
   expect(await screen.findByText(/ターミナルを開く権限がありません/)).toBeTruthy();
   expect(document.querySelector('[data-part="transcript"]')).toBeTruthy();
-  expect(screen.getByPlaceholderText("ここに書く")).toBeTruthy();
+  // Without the permission "session.input", the chat box says so.
+  expect(within(document.querySelector('[data-part="message-input"]')!).getByRole("textbox", { name: "メッセージ" })).toBeTruthy();
 });
 
 test("group, session-item and worktree-item are the sidebar's group and its rows", async () => {
@@ -404,7 +406,7 @@ test("group, session-item and worktree-item are the sidebar's group and its rows
 
 test("every part of revision 1 is drawn, none as unknown", async () => {
   const { PART_TAGS } = await import("@/plugins/tree");
-  expect(PART_TAGS).toHaveLength(35);
+  expect(PART_TAGS).toHaveLength(34);
 });
 
 // ---- 2. buttons send their action and key, forms their fields' typed values ----
