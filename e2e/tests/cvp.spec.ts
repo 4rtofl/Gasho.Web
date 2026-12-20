@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (the Beta feature
-// cvp-model-label, 4rtofl/Gasho.Epic#1069): the home screen's card, the reply card and the chat box's model picker; and
+// cvp-model-label, 4rtofl/Gasho.Epic#1069), of Opus, Sonnet or Mythos only (not Fable): the home screen's card, the
+// reply card and the chat box's model picker; and
 // the switch 「CVP が有効」 in the 「…」 of an account of Claude Code (unified-accounts), sent as account.cvp.set. With
 // fake gasho-daemons, of the version the feature needs, that say the Beta features they know (betaFeatures) as
 // gasho-daemon does: whether the feature is enabled is gasho-hub's own judgment, which the page is told as it is. A
@@ -95,6 +96,7 @@ async function cvpFeature(told: Told, enabled: boolean): Promise<BetaFeature> {
 const MODELS: ModelOption[] = [
   { id: "default", name: "Opus 5.5" },
   { id: "opus", name: "Opus 5.5" },
+  { id: "fable", name: "Fable 5.2" },
   { id: "sonnet", name: "Sonnet 5.5" },
 ];
 const transcript = [entry("user", [{ type: "text", text: "脆弱性を調べて" }]), entry("assistant", [{ type: "text", text: "調べました。" }])];
@@ -157,6 +159,22 @@ test.describe("モデル名", () => {
     await expect(page.getByRole("main")).not.toContainText("CVP");
     await page.goto("/");
     await expect(homeCard(page).getByText("Opus 5.5", { exact: true })).toBeVisible();
+    await expect(homeCard(page)).not.toContainText("CVP");
+  });
+
+  test("CVP はモデルごと：アカウントの設定で有効でも、Fable のセッションでは「CVP」を出さず、途中で Opus から Fable に変えると消える", async ({ page, hub, context }) => {
+    const told = await watch(context);
+    const daemon = await openCvpSession(page, hub, told, true, { enabled: true, source: "account" });
+    test.skip(!told.sessionCvp, "SessionInfo.cvp を中継する gasho-hub（4rtofl/Gasho.Hub#315）が要る");
+    await cvpFeature(told, true);
+    await expect(badge(page).getByText("Opus 5.5 CVP", { exact: true })).toBeVisible();
+
+    daemon.updateSession(SESSION_ID, { model: "Fable 5.2" });
+    await expect(badge(page).getByText("Fable 5.2", { exact: true })).toBeVisible();
+    await expect(picker(page)).toHaveAccessibleName("モデル：Fable 5.2（選び直す）");
+    await expect(page.getByRole("main")).not.toContainText("CVP");
+    await page.goto("/");
+    await expect(homeCard(page).getByText("Fable 5.2", { exact: true })).toBeVisible();
     await expect(homeCard(page)).not.toContainText("CVP");
   });
 });

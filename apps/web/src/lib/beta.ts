@@ -99,8 +99,9 @@ export const CHAT_ATTACHMENTS = "chat-attachments";
 export const ANTIGRAVITY_USAGE = "antigravity-usage";
 
 /**
- * 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (4rtofl/Gasho.Epic#1069,
- * lib/cvp.ts): on the home screen's cards, the reply cards and the chat box's model picker; and the switch 「CVP が有効」
+ * 「CVP」 after the model's name of a session that the Cyber Verification Program is on for, when the model is Opus,
+ * Sonnet or Mythos (4rtofl/Gasho.Epic#1069, lib/cvp.ts): on the home screen's cards, the reply cards and the chat box's
+ * model picker; and the switch 「CVP が有効」
  * in the 「…」 of an account of Claude Code (unified-accounts). Off: neither is shown.
  */
 export const CVP_MODEL_LABEL = "cvp-model-label";

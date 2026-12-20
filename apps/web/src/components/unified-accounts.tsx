@@ -160,7 +160,7 @@ function MachineAccounts({ machine: m, agyUsage }: { machine: MachineInfo; agyUs
       () => sendCommand(m.id, { type: "account.cvp.set", agent: "claude", account: u.account.id, enabled }, ACCOUNT_WAIT_MS),
       () =>
         enabled
-          ? `${nameOf(u)} の CVP を有効にしました。このアカウントのセッションのモデル名に「CVP」と出します。`
+          ? `${nameOf(u)} の CVP を有効にしました。このアカウントの Opus・Sonnet・Mythos のセッションで、モデル名に「CVP」と出します。`
           : `${nameOf(u)} の CVP を無効にしました。`,
     );
   // Switching Codex stops its turns under way: asked first when there are some.
@@ -433,7 +433,7 @@ function RowMenu({
                 <ShieldCheck aria-hidden className={cvp ? "text-emerald-500" : "text-muted-foreground"} />
                 <span className="min-w-0 flex-1">
                   <span className="block">CVP が有効</span>
-                  <span className="block text-[11px] text-muted-foreground">セッションのモデル名に「CVP」と出す</span>
+                  <span className="block text-[11px] text-muted-foreground">Opus・Sonnet・Mythos のセッションのモデル名に「CVP」と出す</span>
                 </span>
                 <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", cvp ? "bg-emerald-500" : "bg-surface-hover")}>
                   <span className={cn("absolute top-0.5 size-3 rounded-full bg-white transition-[left]", cvp ? "left-3.5" : "left-0.5")} />

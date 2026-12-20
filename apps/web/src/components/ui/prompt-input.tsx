@@ -68,6 +68,11 @@ export interface PromptModel {
   description?: string;
   /** Small pill, e.g. "Fast" or "Reasoning" */
   badge?: string;
+  /**
+   * Gasho: what is shown after the name, in the picker and in its list ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts), and what
+   * a pointer on the picker tells.
+   */
+  mark?: { text: string; title?: string };
 }
 
 export interface PromptAttachment {
@@ -157,11 +162,6 @@ export interface PromptInputProps {
   onModelChange?: (id: string) => void;
   /** The model picked differs from what is in use, and is switched to when sending: the picker shows a dot. */
   modelPending?: boolean;
-  /**
-   * Gasho: what the picker shows after the model's name ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts), whichever is picked,
-   * and what a pointer on it tells.
-   */
-  modelMark?: { text: string; title?: string };
 
   placeholder?: string;
   maxLength?: number;
@@ -375,14 +375,12 @@ function ModelPicker({
   onChange,
   disabled,
   pending = false,
-  mark,
 }: {
   models: PromptModel[];
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
   pending?: boolean;
-  mark?: { text: string; title?: string };
 }) {
   const reduce = useReducedMotion();
   const uid = useId();
@@ -391,6 +389,7 @@ function ModelPicker({
   const selected = Math.max(0, models.findIndex((m) => m.id === value));
   const [active, setActive] = useState(selected);
   const current = models[selected];
+  const mark = current?.mark;
 
   const show = () => {
     place();
@@ -501,7 +500,10 @@ function ModelPicker({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-[13.5px] font-medium text-neutral-900 dark:text-neutral-100">{m.name}</span>
+                      <span className="truncate text-[13.5px] font-medium text-neutral-900 dark:text-neutral-100">
+                        {m.name}
+                        {m.mark && ` ${m.mark.text}`}
+                      </span>
                       {m.badge && (
                         <span className="rounded-full bg-black/[0.06] px-1.5 py-px text-[10.5px] font-medium text-neutral-500 dark:bg-white/[0.08]">
                           {m.badge}
@@ -806,7 +808,6 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     defaultModel,
     onModelChange,
     modelPending = false,
-    modelMark,
     placeholder = "メッセージを入力…",
     maxLength = 8000,
     maxHeight = 224,
@@ -1613,7 +1614,6 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
                 value={activeModelId}
                 disabled={disabled}
                 pending={modelPending}
-                mark={modelMark}
                 onChange={(id) => {
                   setModelId(id);
                   onModelChange?.(id);

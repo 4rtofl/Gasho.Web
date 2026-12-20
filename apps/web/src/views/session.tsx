@@ -49,7 +49,7 @@ import { daemonAtLeast, rememberOpened, sameForSession, shownStatus, startingSes
 import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
-import { CVP_MARK, cvpModelName, cvpTitle, useSessionCvp } from "@/lib/cvp";
+import { cvpModelName, cvpModelOptions, useSessionCvp } from "@/lib/cvp";
 import { PROMPT_TOOLS, SCHEDULED_MESSAGES, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { defaultSendAt } from "@/lib/schedule";
 import {
@@ -438,6 +438,9 @@ const DEFAULT_NAME_AGE_NOTE_MS = 3600_000;
  * The picker's options with the names the working server read ("既定（Sonnet 5.5）", "Opus 5.5"). The session's
  * model and the picked one are always among them; a model that is not one of the picker's comes first.
  */
+/** The model an option of the picker stands for: Opus 5.5 for 「既定（Opus 5.5）」 (modelOptions), else its name. */
+const optionModel = (m: PromptModel): string => /^既定（(.+)）$/.exec(m.name)?.[1] ?? m.name;
+
 function modelOptions(
   machine: MachineInfo,
   current: SessionModel | typeof KEEP_MODEL | undefined,
@@ -554,9 +557,9 @@ function Composer({
   // The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). Without it,
   // ultracode is in the effort menu and fast mode is not offered.
   const promptTools = useBetaFeature(PROMPT_TOOLS);
-  // 「Opus 5.5 CVP」 in the model picker (the Beta feature cvp-model-label), whichever model is picked.
+  // 「Opus 5.5 CVP」 in the model picker and its list (the Beta feature cvp-model-label), for Opus, Sonnet and Mythos.
   const cvp = useSessionCvp(s);
-  const modelMark = cvp ? { text: CVP_MARK, title: cvpTitle(cvp) } : undefined;
+  const marked = (models: PromptModel[]) => cvpModelOptions(models, cvp, optionModel);
   // ＋'s 「メッセージを予約」 (4rtofl/Gasho.Epic#849): the time the message being written is to be sent at, if chosen.
   const scheduling = useBetaFeature(SCHEDULED_MESSAGES) && machine.canScheduleMessages === true;
   const [sendAt, setSendAt] = useState<number>();
@@ -633,9 +636,8 @@ function Composer({
         <PromptInput
           onSend={() => undefined}
           disabled
-          models={modelOptions(machine, current, s.model, canPickFable)}
+          models={marked(modelOptions(machine, current, s.model, canPickFable))}
           model={current ?? "default"}
-          modelMark={modelMark}
           placeholder="Gasho からは入力できません"
           hint={false}
           footer={<PluginComposerFooter machine={machine} session={s} />}
@@ -831,7 +833,7 @@ function Composer({
           ...(switchAccount.item ? [switchAccount.item] : []),
         ]}
         sendLabel={sendAt !== undefined ? "予約" : undefined}
-        models={
+        models={marked(
           api
             ? apiModelOptions(api.model)
             : !features.includes("model")
@@ -840,10 +842,9 @@ function Composer({
               ? ownModelOptions(own, s.model)
               : claudeModels
                 ? modelOptions(machine, current, s.model, canPickFable, picked)
-                : []
-        }
+                : [],
+        )}
         model={api ? KEEP_MODEL : next ? (next.model ?? "") : (picked ?? current ?? "default")}
-        modelMark={modelMark}
         onModelChange={(id) =>
           setPicks((p) =>
             own ? { ...p, agentModel: id === s.model ? undefined : id } : { ...p, model: id === KEEP_MODEL ? undefined : (id as SessionModel) },

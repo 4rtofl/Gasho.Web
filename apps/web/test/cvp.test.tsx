@@ -13,7 +13,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { AccountsPanel } from "@/components/accounts";
 import { BETA_FEATURES } from "@/lib/beta";
-import { cvpModelName, cvpTitle, tierName } from "@/lib/cvp";
+import { cvpCovers, cvpModelName, cvpTitle, tierName } from "@/lib/cvp";
 import { HomeView } from "@/views/home";
 import { connectHub, machine, session } from "./hub";
 import { turnsOf } from "./pages";
@@ -69,6 +69,12 @@ test("the name gets 「CVP」 only while CVP is on, and the pointer tells the ti
   expect(tierName("toString")).toBeUndefined();
 });
 
+test("only Opus, Sonnet and Mythos get 「CVP」: not Fable, Haiku, another name nor none", () => {
+  for (const name of ["Opus 5.5", "Sonnet 5.5", "Mythos 5.2", "opus", "SONNET 5"]) expect(cvpModelName(name, BY_ACCOUNT).name).toBe(`${name} CVP`);
+  for (const name of ["Fable 5.2", "Haiku 5.5", "Opusculum", "GPT-5", "既定", ""]) expect(cvpModelName(name, BY_ACCOUNT)).toEqual({ name });
+  expect(cvpCovers(" Mythos 5.2")).toBe(true);
+});
+
 const card = async (name: string) => screen.findByRole("button", { name: new RegExp(name) });
 
 test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is on for, and the model alone otherwise and with the feature Off", async () => {
@@ -77,6 +83,8 @@ test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is o
     session("tier", { name: "段階つき", model: "Opus 5.5", cvp: BY_REFUSAL, lastActivityAt: Date.now() }),
     session("refused", { name: "記録で無効", model: "Opus 5.5", cvp: NOT_BY_REFUSAL, lastActivityAt: Date.now() }),
     session("plain", { name: "ふつうのセッション", model: "Opus 5.5", lastActivityAt: Date.now() }),
+    session("fable", { name: "Fable のセッション", model: "Fable 5.2", cvp: BY_ACCOUNT, lastActivityAt: Date.now() }),
+    session("haiku", { name: "Haiku のセッション", model: "Haiku 5.5", cvp: BY_ACCOUNT, lastActivityAt: Date.now() }),
   ];
   await connectHub({ beta: beta(), machines: [machine("m", sessions)] });
   const { unmount } = render(<HomeView />);
@@ -85,6 +93,9 @@ test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is o
   expect(within(await card("段階つき")).getByText("Opus 5.5 CVP").getAttribute("title")).toBe("CVP（Defense Access）");
   expect(within(await card("記録で無効")).getByText("Opus 5.5").getAttribute("title")).toBeNull();
   expect(within(await card("ふつうのセッション")).queryByText(/CVP/)).toBeNull();
+  // CVP on for the account, but not for these models.
+  expect(within(await card("Fable のセッション")).getByText("Fable 5.2").getAttribute("title")).toBeNull();
+  expect(within(await card("Haiku のセッション")).queryByText(/CVP/)).toBeNull();
   unmount();
 
   await connectHub({ beta: beta(false), machines: [machine("m", sessions)] });
@@ -97,17 +108,19 @@ test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is o
 const MODELS = [
   { id: "default" as const, name: "Opus 5.5" },
   { id: "opus" as const, name: "Opus 5.5" },
+  { id: "fable" as const, name: "Fable 5.2" },
   { id: "sonnet" as const, name: "Sonnet 5.5" },
+  { id: "haiku" as const, name: "Haiku 5.5" },
 ];
 let n = 0;
 const said = (role: TranscriptEntry["role"], text: string): TranscriptEntry => ({ uuid: `v${++n}`, role, blocks: [{ type: "text", text }] });
 
 /** The session screen of a session that CVP is on for, on its pages, with the Beta feature on or off. */
-async function openSession(enabled: boolean, cvp: SessionCvp | undefined, extra: Partial<MachineInfo> = {}) {
+async function openSession(enabled: boolean, cvp: SessionCvp | undefined, extra: Partial<MachineInfo> = {}, model = "Opus 5.5") {
   cleanup();
   const sessionId = `s${++n}`;
   location.hash = `#/s/m1/${sessionId}`;
-  const s = session(sessionId, { name: "作業", model: "Opus 5.5", managed: true, cvp });
+  const s = session(sessionId, { name: "作業", model, managed: true, cvp });
   const hub = await connectHub({ beta: beta(enabled), machines: [machine("m1", [s], { features: ["model", "effort", "files"], models: MODELS, ...extra })] });
   render(<App />);
   const entries = [said("user", "調べて"), said("assistant", "調べました。")];
@@ -125,6 +138,34 @@ test("the reply card's badge and the model picker say 「Opus 5.5 CVP」, with t
   const picker = screen.getByRole("button", { name: "モデル：Opus 5.5 CVP（選び直す）" });
   expect(picker.getAttribute("title")).toBe("CVP（Defense Access）");
   expect(picker.textContent).toContain("CVP");
+});
+
+test("the picker's list says 「CVP」 after Opus, Sonnet and the default that stands for Opus, not after Fable and Haiku; picking Fable drops it", async () => {
+  const user = userEvent.setup();
+  await openSession(true, BY_ACCOUNT, { claudeSubscriptionType: "max", modelsAt: Date.now() });
+  await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5 CVP（選び直す）" }));
+  const options = within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option");
+  const names = options.map((o) => o.textContent ?? "");
+  expect(names.find((t) => t.startsWith("既定"))).toContain("既定（Opus 5.5） CVP");
+  expect(names.filter((t) => /^(Opus 5\.5|Sonnet 5\.5) CVP/.test(t))).toHaveLength(2);
+  expect(names.find((t) => t.startsWith("Fable 5.2"))).not.toContain("CVP");
+  expect(names.find((t) => t.startsWith("Haiku 5.5"))).not.toContain("CVP");
+  await user.click(options.find((o) => o.textContent?.startsWith("Fable 5.2"))!);
+  const picker = screen.getByRole("button", { name: /^モデル：/ });
+  expect(picker.getAttribute("aria-label")).toMatch(/^モデル：Fable 5\.2（/);
+  expect(picker.textContent).not.toContain("CVP");
+});
+
+test("a session of Fable or Haiku says the model alone, CVP on for its account", async () => {
+  for (const model of ["Fable 5.2", "Haiku 5.5"]) {
+    await openSession(true, BY_ACCOUNT, { claudeSubscriptionType: "max" }, model);
+    const replyCard = screen.getAllByRole("article", { name: "AI の返答" })[0]!;
+    expect(within(replyCard).getByText(model).getAttribute("title")).toBeNull();
+    expect(within(replyCard).queryByText(/CVP/)).toBeNull();
+    const picker = screen.getByRole("button", { name: /^モデル：/ });
+    expect(picker.getAttribute("aria-label")).toBe(`モデル：${model}（選び直す）`);
+    expect(picker.textContent).not.toContain("CVP");
+  }
 });
 
 test("without CVP, and with the feature Off, the badge and the picker say the model alone", async () => {
@@ -168,7 +209,7 @@ test("the 「…」 of an account of Claude Code switches CVP with account.cvp.s
   await user.click(cvpItem()!);
   expect(hub.commands().at(-1)).toMatchObject({ type: "account.cvp.set", machine: "linux", agent: "claude", account: "a1", enabled: true });
   await hub.answer({ ok: true });
-  expect(screen.getByRole("status").textContent).toBe("work@example.com の CVP を有効にしました。このアカウントのセッションのモデル名に「CVP」と出します。");
+  expect(screen.getByRole("status").textContent).toBe("work@example.com の CVP を有効にしました。このアカウントの Opus・Sonnet・Mythos のセッションで、モデル名に「CVP」と出します。");
 
   await openRowMenu(user, "Claude Code me@example.com");
   expect(cvpItem()!.getAttribute("aria-checked")).toBe("true");

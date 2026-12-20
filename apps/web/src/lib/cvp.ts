@@ -4,10 +4,13 @@
 
 // What a session's model is called when the Cyber Verification Program (CVP) is on for it (the Beta feature
 // cvp-model-label, 4rtofl/Gasho.Epic#1069): 「Opus 5.5 CVP」, the same on the home screen's cards, the reply cards and
-// the chat box's model picker, and what a pointer on it tells. gasho-daemon decides whether it is on (SessionInfo.cvp:
+// the chat box's model picker (each of its models), and what a pointer on it tells. Only Opus, Sonnet and Mythos get
+// it: the program's mark (Defense Access) is on those models only, not on Fable or Haiku, so the screen decides by the
+// model's name, and the mark follows the model when the session switches it. gasho-daemon decides whether it is on (SessionInfo.cvp:
 // for now the account's setting only; the state read from a refusal of the API, with its tier, comes with
 // 4rtofl/Gasho.Epic#1080); the screen only shows it.
 import type { SessionCvp, SessionInfo } from "@gasho/protocol";
+import type { PromptModel } from "@/components/ui/prompt-input";
 import { CVP_MODEL_LABEL } from "@/lib/beta";
 import { useBetaFeature } from "@/lib/store";
 
@@ -19,6 +22,15 @@ export interface CvpModelName {
   name: string;
   title?: string;
 }
+
+/**
+ * The models the program covers, by the name Claude Code gives them (「Opus 5.5」, 「Sonnet 5.5」, 「Mythos 5.2」): one
+ * that begins with Opus, Sonnet or Mythos, in any case. Not Fable, Haiku, nor any other.
+ */
+const CVP_MODELS = /^(opus|sonnet|mythos)\b/i;
+
+/** Whether CVP covers the model named `name` (only Opus, Sonnet and Mythos). */
+export const cvpCovers = (name: string): boolean => CVP_MODELS.test(name.trim());
 
 /** The tiers gasho-daemon tells (SessionCvp.tier, from 4rtofl/Gasho.Epic#1080 on). */
 type CvpTier = "defense" | "red_team" | "specialized";
@@ -41,12 +53,22 @@ export function cvpTitle(cvp: SessionCvp): string {
 
 /**
  * The model's name with 「CVP」 after it, when CVP is on for the session (`cvp`, undefined while the Beta feature is
- * off): 「Opus 5.5 CVP」. Otherwise the name as it is: also for `enabled: false` (from 4rtofl/Gasho.Epic#1080 on, a
- * refusal that says CVP is not on, which goes before the account's setting).
+ * off) and covers the model (Opus, Sonnet and Mythos): 「Opus 5.5 CVP」. Otherwise the name as it is: also for Fable
+ * 5.2 and Haiku 5.5, and for `enabled: false` (from 4rtofl/Gasho.Epic#1080 on, a refusal that says CVP is not on,
+ * which goes before the account's setting).
  */
 export function cvpModelName(name: string, cvp: SessionCvp | undefined): CvpModelName {
-  if (!cvp?.enabled || !name) return { name };
+  if (!cvp?.enabled || !name || !cvpCovers(name)) return { name };
   return { name: `${name} ${CVP_MARK}`, title: cvpTitle(cvp) };
+}
+
+/**
+ * The model picker's models, each with 「CVP」 after its name where CVP is on for the session and covers the model
+ * (`modelOf`: the model an option stands for, its name unless said otherwise). The same ones while CVP is not on.
+ */
+export function cvpModelOptions(models: PromptModel[], cvp: SessionCvp | undefined, modelOf: (m: PromptModel) => string = (m) => m.name): PromptModel[] {
+  if (!cvp?.enabled) return models;
+  return models.map((m) => (cvpCovers(modelOf(m)) ? { ...m, mark: { text: CVP_MARK, title: cvpTitle(cvp) } } : m));
 }
 
 /** The session's CVP to show: none while the Beta feature cvp-model-label is off, and for a session without it. */
