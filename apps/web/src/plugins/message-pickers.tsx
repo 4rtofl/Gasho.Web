@@ -15,7 +15,18 @@ import type { PromptModel } from "@/components/ui/prompt-input";
 import { otherAccount } from "@/lib/accounts";
 import { adjustsEffort, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent } from "@/lib/agents";
 import { usePicks } from "@/lib/drafts";
-import { apiModelOptions, claudeModelOptions, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
+import {
+  apiModelOptions,
+  catalogEfforts,
+  catalogOptions,
+  claudeModelOptions,
+  currentModel,
+  inputFeatures,
+  KEEP_MODEL,
+  ownModelOptions,
+  sendableModel,
+  useModelCatalog,
+} from "@/lib/session-models";
 
 /** What the session is switched to with the next message (session.input's fields). */
 export interface PickedSwitch {
@@ -61,14 +72,17 @@ export function useMessagePickers(
     (picks[field] as MessagePicks[K]) ?? (touched.has(field) ? undefined : initial[field]);
 
   const agent = session ? sessionAgent(session) : "claude";
-  const canPickFable = agent !== "claude" || machine?.claudeSubscriptionType !== "pro";
-  const reported = machine && session ? currentModel(machine, session.model) : undefined;
+  // The models Claude Code offers the session's account (the Beta feature model-catalog, 4rtofl/Gasho.Epic#1159), as the
+  // session screen's chat box offers them.
+  const catalog = useModelCatalog(machine, session);
+  const canPickFable = catalog !== undefined || agent !== "claude" || machine?.claudeSubscriptionType !== "pro";
+  const reported = machine && session ? currentModel(machine, session.model, catalog) : undefined;
   const current = !canPickFable && reported === "fable" ? KEEP_MODEL : reported;
   const own = machine && session ? ownModels(machine, session) : undefined;
   const claude = !own && agent === "claude";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = machine && session ? otherAccount(machine, session)?.api : undefined;
-  const pickedModel = ((m) => (api || m === "default" || (m === "fable" && !canPickFable) ? undefined : m))(pick("model"));
+  const pickedModel = ((m) => (api || m === "default" || (m === "fable" && !canPickFable) ? undefined : sendableModel(catalog, m)))(pick("model"));
   const pickedEffort = pick("effort");
   const next = own && session ? nextModel(own, session, { agentModel: pick("agentModel"), agentEffort: pick("agentEffort") }, adjustsEffort(agent)) : undefined;
 
@@ -149,12 +163,16 @@ export function useMessagePickers(
   const models = api
     ? apiModelOptions(api.model)
     : features.includes("model")
-      ? claudeModelOptions(machine, current, session.model, canPickFable, pickedModel)
+      ? catalog
+        ? catalogOptions(catalog, current, session.model, false)
+        : claudeModelOptions(machine, current, session.model, canPickFable, pickedModel)
       : [];
   const shownModel = api ? KEEP_MODEL : (pickedModel ?? (models.some((m) => m.id === current) ? current : KEEP_MODEL));
   const effort = pickedEffort ?? session.effort;
   const model = pickedModel && pickedModel !== current ? pickedModel : undefined;
-  const effortTo = pickedEffort && pickedEffort !== session.effort ? pickedEffort : undefined;
+  // The effort levels of the model the next message runs on, by the list: none for one that takes none.
+  const efforts = catalogEfforts(catalog, pickedModel ?? current);
+  const effortTo = efforts?.length !== 0 && pickedEffort && pickedEffort !== session.effort ? pickedEffort : undefined;
   const modelName = models.find((m) => m.id === shownModel)?.name;
   const effortName = EFFORTS.find((e) => e.id === effort)?.name;
   const shown = (m: SessionModel | undefined, e: EffortLevel | undefined): MessagePicks => ({
@@ -169,10 +187,11 @@ export function useMessagePickers(
       change({ model: m }, shown(id === KEEP_MODEL ? undefined : (id as SessionModel), effort));
     },
     modelPending: model !== undefined,
-    actions: features.includes("effort") ? (
+    actions: features.includes("effort") && efforts?.length !== 0 ? (
       <EffortSlider
         value={effort}
         current={session.effort}
+        levels={efforts ? EFFORTS.filter((e) => efforts.includes(e.id)) : undefined}
         onChange={(level) => change({ effort: level }, shown(shownModel === KEEP_MODEL ? undefined : (shownModel as SessionModel), level as EffortLevel))}
         disabled={offline}
       />

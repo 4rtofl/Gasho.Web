@@ -4,13 +4,13 @@
 
 import { ArrowLeft, CalendarClock, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
+import type { AgentModel, CatalogModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
 import { ChosenSendAt, ScheduledMessages, SchedulePicker } from "@/components/schedule-message";
-import { BackgroundToggle, EffortPicker, effortChoices, MODELS, ToolsPicker } from "@/components/session-controls";
+import { BackgroundToggle, EFFORTS, EffortPicker, effortChoices, MODELS, ToolsPicker } from "@/components/session-controls";
 import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
@@ -62,7 +62,18 @@ import {
   useBetaFeature,
 } from "@/lib/store";
 import { encodeFiles, filesProblem } from "@/lib/input-files";
-import { apiModelOptions, canBeFast, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
+import {
+  apiModelOptions,
+  canBeFast,
+  catalogEfforts,
+  catalogOptions,
+  currentModel,
+  inputFeatures,
+  KEEP_MODEL,
+  ownModelOptions,
+  sendableModel,
+  useModelCatalog,
+} from "@/lib/session-models";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginAnswerSelection, PluginComposerFooter, PluginConversationEnd, PluginHeaderItems, PluginReplyCardEnd, useAnswerSelectionParts, useComposerFooterParts, useReplyCardEndParts } from "@/plugins/parts";
@@ -431,7 +442,8 @@ const DEFAULT_NAME_AGE_NOTE_MS = 3600_000;
 
 /**
  * The picker's options with the names the working server read ("既定（Sonnet 5.5）", "Opus 5.5"). The session's
- * model and the picked one are always among them; a model that is not one of the picker's comes first.
+ * model and the picked one are always among them; a model that is not one of the picker's comes first. With the
+ * account's list (`catalog`, the Beta feature model-catalog), its models, the others under 「その他のモデル」.
  */
 function modelOptions(
   machine: MachineInfo,
@@ -439,7 +451,9 @@ function modelOptions(
   label: string | undefined,
   canPickFable: boolean,
   picked?: SessionModel,
+  catalog?: readonly CatalogModel[],
 ): PromptModel[] {
+  if (catalog) return catalogOptions(catalog, current, label, true);
   const now = Date.now();
   const named = new Map(machine.models?.map((m) => [m.id, m.name]));
   // The session's own name for the default ("Sonnet 5.5 (default)") is the surest; the picker's is from when it was read.
@@ -554,18 +568,23 @@ function Composer({
   const [sendAt, setSendAt] = useState<number>();
   const [pickingSendAt, setPickingSendAt] = useState(false);
   useEffect(() => setSendAt(undefined), [key]);
-  const canPickFable = sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
+  // The models Claude Code offers the session's account (the Beta feature model-catalog, 4rtofl/Gasho.Epic#1159): they
+  // say whether Fable can be picked, and the effort levels and fast mode of each.
+  const catalog = useModelCatalog(machine, s);
+  const canPickFable = catalog !== undefined || sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = otherAccount(machine, s)?.api;
-  const picked = api || (!canPickFable && pickedModel === "fable") ? undefined : pickedModel;
-  const reportedModel = currentModel(machine, s.model);
+  const picked = api || (!canPickFable && pickedModel === "fable") ? undefined : sendableModel(catalog, pickedModel);
+  const reportedModel = currentModel(machine, s.model, catalog);
   const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
+  // The effort levels of the model the next message runs on, by the list (undefined: all of Claude Code's).
+  const efforts = catalogEfforts(catalog, picked ?? current);
   const ultracode = Boolean(s.ultracode);
   const fast = Boolean(s.fast);
   const features = inputFeatures(machine).filter((f) => canDo(machine, s, f));
   // Fast mode, where the working server switches it, and not on Sonnet or Haiku (picked, or used now): on those, /fast
   // would switch the model to Opus.
-  const offersFast = promptTools && features.includes("fast") && canBeFast(machine, picked, s.model);
+  const offersFast = promptTools && features.includes("fast") && canBeFast(machine, picked, s.model, catalog, current);
   // A session of Codex or Antigravity switches among its agent's own models and their effort levels, in place of Claude
   // Code's.
   const own = ownModels(machine, s);
@@ -625,7 +644,7 @@ function Composer({
         <PromptInput
           onSend={() => undefined}
           disabled
-          models={modelOptions(machine, current, s.model, canPickFable)}
+          models={modelOptions(machine, current, s.model, canPickFable, undefined, catalog)}
           model={current ?? "default"}
           placeholder="Gasho からは入力できません"
           hint={false}
@@ -746,7 +765,8 @@ function Composer({
           if (tooLarge) fail(tooLarge);
           // Switch only what was picked and differs from what the session uses (any pick, while its model is not known).
           const switchTo = picked && picked !== current ? picked : undefined;
-          const effort = pickedEffort && pickedEffort !== s.effort ? pickedEffort : undefined;
+          // Not to a model of the list that takes no effort (its menu is not shown).
+          const effort = efforts?.length !== 0 && pickedEffort && pickedEffort !== s.effort ? pickedEffort : undefined;
           const ultra = pickedUltracode !== undefined && pickedUltracode !== ultracode ? pickedUltracode : undefined;
           // Not while the switch is not offered (Sonnet or Haiku picked after it).
           const fastTo = offersFast && pickedFast !== undefined && pickedFast !== fast ? pickedFast : undefined;
@@ -830,7 +850,7 @@ function Composer({
             : own
               ? ownModelOptions(own, s.model)
               : claudeModels
-                ? modelOptions(machine, current, s.model, canPickFable, picked)
+                ? modelOptions(machine, current, s.model, canPickFable, picked, catalog)
                 : []
         }
         model={api ? KEEP_MODEL : next ? (next.model ?? "") : (picked ?? current ?? "default")}
@@ -841,11 +861,13 @@ function Composer({
         }
         actions={
           <>
-            {features.includes("effort") && claudeModels && (
+            {/* Not for a model of the list that takes no effort. */}
+            {features.includes("effort") && claudeModels && efforts?.length !== 0 && (
               <EffortPicker
                 value={pickedEffort ?? s.effort}
                 current={s.effort}
                 onChange={(level) => setPicks((p) => ({ ...p, effort: level as EffortLevel }))}
+                levels={efforts ? EFFORTS.filter((e) => efforts.includes(e.id)) : undefined}
                 ultracode={!promptTools && features.includes("ultracode") ? ultracodeChoice : undefined}
                 disabled={offline}
               />

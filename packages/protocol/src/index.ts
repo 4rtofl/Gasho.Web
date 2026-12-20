@@ -849,6 +849,11 @@ export interface AgentAccount {
    * no email nor plan, and it is never the default. Its URL and API key stay on the working server.
    */
   api?: { name: string; model: string };
+  /**
+   * The models Claude Code offers this account (an account of Claude Code's), as gasho-daemon read them from its
+   * initialize reply (4rtofl/Gasho.Epic#1159). Absent while it has not read them, and from an older gasho-daemon.
+   */
+  modelCatalog?: CatalogModel[];
 }
 
 /** A login under way (account.login.start), until it is done, fails or is cancelled. */
@@ -911,6 +916,12 @@ export interface MachineInfo {
   models?: ModelOption[];
   /** When gasho-daemon read `models` from the picker (ms since the epoch). */
   modelsAt?: number;
+  /**
+   * The models Claude Code offers the default account, which new sessions use (AgentAccount.modelCatalog of it,
+   * 4rtofl/Gasho.Epic#1159). Absent while gasho-daemon has not read them, and from an older one: the screens then offer
+   * the five of `models`.
+   */
+  modelCatalog?: CatalogModel[];
   /** Claude Code's subscription type, when auth status reports one. */
   claudeSubscriptionType?: string;
   /**
@@ -2216,6 +2227,8 @@ export type DaemonToHub =
       folderRepos?: FolderRepo[];
       models?: ModelOption[];
       modelsAt?: number;
+      /** MachineInfo.modelCatalog. */
+      modelCatalog?: CatalogModel[];
       claudeSubscriptionType?: string;
       features?: InputFeature[];
       /** Answers session.history and session.resume. */
@@ -2706,8 +2719,30 @@ export type ClientToHub =
    */
   | { type: "senju.policy.set"; requestId: string; device: string; policy: SenjuPolicy };
 
-/** Models a session started from Gasho can switch to, as Claude Code's /model picker lists them. */
-export type SessionModel = "default" | "opus" | "fable" | "sonnet" | "haiku";
+/**
+ * Models a session started from Gasho can switch to: one of Claude Code's /model picker's five aliases, or, from
+ * a modelCatalog (4rtofl/Gasho.Epic#1159), any `value` Claude Code gives (CatalogModel.value, "claude-mythos-5-2"). The
+ * screens send one that is not an alias only while the Beta feature model-catalog is enabled: an older gasho-daemon
+ * takes none.
+ */
+export type SessionModel = "default" | "opus" | "fable" | "sonnet" | "haiku" | (string & {});
+
+/** A model Claude Code offers for an account: one of its initialize reply's `models` (4rtofl/Gasho.Epic#1159). */
+export interface CatalogModel {
+  /** What `--model` and `/model` take: an alias ("default", "opus") or a model ID ("claude-mythos-5-2"). */
+  value: string;
+  /** The model ID it runs on ("claude-opus-5-5"). */
+  resolvedModel?: string;
+  /** Claude Code's name: "Opus 5.5", "Mythos 5.2"; for "default", "Default (recommended)". */
+  displayName: string;
+  description?: string;
+  /** Claude Code lists it among the other models (claude.ai's 「その他のモデル」). */
+  overflow?: boolean;
+  /** supportedEffortLevels; absent where the model takes no effort. */
+  effortLevels?: EffortLevel[];
+  /** supportsFastMode. */
+  fast?: boolean;
+}
 
 /**
  * A kind of session other than the ordinary one, as session.launch starts it and SessionInfo marks it. "chat": a

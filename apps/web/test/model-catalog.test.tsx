@@ -44,9 +44,10 @@ const MODELS = [
 ];
 const WITHOUT_MYTHOS = CATALOG.filter((m) => !m.displayName.startsWith("Mythos"));
 const claudeMachine = (s: Partial<SessionInfo> = {}, extra: Partial<MachineInfo> = {}) =>
-  machine("m", [session("s", { model: "Opus 5.5", effort: "high", ...s })], {
+  machine("m", [session(id, { model: "Opus 5.5", effort: "high", ...s })], {
     features: FEATURES,
     models: MODELS,
+    modelsAt: Date.now(),
     modelCatalog: CATALOG,
     ...extra,
   });
@@ -64,7 +65,13 @@ const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: 
 function write(text: string): void {
   act(() => editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: text } }));
 }
-const view = () => render(<SessionView machine="m" sessionId="s" onSessionAction={() => {}} onAskTrust={() => {}} />);
+// What is picked is kept per session while Gasho is open (lib/drafts): each test has a session of its own.
+let sessions = 0;
+let id = "s0";
+beforeEach(() => {
+  id = `s${++sessions}`;
+});
+const view = () => render(<SessionView machine="m" sessionId={id} onSessionAction={() => {}} onAskTrust={() => {}} />);
 const modelButton = () => screen.getByRole("button", { name: /^モデル：/ });
 /** The names of the options of the list open now (the first line of each). */
 const optionNames = (list: HTMLElement) => within(list).getAllByRole("option").map((o) => o.querySelector("span span span")?.textContent ?? o.textContent);
@@ -104,7 +111,7 @@ test("「その他のモデル」 opens the rest in Claude Code's order, 戻る 
 
   await user.click(screen.getByRole("option", { name: /^その他のモデル/ }));
   await user.click(screen.getByRole("option", { name: /^Opus 4\.8/ }));
-  expect(screen.getByRole("button", { name: "モデル：Opus 4.8（送るときに切り替えます）" })).toBeTruthy();
+  expect(modelButton().getAttribute("aria-label")).toMatch(/^モデル：Opus 4\.8/);
   expect(await sendText(user, hub, "前の版で")).toMatchObject({ model: "claude-opus-4-8" });
   await hub.answer({ ok: true });
 
@@ -277,13 +284,13 @@ const info: PluginInfo = {
 };
 
 test("a plugin's chat box offers the list without the default, with 「その他のモデル」, and sends the value picked", async () => {
-  const chat = session("s", { cwd: "/data/chats/s", profile: "chat", model: "Opus 5.5", effort: "high" });
+  const chat = session(id, { cwd: `/data/chats/${id}`, profile: "chat", model: "Opus 5.5", effort: "high" });
   const hub = await connectHub({
-    machines: [machine("m", [chat], { profiles: ["chat"], features: FEATURES, models: MODELS, modelCatalog: CATALOG })],
+    machines: [machine("m1", [chat], { profiles: ["chat"], features: FEATURES, models: MODELS, modelCatalog: CATALOG })],
     plugins: [info],
     beta: beta("model-catalog"),
   });
-  render(<PluginPageView plugin="notes" page="chat" params={{ session: "s", pickers: "1" }} />);
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: id, pickers: "1" }} />);
   await screen.findByText("チャットに入力");
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5（選び直す）" }));

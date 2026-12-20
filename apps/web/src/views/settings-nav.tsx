@@ -9,8 +9,8 @@
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
 // sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
 // each that folds, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
-import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, SquareTerminal, Type, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, SquareTerminal, Type, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
@@ -447,10 +447,19 @@ function EffortTabs({
 function ClaudeDefaults() {
   const model = useDefaultModel();
   const effort = useDefaultEffort();
+  // A saved one that is not offered: Fable on Pro, or a model no working server's list has now.
+  const missing: ModelCard =
+    model.current === "fable"
+      ? { id: model.current, name: "Fable", description: "Pro プランでは使えません", disabled: true }
+      : { id: model.current, name: model.current, description: "どの working server の一覧にもありません", disabled: true };
   const cards: ModelCard[] = [
-    ...(model.selected ? [] : [{ id: model.current, name: "Fable", description: "Pro プランでは使えません", disabled: true }]),
+    ...(model.selected ? [] : [missing]),
     ...model.models.map((m) => ({ id: m.id, name: m.name, description: m.id === "default" ? CLAUDE_OWN : m.description })),
   ];
+  // 「その他のモデル」 (the Beta feature model-catalog) opens by itself while the saved one is among them.
+  const savedInMore = model.more.some((m) => m.id === model.current);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const showsMore = moreOpen || savedInMore;
   return (
     <>
       <DefaultAgentSwitch agent="claude" />
@@ -460,6 +469,28 @@ function ClaudeDefaults() {
         notes={model.error && <p className="text-xs text-red-400">{model.error}</p>}
       >
         <ModelCards label="Claude Code の既定のモデル" cards={cards} value={model.current} onPick={(id) => void model.pick(id as SessionModel)} />
+        {model.more.length > 0 && (
+          <>
+            <button
+              type="button"
+              aria-expanded={showsMore}
+              disabled={savedInMore}
+              onClick={() => setMoreOpen((o) => !o)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-white/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:bg-transparent"
+            >
+              その他のモデル
+              <ChevronDown aria-hidden className={cn("size-4 transition-transform duration-200", showsMore && "rotate-180")} />
+            </button>
+            {showsMore && (
+              <ModelCards
+                label="その他のモデル"
+                cards={model.more.map((m) => ({ id: m.id, name: m.name, description: m.description }))}
+                value={model.current}
+                onPick={(id) => void model.pick(id as SessionModel)}
+              />
+            )}
+          </>
+        )}
         {model.hasPro && (
           <p className="text-xs text-muted-foreground">Pro プランの working server では Fable を使えません。既定のモデルが Fable でも、Claude Code の既定のモデルで起動します。</p>
         )}

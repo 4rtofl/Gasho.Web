@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "antigravity-usage"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "antigravity-usage", "model-catalog"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -97,6 +97,14 @@ export const CHAT_ATTACHMENTS = "chat-attachments";
  * Off: neither shows them.
  */
 export const ANTIGRAVITY_USAGE = "antigravity-usage";
+
+/**
+ * The models Claude Code offers each account (MachineInfo.modelCatalog, AgentAccount.modelCatalog; 4rtofl/Gasho.Epic#1159)
+ * in the model pickers and the default model's cards: those it does not list among the others first, with the newest of
+ * a family none of them is of (Mythos), and the rest under 「その他のモデル」 (lib/model-catalog.ts). Off, and while no
+ * list came: the five of /model's picker, and none but those is sent.
+ */
+export const MODEL_CATALOG = "model-catalog";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";
