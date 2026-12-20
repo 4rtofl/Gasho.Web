@@ -165,10 +165,14 @@ export function SessionTabs({
   const pin = (id: string, pinned: boolean) => {
     // Pinned, it goes after the tabs pinned; unpinned, before the others, or before the other sessions a Reaction started
     // if one did (pinned before: its menu no longer pins it). Saved as it is: compared with the order of the tabs
-    // started, the tab would still be pinned or not as before gasho-daemon tells otherwise.
+    // started, the tab would still be pinned or not as before gasho-daemon tells otherwise. gasho-daemon sends the
+    // sessions before it answers, so the order is saved first, and put back as it was if gasho-daemon refuses.
+    const before = savedOrder;
     const [p, o, r] = lists(arranged.filter((x) => x !== id));
     saveOrder(rememberSessions(!pinned && byReaction(id) ? [...p, ...o, id, ...r] : [...p, id, ...o, ...r], savedOrder));
-    void pinSession(machine.id, id, pinned);
+    void pinSession(machine.id, id, pinned).then((ok) => {
+      if (!ok) saveOrder(before);
+    });
   };
   const tab = (id: string, list: Sortable) => {
     const s = byId.get(id);

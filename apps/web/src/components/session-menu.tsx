@@ -86,11 +86,13 @@ export function sessionActionsUnavailable(machine: MachineInfo): string | undefi
 }
 
 /**
- * Pins a session's tab or unpins it, for every screen (session.pin); tells at the top of the screen why it could not.
+ * Pins a session's tab or unpins it, for every screen (session.pin): whether it was. Tells at the top of the screen why
+ * it could not.
  */
-export async function pinSession(machine: string, sessionId: string, pinned: boolean): Promise<void> {
+export async function pinSession(machine: string, sessionId: string, pinned: boolean): Promise<boolean> {
   const r = await sendCommand(machine, { type: "session.pin", sessionId, pinned });
   if (!r.ok) showNotice(r.error ?? (pinned ? "タブを固定できませんでした。" : "タブの固定を解除できませんでした。"));
+  return r.ok;
 }
 
 /**

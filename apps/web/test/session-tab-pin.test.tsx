@@ -95,6 +95,18 @@ test("a tab unpinned goes before the others also in a browser that has not order
   expect(JSON.parse(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("unpin", "/repo")}`) ?? "[]")).toEqual(["s2", "s1", "s3"]);
 });
 
+// 4rtofl/Gasho.Web#370
+test("a tab gasho-daemon refuses to pin goes back where it was", async () => {
+  const user = userEvent.setup();
+  const hub = await tabs(mac("refused", [first, second, third]));
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "三つめ" }) });
+  await user.click(screen.getByRole("menuitem", { name: "タブを固定" }));
+  expect(tabNames()).toEqual(["指示", "三つめ", "最初"]);
+  await hub.answer({ ok: false, error: "タブの固定は Beta 機能です。Beta 機能の画面で On にしてください。" });
+  await waitFor(() => expect(tabNames()).toEqual(["指示", "最初", "三つめ"]));
+  expect(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("refused", "/repo")}`)).toBeNull();
+});
+
 test("while the Beta feature is off, a tab is not pinned and its menu does not pin it", async () => {
   const user = userEvent.setup();
   await tabs(mac("off", [first, second, third]), false);
