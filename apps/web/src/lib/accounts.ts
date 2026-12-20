@@ -39,7 +39,7 @@ export const accountChoiceName = (a: AgentAccount, unified = false): string => (
 /** A plan as Claude Code (subscriptionType) and Codex (planType) name it, as people call it. */
 export function planLabel(plan: string | undefined): string | undefined {
   if (!plan) return undefined;
-  const known: Record<string, string> = { max: "Max", pro: "Pro", team: "Team", enterprise: "Enterprise", plus: "Plus", free: "Free", business: "Business" };
+  const known: Record<string, string> = { ultra: "Ultra", max: "Max", pro: "Pro", team: "Team", enterprise: "Enterprise", plus: "Plus", free: "Free", business: "Business" };
   return known[plan.toLowerCase()] ?? plan;
 }
 

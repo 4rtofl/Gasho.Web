@@ -62,6 +62,7 @@ import {
   useAppSelector,
   useBetaFeature,
 } from "@/lib/store";
+import { encodeFiles, filesProblem } from "@/lib/input-files";
 import { apiModelOptions, canBeFast, currentModel, inputFeatures, KEEP_MODEL, ownModelOptions } from "@/lib/session-models";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -467,8 +468,6 @@ function modelOptions(
   }
   return options;
 }
-/** Files sent with one input, in all (the Gasho server checks it too). */
-const MAX_FILES_BYTES = 10 * 1024 * 1024;
 /**
  * The connection closed before a message's result came. A message that comes while Claude works waits on the working
  * server until it is done; this page may not know yet that the session works (it sends nothing while it knows).
@@ -478,16 +477,6 @@ const UNKNOWN_SENT_HEAD =
 const UNKNOWN_SENT = `${UNKNOWN_SENT_HEAD}出なければ、入力欄に戻して、もう一度送ってください。`;
 /** When the page read again less of the conversation than came after the message was sent: it may show in the rest. */
 const UNKNOWN_SENT_UNREAD = `${UNKNOWN_SENT_HEAD}切れているあいだに進んだ会話は、上に遡ると読み込みます。そこにも出ていなければ、入力欄に戻して、もう一度送ってください。`;
-
-
-function toBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
-    reader.onerror = () => reject(reader.error ?? new Error("読み込めませんでした。"));
-    reader.readAsDataURL(file);
-  });
-}
 
 /**
  * The chat box. It floats over the bottom of the conversation (see the footer of Transcript). What is typed and picked
@@ -712,12 +701,14 @@ function Composer({
       )}
       {carded ? (
         <div
+          data-chat-box=""
           className={cn(
             "rounded-[24px] border bg-surface p-2",
             asking.questions || asking.toolName === "AskUserQuestion" ? "border-[#1d3a5c]" : "border-[#5a4314]",
           )}
         >
-          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px]">{top}</div>
+          {/* The corners for the pointer too, as in PromptInput's top. */}
+          <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-[24px] [&>:first-child]:rounded-t-[inherit]">{top}</div>
           <PermissionRequests machine={machine} session={s} keys={paging.keys} prefix={paging.prefix} />
           <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
             {(s.queuedInputs?.length ?? 0) > 0 && (
@@ -754,7 +745,8 @@ function Composer({
             setSendAt(undefined);
             return;
           }
-          if (files.reduce((n, f) => n + f.size, 0) > MAX_FILES_BYTES) fail("添付できるのは、合わせて 10MB までです。");
+          const tooLarge = filesProblem(files);
+          if (tooLarge) fail(tooLarge);
           // Switch only what was picked and differs from what the session uses (any pick, while its model is not known).
           const switchTo = picked && picked !== current ? picked : undefined;
           const effort = pickedEffort && pickedEffort !== s.effort ? pickedEffort : undefined;
@@ -769,7 +761,7 @@ function Composer({
           const pending = addPending(key, { text, files: files.map((f) => f.name), after: entries, page });
           let r: SentResult;
           try {
-            const encoded = await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) })));
+            const encoded = await encodeFiles(files);
             r = await sendCommand(
               machine.id,
               {

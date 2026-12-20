@@ -175,7 +175,7 @@ function StepsLine({ steps, awaiting, className }: { steps: readonly PlanStep[];
  */
 export function CardWithSteps({ steps, awaiting, children }: { steps: readonly PlanStep[]; awaiting: SessionAwaiting; children: ReactNode }) {
   return (
-    <div data-card-with-steps="" className="flex flex-col gap-2 @min-[1000px]/chat:-mr-[min(324px,calc((100cqw_-_768px)/2_+_8px))] @min-[1000px]/chat:flex-row @min-[1000px]/chat:items-start @min-[1000px]/chat:gap-6">
+    <div data-card-with-steps="" className="flex flex-col gap-2 @min-[1000px]/chat:-mr-[min(324px,calc((100cqw_-_768px)/2_-_16px))] @min-[1000px]/chat:flex-row @min-[1000px]/chat:items-start @min-[1000px]/chat:gap-6">
       <StepsLine steps={steps} awaiting={awaiting} className="@min-[1000px]/chat:hidden" />
       <div className="min-w-0 flex-1">{children}</div>
       <StepsAside steps={steps} awaiting={awaiting} className="hidden @min-[1000px]/chat:flex" />

@@ -1462,6 +1462,8 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
 
       <div
         {...dragProps}
+        // The chat box itself, as the footer of the pages knows it (pass-to-page, index.css).
+        data-chat-box=""
         className={cx(
           // The ring is a box-shadow too: a box-shadow in the style would take its place.
           "relative rounded-[24px] bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-24px_rgba(0,0,0,0.25)] ring-1 transition-[box-shadow] duration-200 dark:bg-surface",
@@ -1471,7 +1473,9 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
           disabled && "opacity-60",
         )}
       >
-        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px]">{top}</div>}
+        {/* What is at the top takes the corners too: WebKit does not clip where a child takes the pointer to the
+            rounded corners of an overflow-hidden parent, only where it is drawn (4rtofl/Gasho.Web#363). */}
+        {top && <div className="-mx-2 -mt-2 mb-1 overflow-hidden rounded-t-[24px] [&>:first-child]:rounded-t-[inherit]">{top}</div>}
         {/* attachment chips */}
         <AnimatePresence initial={false}>
           {attachments.length > 0 && (

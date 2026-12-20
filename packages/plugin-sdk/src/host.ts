@@ -8,14 +8,28 @@
 // it the plugin and its settings ("init") and sends it the calls of the plugin's web part ("call"), one message per
 // line of JSON (ToHost, FromHost of @gasho/protocol). It runs `start`, answers each call with what the method returned,
 // and runs `stop` before it ends, also when the socket closes (gasho-daemon is gone). What the plugin asks gh for
-// (ctx.github) goes to gasho-daemon ("github"), and so do its events for the plugin's web parts (ctx.emit, "event").
+// (ctx.github) goes to gasho-daemon ("github"), and so do its events for the plugin's web parts (ctx.emit, "event"), and
+// the agents it runs for a session (ctx.session.run, "run"): gasho-daemon starts them with the session's account and
+// connection, and passes on what they write ("run.output") and their end ("run.exit").
 // Imported, daemon.js only exports the plugin, so that gasho-daemon's plugin-host runs it as it always has.
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { PassThrough, Writable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { pathToFileURL } from "node:url";
 import type { FromHost, GitHubAnswer, GitHubAsk, SessionWire, ToHost } from "@gasho/protocol";
-import type { DaemonContext, DaemonPluginDefinition, DaemonSession, DaemonStartContext, ExecOptions, ExecResult, SessionStopContext } from "./daemon.ts";
+import type {
+  DaemonContext,
+  DaemonPluginDefinition,
+  DaemonSession,
+  DaemonStartContext,
+  ExecOptions,
+  ExecResult,
+  SessionProcess,
+  SessionRunOptions,
+  SessionStopContext,
+} from "./daemon.ts";
 import { exec } from "./exec.ts";
 
 let given: unknown;
@@ -33,6 +47,9 @@ let def: DaemonPluginDefinition | undefined;
 const aborts = new Map<number, AbortController>();
 const asked = new Map<number, (a: GitHubAnswer) => void>();
 let nextAsk = 1;
+/** The agents of ctx.session.run that run, by their id: what gasho-daemon tells of them goes there. */
+const runs = new Map<number, { stdout: PassThrough; stderr: PassThrough; end: (code: number | null, error?: string) => void }>();
+let nextRun = 1;
 let ending = false;
 /** How long `stop` may take before this process ends anyway (as long as gasho-daemon waits). */
 const STOP_MS = 5000;
@@ -109,18 +126,86 @@ function githubOf(call?: number, signal?: AbortSignal) {
   return { read: ask(false), write: ask(true) };
 }
 
-/** The session of a call, with `repo(path)`: its folder, or a repository gasho-daemon found inside it. */
-function sessionOf(w: SessionWire): DaemonSession {
+/** What ctx.session.run fails with when gasho-daemon does not run agents for plugins (SessionWire.run is absent). */
+const NO_RUN =
+  "この working server の gasho-daemon では、プラグインからセッションのエージェントを動かせません（Beta 機能 plugin-session-run と Plugin API 1.31 が要ります）。";
+/** What ctx.session.run fails with when it was aborted before it started (as gasho-daemon says it). */
+const RUN_STOPPED = "動かす前に止められました。";
+
+/** ctx.session.run of the session `w`, stopped by `callSignal` (the call's) unless the plugin gives a signal. */
+function runOf(w: SessionWire, callSignal?: AbortSignal) {
+  return (args: string[], options: SessionRunOptions = {}): SessionProcess => {
+    const id = nextRun++;
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    let settle!: { resolve: (code: number | null) => void; reject: (e: unknown) => void };
+    const exited = new Promise<number | null>((resolve, reject) => (settle = { resolve, reject }));
+    // A plugin that only stops it, without waiting for its end, is not told of a rejection nobody handled.
+    exited.catch(() => undefined);
+    const signal = options.signal ?? callSignal;
+    let ended = false;
+    const stop = () => {
+      if (!ended && runs.has(id)) send({ t: "run.stop", id });
+    };
+    const end = (code: number | null, error?: string, user = true) => {
+      if (ended) return;
+      ended = true;
+      runs.delete(id);
+      signal?.removeEventListener("abort", stop);
+      stdout.end();
+      stderr.end();
+      if (error === undefined) settle.resolve(code);
+      else settle.reject(user ? userError(error) : new Error(error));
+    };
+    const decoder = new StringDecoder("utf8");
+    const stdin = new Writable({
+      write(chunk: Buffer | string, _encoding, done) {
+        const data = typeof chunk === "string" ? chunk : decoder.write(chunk);
+        if (!ended && data) send({ t: "run.input", id, data });
+        done();
+      },
+      final(done) {
+        const data = decoder.end();
+        if (!ended) send({ t: "run.input", id, ...(data ? { data } : {}), end: true });
+        done();
+      },
+    });
+    // What is written once it has ended goes nowhere, as to a process whose stdin is closed.
+    stdin.on("error", () => undefined);
+    const proc: SessionProcess = { stdin, stdout, stderr, exited, stop };
+    if (!Array.isArray(args) || !args.every((a) => typeof a === "string") || (options.cwd !== undefined && typeof options.cwd !== "string")) {
+      end(null, "session.run: give the arguments and the folder as strings", false);
+    } else if (!w.run) {
+      end(null, NO_RUN);
+    } else if (signal?.aborted) {
+      end(null, RUN_STOPPED);
+    } else {
+      runs.set(id, { stdout, stderr, end });
+      signal?.addEventListener("abort", stop, { once: true });
+      send({ t: "run", id, sessionId: w.sessionId, args, cwd: options.cwd, stdin: options.stdin === true, timeoutMs: whole(options.timeoutMs) });
+    }
+    return proc;
+  };
+}
+
+/**
+ * The session of a call, with `repo(path)`: its folder, or a repository gasho-daemon found inside it; and `run`, its
+ * agent run by gasho-daemon (stopped by `signal`, the call's, unless the plugin gives one).
+ */
+function sessionOf(w: SessionWire, signal?: AbortSignal): DaemonSession {
+  const { run: can, ...rest } = w;
   const repos = w.repos.map((r) => ({ path: r.path, dir: path.join(w.cwd, r.path), github: r.github, branch: r.branch }));
   return {
-    ...w,
+    ...rest,
     repos,
+    ...(can ? { runnable: can.ok ? { ok: true as const } : { ok: false as const, reason: can.reason ?? "" } } : {}),
     repo(p?: string) {
       if (p === undefined || p === "") return { dir: w.cwd, github: w.github, branch: w.gitBranch };
       const r = repos.find((x) => x.path === p);
       if (!r) throw userError("このリポジトリは見つかりません。");
       return { dir: r.dir, github: r.github, branch: r.branch };
     },
+    run: runOf(w, signal),
   };
 }
 
@@ -167,7 +252,7 @@ async function call(m: Extract<ToHost, { t: "call" }>): Promise<void> {
     if (!m.hook && typeof method !== "function") throw userError(`${plugin} に ${m.method} という処理はありません。`);
     const ctx: DaemonContext = {
       ...baseContext(),
-      session: m.session ? sessionOf(m.session) : undefined,
+      session: m.session ? sessionOf(m.session, controller.signal) : undefined,
       signal: controller.signal,
       exec: (c: string, a: string[], o?: ExecOptions) => exec(c, a, o, controller.signal),
       github: githubOf(m.id, controller.signal),
@@ -229,6 +314,14 @@ function receive(m: ToHost): void {
       asked.get(id)?.(answer);
       break;
     }
+    case "run.output": {
+      const r = runs.get(m.id);
+      (m.stream === "stderr" ? r?.stderr : r?.stdout)?.write(m.data);
+      break;
+    }
+    case "run.exit":
+      runs.get(m.id)?.end(m.code ?? null, m.error);
+      break;
     case "stop":
       end();
       break;

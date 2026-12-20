@@ -111,6 +111,13 @@ const MOVED_MS = 500;
 /** How far a finger goes sideways to flip a page on a phone. */
 const SWIPE_PX = 60;
 
+/**
+ * How far the pages' box goes on under the top of the chat box: its corners' radius (rounded-[24px]), so that outside
+ * their curve the page shows, not the screen's ground (4rtofl/Gasho.Web#363). Only while the chat box is at the top of
+ * the footer: what comes above it there (a notice with no ground of its own) is not put over the page.
+ */
+const UNDER_CHAT_BOX = 24;
+
 const editable = (t: EventTarget | null): t is HTMLElement =>
   t instanceof HTMLElement && (t.isContentEditable || t.closest("input, textarea, select") !== null);
 
@@ -234,13 +241,34 @@ export function SessionPages({
   const [selection, closeSelection] = useAnswerSelection(article, shownBySelection !== undefined);
   // Asked for with its turns, the conversation came without: an older gasho-daemon or Gasho server, which lists none.
   const asWhole = state !== undefined && !state.loading && state.askedTurns === true && !state.turns;
-  // How tall the pages' box is, as Transcript says of its own: the steps beside a reply's card that stick at its top
-  // end over the chat box, which is under the box (components/waiting-steps.tsx).
-  useEffect(() => {
+  // How far the pages' box goes on under the chat box (--under-chat-box, UNDER_CHAT_BOX): the footer is pulled up over
+  // it, and the page's column has as much more padding at its bottom, so that its end stays 32px above the chat box.
+  // How tall the pages' box is above the chat box, as Transcript says of its own: the steps beside a reply's card that
+  // stick at its top end over the chat box (components/waiting-steps.tsx). And how wide the room is that the box
+  // keeps for its scrollbar at its left and at its right (--gutter-left, --gutter-right): the page's column takes it out
+  // of its padding, to have the edges of the chat box under the box, which has no scrollbar (4rtofl/Gasho.Epic#1055).
+  // Measured on each side, from where the box's content starts and ends: a browser without scrollbar-gutter (WebKit)
+  // keeps no room at the left, and its scrollbar takes room at the right only.
+  useLayoutEffect(() => {
     const el = article.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => el.style.setProperty("--transcript-height", `${el.clientHeight}px`));
+    const foot = footer.current;
+    if (!el || !foot) return;
+    const measure = () => {
+      const box = foot.querySelector("[data-chat-box]");
+      const atTop = box !== null && Math.abs(box.getBoundingClientRect().top - foot.getBoundingClientRect().top) < 1;
+      const under = atTop ? UNDER_CHAT_BOX : 0;
+      root.current?.style.setProperty("--under-chat-box", `${under}px`);
+      el.style.setProperty("--transcript-height", `${el.clientHeight - under}px`);
+      const inner = el.firstElementChild;
+      if (!inner) return;
+      const [room, content] = [el.getBoundingClientRect(), inner.getBoundingClientRect()];
+      el.style.setProperty("--gutter-left", `${Math.max(0, content.left - room.left)}px`);
+      el.style.setProperty("--gutter-right", `${Math.max(0, room.right - content.right)}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
+    observer.observe(foot);
     return () => observer.disconnect();
   }, [asWhole]);
 
@@ -406,7 +434,10 @@ export function SessionPages({
         // be unscrolled, and makes that box scroll below the conversation.
         // @container/chat: the steps beside the reply's card take the room at the right of the column when there is
         // enough (components/waiting-steps.tsx).
-        className="@container/chat relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        // The room of the scrollbar on both sides, whether the page scrolls or not: the column stays in the middle, over
+        // the chat box, and does not move as the pages are turned.
+        // scroll-pb: what is scrolled into view comes above the chat box, which is over the bottom of the box.
+        className="@container/chat relative min-h-0 flex-1 scroll-pb-(--under-chat-box) overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]"
         onTouchStart={(e) => {
           const t = e.touches[0];
           touch.current = t ? { x: t.clientX, y: t.clientY } : undefined;
@@ -420,60 +451,66 @@ export function SessionPages({
           if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 2 * Math.abs(t.clientY - from.y)) go(cur + (dx > 0 ? -1 : 1));
         }}
       >
-        <div className="chat-text mx-auto w-full max-w-3xl px-4 pt-6 pb-8 md:px-6" style={chatTextStyle(textSize)}>
-          {!state || (!turns && (state.loading || !state.error)) ? (
-            <p className="text-center text-sm text-muted-foreground">
-              {!state && source.online === false ? "working server がオフラインなので、会話を読めません。つながったら読み込みます。" : "読み込み中…"}
-            </p>
-          ) : state.error && !turns ? (
-            <p className="text-center text-sm break-words text-red-400">会話を読み込めませんでした：{state.error}</p>
-          ) : !turn && !post ? (
-            (empty ?? <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>)
-          ) : (
-            // By its place, not its turn: the page of an instruction just sent turns into its turn's without moving.
-            <motion.article
-              key={cur}
-              initial={reduce || dir === 0 ? false : { opacity: 0, x: dir * 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-            >
-              {/* The figures of its replies (reply-visuals): those of a turn seen at its work come in with motion. */}
-              <VisualTurnOf generating={states[cur] === "work" || states[cur] === "wait"}>
-                {post ? (
-                  post.render(cur + 1)
-                ) : page && latestTurn ? (
-                  <SentPage n={cur + 1} turn={turn!} message={page} />
-                ) : (
-                  <PageView
-                    machine={machine}
-                    session={s}
-                    turns={turns!}
-                    i={curTurn!}
-                    n={cur + 1}
-                    numberOf={(i) => pageOfTurn(i) + 1}
-                    state={states[cur]!}
-                    entries={entries}
-                    start={turn!.index}
-                    source={source}
-                    operations={operations}
-                    onGo={(i) => go(pageOfTurn(i))}
-                    skills={skills}
-                    cards={pageCards}
-                    latest={latestTurn}
-                    earlier={earlier}
-                    cardEnd={latestTurn ? cardEnd : undefined}
-                    error={state.error}
-                    onRetry={() => from !== undefined && loadTranscript(machine.id, s.sessionId, true, from)}
-                  />
-                )}
-              </VisualTurnOf>
-              {latest && end}
-            </motion.article>
-          )}
-          {selection && shownBySelection?.(selection, closeSelection)}
+        {/* The shape of the chat box's below: the padding outside the column of 768px, less the scrollbar's room on
+            each side. */}
+        <div className="pr-[max(0px,calc(1rem_-_var(--gutter-right,0px)))] pl-[max(0px,calc(1rem_-_var(--gutter-left,0px)))] md:pr-[max(0px,calc(1.5rem_-_var(--gutter-right,0px)))] md:pl-[max(0px,calc(1.5rem_-_var(--gutter-left,0px)))]">
+          <div className="chat-text mx-auto w-full max-w-3xl pt-6 pb-[calc(2rem_+_var(--under-chat-box,0px))]" style={chatTextStyle(textSize)}>
+            {!state || (!turns && (state.loading || !state.error)) ? (
+              <p className="text-center text-sm text-muted-foreground">
+                {!state && source.online === false ? "working server がオフラインなので、会話を読めません。つながったら読み込みます。" : "読み込み中…"}
+              </p>
+            ) : state.error && !turns ? (
+              <p className="text-center text-sm break-words text-red-400">会話を読み込めませんでした：{state.error}</p>
+            ) : !turn && !post ? (
+              (empty ?? <p className="text-center text-sm text-muted-foreground">まだ会話がありません</p>)
+            ) : (
+              // By its place, not its turn: the page of an instruction just sent turns into its turn's without moving.
+              <motion.article
+                key={cur}
+                initial={reduce || dir === 0 ? false : { opacity: 0, x: dir * 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+              >
+                {/* The figures of its replies (reply-visuals): those of a turn seen at its work come in with motion. */}
+                <VisualTurnOf generating={states[cur] === "work" || states[cur] === "wait"}>
+                  {post ? (
+                    post.render(cur + 1)
+                  ) : page && latestTurn ? (
+                    <SentPage n={cur + 1} turn={turn!} message={page} />
+                  ) : (
+                    <PageView
+                      machine={machine}
+                      session={s}
+                      turns={turns!}
+                      i={curTurn!}
+                      n={cur + 1}
+                      numberOf={(i) => pageOfTurn(i) + 1}
+                      state={states[cur]!}
+                      entries={entries}
+                      start={turn!.index}
+                      source={source}
+                      operations={operations}
+                      onGo={(i) => go(pageOfTurn(i))}
+                      skills={skills}
+                      cards={pageCards}
+                      latest={latestTurn}
+                      earlier={earlier}
+                      cardEnd={latestTurn ? cardEnd : undefined}
+                      error={state.error}
+                      onRetry={() => from !== undefined && loadTranscript(machine.id, s.sessionId, true, from)}
+                    />
+                  )}
+                </VisualTurnOf>
+                {latest && end}
+              </motion.article>
+            )}
+            {selection && shownBySelection?.(selection, closeSelection)}
+          </div>
         </div>
       </div>
-      <div ref={footer} className="relative shrink-0 px-4 pb-2 md:px-6">
+      {/* Over the bottom of the pages' box (--under-chat-box): around the chat box, the pointer goes to the page under it
+          (pass-to-page, index.css). */}
+      <div ref={footer} className="pass-to-page relative -mt-(--under-chat-box) shrink-0 px-4 pb-2 md:px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col">
           {pill && (
             <button
