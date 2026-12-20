@@ -19,6 +19,13 @@ test("an account is called by its address, or by where it is", () => {
   assert.equal(planLabel(undefined), undefined);
 });
 
+// 4rtofl/Gasho.Epic#1122: gasho-daemon tells Claude's Ultra plan as "ultra".
+test("Claude's Ultra plan is called Ultra, and Max and Pro as before", () => {
+  assert.equal(planLabel("ultra"), "Ultra");
+  assert.equal(planLabel("max"), "Max");
+  assert.equal(planLabel("pro"), "Pro");
+});
+
 test("the default account comes first", () => {
   const list = sortedAccounts([
     { id: "a", status: "available", default: false },
