@@ -8,7 +8,8 @@
 // session panel, the end of the conversation and of the latest reply's card, the line under the chat box, the footer,
 // a worktree's view, the popup by selected text, the file and attachment viewers), when the first part of its `parts`
 // the screen draws (it draws no "app") is "daemon". The screen asks for its tree (plugin.view.render), again when the
-// part says it changed (plugin.view.invalidate) and when the connection comes back; what the person does goes to its
+// part says it changed (plugin.view.invalidate), when the plugin's views changed (plugin.view.refresh) and when the
+// connection comes back; what the person does goes to its
 // handle (plugin.view.event), whose answer may ask the screen to open something. While the Beta feature wasm-plugins
 // is off, and on a working server whose gasho-daemon runs the plugin's daemon.js, the plugin's web part (web.js) draws
 // those places, as before.
@@ -181,6 +182,8 @@ export function DaemonViewPart({ info, machine, where, quiet = false }: { info: 
     void render();
     const stopNotice = onHubMessage((m) => {
       if (m.type === "plugin.view.invalidate" && m.plugin === plugin && m.machine === machine && m.instance === instance) void render();
+      // What the plugin puts on the screen changed (as after an update of it): its open views are drawn anew too.
+      if (m.type === "plugin.view.refresh" && m.plugin === plugin && (m.machine === undefined || m.machine === machine)) void render();
     });
     // gasho-hub forgets the views of a connection that closed: the render makes it again.
     const stopConnected = onConnected(() => void render());

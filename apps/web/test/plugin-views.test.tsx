@@ -185,6 +185,19 @@ test("when its daemon part says the view changed, its tree is asked for again an
   expect(screen.queryByText("調べています")).toBeNull();
 });
 
+test("when the plugin's views changed on every screen (refresh), its open views are drawn anew; another plugin's ask for nothing", async () => {
+  const hub = await connect(true);
+  render(<PluginConversationEnd machine={m1} session={s1} />);
+  await waitFor(() => expect(sentOf(hub, "plugin.view.render")).toHaveLength(1));
+  await hub.say({ type: "plugin.view.refresh", plugin: "other" });
+  await hub.say({ type: "plugin.view.refresh", plugin: "words", machine: "m2" });
+  expect(sentOf(hub, "plugin.view.render")).toHaveLength(1);
+  await hub.say({ type: "plugin.view.refresh", plugin: "words", machine: "m1" });
+  await waitFor(() => expect(sentOf(hub, "plugin.view.render")).toHaveLength(2));
+  await hub.say({ type: "plugin.view.refresh", plugin: "words" });
+  await waitFor(() => expect(sentOf(hub, "plugin.view.render")).toHaveLength(3));
+});
+
 test("what a view's handler asks of the screen is done in order: a URL opened, a session opened", async () => {
   const hub = await connect(true);
   const opened: string[] = [];
