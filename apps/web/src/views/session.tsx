@@ -438,9 +438,6 @@ const DEFAULT_NAME_AGE_NOTE_MS = 3600_000;
  * The picker's options with the names the working server read ("既定（Sonnet 5.5）", "Opus 5.5"). The session's
  * model and the picked one are always among them; a model that is not one of the picker's comes first.
  */
-/** The model an option of the picker stands for: Opus 5.5 for 「既定（Opus 5.5）」 (modelOptions), else its name. */
-const optionModel = (m: PromptModel): string => /^既定（(.+)）$/.exec(m.name)?.[1] ?? m.name;
-
 function modelOptions(
   machine: MachineInfo,
   current: SessionModel | typeof KEEP_MODEL | undefined,
@@ -559,7 +556,7 @@ function Composer({
   const promptTools = useBetaFeature(PROMPT_TOOLS);
   // 「Opus 5.5 CVP」 in the model picker and its list (the Beta feature cvp-model-label), for Opus, Sonnet and Mythos.
   const cvp = useSessionCvp(s);
-  const marked = (models: PromptModel[]) => cvpModelOptions(models, cvp, optionModel);
+  const marked = (models: PromptModel[]) => cvpModelOptions(models, cvp);
   // ＋'s 「メッセージを予約」 (4rtofl/Gasho.Epic#849): the time the message being written is to be sent at, if chosen.
   const scheduling = useBetaFeature(SCHEDULED_MESSAGES) && machine.canScheduleMessages === true;
   const [sendAt, setSendAt] = useState<number>();

@@ -62,13 +62,22 @@ export function cvpModelName(name: string, cvp: SessionCvp | undefined): CvpMode
   return { name: `${name} ${CVP_MARK}`, title: cvpTitle(cvp) };
 }
 
+/** The picker's default, named by the model it stands for (views/session.tsx): 「既定（Sonnet 5.5）」. */
+const DEFAULT_OPTION = /^既定（(.+)）$/;
+
 /**
- * The model picker's models, each with 「CVP」 after its name where CVP is on for the session and covers the model
- * (`modelOf`: the model an option stands for, its name unless said otherwise). The same ones while CVP is not on.
+ * The model picker's models, each with 「CVP」 after its model's name where CVP is on for the session and covers the
+ * model: 「Opus 5.5 CVP」, and for the default, by the model it stands for, 「既定（Sonnet 5.5 CVP）」 (as Gasho.GPUI
+ * shows it). None for a default whose model is not known (「既定」). The same ones while CVP is not on.
  */
-export function cvpModelOptions(models: PromptModel[], cvp: SessionCvp | undefined, modelOf: (m: PromptModel) => string = (m) => m.name): PromptModel[] {
+export function cvpModelOptions(models: PromptModel[], cvp: SessionCvp | undefined): PromptModel[] {
   if (!cvp?.enabled) return models;
-  return models.map((m) => (cvpCovers(modelOf(m)) ? { ...m, mark: { text: CVP_MARK, title: cvpTitle(cvp) } } : m));
+  const title = cvpTitle(cvp);
+  return models.map((m) => {
+    const inner = DEFAULT_OPTION.exec(m.name)?.[1];
+    if (inner !== undefined) return cvpCovers(inner) ? { ...m, name: `既定（${inner} ${CVP_MARK}）`, mark: { title } } : m;
+    return cvpCovers(m.name) ? { ...m, mark: { text: CVP_MARK, title } } : m;
+  });
 }
 
 /** The session's CVP to show: none while the Beta feature cvp-model-label is off, and for a session without it. */

@@ -69,10 +69,10 @@ export interface PromptModel {
   /** Small pill, e.g. "Fast" or "Reasoning" */
   badge?: string;
   /**
-   * Gasho: what is shown after the name, in the picker and in its list ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts), and what
-   * a pointer on the picker tells.
+   * Gasho: what is shown after the name, in the picker and in its list ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts; none where
+   * the name has it already), and what a pointer on the picker tells.
    */
-  mark?: { text: string; title?: string };
+  mark?: { text?: string; title?: string };
 }
 
 export interface PromptAttachment {
@@ -439,7 +439,7 @@ function ModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${uid}-list`}
-        aria-label={`モデル：${current?.name}${mark ? ` ${mark.text}` : ""}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
+        aria-label={`モデル：${current?.name}${mark?.text ? ` ${mark.text}` : ""}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
         title={pending ? "送るときに切り替えます" : mark?.title}
         onClick={() => (open ? hide(false) : show())}
         onKeyDown={(e) => {
@@ -451,7 +451,7 @@ function ModelPicker({
         className={`relative inline-flex h-10 items-center gap-1.5 rounded-xl pl-3 pr-2 text-[13px] font-medium sm:h-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
       >
         <span className="max-w-[7rem] truncate sm:max-w-[9.5rem]">{current?.name}</span>
-        {mark && <span className="-ml-0.5 shrink-0">{mark.text}</span>}
+        {mark?.text && <span className="-ml-0.5 shrink-0">{mark.text}</span>}
         <Ico d={P.chevron} className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} sw={2} />
         {pending && <span aria-hidden className="absolute top-1.5 right-1 size-1.5 rounded-full bg-amber-400" />}
       </button>
@@ -502,7 +502,7 @@ function ModelPicker({
                     <span className="flex items-center gap-2">
                       <span className="truncate text-[13.5px] font-medium text-neutral-900 dark:text-neutral-100">
                         {m.name}
-                        {m.mark && ` ${m.mark.text}`}
+                        {m.mark?.text && ` ${m.mark.text}`}
                       </span>
                       {m.badge && (
                         <span className="rounded-full bg-black/[0.06] px-1.5 py-px text-[10.5px] font-medium text-neutral-500 dark:bg-white/[0.08]">

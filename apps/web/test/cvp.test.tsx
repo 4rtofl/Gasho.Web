@@ -13,7 +13,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { AccountsPanel } from "@/components/accounts";
 import { BETA_FEATURES } from "@/lib/beta";
-import { cvpCovers, cvpModelName, cvpTitle, tierName } from "@/lib/cvp";
+import { cvpCovers, cvpModelName, cvpModelOptions, cvpTitle, tierName } from "@/lib/cvp";
 import { HomeView } from "@/views/home";
 import { connectHub, machine, session } from "./hub";
 import { turnsOf } from "./pages";
@@ -140,13 +140,36 @@ test("the reply card's badge and the model picker say 「Opus 5.5 CVP」, with t
   expect(picker.textContent).toContain("CVP");
 });
 
+test("the picker's default gets 「CVP」 by the model it stands for, inside: 「既定（Sonnet 5.5 CVP）」; none for a default of no known model", () => {
+  const options = cvpModelOptions(
+    [
+      { id: "default", name: "既定（Sonnet 5.5）" },
+      { id: "default", name: "既定（Fable 5.2）" },
+      { id: "default", name: "既定" },
+      { id: "opus", name: "Opus 5.5" },
+      { id: "haiku", name: "Haiku 5.5" },
+    ],
+    BY_ACCOUNT,
+  );
+  expect(options.map((o) => [o.name, o.mark?.text])).toEqual([
+    ["既定（Sonnet 5.5 CVP）", undefined],
+    ["既定（Fable 5.2）", undefined],
+    ["既定", undefined],
+    ["Opus 5.5", "CVP"],
+    ["Haiku 5.5", undefined],
+  ]);
+  expect(options[0]!.mark?.title).toBe("アカウントの設定で CVP が有効");
+  expect(cvpModelOptions([{ id: "default", name: "既定（Sonnet 5.5）" }], undefined)[0]!.name).toBe("既定（Sonnet 5.5）");
+});
+
 test("the picker's list says 「CVP」 after Opus, Sonnet and the default that stands for Opus, not after Fable and Haiku; picking Fable drops it", async () => {
   const user = userEvent.setup();
   await openSession(true, BY_ACCOUNT, { claudeSubscriptionType: "max", modelsAt: Date.now() });
   await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5 CVP（選び直す）" }));
   const options = within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option");
   const names = options.map((o) => o.textContent ?? "");
-  expect(names.find((t) => t.startsWith("既定"))).toContain("既定（Opus 5.5） CVP");
+  expect(names.find((t) => t.startsWith("既定"))).toContain("既定（Opus 5.5 CVP）");
+  expect(names.find((t) => t.startsWith("既定"))).not.toContain("） CVP");
   expect(names.filter((t) => /^(Opus 5\.5|Sonnet 5\.5) CVP/.test(t))).toHaveLength(2);
   expect(names.find((t) => t.startsWith("Fable 5.2"))).not.toContain("CVP");
   expect(names.find((t) => t.startsWith("Haiku 5.5"))).not.toContain("CVP");
