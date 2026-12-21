@@ -35,7 +35,7 @@ test.each([
   ["with both", { name: "見本の銘柄", exchange: "見本市場" }, ["SMPL", "見本市場", "見本の銘柄"]],
 ])("%s", async (_, extra, texts) => {
   render(
-    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false, dataTable: true }}>
+    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false }}>
       <FenceView language="gasho-ui" code={JSON.stringify({ ...BLOCK, ...extra })} />
     </VisualEnv.Provider>,
   );

@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The views of plugins' hub parts (plugin API 2.x, Beta feature wasm-plugins, 4rtofl/Gasho.Web#386): the sidebar's
+// The views of plugins' hub parts (plugin API 2.x, 4rtofl/Gasho.Web#386): the sidebar's
 // items of gasho-plugin.json `wasm.contributes`, the pages, page panels and home tiles drawn from the hub part's trees,
 // the sidebar's lists it adds to (session-categories, worktree-groupings), the pages of a plugin with no hub part drawn
-// by its daemon parts, and what shows while the feature is off.
+// by its daemon parts.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
-import type { BetaFeature, ClientToHub, MachineInfo, PluginInfo, PluginTree } from "@gasho/protocol";
+import type { ClientToHub, MachineInfo, PluginInfo, PluginTree } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { worktreeKey } from "@/lib/sessions";
@@ -27,21 +27,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "wasm-plugins",
-  name: "wasm のプラグイン",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1175",
-  status: "trial",
-  default: false,
-  requires: {},
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (on: boolean) => ({ channel: "beta" as const, features: [feature(on)], concluded: [] });
 
 /** Sessions in worktrees of their own (/w/<id>, of the repository /w/repo), the first used last. */
 const inWorktree = (id: string, at: number) =>
@@ -95,7 +80,7 @@ const nav = () => screen.getByRole("navigation", { name: "メニュー" });
 test("a page of the hub part with a label is an item of the sidebar, without running its code, and pressing it draws the page's tree", async () => {
   const user = userEvent.setup();
   render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind()], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
   const item = await within(nav()).findByRole("button", { name: "一覧" });
   // The web part's item of the same plugin is not there: its pages are the hub part's.
   expect(within(nav()).queryByRole("button", { name: "チャット" })).toBeNull();
@@ -115,7 +100,7 @@ test("a page of the hub part with a label is an item of the sidebar, without run
 test("a page of the hub part is drawn again when the hub part says it changed", async () => {
   location.hash = "#/p/rewind/list";
   render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind()], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
   await waitFor(() => expect(rendered(hub, "page")).toHaveLength(1));
   const first = rendered(hub, "page")[0]!;
   await hub.say({ type: "plugin.view.tree", requestId: first.requestId, revision: 1, tree: textTree("前の木") });
@@ -134,7 +119,7 @@ test("a page of the hub part is drawn again when the hub part says it changed", 
 
 test("a home tile of the hub part is its tree, on the home screen", async () => {
   render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind()], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
   await waitFor(() => expect(rendered(hub, "home-tile")).toHaveLength(1));
   const open = rendered(hub, "home-tile")[0]!;
   expect(open.machine).toBeUndefined();
@@ -149,7 +134,7 @@ test("a home tile of the hub part is its tree, on the home screen", async () => 
 test("a page panel of the hub part is its tree, beside the page, with the params it was opened with", async () => {
   location.hash = "#/p/rewind/list/p/detail/id=7";
   render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind()], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
   await waitFor(() => expect(rendered(hub, "page-panel")).toHaveLength(1));
   const open = rendered(hub, "page-panel")[0]!;
   expect(open.machine).toBeUndefined();
@@ -173,7 +158,7 @@ const categoriesTree = (): PluginTree => {
 test("the hub part's session-categories are the sidebar's sessions, drawn as Gasho's rows, and a row opens its session", async () => {
   const user = userEvent.setup();
   render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind({}, "/test/session-list-plugin.ts")], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind({}, "/test/session-list-plugin.ts")], machines: [m1()] });
   await waitFor(() => expect(sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories")).toHaveLength(1));
   const asked = sentOf(hub, "plugin.view.contributions").find((m) => m.place === "session-categories")!;
   expect(asked.machine).toBeUndefined();
@@ -195,7 +180,7 @@ test("the hub part's session-categories are the sidebar's sessions, drawn as Gas
 
 test("the hub part's session-categories are read again when it says they changed", async () => {
   render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind({}, "/test/session-list-plugin.ts")], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind({}, "/test/session-list-plugin.ts")], machines: [m1()] });
   const asked = () => sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories");
   await waitFor(() => expect(asked()).toHaveLength(1));
   await hub.say({ type: "plugin.view.tree", requestId: asked()[0]!.requestId, revision: 1, tree: categoriesTree() });
@@ -215,7 +200,7 @@ function Groupings({ ctx, got }: { ctx: Parameters<typeof PluginWorktreeGrouping
 
 test("the hub part's worktree-groupings are a grouping offered, and a worktree dropped in its group is a drop sent to the hub part", async () => {
   const machines = [m1()];
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind({}, "/test/session-list-plugin.ts")], machines });
+  const hub = await connectHub({ plugins: [rewind({}, "/test/session-list-plugin.ts")], machines });
   const { worktreesByLastUse } = await import("@/lib/sessions");
   const ctx = worktreeListContext(worktreesByLastUse(machines), machines);
   let groupings: WorktreeGroupings | undefined;
@@ -280,7 +265,7 @@ const daemonPaged = (machines: "pick" | "each"): PluginInfo => ({
 const servers = () => [machine("m1", [], { name: "Mac" }), machine("m2", [], { name: "Linux" }), machine("m3", [], { name: "Old" })];
 
 test("the page of a plugin with no hub part, for each working server, is the daemon part's tree of each, under its name", async () => {
-  const hub = await connectHub({ beta: beta(true), plugins: [daemonPaged("each")], machines: servers() });
+  const hub = await connectHub({ plugins: [daemonPaged("each")], machines: servers() });
   render(<PluginPageView plugin="stats" page="usage" params={{}} />);
   await waitFor(() => expect(rendered(hub, "page")).toHaveLength(2));
   const [a, b] = rendered(hub, "page");
@@ -297,7 +282,7 @@ test("the page of a plugin with no hub part, for each working server, is the dae
 
 test("the page of a plugin with no hub part, on one working server, is drawn on the one picked", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(true), plugins: [daemonPaged("pick")], machines: servers() });
+  const hub = await connectHub({ plugins: [daemonPaged("pick")], machines: servers() });
   render(<PluginPageView plugin="stats" page="usage" params={{}} />);
   await waitFor(() => expect(rendered(hub, "page")).toHaveLength(1));
   expect(rendered(hub, "page")[0]!.machine).toBe("m1");
@@ -313,7 +298,7 @@ test("the page of a plugin with no hub part, on one working server, is drawn on 
 
 test("a page of a plugin with no hub part is an item of the sidebar too", async () => {
   render(<App />);
-  await connectHub({ beta: beta(true), plugins: [daemonPaged("pick")], machines: servers() });
+  await connectHub({ plugins: [daemonPaged("pick")], machines: servers() });
   expect(await within(nav()).findByRole("button", { name: "使い方" })).toBeTruthy();
 });
 
@@ -340,7 +325,7 @@ const withHubSettings = (extra: Partial<PluginInfo> = {}): PluginInfo => {
 
 test("a setting of scope hub (wasm.settings) shows on the settings screen with the plugin's own, and is kept on the Gasho server", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(true), plugins: [withHubSettings()], machines: [m1()] });
+  const hub = await connectHub({ plugins: [withHubSettings()], machines: [m1()] });
   render(<PluginSettingsSections />);
   const section = screen.getByRole("region", { name: "Rewind" });
   await user.click(within(section).getByRole("button", { name: "Rewind" }));
@@ -360,7 +345,7 @@ test("a setting of scope hub (wasm.settings) shows on the settings screen with t
 
 test("the settings view of the hub part is its tree, in the plugin's section of the settings screen", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(true), plugins: [withHubSettings()], machines: [m1()] });
+  const hub = await connectHub({ plugins: [withHubSettings()], machines: [m1()] });
   render(<PluginSettingsSections />);
   const section = screen.getByRole("region", { name: "Rewind" });
   await user.click(within(section).getByRole("button", { name: "Rewind" }));
@@ -372,31 +357,11 @@ test("the settings view of the hub part is its tree, in the plugin's section of 
   expect(await within(section).findByText("hub の part の設定の木")).toBeTruthy();
 });
 
-test("with wasm-plugins off, the settings of wasm.settings do not show, and the plugin's own do", async () => {
-  const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(false), plugins: [withHubSettings()], machines: [m1()] });
-  render(<PluginSettingsSections />);
-  const section = screen.getByRole("region", { name: "Rewind" });
-  await user.click(within(section).getByRole("button", { name: "Rewind" }));
-  expect(within(section).getByRole("textbox", { name: "見出し" })).toBeTruthy();
-  expect(within(section).queryByRole("spinbutton", { name: "行の数" })).toBeNull();
-  expect(sentOf(hub, "plugin.view.render")).toEqual([]);
-});
+// ---- 6. no hub part running, the web part, as before ----
 
-// ---- 6. with wasm-plugins off, the web part, as before ----
-
-test("with wasm-plugins off, a plugin with a hub part shows its web part's sidebar items and session list, and no view is asked for", async () => {
+test("with no hub part running on the Gasho server, the web part's list of sessions is used", async () => {
   render(<App />);
-  const hub = await connectHub({ beta: beta(false), plugins: [rewind()], machines: [m1()] });
-  expect(await within(nav()).findByRole("button", { name: "チャット" })).toBeTruthy();
-  expect(within(nav()).queryByRole("button", { name: "一覧" })).toBeNull();
-  expect(sentOf(hub, "plugin.view.render")).toEqual([]);
-  expect(sentOf(hub, "plugin.view.contributions")).toEqual([]);
-});
-
-test("with wasm-plugins on, but no hub part running on the Gasho server, the web part's list of sessions is used", async () => {
-  render(<App />);
-  const hub = await connectHub({ beta: beta(true), plugins: [rewind({ hub: undefined }, "/test/session-list-plugin.ts")], machines: [m1()] });
+  const hub = await connectHub({ plugins: [rewind({ hub: undefined }, "/test/session-list-plugin.ts")], machines: [m1()] });
   expect(await within(nav()).findByText("すべて")).toBeTruthy();
   expect(sentOf(hub, "plugin.view.contributions")).toEqual([]);
 });

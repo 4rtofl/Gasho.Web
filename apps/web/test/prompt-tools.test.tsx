@@ -2,34 +2,18 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The button of tools beside the effort level in a session's chat box (the Beta feature prompt-tools,
-// 4rtofl/Gasho.Epic#780): ultracode and fast mode as switches in its menu, switched when the next message is sent; fast
-// mode only where the working server switches it and not on Sonnet or Haiku; Off, the chat box as it was.
+// The button of tools beside the effort level in a session's chat box (4rtofl/Gasho.Epic#780, a trial feature kept
+// shown, 4rtofl/Gasho.Web#384): ultracode and fast mode as switches in its menu, switched when the next message is sent;
+// fast mode only where the working server switches it and not on Sonnet or Haiku.
 import { EditorView } from "@codemirror/view";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, InputFeature, MachineInfo, SessionInfo } from "@gasho/protocol";
+import type { InputFeature, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { expect, test, vi } from "vitest";
 import { ToolsPicker } from "@/components/session-controls";
-import { BETA_FEATURES } from "@/lib/beta";
 import { HomeView, operationText } from "@/views/home";
 import { SessionView } from "@/views/session";
-import { connectHub, machine, session } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "prompt-tools",
-  name: "入力欄のツールのボタン（Ultracode と Fast）",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#780",
-  status: "trial",
-  default: false,
-  requires: { web: "1.0.0" },
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true) => ({ channel: "beta" as const, features: [feature(enabled)], concluded: [] });
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 const FEATURES: InputFeature[] = ["model", "effort", "ultracode", "fast", "files"];
 const MODELS = [
@@ -51,10 +35,6 @@ const view = () => render(<SessionView machine="m" sessionId="s" onSessionAction
 const tools = () => screen.getByRole("button", { name: /^ツール/ });
 const item = (name: "Ultracode" | "Fast") => screen.getByRole("menuitemcheckbox", { name: new RegExp(name) });
 const checked = (el: HTMLElement) => el.getAttribute("aria-checked") === "true";
-
-test("the screen tells the Gasho server it knows prompt-tools", () => {
-  expect(BETA_FEATURES).toContain("prompt-tools");
-});
 
 test("the tools menu turns ultracode and fast mode over, stays open, and the button says which are on and that they are switched when sending", async () => {
   const user = userEvent.setup();
@@ -103,8 +83,8 @@ test("a touch opens the tools menu on the tap, and without ultracode or fast mod
   expect(screen.queryByRole("button", { name: /^ツール/ })).toBeNull();
 });
 
-test("with prompt-tools, the button is right of the effort level, the effort menu has no ultracode, and fast mode is sent and shown once on", async () => {
-  const hub = await connectHub({ machines: [claudeMachine()], beta: beta() });
+test("the button is right of the effort level, the effort menu has no ultracode, and fast mode is sent and shown once on", async () => {
+  const hub = await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   const effort = screen.getByRole("button", { name: /^Effort：/ });
@@ -131,7 +111,7 @@ test("with prompt-tools, the button is right of the effort level, the effort men
 });
 
 test("fast mode the working server could not switch is dropped, and ultracode picked with it stays", async () => {
-  const hub = await connectHub({ machines: [claudeMachine()], beta: beta() });
+  const hub = await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(tools());
@@ -155,7 +135,7 @@ test.each([
   ["the session runs on Haiku", { model: "Haiku 5.5" }],
   ["the default stands for Sonnet", { model: "Sonnet 5.5 (default)" }],
 ])("fast mode is not offered where %s", async (_, s) => {
-  await connectHub({ machines: [claudeMachine(s)], beta: beta() });
+  await connectHub({ machines: [claudeMachine(s)] });
   view();
   await userEvent.setup().click(tools());
   expect(item("Ultracode")).toBeTruthy();
@@ -163,7 +143,7 @@ test.each([
 });
 
 test("picking Sonnet or Haiku takes fast mode away, and fast mode picked before is not sent", async () => {
-  const hub = await connectHub({ machines: [claudeMachine()], beta: beta() });
+  const hub = await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(tools());
@@ -198,7 +178,7 @@ test.each([
     {},
     { features, ...(operations ? { agents: { claude: { status: "available", canLaunch: true, operations: [...operations] } } } : {}) },
   );
-  const hub = await connectHub({ machines: [m], beta: beta() });
+  const hub = await connectHub({ machines: [m] });
   view();
   const user = userEvent.setup();
   await user.click(tools());
@@ -212,37 +192,23 @@ test.each([
   await hub.answer({ ok: true });
 });
 
-test("without prompt-tools, the chat box is as it was: ultracode in the effort menu, no button of tools, no fast mode", async () => {
-  // Off, and a Gasho server that does not tell of it.
-  for (const b of [beta(false), undefined]) {
-    const hub = await connectHub({ machines: [claudeMachine({ fast: true })], ...(b ? { beta: b } : {}) });
-    const { unmount } = view();
-    const user = userEvent.setup();
-    expect(screen.queryByRole("button", { name: /^ツール/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^Effort：/ }));
-    expect(screen.getAllByRole("menuitemcheckbox").map((i) => i.textContent)).toEqual([expect.stringMatching(/^Ultracode/)]);
-    // Turned on, or back off on the second round (what is picked is kept while Gasho is open).
-    await user.click(item("Ultracode"));
-    const on = checked(item("Ultracode"));
-    await user.keyboard("{Escape}");
-    write("いつもどおり");
-    await user.click(screen.getByRole("button", { name: "送信" }));
-    await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", text: "いつもどおり" }));
-    if (on) expect(hub.commands().at(-1)).toMatchObject({ ultracode: true });
-    expect(hub.commands().at(-1)).not.toHaveProperty("fast");
-    await hub.answer({ ok: true });
-    unmount();
-  }
+test("a Gasho server that tells prompt-tools Off (an older one, on Stable) does not take the button of tools away", async () => {
+  await connectHub({ machines: [claudeMachine({ fast: true })], beta: OLD_BETA_OFF });
+  view();
+  const user = userEvent.setup();
+  expect(tools()).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Effort：/ }));
+  expect(screen.queryByRole("menuitemcheckbox", { name: /Ultracode/ })).toBeNull();
 });
 
-test("the home screen's card says Fast while it is on, with prompt-tools", async () => {
+test("the home screen's card says Fast while it is on, whatever the Gasho server says of prompt-tools", async () => {
   const m = machine("m", [session("s", { name: "速いセッション", ultracode: true, fast: true, lastActivityAt: Date.now() })]);
-  for (const [b, shown] of [[beta(), true], [beta(false), false]] as const) {
-    await connectHub({ machines: [m], beta: b });
+  for (const beta of [undefined, OLD_BETA_OFF]) {
+    await connectHub({ machines: [m], beta });
     const { unmount } = render(<HomeView />);
     const card = await screen.findByRole("button", { name: /速いセッション/ });
     expect(within(card).getByText("Ultracode")).toBeTruthy();
-    expect(within(card).queryByText("Fast") !== null).toBe(shown);
+    expect(within(card).getByText("Fast")).toBeTruthy();
     unmount();
   }
 });

@@ -397,7 +397,7 @@ test("imported, daemon.js only exports the plugin: gasho-daemon's plugin-host ru
   }
 });
 
-/** A session whose agent gasho-daemon runs for plugins (plugin API 1.31, the Beta feature plugin-session-run on). */
+/** A session whose agent gasho-daemon runs for plugins (plugin API 1.31). */
 const RUNNABLE: SessionWire = { ...SESSION, run: { ok: true } };
 
 test("ctx.session.run asks gasho-daemon to run the session's agent, and gives what it wrote and its end", async () => {
@@ -455,11 +455,11 @@ test("ctx.session.run is stopped by stop() and by the call's abort, and fails at
     p.send({ t: "run.exit", id: (a as { id: number }).id });
     assert.equal(await p.result(aborted).then((r) => r.ok && (r.data as { code: unknown }).code), null);
 
-    // An older gasho-daemon, or the Beta feature off: SessionWire.run is absent, and nothing is asked of gasho-daemon.
+    // An older gasho-daemon: SessionWire.run is absent, and nothing is asked of gasho-daemon.
     const old = await ask(p, "run", { args: ["x"] });
     const told = old.ok && (old.data as { error: string; user: boolean; runnable: unknown });
     assert.ok(told && told.user && told.runnable === null);
-    assert.match(told.error, /plugin-session-run/);
+    assert.match(told.error, /Plugin API 1\.31/);
     await assert.rejects(p.box.take((m) => m.t === "run", 300));
   } finally {
     p.child.kill("SIGKILL");

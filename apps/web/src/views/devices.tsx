@@ -9,7 +9,7 @@
 // (update it, take it back to its previous version, rename it, revoke its registration) is in its card's 「…」; a card
 // says something only when something is to be done about it (lib/devices-cards.ts). Registering is the 「＋」 by the
 // sections' headings. The updates themselves, and their dialogs, are in daemon-updates.tsx and web-update-row.tsx.
-// With the Beta feature senju, a card for each Senju (gasho-senju) too: how it stands, the session that operates it,
+// A card for each Senju (gasho-senju, 4rtofl/Gasho.Epic#782) too: how it stands, the session that operates it,
 // and its policy, picked from four (SenjuCard).
 import {
   ArrowUp,
@@ -42,7 +42,6 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, M
 import { Badge } from "@/components/ui/badge";
 import { ConfirmWebUpdate } from "@/components/web-update-row";
 import { createPairingCode, errorText, listDevices } from "@/lib/api";
-import { daemonAhead, hubAhead, webAhead } from "@/lib/channel";
 import { changesUrl, updateTo, updateToTell } from "@/lib/daemon-update";
 import {
   agentLines,
@@ -62,11 +61,10 @@ import {
 } from "@/lib/devices-cards";
 import { useFocusBack } from "@/lib/focus-back";
 import { relativeTime } from "@/lib/format";
-import { SENJU } from "@/lib/beta";
 import { useRoute } from "@/lib/route";
 import { PLATFORM_TEXT, policyOf, POLICIES, screenSessionName, senjuState, STATE_TEXT } from "@/lib/senju";
 import { hubChangesUrl, hubUpdateTo } from "@/lib/server-update";
-import { checkLatest, setSenjuPolicy, useAppState, useBetaFeature } from "@/lib/store";
+import { checkLatest, setSenjuPolicy, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn, copyToClipboard } from "@/lib/utils";
 import { webChangesUrl, webGoBackTo, webUpdateTo } from "@/lib/web-update";
@@ -126,7 +124,6 @@ export function DevicesView() {
   const updates = useDeviceUpdates();
   const list = useDeviceList();
   const { machines, latest, connected, server, synced, senju } = useAppState();
-  const senjuEnabled = useBetaFeature(SENJU);
   const now = useNow(5000);
   const { devices, error, reload } = list;
   const { web, started, all, hubTo, webInfo, webTo, count, queue, markStarted } = updates;
@@ -155,7 +152,6 @@ export function DevicesView() {
     latest,
     logins: loginProblems(machines),
     dbFailing: connected && Boolean(server?.dbWriteFailed),
-    ahead: hubAhead(server, latest) || machines.some((m) => daemonAhead(m, latest)) || webAhead(webInfo),
     version: server?.version,
     now,
   });
@@ -287,23 +283,21 @@ export function DevicesView() {
         )}
       </section>
 
-      {senjuEnabled && (
-        <section className="flex flex-col gap-2.5">
-          <SectionHeading title="Senju" />
-          {!connected ? (
-            <p className={NOTE_BOX}>Gasho サーバーにつながると出します。</p>
-          ) : !senju || senju.length === 0 ? (
-            <p className={NOTE_BOX}>Senju はまだありません</p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {senju.map((s) => {
-                const device = devices?.find((d) => d.id === s.id) ?? { id: s.id, kind: "senju" as const, name: s.name, createdAt: 0 };
-                return <SenjuCard key={s.id} senju={s} now={now} machines={machines} items={deviceItems(device)} />;
-              })}
-            </div>
-          )}
-        </section>
-      )}
+      <section className="flex flex-col gap-2.5">
+        <SectionHeading title="Senju" />
+        {!connected ? (
+          <p className={NOTE_BOX}>Gasho サーバーにつながると出します。</p>
+        ) : !senju || senju.length === 0 ? (
+          <p className={NOTE_BOX}>Senju はまだありません</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {senju.map((s) => {
+              const device = devices?.find((d) => d.id === s.id) ?? { id: s.id, kind: "senju" as const, name: s.name, createdAt: 0 };
+              return <SenjuCard key={s.id} senju={s} now={now} machines={machines} items={deviceItems(device)} />;
+            })}
+          </div>
+        )}
+      </section>
 
       <section className="flex flex-col gap-2.5">
         <SectionHeading title="ブラウザ" add="ブラウザを登録" disabled={!connected} onAdd={() => setRegistering("browser")} />

@@ -28,15 +28,15 @@ const UpdatePath = "/web/update"
 // Updater is the update of gasho-web, as /web/update reaches it (*selfupdate.Updater).
 type Updater interface {
 	Info() map[string]any
-	// Latest is the latest release on the channel (hub.Beta or hub.Stable).
-	Latest(ctx context.Context, channel string) (release.Manifest, bool, string)
+	// Latest is the latest release, whatever the release channel gasho-hub may still say (4rtofl/Gasho.Epic#1016).
+	Latest(ctx context.Context) (release.Manifest, bool, string)
 	Start(ctx context.Context, version string, hubProtocol int) map[string]any
 }
 
 // Hub is what /web/update asks of gasho-hub (package hub).
 type Hub struct {
 	Registered func(ctx context.Context, base, cookie string) error
-	// Health is its protocol and its release channel (/api/health).
+	// Health is its protocol (/api/health).
 	Health func(ctx context.Context, base string) (hub.Health, error)
 }
 
@@ -95,30 +95,25 @@ func update(cfg config.Config, u Updater, h Hub) http.HandlerFunc {
 		info := u.Info()
 		if protocolErr == nil {
 			info["hubProtocol"] = protocol
-			info["channel"] = health.Channel
 		}
 		switch {
 		case info["canUpdate"] != true:
 		case protocolErr != nil:
-			// Without the channel, the latest version of the other one could be offered (Beta's to a gasho-hub on Stable).
+			// Without gasho-hub's protocol, the latest version could be offered to a gasho-hub too old for it.
 			info["latestError"] = "gasho-web の最新の版を調べられませんでした：" + protocolErr.Error()
 		default:
-			latest, ok, why := u.Latest(r.Context(), health.Channel)
+			latest, ok, why := u.Latest(r.Context())
 			if why != "" {
 				info["latestError"] = why
 			}
 			if ok {
 				info["latest"] = map[string]any{"version": latest.Version, "hubProtocol": latest.HubProtocol}
-				// On Stable the latest may be older than this version: it is no update, and this one stays until Stable
-				// catches up (no version is taken back, 4rtofl/Gasho.Epic#261).
+				// Only a newer one is an update (one older than this version, say a build of a branch, is not).
 				running, _ := info["version"].(string)
-				switch c := install.CompareVersions(latest.Version, running); {
-				case c > 0:
+				if install.CompareVersions(latest.Version, running) > 0 {
 					if blocked := selfupdate.TooOld(latest.Version, latest.HubProtocol, protocol); blocked != "" {
 						info["blocked"] = blocked
 					}
-				case c < 0 && health.Channel == hub.Stable:
-					info["ahead"] = true
 				}
 			}
 		}

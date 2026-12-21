@@ -115,14 +115,13 @@ test("the accounts read each logged-in account's usage when they open, and show 
   await hub.say({ type: "machine.usage", machine: "linux", agent: "claude", account: "a1", usage: { usage: plan(70, 80, { account: "a1" }) } });
   await hub.say({ type: "machine.usage", machine: "linux", agent: "codex", account: "home", usage: { codex: { primary: { percent: 30, minutes: 300 }, at: Date.now() } } });
   await hub.say({ type: "machine.usage", machine: "linux", agent: "claude", account: "home", usage: { reading: true } });
-  const claude = screen.getByRole("group", { name: "Claude Code" });
-  expect(within(within(claude).getByRole("listitem", { name: "work@example.com" })).getByText("5時間 70% · 週 80%")).toBeTruthy();
-  expect(within(within(claude).getByRole("listitem", { name: "me@example.com" })).getByText("使用量を読んでいます…")).toBeTruthy();
-  const codex = screen.getByRole("group", { name: "Codex" });
-  expect(within(within(codex).getByRole("listitem", { name: "me@example.com" })).getByText("5時間 30%")).toBeTruthy();
+  const row = (name: string) => screen.getByRole("listitem", { name });
+  expect(within(row("Claude Code work@example.com")).getByText("5時間 70% · 週 80%")).toBeTruthy();
+  expect(within(row("Claude Code me@example.com")).getByText("使用量を読んでいます…")).toBeTruthy();
+  expect(within(row("Codex me@example.com")).getByText("5時間 30%")).toBeTruthy();
 
   await hub.say({ type: "machine.usage", machine: "linux", agent: "claude", account: "home", usage: { error: "ログインし直してください。" } });
-  expect(within(within(claude).getByRole("listitem", { name: "me@example.com" })).getByText("ログインし直してください。")).toBeTruthy();
+  expect(within(row("Claude Code me@example.com")).getByText("ログインし直してください。")).toBeTruthy();
 });
 
 test("with a gasho-daemon that does not read each account's usage, the accounts read none and show none", async () => {

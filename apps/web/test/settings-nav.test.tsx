@@ -45,8 +45,8 @@ test("「設定」 turns the sidebar into the categories, a category shows its c
   expect(screen.getByRole("button", { name: "戻る" })).toBeTruthy();
   expect(within(sidebar()).queryByRole("button", { name: "ホーム" })).toBeNull();
   // The first category, and where it is kept beside its heading.
-  expect(screen.getByRole("heading", { level: 1, name: "表示" }).parentElement?.textContent).toContain("このブラウザだけ");
-  expect(row("表示").getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("heading", { level: 1, name: "一般" }).parentElement?.textContent).toContain("このブラウザだけ");
+  expect(row("一般").getAttribute("aria-current")).toBe("page");
 
   await user.click(row("Claude Code"));
   expect(location.hash).toBe("#/settings/claude");

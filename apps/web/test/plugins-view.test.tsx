@@ -149,15 +149,10 @@ describe("the grid of cards", () => {
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "github" }, { plugin: "review" }]);
   });
 
-  test("with wasm-plugins on, adding a plugin of API 2.x asks first, with its permission process and the commands it may run", async () => {
+  test("adding a plugin of API 2.x asks first, with its permission process and the commands it may run", async () => {
     const user = userEvent.setup();
     const wasm = { api: "2.0", permissions: ["process" as const], commands: ["claude", "git"] };
-    const beta = {
-      channel: "beta" as const,
-      features: [{ id: "wasm-plugins", name: "wasm", description: "", epic: "4rtofl/Gasho.Epic#1175", status: "trial" as const, default: false, requires: {}, on: true, chosen: true, enabled: true, missing: [] }],
-      concluded: [],
-    };
-    const hub = await connectHub({ plugins, machines: [machine("m1", [], { name: "mac" })], beta });
+    const hub = await connectHub({ plugins, machines: [machine("m1", [], { name: "mac" })] });
     render(<PluginsView />);
     await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [...catalog.plugins, listed("words", "語の意味", { daemon: true, wasm })] } });
     // Its 1.x parts ask for nothing: what its 2.x parts ask is enough to be asked first.
@@ -167,15 +162,6 @@ describe("the grid of cards", () => {
     expect(within(asked).getByRole("list", { name: "動かすコマンド" }).textContent).toBe("claudegit");
     expect(sent(hub, "plugin.install")).toHaveLength(0);
     await user.click(within(asked).getByRole("button", { name: "入れる" }));
-    expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "words" }]);
-  });
-
-  test("with wasm-plugins off, a plugin of API 2.x is added as its 1.x parts ask, without its commands", async () => {
-    const user = userEvent.setup();
-    const hub = await open();
-    await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [...catalog.plugins, listed("words", "語の意味", { daemon: true, wasm: { api: "2.0", permissions: ["process"], commands: ["claude"] } })] } });
-    await user.click(within(card("語の意味")).getByRole("button", { name: "入れる" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "words" }]);
   });
 

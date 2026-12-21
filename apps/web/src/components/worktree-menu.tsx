@@ -8,8 +8,8 @@
 // dialog, which the app keeps at its top (WorktreeActionDialog): it stays open while the sidebar redraws. Plugins
 // remove worktrees the same way (removeWorktree, through the SDK's useRemoveWorktree). On a row of the worktrees
 // selected together (pressed with Shift), the menu does the same to all of them (BatchNameDialog, BatchRemoveDialog).
-// With the Beta feature worktree-remove-background, the removal dialogs close once pressed and remove in the background
-// (removeInTurn): a failure is told at the top of the screen, and changes that would be lost open the dialog again.
+// The removal dialogs close once pressed and remove in the background (removeInTurn, 4rtofl/Gasho.Epic#804): a failure
+// is told at the top of the screen, and changes that would be lost open the dialog again.
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactElement } from "react";
@@ -18,13 +18,12 @@ import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG
 import { StatusDot } from "@/components/status-badge";
 import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
-import { WORKTREE_REMOVE_BACKGROUND } from "@/lib/beta";
 import { showNotice } from "@/lib/notice";
 import { forgetWorktree, rememberedWorktrees } from "@/lib/remembered-worktrees";
 import { go, parseHash } from "@/lib/route";
 import { MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { sessionDotStatus, shownStatus, worktreeOrigin, worktreesByLastUse, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
-import { getAppState, sendCommand, setWorktreeName, useAppState, useBetaFeature } from "@/lib/store";
+import { getAppState, sendCommand, setWorktreeName, useAppState } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { isRemoving, removeInTurn, removeWorktreeProblem, sessionsInWorktree, showsWorktree } from "@/lib/worktree-remove";
@@ -325,43 +324,26 @@ function RemoveDialog({
   onAsk: (request: WorktreeActionRequest) => void;
 }) {
   const back = useFocusBack();
-  const background = useBetaFeature(WORKTREE_REMOVE_BACKGROUND);
   const { machine, path, branch } = worktree;
-  // As listed when the dialog opened: those that end leave the list before the answer comes. Those it ended before it
-  // failed are left out then.
-  const [sessions, setSessions] = useState(() => {
+  // As listed when the dialog opened.
+  const [sessions] = useState(() => {
     const live = getAppState().machines.find((m) => m.id === machine.id) ?? machine;
     return sessionsInWorktree(live, path);
   });
   const [deleteBranch, setDeleteBranch] = useState(again?.deleteBranch ?? true);
-  const [busy, setBusy] = useState(false);
-  const [changes, setChanges] = useState(() => again?.changes.get(worktree.id));
-  const [error, setError] = useState(() => changes && changesError(changes));
+  // Asked again for the changes that removing would lose: the second press loses them.
+  const changes = again?.changes.get(worktree.id);
+  const error = changes && changesError(changes);
   const working = sessions.some((s) => shownStatus(s) === "busy" || s.status === "waiting");
 
+  // The dialog closes at once, and the worktree is removed in the background (4rtofl/Gasho.Epic#804).
   const remove = async () => {
     const input = { machine: machine.id, path, ...(branch && deleteBranch ? { branch } : {}), ...(changes ? { force: true } : {}) };
-    if (background) {
-      onClose();
-      const r = await removeInTurn(machine.id, worktree.id, () => removeWorktree(input));
-      if (r.ok) return;
-      if (r.changes) return askAgain([{ worktree, changes: r.changes }], deleteBranch, onAsk);
-      showNotice(failedText(worktree, r.error));
-      return;
-    }
-    setBusy(true);
-    setError(undefined);
-    const r = await removeWorktree(input);
-    setBusy(false);
-    if (!r.ok) {
-      const ended = r.sessions;
-      if (ended) setSessions((ss) => ss.filter((s) => !ended.includes(s.sessionId)));
-      // A later failure for another reason (the second press, with its changes lost) says that reason.
-      setError(r.changes ? changesError(r.changes) : r.error);
-      if (r.changes) setChanges(r.changes);
-      return;
-    }
     onClose();
+    const r = await removeInTurn(machine.id, worktree.id, () => removeWorktree(input));
+    if (r.ok) return;
+    if (r.changes) return askAgain([{ worktree, changes: r.changes }], deleteBranch, onAsk);
+    showNotice(failedText(worktree, r.error));
   };
 
   const field = "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs";
@@ -369,7 +351,7 @@ function RemoveDialog({
     <AlertDialog.Root
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) onClose();
       }}
     >
       <AlertDialog.Portal>
@@ -417,7 +399,6 @@ function RemoveDialog({
                 type="checkbox"
                 checked={deleteBranch}
                 onChange={(e) => setDeleteBranch(e.currentTarget.checked)}
-                disabled={busy}
                 className="size-4 accent-foreground"
               />
               <span className="min-w-0">
@@ -432,13 +413,12 @@ function RemoveDialog({
           )}
           <div className="mt-5 flex justify-end gap-2">
             <AlertDialog.Cancel asChild>
-              <button type="button" disabled={busy} className={BUTTON_SECONDARY}>
+              <button type="button" className={BUTTON_SECONDARY}>
                 キャンセル
               </button>
             </AlertDialog.Cancel>
-            {/* Not AlertDialog.Action, which would close the dialog before the answer comes. */}
-            <button type="button" onClick={() => void remove()} disabled={busy} className={BUTTON_DANGER}>
-              {busy ? "削除しています…" : changes ? "変更を捨てて削除" : "削除する"}
+            <button type="button" onClick={() => void remove()} className={BUTTON_DANGER}>
+              {changes ? "変更を捨てて削除" : "削除する"}
             </button>
           </div>
         </AlertDialog.Content>
@@ -624,8 +604,7 @@ function BatchRemoveDialog({
   onAsk: (request: WorktreeActionRequest) => void;
 }) {
   const back = useFocusBack();
-  const background = useBetaFeature(WORKTREE_REMOVE_BACKGROUND);
-  // As listed when the dialog opened: those that end leave the list before the answers come.
+  // As listed when the dialog opened.
   const [targets] = useState(() =>
     worktrees.map((w) => {
       const live = getAppState().machines.find((m) => m.id === w.machine.id) ?? w.machine;
@@ -635,8 +614,8 @@ function BatchRemoveDialog({
   const removable = targets.filter((t) => t.problem === undefined);
   const leftOut = targets.filter((t) => t.problem !== undefined);
   const [deleteBranch, setDeleteBranch] = useState(again?.deleteBranch ?? true);
-  const [busy, setBusy] = useState<{ done: number; of: number }>();
-  const [results, setResults] = useState<ReadonlyMap<string, RemoveWorktreeResult>>(
+  // Those asked again for the changes that removing would lose: the second press loses them.
+  const [results] = useState<ReadonlyMap<string, RemoveWorktreeResult>>(
     () => new Map([...(again?.changes ?? [])].map(([id, changes]) => [id, { ok: false, error: changesText(changes), changes }] as const)),
   );
   const remaining = removable.filter((t) => !results.get(t.worktree.id)?.ok);
@@ -651,8 +630,9 @@ function BatchRemoveDialog({
     ...(force ? { force: true } : {}),
   });
 
-  // Each one in its working server's turn: those of one working server one after another.
-  const removeInBackground = async () => {
+  // The dialog closes at once, and the worktrees are removed in the background (4rtofl/Gasho.Epic#804), each one in its
+  // working server's turn: those of one working server one after another.
+  const remove = async () => {
     const picked = remaining.map((t) => ({ t, input: inputOf(t.worktree, changed(results.get(t.worktree.id)) !== undefined) }));
     onClose();
     const done = await Promise.all(picked.map(({ t, input }) => removeInTurn(t.worktree.machine.id, t.worktree.id, () => removeWorktree(input))));
@@ -673,31 +653,12 @@ function BatchRemoveDialog({
     );
   };
 
-  const remove = async () => {
-    if (background) return removeInBackground();
-    const now = new Map(results);
-    const warnings: string[] = [];
-    setBusy({ done: 0, of: remaining.length });
-    // One after another: two git commands at once in one repository can find its lock files taken.
-    for (const [i, t] of remaining.entries()) {
-      const r = await removeWorktree(inputOf(t.worktree, changed(now.get(t.worktree.id)) !== undefined));
-      now.set(t.worktree.id, r);
-      if (r.ok && r.warning) warnings.push(r.warning);
-      setResults(new Map(now));
-      setBusy({ done: i + 1, of: remaining.length });
-    }
-    setBusy(undefined);
-    // removeWorktree tells each warning in place of the one before.
-    if (warnings.length > 1) showNotice(warnings.join(" "));
-    if (removable.every((t) => now.get(t.worktree.id)?.ok)) onClose();
-  };
-
   const row = "px-2 py-1.5";
   return (
     <AlertDialog.Root
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) onClose();
       }}
     >
       <AlertDialog.Portal>
@@ -727,7 +688,6 @@ function BatchRemoveDialog({
                     <span className="min-w-0 flex-1 truncate" title={w.path}>
                       {worktreeTitle(w)}
                     </span>
-                    {r?.ok && <span className="shrink-0 text-xs text-emerald-400">削除しました</span>}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {[w.repo, w.machine.name, inside.length > 0 ? `セッション ${inside.length} 件` : undefined].filter(Boolean).join(" · ")}
@@ -758,26 +718,24 @@ function BatchRemoveDialog({
                 type="checkbox"
                 checked={deleteBranch}
                 onChange={(e) => setDeleteBranch(e.currentTarget.checked)}
-                disabled={busy !== undefined}
                 className="size-4 accent-foreground"
               />
               <span className="min-w-0">それぞれのローカルのブランチも消す</span>
             </label>
           )}
-          {withChanges.length > 0 && !busy && (
+          {withChanges.length > 0 && (
             <p role="alert" className="mt-3 text-sm text-red-400">
               {withChanges.length} 件の worktree は、未コミットの変更か push していない commit があるため、削除していません。削除すると、これらは失われます。
             </p>
           )}
           <div className="mt-5 flex justify-end gap-2">
             <AlertDialog.Cancel asChild>
-              <button type="button" disabled={busy !== undefined} className={BUTTON_SECONDARY}>
+              <button type="button" className={BUTTON_SECONDARY}>
                 キャンセル
               </button>
             </AlertDialog.Cancel>
-            {/* Not AlertDialog.Action, which would close the dialog before the answers come. */}
-            <button type="button" onClick={() => void remove()} disabled={busy !== undefined || remaining.length === 0} className={BUTTON_DANGER}>
-              {busy ? `削除しています…（${busy.done}/${busy.of}）` : withChanges.length > 0 ? "変更を捨てて削除" : `${remaining.length} 件を削除する`}
+            <button type="button" onClick={() => void remove()} disabled={remaining.length === 0} className={BUTTON_DANGER}>
+              {withChanges.length > 0 ? "変更を捨てて削除" : `${remaining.length} 件を削除する`}
             </button>
           </div>
         </AlertDialog.Content>

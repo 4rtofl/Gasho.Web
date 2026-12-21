@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The sections and hooks of the settings that the settings screen (views/settings-nav, 4rtofl/Gasho.Epic#320) draws:
-// whether Ctrl+Enter sends from the chat box (the Beta feature ctrl-enter-send); the size of the conversation's text on
+// whether Ctrl+Enter sends from the chat box; the size of the conversation's text on
 // the session screen, with a sample of a conversation to see it by; the default agent, and each agent's default model
 // and effort level, which are the Gasho server's, the same for every browser; the kinds of notification the home shows;
 // and the versions of Gasho running now.

@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The button of tools beside the effort level in a session's chat box (the Beta feature prompt-tools,
-// 4rtofl/Gasho.Epic#780): ultracode and fast mode as switches of its menu, switched when the next message is sent.
-// Fast mode shows only where the working server says it switches it: with a gasho-hub that relays "fast"
-// (4rtofl/Gasho.Hub#202), which the test tells from what the page is told.
+// The button of tools beside the effort level in a session's chat box (prompt-tools, 4rtofl/Gasho.Epic#780): ultracode
+// and fast mode as switches of its menu, switched when the next message is sent. Fast mode shows only where the working
+// server says it switches it: with a gasho-hub that relays "fast" (4rtofl/Gasho.Hub#202), which the test tells from
+// what the page is told.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import type { BetaFeature, InputFeature } from "@gasho/protocol";
+import type { InputFeature } from "@gasho/protocol";
 import { commandResult } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
@@ -15,24 +15,8 @@ import { openSession, SESSION_ID } from "./session-helpers.ts";
 
 const FEATURES: InputFeature[] = ["model", "effort", "ultracode", "fast", "files"];
 
-/**
- * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that prompt-tools is
- * enabled or not. What it gives: whether gasho-hub told the page of a working server that switches fast mode.
- */
-async function promptTools(context: BrowserContext, enabled: boolean): Promise<() => boolean> {
-  const feature: BetaFeature = {
-    id: "prompt-tools",
-    name: "入力欄のツールのボタン（Ultracode と Fast）",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#780",
-    status: "trial",
-    default: false,
-    requires: {},
-    on: enabled,
-    chosen: true,
-    enabled,
-    missing: [],
-  };
+/** Tells whether gasho-hub told the pages of the context of a working server that switches fast mode. */
+async function followFast(context: BrowserContext): Promise<() => boolean> {
   let relaysFast = false;
   await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
     const server = ws.connectToServer();
@@ -40,8 +24,7 @@ async function promptTools(context: BrowserContext, enabled: boolean): Promise<(
       if (typeof text !== "string") return ws.send(text);
       const m = JSON.parse(text) as { type: string; machines?: { features?: string[] }[]; machine?: { features?: string[] } };
       if ([...(m.machines ?? []), ...(m.machine ? [m.machine] : [])].some((x) => x.features?.includes("fast"))) relaysFast = true;
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
+      ws.send(text);
     });
   });
   return () => relaysFast;
@@ -52,8 +35,7 @@ const tools = (page: Page) => page.getByRole("button", { name: /^ツール/ });
 const item = (page: Page, name: "Ultracode" | "Fast") => page.getByRole("menuitemcheckbox", { name: new RegExp(name) });
 const dot = (button: Locator) => button.locator(".bg-amber-400");
 
-test("Beta 機能 prompt-tools が On なら、Effort の右のツールのボタンで Ultracode を切り替え、Effort のメニューには Ultracode が無い", async ({ page, hub, context }) => {
-  await promptTools(context, true);
+test("Effort の右のツールのボタンで Ultracode を切り替え、Effort のメニューには Ultracode が無い", async ({ page, hub }) => {
   const daemon = await openSession(page, hub, { session: { model: "Opus 5.5", effort: "medium", ultracode: false } });
   await expect(chatBox(page)).toBeVisible();
 
@@ -89,7 +71,7 @@ test("Beta 機能 prompt-tools が On なら、Effort の右のツールのボ�
 });
 
 test("Fast をオンにして送ると fast が付き、いまオンになる。切り替えられなければ Fast の選択だけが消え、Sonnet では出さない", async ({ page, hub, context }) => {
-  const relaysFast = await promptTools(context, true);
+  const relaysFast = await followFast(context);
   const daemon = await openSession(page, hub, {
     session: { model: "Opus 5.5", effort: "high", ultracode: false },
     daemon: {
@@ -149,14 +131,4 @@ test("Fast をオンにして送ると fast が付き、いまオンになる。
     await expect(item(page, "Ultracode")).toBeVisible();
     await expect(item(page, "Fast")).toHaveCount(0);
   });
-});
-
-test("Beta 機能 prompt-tools が Off なら、ツールのボタンは無く、Ultracode は Effort のメニューにある", async ({ page, hub, context }) => {
-  await promptTools(context, false);
-  await openSession(page, hub, { session: { model: "Opus 5.5", effort: "medium", ultracode: false }, daemon: { capabilities: { features: FEATURES } } });
-  await expect(chatBox(page)).toBeVisible();
-  await expect(tools(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Effort：Medium" }).click();
-  await expect(item(page, "Ultracode")).toBeVisible();
-  await expect(item(page, "Fast")).toHaveCount(0);
 });

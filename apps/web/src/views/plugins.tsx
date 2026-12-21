@@ -37,8 +37,7 @@ import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { genreName } from "@/lib/plugin-genres";
 import { PERMISSION_NAMES, type PluginEntry, type PluginTab, canUpdate, filterEntries, monogram, pluginEntries, tabCounts } from "@/lib/plugins-grid";
 import { go } from "@/lib/route";
-import { WASM_PLUGINS } from "@/lib/beta";
-import { requestCatalog, sendPluginCommand, useAppState, useBetaFeature } from "@/lib/store";
+import { requestCatalog, sendPluginCommand, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { apiSupported, usePluginRegistry } from "@/plugins/registry";
 import { useSessionListMode } from "@/plugins/session-list";
@@ -240,8 +239,7 @@ export function PluginsView() {
 
   const updates = updatesOf(infos, catalog);
   const missing = notInCatalog(infos, catalog);
-  const wasm = useBetaFeature(WASM_PLUGINS);
-  const entries = pluginEntries(infos, catalog, removal.hidden, wasm);
+  const entries = pluginEntries(infos, catalog, removal.hidden);
   const counts = tabCounts(entries);
   const shown = filterEntries(entries, tab, genre, query, catalog);
   // 「すべて更新」: the plugins that can be updated now (as the sidebar's badge counts them), one after another.

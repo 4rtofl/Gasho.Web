@@ -2,18 +2,17 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The views of plugins' daemon parts of plugin API 2 (the Beta feature wasm-plugins, 4rtofl/Gasho.Epic#1175): where
+// The views of plugins' daemon parts of plugin API 2 (4rtofl/Gasho.Epic#1175): where
 // gasho-daemon runs a plugin's component, the screen draws the bubble over the text selected in an answer from the tree
 // the component answers plugin.view.render with, in place of the web part's, sends what is pressed in it
 // (plugin.view.event), and draws it anew when told the view changed (plugin.view.invalidate).
 //
-// The test plays both gasho-hub's part and gasho-daemon's in these: gasho-hub relays them only to a page that says the
-// feature, which needs gasho-web 1.110.0 and gasho-daemon 1.110.0 (4rtofl/Gasho.Hub#334), above the versions the tests
-// run. So, on the page's connection, it tells the page the feature is enabled and that the plugin e2e-wasm (linked
-// before the Gasho server starts, with its web part) runs as a component on the working server, as gasho-hub tells of
-// one; and answers the page's plugin.view messages as gasho-daemon would, through gasho-hub, the rest going to gasho-hub.
+// The test plays both gasho-hub's part and gasho-daemon's in these: gasho-hub relays them only for a gasho-daemon that
+// runs components (4rtofl/Gasho.Hub#334), above the versions the tests run. So, on the page's connection, it tells the
+// page that the plugin e2e-wasm (linked before the Gasho server starts, with its web part) runs as a component on the
+// working server, as gasho-hub tells of one; and answers the page's plugin.view messages as gasho-daemon would, through gasho-hub, the rest going to gasho-hub.
 import type { BrowserContext } from "@playwright/test";
-import type { BetaFeature, ClientToHub, HubToClient, PluginContribution, PluginInfo, PluginNode, PluginTree } from "@gasho/protocol";
+import type { ClientToHub, HubToClient, PluginContribution, PluginInfo, PluginNode, PluginTree } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession, textEntry } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { plugin } from "./plugin-helpers.ts";
@@ -22,20 +21,6 @@ import { CLIENT_SOCKET } from "./screen.ts";
 const SESSION = "4d1c2b8e-0f3a-4e6b-9c7d-2a5e8f1b3c90";
 const FOLDER = "/work/app";
 const PLUGIN = "e2e-wasm";
-
-const wasmPlugins: BetaFeature = {
-  id: "wasm-plugins",
-  name: "wasm のプラグイン",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1175",
-  status: "trial",
-  default: true,
-  requires: {},
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-};
 
 /** The bubble of the word-meaning plugin, as its component draws it: a button, and once pressed, the meaning. */
 function bubble(meaning: string | undefined): PluginTree {
@@ -77,14 +62,8 @@ async function views(context: BrowserContext, d: FakeDaemon): Promise<Views> {
     server.onMessage((text) => {
       if (typeof text !== "string") return ws.send(text);
       const m = JSON.parse(text) as { type: string; plugins?: PluginInfo[] };
-      if (m.type !== "snapshot" && m.type !== "beta" && m.type !== "plugins") return ws.send(text);
-      ws.send(
-        JSON.stringify({
-          ...m,
-          ...(m.plugins ? { plugins: m.plugins.map((p) => asComponent(p, d.machineId)) } : {}),
-          ...(m.type !== "plugins" ? { beta: { channel: "beta", features: [wasmPlugins], concluded: [] } } : {}),
-        }),
-      );
+      if (m.type !== "snapshot" && m.type !== "plugins") return ws.send(text);
+      ws.send(JSON.stringify({ ...m, ...(m.plugins ? { plugins: m.plugins.map((p) => asComponent(p, d.machineId)) } : {}) }));
     });
     ws.onMessage((text) => {
       const m = typeof text === "string" ? (JSON.parse(text) as ClientToHub) : undefined;

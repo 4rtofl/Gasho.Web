@@ -80,8 +80,8 @@ import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
-import { PROMPT_TOOLS, SENJU } from "@/lib/beta";
-import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppSelector, useBetaFeature } from "@/lib/store";
+import { cvpModelName, useSessionCvp } from "@/lib/cvp";
+import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppSelector } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -194,7 +194,6 @@ export function HomeView() {
     server: s.server,
   }));
   const now = useNow();
-  const senju = useBetaFeature(SENJU);
   const [launching, setLaunching] = useState(false);
 
   const rows = useMemo<Row[]>(
@@ -371,7 +370,7 @@ export function HomeView() {
       size: "medium",
       content: (
         <Tile title="最近の操作" icon={<CircleDot className="size-4" />}>
-          <Operations operations={operations} machines={machines} now={now} screen={senju} />
+          <Operations operations={operations} machines={machines} now={now} />
         </Tile>
       ),
     },
@@ -756,11 +755,14 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   const waiting = machine.connected && s.status === "waiting";
   const branch = branchLabel(s);
   const effort = EFFORTS.find((e) => e.id === s.effort)?.name;
-  // Fast mode is switched with the button of tools (the Beta feature prompt-tools).
-  const fast = useBetaFeature(PROMPT_TOOLS) && s.fast;
+  // Fast mode is switched with the button of tools (4rtofl/Gasho.Epic#780).
+  const fast = s.fast;
+  // 「Opus 5.5 CVP」 (4rtofl/Gasho.Epic#1069).
+  const cvp = useSessionCvp(s);
+  const model = s.model ? cvpModelName(s.model.replace(/\s*\(default\)\s*$/i, ""), cvp) : undefined;
   const cost = formatCost(s.costUSD);
-  // A div with the button that opens the session in it, and under it the session's grants of Senjus' screens (the Beta
-  // feature senju), whose buttons cannot be inside that button.
+  // A div with the button that opens the session in it, and under it the session's grants of Senjus' screens, whose
+  // buttons cannot be inside that button.
   return (
     <div
       className={cn(
@@ -787,7 +789,7 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
         </div>
         {waiting && <p className="text-xs text-amber-400">{waitingText(s)}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-          {s.model && <Chip>{s.model.replace(/\s*\(default\)\s*$/i, "")}</Chip>}
+          {model && <Chip title={model.title}>{model.name}</Chip>}
           {effort && <Chip>{effort}</Chip>}
           {s.ultracode && <Chip className="bg-violet-500/15 text-violet-200">Ultracode</Chip>}
           {fast && <Chip className="bg-cyan-500/15 text-cyan-200">Fast</Chip>}
@@ -808,8 +810,12 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   );
 }
 
-function Chip({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={cn("rounded-md bg-white/[0.06] px-1.5 py-0.5", className)}>{children}</span>;
+function Chip({ className, title, children }: { className?: string; title?: string; children: ReactNode }) {
+  return (
+    <span title={title} className={cn("rounded-md bg-white/[0.06] px-1.5 py-0.5", className)}>
+      {children}
+    </span>
+  );
 }
 
 /** The operations shown, by the event the Gasho server records for each, with their icons. */
@@ -845,7 +851,7 @@ const OPERATION_ICONS: Record<string, LucideIcon> = {
 
 /**
  * The calls of a session's screen tools (gasho-daemon's record of each, Gasho:screen.<command>, 4rtofl/Gasho.Epic#782),
- * shown while the Beta feature senju is enabled, with their icons. Their summary is "<the Senju's name>: <the command> →
+ * with their icons. Their summary is "<the Senju's name>: <the command> →
  * <what came of it>", or the command alone for those of no Senju (devices, wait).
  */
 const SCREEN_ICONS: Record<string, LucideIcon> = {
@@ -867,15 +873,15 @@ const isScreen = (e: MachineHookEvent): boolean => Object.hasOwn(SCREEN_ICONS, e
 export type OperationRow = { kind: "one"; event: MachineHookEvent } | { kind: "screen"; events: MachineHookEvent[] };
 
 /**
- * The rows of 「最近の操作」, the latest first, at most `count`: the records shown (the screen tools' only when `screen`),
- * and those of the screen tools that follow one another in a session, with no other record shown between them, as one
- * row. One call alone is a row of its own.
+ * The rows of 「最近の操作」, the latest first, at most `count`: the records shown, and those of the screen tools that
+ * follow one another in a session, with no other record shown between them, as one row. One call alone is a row of its
+ * own.
  */
-export function operationRows(operations: readonly MachineHookEvent[], screen: boolean, count = OPERATIONS_SHOWN): OperationRow[] {
+export function operationRows(operations: readonly MachineHookEvent[], count = OPERATIONS_SHOWN): OperationRow[] {
   const rows: OperationRow[] = [];
   for (let i = operations.length - 1; i >= 0; i--) {
     const e = operations[i]!;
-    if (screen && isScreen(e)) {
+    if (isScreen(e)) {
       const last = rows.at(-1);
       const run = last?.kind === "screen" ? last.events : last?.kind === "one" && isScreen(last.event) ? [last.event] : undefined;
       if (run && run[0]!.machine === e.machine && run[0]!.sessionId === e.sessionId) {
@@ -911,13 +917,12 @@ export function screenRunText(events: readonly MachineHookEvent[]): string {
 /**
  * What Gasho was asked to do lately: starting, forking, renaming and removing sessions, instructions and stops, the
  * folders made and repositories cloned to start sessions in, the repositories registered and taken off, the worktrees
- * removed, and the files saved or made in sessions' folders (the Gasho server's records); with `screen` (the Beta
- * feature senju), the calls of sessions' screen tools too, those following one another in a session as one row, which
- * opens to show each.
+ * removed, and the files saved or made in sessions' folders (the Gasho server's records), and the calls of sessions'
+ * screen tools (4rtofl/Gasho.Epic#782), those following one another in a session as one row, which opens to show each.
  */
-function Operations({ operations, machines, now, screen }: { operations: MachineHookEvent[]; machines: MachineInfo[]; now: number; screen: boolean }) {
+function Operations({ operations, machines, now }: { operations: MachineHookEvent[]; machines: MachineInfo[]; now: number }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const rows = operationRows(operations, screen);
+  const rows = operationRows(operations);
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">まだ操作はありません。</p>;
   const sessionOf = (e: MachineHookEvent) => {
     const m = machines.find((x) => x.id === e.machine);

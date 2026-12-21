@@ -11,9 +11,8 @@
 // group is told to the hub part (plugin.view.event with the place, the group's on-drop and a drop).
 import { useEffect, useMemo, useState } from "react";
 import type { PluginInfo, PluginTree, PluginUiEvent } from "@gasho/protocol";
-import { WASM_PLUGINS } from "@/lib/beta";
 import { isDesktop } from "@/lib/media";
-import { onConnected, onHubMessage, useAppSelector, useBetaFeature } from "@/lib/store";
+import { onConnected, onHubMessage, useAppSelector } from "@/lib/store";
 import { hubRuns } from "./hub-views";
 import { browserSettings } from "./sdk";
 import { REVISION } from "./tree";
@@ -35,16 +34,15 @@ const EVENT_MS = 75_000;
 export const hubVersion = (info: PluginInfo) => `hub:${info.hash ?? ""}`;
 
 /** The plugins whose hub part adds to `list` (by `wasm.contributes`), in the plugins' order (by name). */
-export function hubListPlugins(plugins: readonly PluginInfo[], list: HubList, betaOn: boolean): PluginInfo[] {
+export function hubListPlugins(plugins: readonly PluginInfo[], list: HubList): PluginInfo[] {
   return plugins
-    .filter((info) => hubRuns(info, betaOn) && (info.manifest.wasm?.contributes?.[list]?.length ?? 0) > 0)
+    .filter((info) => hubRuns(info) && (info.manifest.wasm?.contributes?.[list]?.length ?? 0) > 0)
     .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"));
 }
 
 export function useHubListPlugins(list: HubList): PluginInfo[] {
-  const on = useBetaFeature(WASM_PLUGINS);
   const plugins = useAppSelector((s) => s.plugins);
-  return useMemo(() => hubListPlugins(plugins, list, on), [plugins, list, on]);
+  return useMemo(() => hubListPlugins(plugins, list), [plugins, list]);
 }
 
 /** The label of what the plugin adds to `list` (its item of `contributes`), or its name. */

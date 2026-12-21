@@ -6,13 +6,12 @@
 // home tiles, which gasho-plugin.json `wasm.contributes` names. The hub part (hub.wasm, run by gasho-plugin-host beside
 // the Gasho server) draws them as trees while the Gasho server says it runs (PluginInfo.hub); a plugin with no hub part
 // draws them in its daemon part, on the working server the person picks or on each (`machines`). A page with a label is
-// an item of the sidebar, read from `contributes` without running any code. While the Beta feature wasm-plugins is off,
-// and while neither part runs, the plugin's web part (web.js) draws those places, as before. The sidebar's lists the
+// an item of the sidebar, read from `contributes` without running any code. While neither part
+// runs, the plugin's web part (web.js) draws those places, as before. The sidebar's lists the
 // hub part adds to are plugins/hub-lists.tsx.
 import { useMemo, useState } from "react";
 import type { PluginContribution, PluginInfo, PluginPartKind } from "@gasho/protocol";
-import { WASM_PLUGINS } from "@/lib/beta";
-import { useAppSelector, useBetaFeature } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { DaemonViewPart, wasmApiSupported } from "./views";
 
 /** The places of the hub part, by their key in gasho-plugin.json `wasm.contributes`, and their slot (view-context). */
@@ -26,11 +25,11 @@ export const HUB_PLACES = {
 export type HubPlace = keyof typeof HUB_PLACES;
 
 /** Whether the screen may draw `info`'s views of plugin API 2 at all. */
-const usable = (info: PluginInfo, betaOn: boolean) => betaOn && info.enabled && info.manifest.wasm !== undefined && wasmApiSupported(info.manifest.wasm.api);
+const usable = (info: PluginInfo) => info.enabled && info.manifest.wasm !== undefined && wasmApiSupported(info.manifest.wasm.api);
 
 /** Whether the Gasho server runs the plugin's hub part, whose views the screen then draws (without `machine`). */
-export function hubRuns(info: PluginInfo, betaOn: boolean): boolean {
-  return usable(info, betaOn) && info.manifest.wasm?.hub !== undefined && info.hub !== undefined;
+export function hubRuns(info: PluginInfo): boolean {
+  return usable(info) && info.manifest.wasm?.hub !== undefined && info.hub !== undefined;
 }
 
 /** The working servers whose gasho-daemon runs the plugin's daemon part as its component, in the order of `machines`. */
@@ -46,12 +45,12 @@ export type HubDrawer = { part: "hub" } | { part: "daemon"; machines: "pick" | "
  * when not given, the hub part, or the daemon part for a plugin with none (WIT ui-types.view-context.slot). The hub part
  * is used while the Gasho server runs it; the daemon part while a working server runs its component.
  */
-export function drawerOf(info: PluginInfo, c: PluginContribution, betaOn: boolean, machines: readonly { id: string }[]): HubDrawer | undefined {
+export function drawerOf(info: PluginInfo, c: PluginContribution, machines: readonly { id: string }[]): HubDrawer | undefined {
   const wasm = info.manifest.wasm;
-  if (!wasm || !usable(info, betaOn)) return undefined;
+  if (!wasm || !usable(info)) return undefined;
   const parts: PluginPartKind[] = c.parts ?? [wasm.hub ? "hub" : "daemon"];
   for (const p of parts) {
-    if (p === "hub" && hubRuns(info, betaOn)) return { part: "hub" };
+    if (p === "hub" && hubRuns(info)) return { part: "hub" };
     if (p === "daemon" && wasm.daemon && componentMachines(info, machines).length > 0) return { part: "daemon", machines: c.machines ?? "pick" };
   }
   return undefined;
@@ -65,7 +64,6 @@ export interface HubView {
 
 /** The views of `place` the plugins draw as trees, in the plugins' order (by name, as their web parts). */
 export function useHubViews(place: HubPlace): HubView[] {
-  const on = useBetaFeature(WASM_PLUGINS);
   const plugins = useAppSelector((s) => s.plugins);
   const machines = useAppSelector((s) => s.machines);
   return useMemo(
@@ -74,11 +72,11 @@ export function useHubViews(place: HubPlace): HubView[] {
         .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"))
         .flatMap((info) =>
           (info.manifest.wasm?.contributes?.[place] ?? []).flatMap((view) => {
-            const drawer = drawerOf(info, view, on, machines);
+            const drawer = drawerOf(info, view, machines);
             return drawer ? [{ info, view, drawer }] : [];
           }),
         ),
-    [plugins, machines, place, on],
+    [plugins, machines, place],
   );
 }
 

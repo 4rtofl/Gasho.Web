@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The bubble 「✋質問」 under a session's tab, for 5 seconds, when the session comes to wait for an answer
-// (lib/question-bubbles; the Beta feature tab-question-bubble, 4rtofl/Gasho.Epic#958). It is the tooltip of EasyUI's
+// (lib/question-bubbles, 4rtofl/Gasho.Epic#958). It is the tooltip of EasyUI's
 // AvatarStack (components/ui/avatar-stack) turned to come down from the tab: its arrow points up at the tab's middle,
 // and stays there when the bubble keeps within the window. It shows only once the tab is in view and the page is seen:
 // a tab scrolled out of the row of tabs (more of them than fit), the worktree's tabs not shown, or the page hidden,

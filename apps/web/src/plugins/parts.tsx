@@ -40,8 +40,7 @@ import { SELECTION_POPUP_ATTR, type TrackedSelection } from "@/lib/answer-select
 import { go, hrefOf, useRoute, type PagePanel, type Route, type SessionPanel, type WorktreeView } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { setSettingsSectionOpen, useSettingsSectionOpen } from "@/lib/settings-sections";
-import { WASM_PLUGINS } from "@/lib/beta";
-import { useAppSelector, useBetaFeature } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { viewerShows } from "./definition";
@@ -1018,14 +1017,13 @@ export function PluginBadgeProbes() {
 /** The enabled plugins that have settings (in their manifest, or a part of their own for them), by name. */
 export function usePluginsWithSettings(): PluginInfo[] {
   const { infos, parts } = usePluginRegistry();
-  const on = useBetaFeature(WASM_PLUGINS);
   const trees = useHubTreePlugins("settings");
   return infos
     .filter(
       (info) =>
         info.enabled &&
         (Object.keys(info.manifest.settings ?? {}).length > 0 ||
-          Object.keys(hubSettingsOf(info, on)).length > 0 ||
+          Object.keys(hubSettingsOf(info)).length > 0 ||
           trees.has(info.id) ||
           parts.find((p) => p.info.id === info.id)?.def.settings),
     )
@@ -1034,10 +1032,10 @@ export function usePluginsWithSettings(): PluginInfo[] {
 
 /**
  * The settings of plugin API 2 of a plugin (gasho-plugin.json `wasm.settings`, scope "hub"), while the Gasho server runs
- * its hub part, which reads them; none while the Beta feature wasm-plugins is off.
+ * its hub part, which reads them.
  */
-function hubSettingsOf(info: PluginInfo, betaOn: boolean): Record<string, PluginSettingSpec> {
-  if (!hubRuns(info, betaOn)) return {};
+function hubSettingsOf(info: PluginInfo): Record<string, PluginSettingSpec> {
+  if (!hubRuns(info)) return {};
   return Object.fromEntries(Object.entries(info.manifest.wasm?.settings ?? {}).filter(([key, spec]) => spec.scope === "hub" && !Object.hasOwn(info.manifest.settings ?? {}, key)));
 }
 
@@ -1071,7 +1069,6 @@ const pluginSection = (plugin: string) => `plugin:${plugin}`;
 
 function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part: PluginPart | undefined; pending: boolean }) {
   const [open, setOpen] = useSettingsSectionOpen(pluginSection(info.id));
-  const on = useBetaFeature(WASM_PLUGINS);
   const trees = useHubViews("settings").filter((v) => v.info.id === info.id);
   // The settings view of the hub part (or of the daemon part) takes the place of the web part's.
   const Custom = trees.length > 0 ? undefined : part?.def.settings;
@@ -1087,7 +1084,7 @@ function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part
       bodyClassName="space-y-4"
     >
       <PluginScope id={info.id}>
-        {[...Object.entries(info.manifest.settings ?? {}), ...Object.entries(hubSettingsOf(info, on))].map(([key, spec]) => (
+        {[...Object.entries(info.manifest.settings ?? {}), ...Object.entries(hubSettingsOf(info))].map(([key, spec]) => (
           <SettingRow key={key} settingKey={key} spec={spec} />
         ))}
       </PluginScope>
