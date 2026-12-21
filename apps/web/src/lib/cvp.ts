@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// What a session's model is called when the Cyber Verification Program (CVP) is on for it (the Beta feature
-// cvp-model-label, 4rtofl/Gasho.Epic#1069): 「Opus 5.5 CVP」, the same on the home screen's cards, the reply cards and
+// What a session's model is called when the Cyber Verification Program (CVP) is on for it (4rtofl/Gasho.Epic#1069): 「Opus 5.5 CVP」, the same on the home screen's cards, the reply cards and
 // the chat box's model picker (each of its models), and what a pointer on it tells. Only Opus, Sonnet and Mythos get
 // it: the program's mark (Defense Access) is on those models only, not on Fable or Haiku, so the screen decides by the
 // model's name, and the mark follows the model when the session switches it. gasho-daemon decides whether it is on (SessionInfo.cvp:
@@ -11,8 +10,6 @@
 // 4rtofl/Gasho.Epic#1080); the screen only shows it.
 import type { SessionCvp, SessionInfo } from "@gasho/protocol";
 import type { PromptModel } from "@/components/ui/prompt-input";
-import { CVP_MODEL_LABEL } from "@/lib/beta";
-import { useBetaFeature } from "@/lib/store";
 
 /** What is put after the model's name. */
 export const CVP_MARK = "CVP";
@@ -52,8 +49,7 @@ export function cvpTitle(cvp: SessionCvp): string {
 }
 
 /**
- * The model's name with 「CVP」 after it, when CVP is on for the session (`cvp`, undefined while the Beta feature is
- * off) and covers the model (Opus, Sonnet and Mythos): 「Opus 5.5 CVP」. Otherwise the name as it is: also for Fable
+ * The model's name with 「CVP」 after it, when CVP is on for the session (`cvp`, undefined when it is not) and covers the model (Opus, Sonnet and Mythos): 「Opus 5.5 CVP」. Otherwise the name as it is: also for Fable
  * 5.2 and Haiku 5.5, and for `enabled: false` (from 4rtofl/Gasho.Epic#1080 on, a refusal that says CVP is not on,
  * which goes before the account's setting).
  */
@@ -80,8 +76,7 @@ export function cvpModelOptions(models: PromptModel[], cvp: SessionCvp | undefin
   });
 }
 
-/** The session's CVP to show: none while the Beta feature cvp-model-label is off, and for a session without it. */
+/** The session's CVP to show: none for a session without it. */
 export function useSessionCvp(s: Pick<SessionInfo, "cvp"> | undefined): SessionCvp | undefined {
-  const shown = useBetaFeature(CVP_MODEL_LABEL);
-  return shown && s?.cvp?.enabled ? s.cvp : undefined;
+  return s?.cvp?.enabled ? s.cvp : undefined;
 }

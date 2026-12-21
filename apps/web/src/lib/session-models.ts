@@ -7,18 +7,14 @@
 import type { AgentModel, CatalogModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { MODELS } from "@/components/session-controls";
 import type { PromptModel } from "@/components/ui/prompt-input";
-import { MODEL_CATALOG } from "./beta.ts";
 import { arrangeCatalog, catalogFor, catalogModel, catalogModelOf, defaultStandsFor, MODEL_ALIASES } from "./model-catalog.ts";
-import { useBetaFeature } from "./store.ts";
 
 /**
  * The models Claude Code offers the account a session runs with (a new session: the working server's default
- * account), while the Beta feature model-catalog is enabled and gasho-daemon read them; otherwise none, and the pickers
- * offer the five of /model's picker.
+ * account), once gasho-daemon read them; until then none, and the pickers offer the five of /model's picker.
  */
 export function useModelCatalog(machine: MachineInfo | undefined, session: SessionInfo | undefined): CatalogModel[] | undefined {
-  const on = useBetaFeature(MODEL_CATALOG);
-  return on && machine ? catalogFor(machine, session) : undefined;
+  return machine ? catalogFor(machine, session) : undefined;
 }
 
 /**

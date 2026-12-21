@@ -34,8 +34,7 @@ export function readableWorktrees(m: MachineInfo): MachineInfo {
 /**
  * A chat (SessionProfile "chat", 4rtofl/Gasho.Epic#176): a conversation that belongs to no folder. The plugin that
  * started it shows it; the lists of worktrees and sessions (the sidebar, a worktree's tabs, the home screen) leave it out.
- * So is a Reaction's conversation (SessionInfo.automationId, 4rtofl/Gasho.Epic#823), which the Reactions screen shows,
- * also while the Beta feature reactions is off.
+ * So is a Reaction's conversation (SessionInfo.automationId, 4rtofl/Gasho.Epic#823), which the Reactions screen shows.
  */
 export const isChatSession = (s: Pick<SessionInfo, "profile" | "automationId">): boolean => s.profile === "chat" || s.automationId !== undefined;
 

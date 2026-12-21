@@ -154,7 +154,7 @@ test("a card says something only when something is to be done about it, and the 
 test("one 「すべて更新」 gave up waiting on is told of as not updated until it runs the version it was updated to", () => {
   const failure = "0.22.0 への更新が10分たっても終わらないので、待たずに次に進みました。";
   const now = Date.now();
-  const title = (part: Part) => summarize({ parts: [part], connected: true, latest, logins: [], dbFailing: false, ahead: false, now }).title;
+  const title = (part: Part) => summarize({ parts: [part], connected: true, latest, logins: [], dbFailing: false, now }).title;
   const before = machinePart(linux(), { latest, now, to: "0.22.0", started: "0.22.0", failure });
   expect(markOf(before, false)).toEqual({ kind: "failed" });
   expect(title(before)).toBe("0.22.0 にできなかったものがあります");
@@ -252,7 +252,8 @@ test("without the Gasho server, and without a working server, the screen says so
 
   hub.drop();
   expect(await within(top()).findByText("Gasho サーバーにつながっていません")).toBeTruthy();
-  expect(screen.getAllByText("Gasho サーバーにつながると出します。")).toHaveLength(2);
+  // working server, ブラウザ and Senju.
+  expect(screen.getAllByText("Gasho サーバーにつながると出します。")).toHaveLength(3);
   expect(screen.getByRole("button", { name: "working server を登録" })).toHaveProperty("disabled", true);
   expect(screen.getByRole("button", { name: "ブラウザを登録" })).toHaveProperty("disabled", true);
   expect(within(card("Gasho サーバー")).getByText("gasho-hub・バージョンは不明")).toBeTruthy();

@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// What the Reactions screen and the sidebar's AvatarStack say of the automations (4rtofl/Gasho.Epic#823, Beta feature
-// reactions): the screen calls an automation a Reaction, shows its emoji or its name's initials, puts them in the order
-// they ran (the latest first), splits them into drafts, enabled and paused ones, and marks those with posts not read in
-// this browser. Plain functions, tested with node --test (test/reactions.test.ts).
+// What the Reactions screen and the sidebar's AvatarStack say of the automations (4rtofl/Gasho.Epic#823): the screen
+// calls an automation a Reaction, shows its emoji or its name's initials, puts them in the order they ran (the latest
+// first), splits them into drafts, enabled and paused ones, and marks those with posts not read in this browser. Plain
+// functions, tested with node --test (test/reactions.test.ts).
 import type { Automation, AutomationRun, MachineInfo } from "@gasho/protocol";
 
 /** The emoji offered for a Reaction, after 「絵文字なし」: 24 cells in all. */
@@ -70,8 +70,8 @@ export const reactionMachines = (machines: readonly MachineInfo[]): MachineInfo[
 export const olderMachines = (machines: readonly MachineInfo[]): MachineInfo[] =>
   machines.filter((m) => m.canReactions !== true && m.canAutomations === true && (m.automations?.length ?? 0) > 0);
 
-/** Whether the screen shows Reactions: the Beta feature is on, and a working server's gasho-daemon keeps them. */
-export const showsReactions = (on: boolean, machines: readonly MachineInfo[]): boolean => on && machines.some((m) => m.canReactions === true);
+/** Whether the screen shows Reactions: a working server's gasho-daemon keeps them. */
+export const showsReactions = (machines: readonly MachineInfo[]): boolean => machines.some((m) => m.canReactions === true);
 
 /** The Reactions of the working servers that keep them, the working servers' in their order, each's as it lists them. */
 export function listReactions(machines: readonly MachineInfo[]): ListedReaction[] {

@@ -10,16 +10,14 @@
 // the screen draws (it draws no "app") is "daemon". The screen asks for its tree (plugin.view.render), again when the
 // part says it changed (plugin.view.invalidate), when the plugin's views changed (plugin.view.refresh) and when the
 // connection comes back; what the person does goes to its
-// handle (plugin.view.event), whose answer may ask the screen to open something. While the Beta feature wasm-plugins
-// is off, and on a working server whose gasho-daemon runs the plugin's daemon.js, the plugin's web part (web.js) draws
-// those places, as before.
+// handle (plugin.view.event), whose answer may ask the screen to open something. On a working server whose
+// gasho-daemon runs the plugin's daemon.js, the plugin's web part (web.js) draws those places, as before.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClientToHub, PluginContribution, PluginInfo, PluginPartKind, PluginScreenAction, PluginTree, PluginUiEvent, PluginViewContext } from "@gasho/protocol";
-import { WASM_PLUGINS } from "@/lib/beta";
 import { isDesktop } from "@/lib/media";
 import { showNotice } from "@/lib/notice";
 import { go } from "@/lib/route";
-import { onConnected, onHubMessage, sendToHub, useAppSelector, useBetaFeature } from "@/lib/store";
+import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { browserSettings, PluginScopeContext } from "./sdk";
 import { REVISION, TreeView } from "./tree";
@@ -50,9 +48,9 @@ export const wasmApiSupported = (api: string | undefined): boolean => /^2\.\d+$/
 const drawnBy = (c: PluginContribution, place: DaemonPlace): PluginPartKind | undefined => (c.parts ?? (place in DAEMON_PLACES ? ["daemon"] : [])).find((p) => p !== "app");
 
 /** The views a plugin draws as trees in `place` on the working server `machine`; none while its web part draws there. */
-export function treeViewsOf(info: PluginInfo, place: DaemonPlace, machine: string, betaOn: boolean): PluginContribution[] {
+export function treeViewsOf(info: PluginInfo, place: DaemonPlace, machine: string): PluginContribution[] {
   const wasm = info.manifest.wasm;
-  if (!betaOn || !info.enabled || !wasm || !wasmApiSupported(wasm.api) || !wasm.daemon) return [];
+  if (!info.enabled || !wasm || !wasmApiSupported(wasm.api) || !wasm.daemon) return [];
   // gasho-daemon says what runs there: the component, or daemon.js (which the web part goes with).
   if (info.daemon?.[machine]?.wasm !== true) return [];
   return (wasm.contributes?.[place] ?? []).filter((c) => drawnBy(c, place) === "daemon");
@@ -65,21 +63,19 @@ export interface DaemonView {
 
 /** The plugins' views drawn as trees in `place` on `machine`, in the plugins' order (by name, as their web parts). */
 export function useDaemonViews(place: DaemonPlace, machine: string): DaemonView[] {
-  const on = useBetaFeature(WASM_PLUGINS);
   const plugins = useAppSelector((s) => s.plugins);
   return useMemo(
     () =>
       [...plugins]
         .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"))
-        .flatMap((info) => treeViewsOf(info, place, machine, on).map((view) => ({ info, view }))),
-    [plugins, place, machine, on],
+        .flatMap((info) => treeViewsOf(info, place, machine).map((view) => ({ info, view }))),
+    [plugins, place, machine],
   );
 }
 
 /** Whether a plugin draws `place` as trees on any working server (where the screen has to make room for it). */
 export function useAnyDaemonViews(place: DaemonPlace): boolean {
-  const on = useBetaFeature(WASM_PLUGINS);
-  return useAppSelector((s) => on && s.plugins.some((info) => Object.keys(info.daemon ?? {}).some((m) => treeViewsOf(info, place, m, on).length > 0)));
+  return useAppSelector((s) => s.plugins.some((info) => Object.keys(info.daemon ?? {}).some((m) => treeViewsOf(info, place, m).length > 0)));
 }
 
 /** The plugins whose web parts leave `place` on `machine` to their trees. */

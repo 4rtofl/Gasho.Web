@@ -2,37 +2,19 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (the Beta feature
-// cvp-model-label, 4rtofl/Gasho.Epic#1069): on the home screen's card, the reply card and the chat box's model picker,
-// with what a pointer on it tells; and the switch 「CVP が有効」 in the 「…」 of an account of Claude Code
-// (unified-accounts), which sends account.cvp.set. Off, neither shows.
+// 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (4rtofl/Gasho.Epic#1069):
+// on the home screen's card, the reply card and the chat box's model picker, with what a pointer on it tells; and the
+// switch 「CVP が有効」 in the 「…」 of an account of Claude Code (unified-accounts), which sends account.cvp.set.
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentAccount, BetaFeature, BetaInfo, MachineAccounts, MachineInfo, SessionCvp, SessionInfo, TranscriptEntry } from "@gasho/protocol";
+import type { AgentAccount, MachineAccounts, MachineInfo, SessionCvp, SessionInfo, TranscriptEntry } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { AccountsPanel } from "@/components/accounts";
-import { BETA_FEATURES } from "@/lib/beta";
 import { cvpCovers, cvpModelName, cvpModelOptions, cvpTitle, tierName } from "@/lib/cvp";
 import { HomeView } from "@/views/home";
 import { connectHub, machine, session } from "./hub";
 import { turnsOf } from "./pages";
-
-const feature = (id: string, enabled: boolean): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1069",
-  status: "trial",
-  default: false,
-  requires: {},
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-/** cvp-model-label on or off, with unified-accounts on (the list whose rows have a 「…」). */
-const beta = (enabled = true): BetaInfo => ({ channel: "beta", features: [feature("cvp-model-label", enabled), feature("unified-accounts", true)], concluded: [] });
 
 const BY_ACCOUNT: SessionCvp = { enabled: true, source: "account" };
 // What gasho-daemon sends from 4rtofl/Gasho.Epic#1080 on (the state read from a refusal of the API): the screen is
@@ -50,10 +32,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   location.hash = "";
-});
-
-test("the screen tells the Gasho server it knows cvp-model-label", () => {
-  expect(BETA_FEATURES).toContain("cvp-model-label");
 });
 
 test("the name gets 「CVP」 only while CVP is on, and the pointer tells the tier or where it was known from", () => {
@@ -77,7 +55,7 @@ test("only Opus, Sonnet and Mythos get 「CVP」: not Fable, Haiku, another name
 
 const card = async (name: string) => screen.findByRole("button", { name: new RegExp(name) });
 
-test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is on for, and the model alone otherwise and with the feature Off", async () => {
+test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is on for, and the model alone otherwise", async () => {
   const sessions: SessionInfo[] = [
     session("on", { name: "CVP のセッション", model: "Opus 5.5 (default)", cvp: BY_ACCOUNT, lastActivityAt: Date.now() }),
     session("tier", { name: "段階つき", model: "Opus 5.5", cvp: BY_REFUSAL, lastActivityAt: Date.now() }),
@@ -86,8 +64,8 @@ test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is o
     session("fable", { name: "Fable のセッション", model: "Fable 5.2", cvp: BY_ACCOUNT, lastActivityAt: Date.now() }),
     session("haiku", { name: "Haiku のセッション", model: "Haiku 5.5", cvp: BY_ACCOUNT, lastActivityAt: Date.now() }),
   ];
-  await connectHub({ beta: beta(), machines: [machine("m", sessions)] });
-  const { unmount } = render(<HomeView />);
+  await connectHub({ machines: [machine("m", sessions)] });
+  render(<HomeView />);
   const on = within(await card("CVP のセッション")).getByText("Opus 5.5 CVP");
   expect(on.getAttribute("title")).toBe("アカウントの設定で CVP が有効");
   expect(within(await card("段階つき")).getByText("Opus 5.5 CVP").getAttribute("title")).toBe("CVP（Defense Access）");
@@ -96,13 +74,6 @@ test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is o
   // CVP on for the account, but not for these models.
   expect(within(await card("Fable のセッション")).getByText("Fable 5.2").getAttribute("title")).toBeNull();
   expect(within(await card("Haiku のセッション")).queryByText(/CVP/)).toBeNull();
-  unmount();
-
-  await connectHub({ beta: beta(false), machines: [machine("m", sessions)] });
-  render(<HomeView />);
-  const off = within(await card("CVP のセッション")).getByText("Opus 5.5");
-  expect(off.getAttribute("title")).toBeNull();
-  expect(screen.queryByText(/CVP$/)).toBeNull();
 });
 
 const MODELS = [
@@ -115,13 +86,13 @@ const MODELS = [
 let n = 0;
 const said = (role: TranscriptEntry["role"], text: string): TranscriptEntry => ({ uuid: `v${++n}`, role, blocks: [{ type: "text", text }] });
 
-/** The session screen of a session that CVP is on for, on its pages, with the Beta feature on or off. */
-async function openSession(enabled: boolean, cvp: SessionCvp | undefined, extra: Partial<MachineInfo> = {}, model = "Opus 5.5") {
+/** The session screen of a session that CVP is on for, on its pages. */
+async function openSession(cvp: SessionCvp | undefined, extra: Partial<MachineInfo> = {}, model = "Opus 5.5") {
   cleanup();
   const sessionId = `s${++n}`;
   location.hash = `#/s/m1/${sessionId}`;
   const s = session(sessionId, { name: "作業", model, managed: true, cvp });
-  const hub = await connectHub({ beta: beta(enabled), machines: [machine("m1", [s], { features: ["model", "effort", "files"], models: MODELS, ...extra })] });
+  const hub = await connectHub({ machines: [machine("m1", [s], { features: ["model", "effort", "files"], models: MODELS, ...extra })] });
   render(<App />);
   const entries = [said("user", "調べて"), said("assistant", "調べました。")];
   const turns = turnsOf(entries);
@@ -131,7 +102,7 @@ async function openSession(enabled: boolean, cvp: SessionCvp | undefined, extra:
 }
 
 test("the reply card's badge and the model picker say 「Opus 5.5 CVP」, with the tier on a pointer", async () => {
-  await openSession(true, BY_REFUSAL);
+  await openSession(BY_REFUSAL);
   const replyCard = screen.getAllByRole("article", { name: "AI の返答" })[0]!;
   const badge = within(replyCard).getByText("Opus 5.5 CVP");
   expect(badge.getAttribute("title")).toBe("CVP（Defense Access）");
@@ -164,7 +135,7 @@ test("the picker's default gets 「CVP」 by the model it stands for, inside: �
 
 test("the picker's list says 「CVP」 after Opus, Sonnet and the default that stands for Opus, not after Fable and Haiku; picking Fable drops it", async () => {
   const user = userEvent.setup();
-  await openSession(true, BY_ACCOUNT, { claudeSubscriptionType: "max", modelsAt: Date.now() });
+  await openSession(BY_ACCOUNT, { claudeSubscriptionType: "max", modelsAt: Date.now() });
   await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5 CVP（選び直す）" }));
   const options = within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option");
   const names = options.map((o) => o.textContent ?? "");
@@ -181,7 +152,7 @@ test("the picker's list says 「CVP」 after Opus, Sonnet and the default that s
 
 test("a session of Fable or Haiku says the model alone, CVP on for its account", async () => {
   for (const model of ["Fable 5.2", "Haiku 5.5"]) {
-    await openSession(true, BY_ACCOUNT, { claudeSubscriptionType: "max" }, model);
+    await openSession(BY_ACCOUNT, { claudeSubscriptionType: "max" }, model);
     const replyCard = screen.getAllByRole("article", { name: "AI の返答" })[0]!;
     expect(within(replyCard).getByText(model).getAttribute("title")).toBeNull();
     expect(within(replyCard).queryByText(/CVP/)).toBeNull();
@@ -191,13 +162,9 @@ test("a session of Fable or Haiku says the model alone, CVP on for its account",
   }
 });
 
-test("without CVP, and with the feature Off, the badge and the picker say the model alone", async () => {
-  for (const [enabled, cvp] of [
-    [true, undefined],
-    [true, NOT_BY_REFUSAL],
-    [false, BY_ACCOUNT],
-  ] as const) {
-    await openSession(enabled, cvp);
+test("without CVP, the badge and the picker say the model alone", async () => {
+  for (const cvp of [undefined, NOT_BY_REFUSAL]) {
+    await openSession(cvp);
     const replyCard = screen.getAllByRole("article", { name: "AI の返答" })[0]!;
     expect(within(replyCard).getByText("Opus 5.5").getAttribute("title")).toBeNull();
     expect(within(replyCard).queryByText(/CVP/)).toBeNull();
@@ -222,7 +189,7 @@ const cvpItem = () => screen.queryByRole("menuitemcheckbox", { name: /CVP が有
 
 test("the 「…」 of an account of Claude Code switches CVP with account.cvp.set, and its row says 「CVP」", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux()] });
+  const hub = await connectHub({ machines: [linux()] });
   render(<AccountsPanel />);
   expect(row("Claude Code me@example.com").textContent).toContain("Claude Code · Max · CVP");
   expect(row("Claude Code work@example.com").textContent).not.toContain("CVP");
@@ -249,19 +216,11 @@ test("the 「…」 of an account of Claude Code switches CVP with account.cvp.s
   expect(cvpItem()).toBeNull();
 });
 
-test("no switch where gasho-daemon does not keep CVP, and neither switch nor 「CVP」 with the feature Off", async () => {
+test("no switch where gasho-daemon does not keep CVP", async () => {
   const user = userEvent.setup();
-  await connectHub({ beta: beta(), machines: [linux({ canSetAccountCvp: undefined })] });
-  const { unmount } = render(<AccountsPanel />);
+  await connectHub({ machines: [linux({ canSetAccountCvp: undefined })] });
+  render(<AccountsPanel />);
   await openRowMenu(user, "Claude Code work@example.com");
   expect(cvpItem()).toBeNull();
   expect(screen.getByRole("menuitem", { name: "Claude Code の既定にする" })).toBeTruthy();
-  await user.keyboard("{Escape}");
-  unmount();
-
-  await connectHub({ beta: beta(false), machines: [linux()] });
-  render(<AccountsPanel />);
-  expect(row("Claude Code me@example.com").textContent).not.toContain("CVP");
-  await openRowMenu(user, "Claude Code work@example.com");
-  expect(cvpItem()).toBeNull();
 });

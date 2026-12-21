@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// 「アカウントを切り替え」 in a session's "＋" menu (the Beta feature session-account-switch, 4rtofl/Gasho.Epic#994):
+// 「アカウントを切り替え」 in a session's "＋" menu (4rtofl/Gasho.Epic#994, a trial feature kept shown, 4rtofl/Gasho.Web#384):
 // offered by a gasho-daemon that switches, not chosen mid-turn and the like (saying why, in gasho-daemon's words), and
 // switching from a dialog that tells of the prompt cache, with gasho-daemon's answer when it cannot.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentAccount, BetaFeature, MachineInfo, SessionInfo } from "@gasho/protocol";
+import type { AgentAccount, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import {
   SWITCH_API_STAYS,
@@ -19,24 +19,8 @@ import {
   switchBlocked,
   switchTargets,
 } from "@/components/switch-account";
-import { BETA_FEATURES } from "@/lib/beta";
 import { SessionView } from "@/views/session";
-import { connectHub, machine, session } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "session-account-switch",
-  name: "セッションのアカウントの切り替え",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#994",
-  status: "trial",
-  default: true,
-  requires: { web: "1.0.0", daemon: "1.0.0" },
-  on: enabled,
-  chosen: false,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true) => ({ channel: "beta" as const, features: [feature(enabled)], concluded: [] });
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 const home: AgentAccount = { id: "home", status: "available", email: "home@example.com", default: true };
 const work: AgentAccount = { id: "work", status: "available", email: "work@example.com", plan: "max", default: false };
@@ -46,8 +30,8 @@ const out: AgentAccount = { id: "out", status: "loginRequired", email: "out@exam
 const mac = (s: Partial<SessionInfo> = {}, extra: Partial<MachineInfo> = {}) =>
   machine("m", [session("s", s)], { canSwitchAccount: true, canPickAccount: true, features: ["files"], accounts: { claude: { accounts: [home, work, api, out] } }, ...extra });
 
-async function view(m: MachineInfo, enabled = true) {
-  const hub = await connectHub({ beta: beta(enabled), machines: [m] });
+async function view(m: MachineInfo, beta?: unknown) {
+  const hub = await connectHub({ beta, machines: [m] });
   render(<SessionView machine="m" sessionId="s" onSessionAction={() => {}} onAskTrust={() => {}} />);
   return hub;
 }
@@ -58,21 +42,18 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 const dialog = () => screen.getByRole("dialog", { name: "アカウントを切り替え" });
 
-test("the screen tells the Gasho server it knows session-account-switch", () => {
-  expect(BETA_FEATURES).toContain("session-account-switch");
-});
-
-test("with the Beta feature on, a session of Claude Code has アカウントを切り替え in its ＋ menu", async () => {
+test("a session of Claude Code has アカウントを切り替え in its ＋ menu", async () => {
   const user = userEvent.setup();
   await view(mac());
   const item = await openMenu(user);
   expect(item.getAttribute("aria-disabled")).not.toBe("true");
 });
 
-test("with the Beta feature off, there is no such item: the box keeps its attach button", async () => {
-  await view(mac(), false);
-  expect(menuButton()).toBeNull();
-  expect(screen.getByRole("button", { name: "ファイルを添付" })).toBeTruthy();
+test("a Gasho server that tells session-account-switch Off (an older one, on Stable) does not take the item away", async () => {
+  const user = userEvent.setup();
+  await view(mac(), OLD_BETA_OFF);
+  const item = await openMenu(user);
+  expect(item.getAttribute("aria-disabled")).not.toBe("true");
 });
 
 test("an older gasho-daemon, which does not switch, is offered no such item", async () => {

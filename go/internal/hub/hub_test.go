@@ -69,21 +69,21 @@ func TestTheProtocolOfGashoHubAndOneThatSaysNone(t *testing.T) {
 	}
 }
 
-func TestTheReleaseChannelOfGashoHub(t *testing.T) {
+func TestTheProtocolOfGashoHubWhateverChannelItSays(t *testing.T) {
 	answer := ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(answer))
 	}))
 	defer srv.Close()
 	ctx := context.Background()
+	// An older gasho-hub says its release channel (4rtofl/Gasho.Epic#261): gasho-web no longer reads it
+	// (4rtofl/Gasho.Web#384).
 	for give, want := range map[string]Health{
-		`{"ok":true,"version":"1.42.0","protocol":2,"channel":"stable"}`: {Protocol: 2, Channel: Stable},
-		`{"ok":true,"version":"1.42.0","protocol":2,"channel":"beta"}`:   {Protocol: 2, Channel: Beta},
-		// An older gasho-hub, and a channel not known: Beta.
-		`{"ok":true,"version":"1.41.0","protocol":2}`:      {Protocol: 2, Channel: Beta},
-		`{"ok":true,"protocol":2,"channel":"nightly"}`:     {Protocol: 2, Channel: Beta},
-		`{"ok":true,"protocol":2,"channel":1}`:             {Protocol: 2, Channel: Beta},
-		`{"ok":true,"version":"1.0.2","channel":"stable"}`: {Protocol: NoProtocol, Channel: Stable},
+		`{"ok":true,"version":"1.42.0","protocol":2,"channel":"stable"}`: {Protocol: 2},
+		`{"ok":true,"version":"1.42.0","protocol":2,"channel":"beta"}`:   {Protocol: 2},
+		`{"ok":true,"version":"1.99.0","protocol":2}`:                    {Protocol: 2},
+		`{"ok":true,"protocol":2,"channel":1}`:                           {Protocol: 2},
+		`{"ok":true,"version":"1.0.2","channel":"stable"}`:               {Protocol: NoProtocol},
 	} {
 		answer = give
 		if h, err := HealthOf(ctx, srv.URL); h != want || err != nil {

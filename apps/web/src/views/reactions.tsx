@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The Reactions screen (#/automations, 4rtofl/Gasho.Epic#823, Beta feature reactions): the automations of the working
+// The Reactions screen (#/automations, 4rtofl/Gasho.Epic#823): the automations of the working
 // servers whose gasho-daemon keeps them as Reactions, in two columns as Just Chat's chat screen. On the left,
 // 「新しい Reaction」, 「記録」 and the Reactions under 作りかけ, 有効 and 停止中; on the right, the conversation of the one
 // open (its heading with its switch, ▷, ✎ and 🗑, and the conversation as a session's screen shows it, with its runs
@@ -408,7 +408,7 @@ function Conversation({ reaction: r, posts, focusRun }: { reaction: ListedReacti
 function RunPost({ n, machine: m, name, run }: { n: number; machine: MachineInfo; name: string; run: AutomationRun }) {
   const skipped = skipText(run);
   const session = run.sessionId ? m.sessions.find((s) => s.sessionId === run.sessionId && s.managed) : undefined;
-  // 「Opus 5.5 CVP」 (the Beta feature cvp-model-label).
+  // 「Opus 5.5 CVP」 (4rtofl/Gasho.Epic#1069).
   const cvp = useSessionCvp(session);
   const label = modelLabel(session?.model);
   const { name: model, title: modelTitle } = label ? cvpModelName(label, cvp) : { name: undefined, title: undefined };

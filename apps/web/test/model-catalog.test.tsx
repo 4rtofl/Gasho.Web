@@ -2,37 +2,20 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The models Claude Code offers each account (modelCatalog, the Beta feature model-catalog, 4rtofl/Gasho.Epic#1159) in
+// The models Claude Code offers each account (modelCatalog, 4rtofl/Gasho.Epic#1159) in
 // the session screen's chat box, the SDK's MessageInput and the settings' default model: Mythos 5.2 among the first,
 // the others under 「その他のモデル」, the effort levels and fast mode of the model picked; and the five of /model's
-// picker while the feature is off or no list came.
+// picker while no list came.
 import { EditorView } from "@codemirror/view";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, InputFeature, MachineInfo, PluginInfo, ServerInfo, SessionInfo } from "@gasho/protocol";
+import type { InputFeature, MachineInfo, PluginInfo, ServerInfo, SessionInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { BETA_FEATURES } from "@/lib/beta";
 import { PluginPageView } from "@/plugins/parts";
 import { SessionView } from "@/views/session";
 import { connectHub, machine, session } from "./hub";
 import { CATALOG } from "./model-catalog-fixture";
-
-const feature = (id: string): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1159",
-  status: "trial",
-  default: false,
-  requires: { web: "1.0.0" },
-  on: true,
-  chosen: true,
-  enabled: true,
-  missing: [],
-});
-/** The Beta features enabled: model-catalog, and prompt-tools for fast mode. */
-const beta = (...ids: string[]) => ({ channel: "beta" as const, features: ids.map(feature), concluded: [] });
 
 const FEATURES: InputFeature[] = ["model", "effort", "ultracode", "fast", "files"];
 const MODELS = [
@@ -83,12 +66,8 @@ async function sendText(user: ReturnType<typeof userEvent.setup>, hub: Awaited<R
   return hub.commands().at(-1);
 }
 
-test("the screen tells the Gasho server it knows model-catalog", () => {
-  expect(BETA_FEATURES).toContain("model-catalog");
-});
-
 test("the chat box lists the models Claude Code does not put among the others, Mythos 5.2 with them, and 「その他のモデル」 last", async () => {
-  await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog") });
+  await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -99,7 +78,7 @@ test("the chat box lists the models Claude Code does not put among the others, M
 });
 
 test("「その他のモデル」 opens the rest in Claude Code's order, 戻る goes back, and the one picked there is sent as its value", async () => {
-  const hub = await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog") });
+  const hub = await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -123,7 +102,7 @@ test("「その他のモデル」 opens the rest in Claude Code's order, 戻る 
 });
 
 test("the keyboard opens 「その他のモデル」 and goes back from it", async () => {
-  await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog") });
+  await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -136,7 +115,7 @@ test("the keyboard opens 「その他のモデル」 and goes back from it", asy
 });
 
 test("Mythos 5.2 picked from the first models is sent as its value, and a session on it is shown on it", async () => {
-  const hub = await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog") });
+  const hub = await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -148,7 +127,7 @@ test("Mythos 5.2 picked from the first models is sent as its value, and a sessio
 });
 
 test("the effort menu has the levels of the model picked, and none for a model that takes none", async () => {
-  await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog") });
+  await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /^Effort：/ }));
@@ -175,7 +154,7 @@ test("the effort menu has the levels of the model picked, and none for a model t
 });
 
 test("fast mode is offered on the models that have it, by the list and not by their names", async () => {
-  await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog", "prompt-tools") });
+  await connectHub({ machines: [claudeMachine()] });
   view();
   const user = userEvent.setup();
   const tools = () => screen.getByRole("button", { name: /^ツール/ });
@@ -212,7 +191,7 @@ test("a session of another account offers that account's models: no Mythos where
       ],
     },
   };
-  await connectHub({ machines: [claudeMachine({ account: "work" }, { accounts })], beta: beta("model-catalog") });
+  await connectHub({ machines: [claudeMachine({ account: "work" }, { accounts })] });
   view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -230,7 +209,7 @@ test("a session of another account offers that account's models: no Mythos where
 
 test("on Pro, the list says whether Fable can be picked", async () => {
   const pro = CATALOG.filter((m) => m.value !== "fable");
-  await connectHub({ machines: [claudeMachine({}, { claudeSubscriptionType: "pro", modelCatalog: CATALOG })], beta: beta("model-catalog") });
+  await connectHub({ machines: [claudeMachine({}, { claudeSubscriptionType: "pro", modelCatalog: CATALOG })] });
   const { unmount } = view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -238,17 +217,14 @@ test("on Pro, the list says whether Fable can be picked", async () => {
   await user.keyboard("{Escape}");
   unmount();
 
-  await connectHub({ machines: [claudeMachine({}, { claudeSubscriptionType: "pro", modelCatalog: pro })], beta: beta("model-catalog") });
+  await connectHub({ machines: [claudeMachine({}, { claudeSubscriptionType: "pro", modelCatalog: pro })] });
   view();
   await user.click(modelButton());
   expect(screen.queryByRole("option", { name: /^Fable 5\.2/ })).toBeNull();
 });
 
-test.each([
-  ["the Beta feature is off", { modelCatalog: CATALOG }, beta()],
-  ["no list came (an older gasho-daemon)", { modelCatalog: undefined }, beta("model-catalog")],
-])("the chat box offers the five of /model's picker where %s, and sends none other", async (_, extra, b) => {
-  const hub = await connectHub({ machines: [claudeMachine({}, extra)], beta: b });
+test("the chat box offers the five of /model's picker where no list came (an older gasho-daemon), and sends none other", async () => {
+  const hub = await connectHub({ machines: [claudeMachine({}, { modelCatalog: undefined })] });
   view();
   const user = userEvent.setup();
   await user.click(modelButton());
@@ -257,17 +233,6 @@ test.each([
   expect(within(list).queryByRole("option", { name: /^その他のモデル/ })).toBeNull();
   await user.click(within(list).getByRole("option", { name: /^Sonnet/ }));
   expect(await sendText(user, hub, "いつもの形で")).toMatchObject({ model: "sonnet" });
-});
-
-test("a model picked from the list while the feature was on is not sent once it is off", async () => {
-  const hub = await connectHub({ machines: [claudeMachine()], beta: beta("model-catalog") });
-  view();
-  const user = userEvent.setup();
-  await user.click(modelButton());
-  await user.click(screen.getByRole("option", { name: /^Mythos 5\.2/ }));
-  await hub.say({ type: "beta", beta: beta() });
-  const sent = await sendText(user, hub, "Beta をやめた");
-  expect(sent).not.toHaveProperty("model");
 });
 
 // The SDK's MessageInput (plugins/message-pickers.tsx).
@@ -288,7 +253,6 @@ test("a plugin's chat box offers the list without the default, with 「その他
   const hub = await connectHub({
     machines: [machine("m1", [chat], { profiles: ["chat"], features: FEATURES, models: MODELS, modelCatalog: CATALOG })],
     plugins: [info],
-    beta: beta("model-catalog"),
   });
   render(<PluginPageView plugin="notes" page="chat" params={{ session: id, pickers: "1" }} />);
   await screen.findByText("チャットに入力");
@@ -319,7 +283,7 @@ test("the default model is picked from the list's cards, the others behind 「�
   const user = userEvent.setup();
   location.hash = "#/settings/claude";
   render(<App />);
-  const hub = await connectHub({ server: server(), machines: [machine("m1", [], { modelCatalog: CATALOG })], beta: beta("model-catalog") });
+  const hub = await connectHub({ server: server(), machines: [machine("m1", [], { modelCatalog: CATALOG })] });
   const cards = screen.getByRole("radiogroup", { name: "Claude Code の既定のモデル" });
   expect(within(cards).getAllByRole("radio").map((r) => r.querySelector("span span")?.textContent)).toEqual([
     "既定",
@@ -340,10 +304,10 @@ test("the default model is picked from the list's cards, the others behind 「�
   expect(within(screen.getByRole("radiogroup", { name: "その他のモデル" })).getByRole("radio", { name: /^Opus 4\.8/ }).getAttribute("aria-checked")).toBe("true");
 });
 
-test("without the feature, the default model's cards are the five", async () => {
+test("without a list, the default model's cards are the five", async () => {
   location.hash = "#/settings/claude";
   render(<App />);
-  await connectHub({ server: server(), machines: [machine("m1", [], { modelCatalog: CATALOG })], beta: beta() });
+  await connectHub({ server: server(), machines: [machine("m1", [], { modelCatalog: undefined })] });
   const cards = screen.getByRole("radiogroup", { name: "Claude Code の既定のモデル" });
   expect(within(cards).getAllByRole("radio")).toHaveLength(5);
   expect(screen.queryByRole("button", { name: /^その他のモデル/ })).toBeNull();

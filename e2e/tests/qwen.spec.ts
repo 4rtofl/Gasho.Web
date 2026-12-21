@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Qwen Code (qwen --acp, 4rtofl/Gasho.Epic#793), which gasho-daemon tells only while the Beta feature qwen-code is on:
-// picked from the launch form, its sessions marked as its own, and its missing model said on the 端末 screen. With a
-// fake gasho-daemon that says it has Qwen Code; the tests never run a real qwen.
+// Qwen Code (qwen --acp, qwen-code, 4rtofl/Gasho.Epic#793): picked from the launch form, its sessions marked as its
+// own, and its missing model said on the 端末 screen. With a fake gasho-daemon that says it has Qwen Code; the tests
+// never run a real qwen.
 import type { Page } from "@playwright/test";
 import type { AgentInfo } from "@gasho/protocol";
 import { chatBox, expect, test } from "./fixtures.ts";

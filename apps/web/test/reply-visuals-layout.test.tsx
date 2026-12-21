@@ -19,7 +19,7 @@ const drawn = fixtures.filter((f) => f.ok && !f.off);
 
 const draw = (code: string) =>
   render(
-    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false, dataTable: true }}>
+    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false }}>
       <FenceView language="gasho-ui" code={code} />
     </VisualEnv.Provider>,
   );

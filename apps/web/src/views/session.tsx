@@ -51,7 +51,6 @@ import { loadSkills, useSkills } from "@/lib/skills";
 import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
 import { cvpModelName, cvpModelOptions, useSessionCvp } from "@/lib/cvp";
-import { PROMPT_TOOLS, SCHEDULED_MESSAGES, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { defaultSendAt } from "@/lib/schedule";
 import {
   loadTranscript,
@@ -61,7 +60,6 @@ import {
   transcriptKey,
   type TranscriptState,
   useAppSelector,
-  useBetaFeature,
 } from "@/lib/store";
 import { encodeFiles, filesProblem } from "@/lib/input-files";
 import {
@@ -149,7 +147,6 @@ function useSessionScreen(machine: string, sessionId: string) {
 }
 
 function SessionScreen({ machine, sessionId, panel, onSessionAction = NO_ACTION, onAskTrust = NO_ACTION, embed }: SessionViewProps) {
-  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const { m, t, agents } = useSessionScreen(machine, sessionId);
   const now = useNow();
   const headerShown = useSessionHeaderShown();
@@ -179,7 +176,7 @@ function SessionScreen({ machine, sessionId, panel, onSessionAction = NO_ACTION,
   totalNow.current = total;
   const connected = m?.connected === true;
   const agent = s ? sessionAgent(s) : "claude";
-  // 「Opus 5.5 CVP」 (the Beta feature cvp-model-label).
+  // 「Opus 5.5 CVP」 (4rtofl/Gasho.Epic#1069).
   const cvp = useSessionCvp(s);
   const label = modelLabel(s?.model);
   const { name: model, title: modelTitle } = label ? cvpModelName(label, cvp) : { name: undefined, title: undefined };
@@ -277,7 +274,7 @@ function SessionScreen({ machine, sessionId, panel, onSessionAction = NO_ACTION,
                     title={account.api ? `このセッションの API 接続（${account.api.model}）` : "このセッションのアカウント（既定でないもの）"}
                   >
                     <CircleUserRound className="size-3 shrink-0" />
-                    <span className="max-w-56 truncate">{accountName(account, unifiedAccounts)}</span>
+                    <span className="max-w-56 truncate">{accountName(account)}</span>
                   </span>
                 )}
               </p>
@@ -449,7 +446,7 @@ const DEFAULT_NAME_AGE_NOTE_MS = 3600_000;
 /**
  * The picker's options with the names the working server read ("既定（Sonnet 5.5）", "Opus 5.5"). The session's
  * model and the picked one are always among them; a model that is not one of the picker's comes first. With the
- * account's list (`catalog`, the Beta feature model-catalog), its models, the others under 「その他のモデル」.
+ * account's list (`catalog`), its models, the others under 「その他のモデル」.
  */
 function modelOptions(
   machine: MachineInfo,
@@ -566,19 +563,16 @@ function Composer({
     agentModel: pickedAgentModel,
     agentEffort: pickedAgentEffort,
   } = picks;
-  // The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). Without it,
-  // ultracode is in the effort menu and fast mode is not offered.
-  const promptTools = useBetaFeature(PROMPT_TOOLS);
-  // 「Opus 5.5 CVP」 in the model picker and its list (the Beta feature cvp-model-label), for Opus, Sonnet and Mythos.
+  // 「Opus 5.5 CVP」 in the model picker and its list (4rtofl/Gasho.Epic#1069), for Opus, Sonnet and Mythos.
   const cvp = useSessionCvp(s);
   const marked = (models: PromptModel[]) => cvpModelOptions(models, cvp);
   const enterToSend = useEnterToSend();
   // ＋'s 「メッセージを予約」 (4rtofl/Gasho.Epic#849): the time the message being written is to be sent at, if chosen.
-  const scheduling = useBetaFeature(SCHEDULED_MESSAGES) && machine.canScheduleMessages === true;
+  const scheduling = machine.canScheduleMessages === true;
   const [sendAt, setSendAt] = useState<number>();
   const [pickingSendAt, setPickingSendAt] = useState(false);
   useEffect(() => setSendAt(undefined), [key]);
-  // The models Claude Code offers the session's account (the Beta feature model-catalog, 4rtofl/Gasho.Epic#1159): they
+  // The models Claude Code offers the session's account (4rtofl/Gasho.Epic#1159): they
   // say whether Fable can be picked, and the effort levels and fast mode of each.
   const catalog = useModelCatalog(machine, s);
   const canPickFable = catalog !== undefined || sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
@@ -594,7 +588,7 @@ function Composer({
   const features = inputFeatures(machine).filter((f) => canDo(machine, s, f));
   // Fast mode, where the working server switches it, and not on Sonnet or Haiku (picked, or used now): on those, /fast
   // would switch the model to Opus.
-  const offersFast = promptTools && features.includes("fast") && canBeFast(machine, picked, s.model, catalog, current);
+  const offersFast = features.includes("fast") && canBeFast(machine, picked, s.model, catalog, current);
   // A session of Codex or Antigravity switches among its agent's own models and their effort levels, in place of Claude
   // Code's.
   const own = ownModels(machine, s);
@@ -879,21 +873,19 @@ function Composer({
                 current={s.effort}
                 onChange={(level) => setPicks((p) => ({ ...p, effort: level as EffortLevel }))}
                 levels={efforts ? EFFORTS.filter((e) => efforts.includes(e.id)) : undefined}
-                ultracode={!promptTools && features.includes("ultracode") ? ultracodeChoice : undefined}
                 disabled={offline}
               />
             )}
-            {promptTools && (
-              <ToolsPicker
-                ultracode={features.includes("ultracode") ? ultracodeChoice : undefined}
-                fast={
-                  offersFast
-                    ? { value: pickedFast ?? fast, current: fast, onChange: (on) => setPicks((p) => ({ ...p, fast: on })) }
-                    : undefined
-                }
-                disabled={offline}
-              />
-            )}
+            {/* The button of tools beside the effort level, with ultracode and fast mode (4rtofl/Gasho.Epic#780). */}
+            <ToolsPicker
+              ultracode={features.includes("ultracode") ? ultracodeChoice : undefined}
+              fast={
+                offersFast
+                  ? { value: pickedFast ?? fast, current: fast, onChange: (on) => setPicks((p) => ({ ...p, fast: on })) }
+                  : undefined
+              }
+              disabled={offline}
+            />
             {/* Only the effort levels of the model the next reply runs on (none while the list does not have it). */}
             {features.includes("effort") && next?.efforts?.length ? (
               <EffortPicker

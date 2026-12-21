@@ -6,7 +6,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   AgentKind,
-  BetaInfo,
   ClientToHub,
   CommandResult,
   DeviceInfo,
@@ -27,7 +26,6 @@ import type {
   PluginCommand,
   PluginInfo,
   PushInfo,
-  ReleaseChannel,
   SenjuInfo,
   SenjuPolicy,
   ServerInfo,
@@ -38,7 +36,6 @@ import type {
   UsageAgent,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
-import { BETA_FEATURES, betaEnabled } from "./beta";
 import { hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageStaging, pageWebVersion } from "./hub-url.ts";
@@ -162,12 +159,7 @@ export interface State {
   protocolMismatch?: ProtocolMismatch;
   /** Web Push for this browser, as the Gasho server keeps it (absent from one older than Web Push). */
   push?: PushInfo;
-  /** The Beta features, as the Gasho server tells this page of them (absent from one older than them). */
-  beta?: BetaInfo;
-  /**
-   * The Senjus, as the Gasho server last told them (snapshot's `senju`, then senju): absent while the Beta feature
-   * senju is disabled, and from an older Gasho server.
-   */
+  /** The Senjus, as the Gasho server last told them (snapshot's `senju`, then senju): absent from an older one. */
   senju?: SenjuInfo[];
 }
 
@@ -469,9 +461,10 @@ function connect(): void {
     update({ connected: true });
     // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
     void checkProtocol();
-    // And the Beta features this page knows, with the version of gasho-web that served it (beta follows).
+    // And the version of gasho-web that served it. The Beta features are not told any more (4rtofl/Gasho.Epic#1016): the
+    // page has them all, whatever the Gasho server says of them.
     const web = pageWebVersion();
-    send({ type: "features", features: ["machine.sessions"], ...(web ? { web } : {}), beta: [...BETA_FEATURES] });
+    send({ type: "features", features: ["machine.sessions"], ...(web ? { web } : {}) });
     sendPresence();
     // Before transcript.get: the Gasho server takes them in order, so what is added after the page read reaches it.
     sendWatch();
@@ -605,30 +598,9 @@ export function updateServer(version: string, timeoutMs = 20_000): Promise<Comma
   return askServer((id) => ({ type: "hub.update", requestId: id, version }), timeoutMs);
 }
 
-/** Turns a Beta feature On or Off for every device, or back to its default (null). */
-export function setBetaFeature(id: string, on: boolean | null, timeoutMs = 20_000): Promise<CommandResult> {
-  return askServer((requestId) => ({ type: "beta.set", requestId, id, on }), timeoutMs);
-}
-
-/**
- * Whether the Beta feature `id` (one of BETA_FEATURES) is enabled for this page, as the Gasho server decides it: on the
- * Beta channel, On, with the parts it needs. False while it is not known (and from a Gasho server older than them).
- */
-export function useBetaFeature(id: string): boolean {
-  return useAppSelector((s) => betaEnabled(s.beta, id));
-}
-
 /** Changes what a Senju lets sessions do without asking (senju.policy.set), for every browser and gasho-daemon. */
 export function setSenjuPolicy(device: string, policy: SenjuPolicy, timeoutMs = 20_000): Promise<CommandResult> {
   return askServer((requestId) => ({ type: "senju.policy.set", requestId, device, policy }), timeoutMs);
-}
-
-/**
- * Changes the release channel (4rtofl/Gasho.Epic#261), for every browser: the Gasho server sends the new server, the
- * Beta features again (none enabled on Stable) and the latest versions of the channel.
- */
-export function setReleaseChannel(channel: ReleaseChannel, timeoutMs = 20_000): Promise<CommandResult> {
-  return askServer((id) => ({ type: "server.channel.set", requestId: id, channel }), timeoutMs);
 }
 
 /** Changes the agent a new session starts with, for every browser. */
@@ -882,9 +854,6 @@ function handle(m: HubToClient): void {
     case "push":
       update({ push: m.push });
       break;
-    case "beta":
-      update({ beta: m.beta });
-      break;
     case "snapshot": {
       heartbeat = m.heartbeat === true;
       askedAgain.clear();
@@ -904,7 +873,6 @@ function handle(m: HubToClient): void {
         plugins: m.plugins ?? [],
         catalog: m.catalog,
         latest: m.latest,
-        beta: m.beta,
         senju: m.senju,
         synced: true,
       });

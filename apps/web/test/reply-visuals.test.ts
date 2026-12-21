@@ -8,7 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { checkVisual, stringify, toBlock } from "../src/lib/reply-visuals/check.ts";
 import { currencyDigits, formatters } from "../src/lib/reply-visuals/format.ts";
-import { REPLY_DATA_TABLE, type VisualSpec } from "../src/lib/reply-visuals/spec.ts";
+import type { VisualSpec } from "../src/lib/reply-visuals/spec.ts";
 import { looseTable, toTable } from "../src/lib/reply-visuals/table.ts";
 
 interface Fixture {
@@ -19,8 +19,6 @@ interface Fixture {
   errors: { path: string; message: string }[];
   warnings: { path: string; message: string }[];
   block: string | null;
-  /** The Beta features Off for it: all are On when left out. */
-  off?: string[];
 }
 
 // The blocks gasho-daemon's visual_check is held to as well (4rtofl/Gasho.Daemon#201): the same verdicts, and the same
@@ -28,14 +26,14 @@ interface Fixture {
 const fixtures: Fixture[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures/reply-visuals.json"), "utf8"));
 const paths = (issues: { path: string }[]) => [...new Set(issues.map((i) => i.path))].sort();
 
-test("the fixtures shared with visual_check: 62 blocks, of every kind", () => {
-  assert.equal(fixtures.length, 62);
+test("the fixtures shared with visual_check: 61 blocks, of every kind", () => {
+  assert.equal(fixtures.length, 61);
   for (const kind of ["scenario:", "example:", "err:", "warn:", "ok:"]) assert.ok(fixtures.some((f) => f.name.startsWith(kind)), kind);
 });
 
 for (const f of fixtures) {
   test(`check of ${f.name}: as visual_check, ok ${f.ok}`, () => {
-    const r = checkVisual(f.json, { dataTable: !f.off?.includes(REPLY_DATA_TABLE) });
+    const r = checkVisual(f.json);
     assert.equal(r.ok, f.ok);
     assert.deepEqual(paths(r.errors), paths(f.errors));
     assert.deepEqual(paths(r.warnings), paths(f.warnings));
@@ -185,7 +183,6 @@ test("a data-table as a table: its cells as text, in the order of defaultSort, e
       ],
       defaultSort: { key: "n", dir: "desc" },
     },
-    { dataTable: true },
   );
   assert.ok(r.ok && r.spec, JSON.stringify(r.errors));
   const t = toTable(r.spec);
@@ -197,15 +194,12 @@ test("a data-table as a table: its cells as text, in the order of defaultSort, e
     // A text column's number as it is; one point of a sparkline as its value; what rounds to 0 as 0%.
     ["2", "", "", "7 回", "0%"],
   ]);
-  const byName = checkVisual({ ...JSON.parse(stringify(r.spec)), defaultSort: { key: "name" } }, { dataTable: true });
+  const byName = checkVisual({ ...JSON.parse(stringify(r.spec)), defaultSort: { key: "name" } });
   assert.deepEqual(toTable(byName.spec!).rows.map((x) => x[0]), ["2", "item 2", "item 10"]);
 });
 
-test("data-table is a part only while reply-data-table is On", () => {
+test("data-table is always a part: reply-data-table is a trial feature kept shown (4rtofl/Gasho.Web#384)", () => {
   const block = { component: "data-table", columns: [{ key: "a", label: "A", type: "text" }], rows: [{ a: "x" }] };
-  assert.equal(checkVisual(block, { dataTable: true }).ok, true);
-  const off = checkVisual(block);
-  assert.equal(off.ok, false);
-  assert.doesNotMatch(off.errors[0].message, /・data-table/);
-  assert.match(checkVisual({ component: "pie" }, { dataTable: true }).errors[0].message, /candlestick-chart・data-table）$/);
+  assert.equal(checkVisual(block).ok, true);
+  assert.match(checkVisual({ component: "pie" }).errors[0].message, /candlestick-chart・data-table）$/);
 });

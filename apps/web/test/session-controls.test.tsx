@@ -50,26 +50,7 @@ test("a touch opens the effort menu on the tap, not when the finger lands (a swi
   expect(screen.getByRole("menu", { name: "Effort" })).toBeTruthy();
 });
 
-test("ultracode is turned over in the effort menu, which stays open, and the button says it is on and switched when sending", async () => {
-  const user = userEvent.setup();
-  const onUltra = vi.fn();
-  const { rerender } = render(
-    <EffortPicker value="high" current="high" onChange={() => {}} ultracode={{ value: false, current: false, onChange: onUltra }} />,
-  );
-  await user.click(screen.getByRole("button", { name: "Effort：High" }));
-  const item = screen.getByRole("menuitemcheckbox", { name: /Ultracode/ });
-  expect(item.getAttribute("aria-checked")).toBe("false");
-  await user.click(item);
-  expect(onUltra).toHaveBeenCalledWith(true);
-  // Still open, to pick the effort level after it.
-  expect(screen.getByRole("menu", { name: "Effort" })).toBeTruthy();
-
-  rerender(<EffortPicker value="high" current="high" onChange={() => {}} ultracode={{ value: true, current: false, onChange: onUltra }} />);
-  expect(screen.getByRole("menuitemcheckbox", { name: /Ultracode.*送るときに切り替えます/ }).getAttribute("aria-checked")).toBe("true");
-  expect(screen.getByRole("button", { name: "Effort：High・Ultracode オン（送るときに切り替えます）" })).toBeTruthy();
-});
-
-test("without ultracode, the effort menu has no ultracode item", async () => {
+test("the effort menu has no ultracode item: ultracode is in the button of tools", async () => {
   const user = userEvent.setup();
   render(<EffortPicker value="low" current="low" onChange={() => {}} />);
   await user.click(screen.getByRole("button", { name: "Effort：Low" }));

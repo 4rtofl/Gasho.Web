@@ -4,14 +4,13 @@
 
 // The accounts of Claude Code and Codex on each working server (4rtofl/Gasho.Epic#161): on a computer from the
 // sidebar's アカウント button (its popover), on a phone from アカウント under 設定 (#/accounts). Logging in, switching
-// the default, and a gasho-daemon that does not keep accounts. With the Beta feature unified-accounts
-// (4rtofl/Gasho.Epic#777), one list for each working server, its rows' 「…」 and its + with a dialog for each kind. With
-// fake gasho-daemons.
-import type { BrowserContext, Page } from "@playwright/test";
-import type { AccountLogin, AgentAccount, BetaFeature, MachineAccounts } from "@gasho/protocol";
+// the default, and a gasho-daemon that does not keep accounts. One list for each working server (unified-accounts,
+// 4rtofl/Gasho.Epic#777), its rows' 「…」 and its + with a dialog for each kind. With fake gasho-daemons.
+import type { Page } from "@playwright/test";
+import type { AccountLogin, AgentAccount, MachineAccounts } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, fakeSession, goHubFrom } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { CLIENT_SOCKET, onPhone } from "./screen.ts";
+import { onPhone } from "./screen.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -39,85 +38,6 @@ async function openAccounts(page: Page) {
   return popover;
 }
 
-test.describe("アカウント", () => {
-  test.skip(!relaysAccounts(), "アカウントを中継する gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
-
-  test("working server ごとの Claude Code と Codex のアカウントが出て、既定を切り替えると表示に出る", async ({ page, hub }) => {
-    const d = await hub.fakeDaemon({ name: "linux", capabilities: { agents, accounts, canManageAccounts: true } });
-    d.handle("account.default.set", (msg) => {
-      d.setCapabilities({
-        accounts: { ...accounts, claude: { accounts: [{ ...claudeHome, default: false }, { ...claudeWork, default: msg.account === "a1" }] } },
-      });
-      return commandResult(msg);
-    });
-    const where = await openAccounts(page);
-    const server = where.getByRole("region", { name: "linux", exact: true });
-    const claude = server.getByRole("group", { name: "Claude Code", exact: true });
-    await expect(claude.getByRole("listitem")).toHaveCount(2);
-    await expect(claude.getByRole("listitem").first()).toContainText("me@example.com");
-    await expect(claude.getByRole("listitem").first()).toContainText("既定");
-    await expect(claude.getByRole("listitem").first()).toContainText("Max");
-    // A logged-in account shows its plan alone, and its logout button says so.
-    await expect(claude.getByRole("listitem").first()).not.toContainText("使えます");
-    await expect(claude.getByRole("button", { name: "me@example.com をログアウト" })).toHaveText("ログアウト");
-
-    await claude.getByRole("listitem", { name: "work@example.com" }).getByRole("button", { name: "既定にする" }).click();
-    await expect(claude.getByRole("status")).toContainText("work@example.com に切り替えました");
-    // The default first.
-    await expect(claude.getByRole("listitem").first()).toHaveAccessibleName("work@example.com");
-    await expect(claude.getByRole("listitem").first()).toContainText("既定");
-  });
-
-  test("Codex の切替は、動いているターンがあると先に確かめる", async ({ page, hub }) => {
-    const d: FakeDaemon = await hub.fakeDaemon({
-      name: "linux",
-      capabilities: { agents, accounts: { codex: { accounts: [codexHome, { ...codexHome, id: "c1", email: "work@example.com", default: false }] } }, canManageAccounts: true },
-      sessions: [fakeSession({ sessionId: "s1", cwd: "/work", agent: "codex", status: "busy" })],
-    });
-    d.handle("account.default.set", (msg) => commandResult(msg, { ok: true, stoppedTurns: 1 }));
-    const where = await openAccounts(page);
-    const codex = where.getByRole("group", { name: "Codex", exact: true });
-    await codex.getByRole("listitem", { name: "work@example.com" }).getByRole("button", { name: "既定にする" }).click();
-    await expect(codex.getByRole("alert")).toContainText("いま動いている Codex のターンが 1 個あります");
-    expect(d.received.some((m) => m.type === "account.default.set")).toBe(false);
-    await codex.getByRole("button", { name: "止めて切り替える" }).click();
-    await expect(codex.getByRole("status")).toContainText("Codex のターンが 1 個止まりました");
-  });
-
-  test("Claude Code はページのコードを入れてログインし、Codex は device code を出してログインが終わるのを待つ", async ({ page, hub }) => {
-    const d = await hub.fakeDaemon({ name: "linux", capabilities: { agents, accounts, canManageAccounts: true } });
-    const claudeLogin: AccountLogin = { loginId: "l1", url: "https://claude.ai/oauth/authorize?code=true", needsCode: true, startedAt: Date.now() };
-    const codexLogin: AccountLogin = { loginId: "l2", url: "https://auth.openai.com/codex/device", userCode: "ABCD-1234", needsCode: false, startedAt: Date.now() };
-    d.handle("account.login.start", (msg) => commandResult(msg, { ok: true, login: msg.agent === "claude" ? claudeLogin : codexLogin }));
-    const codes: string[] = [];
-    d.handle("account.login.code", (msg) => {
-      codes.push(msg.code);
-      return commandResult(msg);
-    });
-    const where = await openAccounts(page);
-
-    const claude = where.getByRole("group", { name: "Claude Code", exact: true });
-    await claude.getByRole("button", { name: "アカウントを追加" }).click();
-    const steps = where.getByRole("group", { name: "Claude Code のログイン" });
-    await expect(steps.getByRole("link", { name: "認証のページを開く" })).toHaveAttribute("href", claudeLogin.url);
-    // Enter sends it, as the 送る button does.
-    await steps.getByRole("textbox").fill("the-code#state");
-    await steps.getByRole("textbox").press("Enter");
-    await expect(claude.getByRole("status")).toContainText("ログインしました");
-    expect(codes).toEqual(["the-code#state"]);
-
-    const codex = where.getByRole("group", { name: "Codex", exact: true });
-    await codex.getByRole("button", { name: "アカウントを追加" }).click();
-    const codexSteps = where.getByRole("group", { name: "Codex のログイン" });
-    await expect(codexSteps).toContainText("ABCD-1234");
-    await expect(codexSteps).toContainText("ログインが終わるのを待っています");
-    // Done: the next capabilities have one more account, and no login.
-    d.setCapabilities({ accounts: { ...accounts, codex: { accounts: [codexHome, { id: "c2", status: "available", email: "new@example.com", default: false }] } } });
-    await expect(codexSteps).toHaveCount(0);
-    await expect(codex.getByRole("listitem", { name: "new@example.com" })).toBeVisible();
-  });
-});
-
 test("アカウントを扱えない gasho-daemon では、ログインの有無とログインのコマンドを出す", async ({ page, hub }) => {
   await hub.fakeDaemon({ name: "old", capabilities: { agents: { claude: { status: "loginRequired", canLaunch: true } } } });
   const where = await openAccounts(page);
@@ -126,42 +46,12 @@ test("アカウントを扱えない gasho-daemon では、ログインの有無
   await expect(server.getByRole("button", { name: /claude auth login/ })).toBeVisible();
 });
 
-/**
- * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that unified-accounts is
- * enabled: whether gasho-hub has it, and the parts it needs, are gasho-hub's to test.
- */
-async function unifiedAccounts(context: BrowserContext): Promise<void> {
-  const feature: BetaFeature = {
-    id: "unified-accounts",
-    name: "unified-accounts",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#777",
-    status: "trial",
-    default: true,
-    requires: {},
-    on: true,
-    chosen: false,
-    enabled: true,
-    missing: [],
-  };
-  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
-    const server = ws.connectToServer();
-    server.onMessage((text) => {
-      if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string; beta?: unknown };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
-    });
-  });
-}
-
-test.describe("アカウント（1 つの一覧）", () => {
+test.describe("アカウント", () => {
   test.skip(!relaysAccounts(), "アカウントを中継する gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
 
   const caps = { agents, accounts, canManageAccounts: true, canManageAntigravityAccounts: true, canAddApiAccount: true };
 
-  test("機械ごとの 1 つの一覧に並び、「…」で既定にし、ログアウトはどのアカウントかだけを確かめる", async ({ page, hub, context }) => {
-    await unifiedAccounts(context);
+  test("機械ごとの 1 つの一覧に並び、「…」で既定にし、ログアウトはどのアカウントかだけを確かめる", async ({ page, hub }) => {
     const d = await hub.fakeDaemon({ name: "linux", capabilities: caps });
     d.handle("account.default.set", (msg) => {
       d.setCapabilities({ accounts: { ...accounts, claude: { accounts: [{ ...claudeHome, default: false }, { ...claudeWork, default: true }] } } });
@@ -192,8 +82,23 @@ test.describe("アカウント（1 つの一覧）", () => {
     await expect(list.getByRole("listitem")).toHaveCount(2);
   });
 
-  test("＋から Claude Code を選ぶと、手順のダイアログでコードを貼ってログインし、一覧に加わる", async ({ page, hub, context }) => {
-    await unifiedAccounts(context);
+  test("Codex の既定の切替は、動いているターンがあると先に確かめる", async ({ page, hub }) => {
+    const d: FakeDaemon = await hub.fakeDaemon({
+      name: "linux",
+      capabilities: { ...caps, accounts: { codex: { accounts: [codexHome, { ...codexHome, id: "c1", email: "work@example.com", default: false }] } } },
+      sessions: [fakeSession({ sessionId: "s1", cwd: "/work", agent: "codex", status: "busy" })],
+    });
+    d.handle("account.default.set", (msg) => commandResult(msg, { ok: true, stoppedTurns: 1 }));
+    const where = await openAccounts(page);
+    await where.getByRole("button", { name: "Codex work@example.com の操作" }).click();
+    await page.getByRole("menuitem", { name: "Codex の既定にする" }).click();
+    await expect(where.getByRole("alert")).toContainText("いま動いている Codex のターンが 1 個あります");
+    expect(d.received.some((m) => m.type === "account.default.set")).toBe(false);
+    await where.getByRole("button", { name: "止めて切り替える" }).click();
+    await expect(where.getByRole("status")).toContainText("Codex のターンが 1 個止まりました");
+  });
+
+  test("＋から Claude Code を選ぶと、手順のダイアログでコードを貼ってログインし、一覧に加わる", async ({ page, hub }) => {
     const d = await hub.fakeDaemon({ name: "linux", capabilities: caps });
     const login: AccountLogin = { loginId: "l1", url: "https://claude.ai/oauth/authorize?code=true", needsCode: true, startedAt: Date.now() };
     d.handle("account.login.start", (msg) => commandResult(msg, { ok: true, login }));
@@ -218,8 +123,7 @@ test.describe("アカウント（1 つの一覧）", () => {
     expect(d.received.some((m) => m.type === "account.login.cancel")).toBe(false);
   });
 
-  test("＋から API 接続を登録すると、キーを送って一覧に加わる", async ({ page, hub, context }) => {
-    await unifiedAccounts(context);
+  test("＋から API 接続を登録すると、キーを送って一覧に加わる", async ({ page, hub }) => {
     const d = await hub.fakeDaemon({ name: "linux", capabilities: caps });
     const where = await openAccounts(page);
     await where.getByRole("button", { name: "linux にアカウントを追加" }).click();

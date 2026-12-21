@@ -40,7 +40,7 @@ export interface DaemonSession {
   /**
    * Whether `run` can run the session's agent now, and why not (for the person: its account is logged out, the key of
    * its API connection cannot be read, its agent is one gasho-daemon does not run for plugins). Plugin API 1.31; absent
-   * while the Beta feature plugin-session-run is off, and from an older gasho-daemon, where `run` fails at once.
+   * from an older gasho-daemon, where `run` fails at once.
    */
   runnable?: { ok: true } | { ok: false; reason: string };
   /**

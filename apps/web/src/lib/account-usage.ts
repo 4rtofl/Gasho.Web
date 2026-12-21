@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The usage limits of each account of Claude Code and Codex on a working server
-// (4rtofl/Gasho.Epic#500), and of Antigravity where gasho-daemon reads them (the Beta feature antigravity-usage,
-// 4rtofl/Gasho.Epic#1053): read when the accounts or the launch form open, and in a session's footer those of the account
+// (4rtofl/Gasho.Epic#500), and of Antigravity where gasho-daemon reads them
+// (4rtofl/Gasho.Epic#1053): read when the accounts or the launch form open, and in a session's footer those of the account
 // it runs with. The Gasho server keeps them by working server, agent and account, and tells those of an account it names
 // only to the pages that asked for one (State.accountUsage). Those of Claude Code's default account, which it tells
 // every page without naming it, stay where they always were (State.usage).
@@ -21,11 +21,8 @@ export const ACCOUNT_USAGE_MAX_AGE_MS = 5 * 60_000;
 /** Whether the page reads the usage of each account of a working server: where gasho-daemon can. */
 export const readsAccountUsage = (m: MachineInfo): boolean => m.canReadAccountUsage === true;
 
-/**
- * Whether the page reads the usage of Antigravity's accounts of a working server: where gasho-daemon can, which it says
- * while the Beta feature antigravity-usage is enabled. `enabled`: the feature is, for this page.
- */
-export const readsAntigravityUsage = (m: MachineInfo, enabled: boolean): boolean => enabled && m.canReadAntigravityUsage === true;
+/** Whether the page reads the usage of Antigravity's accounts of a working server: where gasho-daemon says it can. */
+export const readsAntigravityUsage = (m: MachineInfo): boolean => m.canReadAntigravityUsage === true;
 
 const defaultAccount = (m: MachineInfo, agent: UsageAgent): string | undefined => agentAccounts(m, agent).accounts.find((a) => a.default)?.id;
 
@@ -110,8 +107,8 @@ export interface UsageTarget {
 }
 
 /** The logged-in accounts of the agent on a working server whose usage the page reads, as readsAccountUsage says: no API connection, which has no plan. */
-export function usageTargets(m: MachineInfo, agent: UsageAgent, antigravity = false): UsageTarget[] {
-  if (!m.connected || !(agent === "antigravity" ? readsAntigravityUsage(m, antigravity) : readsAccountUsage(m))) return [];
+export function usageTargets(m: MachineInfo, agent: UsageAgent): UsageTarget[] {
+  if (!m.connected || !(agent === "antigravity" ? readsAntigravityUsage(m) : readsAccountUsage(m))) return [];
   return agentAccounts(m, agent)
     .accounts.filter((a) => a.status === "available" && !a.api)
     .map((a) => ({ machine: m.id, agent, account: a.id }));

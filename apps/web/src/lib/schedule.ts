@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The times of a message to be sent later (4rtofl/Gasho.Epic#849, the Beta feature scheduled-messages). A time is one
+// The times of a message to be sent later (4rtofl/Gasho.Epic#849). A time is one
 // instant, ms since the epoch (UTC), as gasho-daemon keeps it; the screen shows it, and cuts it into 15-minute slots, in
 // this device's time zone (Date's local time), so that a gasho-daemon in another time zone sends it when chosen here.
 import type { CodexLimitWindow, SessionInfo } from "@gasho/protocol";
