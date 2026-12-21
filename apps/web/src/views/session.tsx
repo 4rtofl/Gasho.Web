@@ -31,6 +31,7 @@ import {
   sessionLabel,
   waitingLabel,
 } from "@/lib/format";
+import { useEnterToSend } from "@/lib/ctrl-enter-send";
 import { promptDraft, useDraftBox, usePicks, useUnsent } from "@/lib/drafts";
 import {
   addPending,
@@ -543,6 +544,7 @@ function Composer({
     agentModel: pickedAgentModel,
     agentEffort: pickedAgentEffort,
   } = picks;
+  const enterToSend = useEnterToSend();
   // ＋'s 「メッセージを予約」 (4rtofl/Gasho.Epic#849): the time the message being written is to be sent at, if chosen.
   const scheduling = machine.canScheduleMessages === true;
   const [sendAt, setSendAt] = useState<number>();
@@ -721,6 +723,7 @@ function Composer({
         </div>
       ) : (
       <PromptInput
+        enterToSend={enterToSend}
         onSend={async ({ text, files }) => {
           setError(undefined);
           setWarning(undefined);
