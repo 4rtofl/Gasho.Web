@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "antigravity-usage", "wasm-plugins"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "ctrl-enter-send", "antigravity-usage", "wasm-plugins"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -71,6 +71,12 @@ export const SESSION_ACCOUNT_SWITCH = "session-account-switch";
  * REPLY_DATA_TABLE of lib/reply-visuals/spec.ts, which check.ts reads too.
  */
 export { REPLY_DATA_TABLE } from "./reply-visuals/spec.ts";
+
+/**
+ * 「Ctrl+Enter で送信する」 in the settings' 「一般」 (4rtofl/Gasho.Epic#1035, lib/ctrl-enter-send.ts): on, Enter adds a
+ * line in the chat box and Ctrl+Enter (⌘+Enter) sends. Off: neither the category 「一般」 nor the setting is shown.
+ */
+export const CTRL_ENTER_SEND = "ctrl-enter-send";
 
 /**
  * Messages sent at a time chosen from the chat box's ＋ (4rtofl/Gasho.Epic#849): gasho-daemon keeps them and sends
