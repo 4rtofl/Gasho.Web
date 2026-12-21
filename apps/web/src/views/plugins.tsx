@@ -40,6 +40,7 @@ import { go } from "@/lib/route";
 import { WASM_PLUGINS } from "@/lib/beta";
 import { requestCatalog, sendPluginCommand, useAppState, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { usePluginsWithSettings } from "@/plugins/parts";
 import { apiSupported, usePluginRegistry } from "@/plugins/registry";
 import { useSessionListMode } from "@/plugins/session-list";
 import { enabledThemes } from "@/plugins/theme";
@@ -649,7 +650,8 @@ function PluginDetail({
   const back = useFocusBack();
   const info = e.info;
   const genre = genreName(catalog, e.genre);
-  const hasSettings = Object.keys(info?.manifest.settings ?? {}).length > 0;
+  // The link goes to its section of the settings screen: shown where that screen has one.
+  const hasSettings = usePluginsWithSettings().some((p) => p.id === e.id);
   const body = (
     <div className="flex flex-col gap-4 p-5">
       <div className="flex items-center gap-3.5">
@@ -701,7 +703,7 @@ function PluginDetail({
         {info && e.daemon && <MachineStates info={info} machines={machines} />}
       </div>
 
-      {info && hasSettings && info.enabled && (
+      {info && hasSettings && (
         <button type="button" onClick={() => go({ name: "settings", plugin: e.id })} className="inline-flex items-center gap-1.5 self-start text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
           <Settings2 className="size-3.5" />
           このプラグインの設定を開く
