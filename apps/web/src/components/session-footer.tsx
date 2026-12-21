@@ -20,7 +20,7 @@
 // are those of the session's own account: get_usage's read with it, and the status line of the sessions with it.
 //
 // A session of Antigravity shows the limits of its account's group of models that has the session's model, as agy
-// usage tells them (the Beta feature antigravity-usage, 4rtofl/Gasho.Epic#1053), read as Claude Code's are.
+// usage tells them (4rtofl/Gasho.Epic#1053), read as Claude Code's are.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, PlanLimits, SessionInfo } from "@gasho/protocol";
@@ -30,7 +30,6 @@ import { otherAccount } from "@/lib/accounts";
 import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
-import { ANTIGRAVITY_USAGE } from "@/lib/beta";
 import {
   antigravityRows,
   clampPercent,
@@ -50,7 +49,7 @@ import {
   type LimitsView,
   type Tone,
 } from "@/lib/plan-usage";
-import { sendToHub, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendToHub, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { PluginSessionFooter } from "@/plugins/parts";
@@ -113,8 +112,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   // A session of an API connection (4rtofl/Gasho.Epic#715) has no Claude.ai plan to show the limits of.
   const api = otherAccount(machine, session)?.api !== undefined;
   const claude = sessionAgent(session) === "claude" && !api;
-  const agyUsage = useBetaFeature(ANTIGRAVITY_USAGE);
-  const agy = sessionAgent(session) === "antigravity" && readsAntigravityUsage(machine, agyUsage);
+  const agy = sessionAgent(session) === "antigravity" && readsAntigravityUsage(machine);
   // The limits of the session's own account, where they are read per account; else the working server's, as before.
   const perAccount = claude && readsAccountUsage(machine);
   const account = perAccount || agy ? sessionAccount(machine, session) : undefined;

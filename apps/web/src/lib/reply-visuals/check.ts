@@ -8,7 +8,7 @@
 // places of their errors and warnings on test/fixtures/reply-visuals.json. The screen draws a block only when it passes,
 // and shows why it does not otherwise.
 import {
-  componentsFor,
+  COMPONENTS,
   MAX_CELLS,
   MAX_COLUMNS,
   MAX_JSON_BYTES,
@@ -19,7 +19,6 @@ import {
   type DataTableCell,
   type DataTableColumnSpec,
   type FormatSpec,
-  type VisualFeatures,
   type VisualSpec,
 } from "./spec.ts";
 
@@ -559,13 +558,10 @@ const CHECKS: Record<string, (o: Obj, c: Checker) => Obj | undefined> = {
   "data-table": dataTable,
 };
 
-/**
- * Checks a gasho-ui block: its text, or the JSON read from it. `features`: the Beta features of the parts that are On
- * (none when left out): data-table is not a part while reply-data-table is Off.
- */
-export function checkVisual(input: string | unknown, features: VisualFeatures = {}): CheckResult {
+/** Checks a gasho-ui block: its text, or the JSON read from it. */
+export function checkVisual(input: string | unknown): CheckResult {
   const c = new Checker();
-  const components = componentsFor(features);
+  const components = COMPONENTS;
   let value: unknown = input;
   if (typeof input === "string") {
     if (new TextEncoder().encode(input).length > MAX_JSON_BYTES) {

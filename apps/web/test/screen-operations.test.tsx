@@ -2,30 +2,15 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The calls of sessions' screen tools in 「最近の操作」 (the Beta feature senju, 4rtofl/Gasho.Epic#782): those of a
-// session one after another as one row, 「画面の操作 N 回・<Senju>」, which opens to each call and closes again; cut by a
-// record of another session or another kind; one call alone as a row of its own; none of them while the feature is Off.
+// The calls of sessions' screen tools in 「最近の操作」 (Senju, 4rtofl/Gasho.Epic#782, a trial feature kept shown,
+// 4rtofl/Gasho.Web#384): those of a session one after another as one row, 「画面の操作 N 回・<Senju>」, which opens to
+// each call and closes again; cut by a record of another session or another kind; one call alone as a row of its own.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, MachineHookEvent } from "@gasho/protocol";
+import type { MachineHookEvent } from "@gasho/protocol";
 import { afterEach, expect, test } from "vitest";
 import { HomeView, operationRows, operationText, screenRunText } from "@/views/home";
-import { connectHub, machine, session } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "senju",
-  name: "Senju で画面を見て操作する",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#782",
-  status: "trial",
-  default: false,
-  requires: { web: "1.0.0", daemon: "1.0.0" },
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true) => ({ channel: "beta" as const, features: [feature(enabled)], concluded: [] });
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 let at = 0;
 const op = (event: string, summary: string, sessionId = "s1", machineId = "m1"): MachineHookEvent => ({
@@ -48,14 +33,14 @@ test("the calls of a session one after another are one row, the latest first", (
   const a = shot();
   const b = call("click", "モックの Senju: 押す (120, 340) → 済み");
   const c = call("type_text", "モックの Senju: 打つ「こんにちは」 → 済み");
-  const rows = operationRows([input(), a, b, c], true);
+  const rows = operationRows([input(), a, b, c]);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toEqual({ kind: "screen", events: [c, b, a] });
   expect(rows[1]).toMatchObject({ kind: "one", event: { event: "Gasho:session.input" } });
 });
 
 test("a record of another kind or of another session between them cuts them", () => {
-  const rows = operationRows([shot(), shot(), input(), shot(), shot(), shot("s2"), shot("s2"), shot()], true);
+  const rows = operationRows([shot(), shot(), input(), shot(), shot(), shot("s2"), shot("s2"), shot()]);
   expect(rows.map((r) => (r.kind === "screen" ? `screen ${r.events[0]!.sessionId} ${r.events.length}` : r.event.event.replace(/^Gasho:/, "")))).toEqual([
     "screen.screenshot",
     "screen s2 2",
@@ -66,13 +51,13 @@ test("a record of another kind or of another session between them cuts them", ()
 });
 
 test("a record not shown does not cut them", () => {
-  const rows = operationRows([shot(), op("Gasho:something.unknown", "x"), shot()], true);
+  const rows = operationRows([shot(), op("Gasho:something.unknown", "x"), shot()]);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ kind: "screen" });
 });
 
 test("one call alone is a row of its own, its summary as it is", () => {
-  const rows = operationRows([input(), call("wait", "待つ 5 秒"), input()], true);
+  const rows = operationRows([input(), call("wait", "待つ 5 秒"), input()]);
   expect(rows).toHaveLength(3);
   expect(rows[1]).toMatchObject({ kind: "one", event: { event: "Gasho:screen.wait" } });
   expect(operationText(call("click", "モックの Senju: 押す (120, 340) → 済み"))).toBe("モックの Senju: 押す (120, 340) → 済み");
@@ -81,7 +66,7 @@ test("one call alone is a row of its own, its summary as it is", () => {
 test("a row of calls counts as one of the six", () => {
   const many = Array.from({ length: 40 }, () => shot());
   const ops = [input(), input(), input(), input(), input(), input(), ...many, input(), input(), input(), input(), input()];
-  const rows = operationRows(ops, true);
+  const rows = operationRows(ops);
   expect(rows).toHaveLength(6);
   expect(rows[5]).toMatchObject({ kind: "screen" });
   expect(rows[5]!.kind === "screen" && rows[5]!.events).toHaveLength(40);
@@ -96,18 +81,12 @@ test("a row says the number of calls and the Senju of the latest one, 「ほか�
   expect(screenRunText([call("drag", "DELL-PC: ドラッグ (1, 2) → (3, 4) → 済み"), call("wait", "待つ 1 秒")])).toBe("画面の操作 2 回・DELL-PC");
 });
 
-test("Off, the screen tools' calls are not there, and do not cut the others", () => {
-  const rows = operationRows([input(), shot(), shot(), input()], false);
-  expect(rows).toHaveLength(2);
-  expect(rows.every((r) => r.kind === "one" && r.event.event === "Gasho:session.input")).toBe(true);
-});
-
 const tile = () => screen.getByRole("heading", { name: "最近の操作" }).closest("section")!;
 
 test("on the home, the row opens to each call with its icon, summary and time, each opening the session, and closes again", async () => {
   const user = userEvent.setup();
   const events = [input(), shot(), call("click", "モックの Senju: 押す (120, 340) → 済み"), call("key", "モックの Senju: キー ctrl+s → 済み")];
-  await connectHub({ beta: beta(), machines: [machine("m1", [session("s1", { title: "画面の確かめ" })])], operations: events, events: [] });
+  await connectHub({ machines: [machine("m1", [session("s1", { title: "画面の確かめ" })])], operations: events, events: [] });
   render(<HomeView />);
   const row = within(tile()).getByRole("button", { name: /画面の操作 3 回・モックの Senju/ });
   expect(row.getAttribute("aria-expanded")).toBe("false");
@@ -130,10 +109,9 @@ test("on the home, the row opens to each call with its icon, summary and time, e
   expect(within(tile()).queryByRole("list", { name: /画面の操作/ })).toBeNull();
 });
 
-test("on the home with the feature Off, the calls are not shown", async () => {
-  await connectHub({ beta: beta(false), machines: [machine("m1", [session("s1")])], operations: [input(), shot(), shot()], events: [] });
+test("on the home with a Gasho server that tells senju Off (an older one, on Stable), the calls are shown all the same", async () => {
+  await connectHub({ beta: OLD_BETA_OFF, machines: [machine("m1", [session("s1")])], operations: [input(), shot(), shot()], events: [] });
   render(<HomeView />);
-  expect(within(tile()).queryByText(/画面の操作/)).toBeNull();
-  expect(within(tile()).queryByText(/撮る/)).toBeNull();
-  expect(within(tile()).getAllByRole("listitem")).toHaveLength(1);
+  expect(within(tile()).getByRole("button", { name: /画面の操作 2 回・モックの Senju/ })).toBeTruthy();
+  expect(within(tile()).getAllByRole("listitem")).toHaveLength(2);
 });

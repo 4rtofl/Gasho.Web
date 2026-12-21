@@ -20,8 +20,7 @@ import { childPath, CLONE_WAIT_MS, folderChoices, folderNameProblem, repoFolderN
 import { go } from "@/lib/route";
 import { useSessionLauncher } from "@/lib/session-launch";
 import { daemonAtLeast } from "@/lib/sessions";
-import { UNIFIED_ACCOUNTS } from "@/lib/beta";
-import { sendCommand, useAppSelector, useAppState, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector, useAppState } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -86,7 +85,6 @@ function LaunchForm({
   onLaunched: () => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
-  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const { machines, server } = useAppState();
   const launchSession = useSessionLauncher();
   const candidates = useMemo(() => machines.filter((m) => m.connected && m.canLaunch), [machines]);
@@ -385,7 +383,7 @@ function LaunchForm({
                   const usage = usageLine(a.id);
                   return (
                     <option key={a.id} value={a.id}>
-                      {a.default ? `${accountChoiceName(a, unifiedAccounts)}（既定）` : accountChoiceName(a, unifiedAccounts)}
+                      {a.default ? `${accountChoiceName(a)}（既定）` : accountChoiceName(a)}
                       {usage && ` · ${usage}`}
                     </option>
                   );

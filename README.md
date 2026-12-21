@@ -75,8 +75,6 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 
 ```sh
 curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
-# Stable の版（4rtofl/Gasho.Epic の stable.json の web）を入れるとき
-curl -fsSL https://gasho.4rtofl.org/web/stable/install.sh | sh
 ```
 
 - install.sh は、このマシンの tarball（`gasho-web-darwin-arm64.tar.gz`・`gasho-web-linux-x64.tar.gz`。`gasho-web` と `web/` が並んで入る）を `<取り先>/<版>/` から取り、書き込まれた SHA-256 と合うかを確かめ、展開して `gasho-web install` を流す。取り先は `GASHO_WEB_RELEASES`（既定 `https://gasho.4rtofl.org/web`）
@@ -91,7 +89,7 @@ curl -fsSL https://gasho.4rtofl.org/web/stable/install.sh | sh
 
 常駐している gasho-web は、画面から更新できる（gasho-hub の更新と同じ形）。画面は `/web/update` を読む。gasho-web はブラウザーが送ってきた Cookie をそのまま gasho-hub の `/api/me` に渡し、登録済みのブラウザーだけに答える（gasho-hub が 401 なら 401、gasho-hub に届かなければ 502）。
 
-- `GET /web/update`：`{version, canUpdate, reason?, command?, installed?, previous?, progress?, failed?, rolledBack?, trialMs?, latest?:{version,hubProtocol}, latestError?, hubProtocol?, blocked?, channel?, ahead?}`。`latest` は、gasho-hub のチャネル（`/api/health` の `channel`。言わない gasho-hub は Beta）の最新の版。Beta は `<GASHO_WEB_RELEASES>/latest.json`、Stable は `<GASHO_WEB_RELEASES>/stable/latest.json`（4rtofl/Gasho.Epic の `stable.json` の版。5 分ごとに調べ直し、チャネルが変わればすぐ調べ直す）。`channel` はそのチャネル（`beta`・`stable`）。Stable の版が今の版より古いときは更新として出さず（画面は今の版より新しいときだけ「更新」を出す）、`ahead: true` を付ける（画面は「Stable が追いつくまで、今の版のままです。」と出す）。`/api/health` が読めないときは、ほかのチャネルの版を出さないよう、`latest` を出さずに `latestError` に理由を書く。`hubProtocol` は gasho-hub の `/api/health` の protocol（言わない gasho-hub は 1）。最新の版が今の gasho-hub より新しい protocol を要るときは `blocked` に「Gasho サーバーを先に上げてください。」
+- `GET /web/update`：`{version, canUpdate, reason?, command?, installed?, previous?, progress?, failed?, rolledBack?, trialMs?, latest?:{version,hubProtocol}, latestError?, hubProtocol?, blocked?}`。`latest` は最新の版（`<GASHO_WEB_RELEASES>/latest.json`。5 分ごとに調べ直す）。gasho-hub がチャネル（`/api/health` の `channel`）を言っても読まず、チャネルによらず最新の版を見る（4rtofl/Gasho.Epic#1016）。今の版より古い版は更新として出さない（画面は今の版より新しいときだけ「更新」を出す）。`/api/health` が読めないときは、今の gasho-hub に合わない版を出さないよう、`latest` を出さずに `latestError` に理由を書く。`hubProtocol` は gasho-hub の `/api/health` の protocol（言わない gasho-hub は 1）。最新の版が今の gasho-hub より新しい protocol を要るときは `blocked` に「Gasho サーバーを先に上げてください。」
 - `POST /web/update`（`application/json`、同じオリジンから）`{"version":"x.y.z"}`：その版へ更新する（入っている版なら取らずに戻す）。`{"ok":true}` か `{"ok":false,"error":"…"}`。gasho-hub の protocol が足りない版は、取る前に断る
 - 更新は、`<版>/manifest.json` を読み、tarball を取って SHA-256 と大きさを確かめ、`versions/<版>/` に置き、`version` を流して確かめてから `current` を切り替え、終了コード 75 で終わる（常駐の仕組みが新しい版を起動し直す）
 - 新しい版は試用（`trial.json`）で始まり、`GASHO_WEB_PROBATION_MS`（既定 60 秒）動いて答えたら確定する（`update.json`）。確定する前にもう一度起動されたら（落ちたら）、前の版に戻し、なぜかを `rollback.json` に残す（画面には `rolledBack`）。要らなくなった版は消す
@@ -193,7 +191,7 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 - `e2e/tests/terminal.spec.ts`（プラグインが SDK の `Terminal` で開くセッションのフォルダーのターミナル。2 つのブラウザーで同じ画面を見て打つ、読み込み直す、大量の出力、「終了」）は、端末を中継する Go 版の gasho-hub（1.6.0 から。4rtofl/Gasho.Hub#72）のときだけ流れる。gasho-daemon は偽物（`FakeDaemon`）で、テストの中の小さなシェルが打った文字を返す
 - `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
 - gasho-web の更新のテスト（`HubOptions.webService`、`e2e/tests/web-update.spec.ts`）は、gasho-hub の更新のテストと同じ形で、gasho-web を入れて常駐させる（`e2e/harness/web-service.ts`）。`go/` を 0.90.0・0.90.1 の版でビルドし、この checkout の画面と合わせてリリース（tarball と `manifest.json`）を作り、偽の `gasho.4rtofl.org/web/`（`GASHO_WEB_RELEASES`）で配る。古い版の `gasho-web install` でテストの `HOME` に入れ、`web.env` に gasho-hub の URL・ポート・短い試用を書き、偽の systemctl と `service.ts` で起動する。版ずれの案内（`/api/health` の `protocol` を変えて返す）から「端末」の画面へ移り、更新・試用・前の版に戻すまでを見る。Linux でだけ流れる
-- `e2e/tests/reactions.spec.ts`（Reactions。4rtofl/Gasho.Epic#823）は、Go 版の gasho-hub と Rust 版の gasho-daemon のときだけ流れる。gasho-daemon をエージェントのモック（`GASHO_MOCK_AGENTS`。4rtofl/Gasho.Daemon の `docs/mock-agents.md`）つきで起動し、見本の Reaction とその記録、`/mock:reaction` を使う。ソースからビルドした gasho-web と gasho-daemon は、gasho-hub が Beta 機能 `reactions` に求める版を名乗らないので、画面に知らせる Beta 機能を試験の中で差し替えて On・Off にする（`e2e/tests/reactions-helpers.ts`）。Reactions を中継しない gasho-hub（4rtofl/Gasho.Hub#248 より前）では、画面に `canReactions` が届かないので飛ばす
+- `e2e/tests/reactions.spec.ts`（Reactions。4rtofl/Gasho.Epic#823）は、Go 版の gasho-hub と Rust 版の gasho-daemon のときだけ流れる。gasho-daemon をエージェントのモック（`GASHO_MOCK_AGENTS`。4rtofl/Gasho.Daemon の `docs/mock-agents.md`）つきで起動し、見本の Reaction とその記録、`/mock:reaction` を使う。画面は Beta の設定によらず Reactions を出す（4rtofl/Gasho.Epic#1016）。Reactions を中継しない gasho-hub（4rtofl/Gasho.Hub#248 より前）では、画面に `canReactions` が届かないので飛ばす
 
 ```bash
 git clone https://github.com/4rtofl/Gasho.Hub /tmp/gasho-hub-src && (cd /tmp/gasho-hub-src/go && go build -o ../gasho-hub ./cmd/gasho-hub)
@@ -203,7 +201,7 @@ GASHO_E2E_HUB_BIN=/tmp/gasho-hub-src/gasho-hub npm run e2e
 gasho-hub の機能に頼るテストを、その機能が無い gasho-hub で飛ばすとき：
 
 - gasho-hub 1.27.4 までに入った機能は、版で飛ばしてよい。harness の `goHubFrom("<機能が入った版>")` を使う。ソースからビルドした gasho-hub は、4rtofl/Gasho.Epic#232 から、どのコミットでも 1.27.4 を名乗る（4rtofl/Gasho.Hub の `go/internal/version/version.go`）ので、1.27.4 までの機能は必ず持っていて、版で正しく判定できる
-- それより後に入った機能は、版で飛ばさない。ソースからビルドした gasho-hub は、その機能を持っていても 1.27.4 を名乗り、テストが一度も流れなくなる。gasho-hub が画面に送ったもの（最初の snapshot の項目など）があるかを見て、テストの中で `test.skip` する（`e2e/tests/beta.spec.ts` の `told()`）。`goHubFrom` に 1.27.4 より新しい版を渡すと、テストを読み込むときにエラーになる
+- それより後に入った機能は、版で飛ばさない。ソースからビルドした gasho-hub は、その機能を持っていても 1.27.4 を名乗り、テストが一度も流れなくなる。gasho-hub が画面に送ったもの（最初の snapshot の項目など）があるかを見て、テストの中で `test.skip` する（`e2e/tests/switch-account.spec.ts` の `followSwitch`）。`goHubFrom` に 1.27.4 より新しい版を渡すと、テストを読み込むときにエラーになる
 
 Go 版の gasho-hub との違い：
 

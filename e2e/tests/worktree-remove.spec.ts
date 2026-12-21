@@ -2,43 +2,16 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Removing a worktree from its row's menu in the background (the Beta feature worktree-remove-background,
-// 4rtofl/Gasho.Epic#804): the dialog closes once pressed, the row says 「削除中」 while the other worktrees can be
-// opened, and the row goes once gasho-daemon has removed it. A failure is told at the top of the screen and gives the
-// row back; changes that would be lost open the dialog again at 「変更を捨てて削除」.
-import type { BrowserContext, Locator, Page } from "@playwright/test";
-import type { BetaFeature, CommandResult } from "@gasho/protocol";
+// Removing a worktree from its row's menu in the background (worktree-remove-background, 4rtofl/Gasho.Epic#804): the
+// dialog closes once pressed, the row says 「削除中」 while the other worktrees can be opened, and the row goes once
+// gasho-daemon has removed it. A failure is told at the top of the screen and gives the row back; changes that would be
+// lost open the dialog again at 「変更を捨てて削除」.
+import type { Locator, Page } from "@playwright/test";
+import type { CommandResult } from "@gasho/protocol";
 import { commandResult, type FakeDaemon } from "../harness/index.ts";
 import { worktreeSession } from "./home-sidebar.ts";
 import { expect, test } from "./fixtures.ts";
 import { deferred, openHome, sidebar } from "./launch-helpers.ts";
-import { CLIENT_SOCKET } from "./screen.ts";
-
-/** Tells every page of the context, in place of what gasho-hub tells of the Beta features, that the feature is enabled. */
-async function removeInBackground(context: BrowserContext): Promise<void> {
-  const feature: BetaFeature = {
-    id: "worktree-remove-background",
-    name: "worktree の削除を裏で進める",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#804",
-    status: "trial",
-    default: true,
-    requires: {},
-    on: true,
-    chosen: false,
-    enabled: true,
-    missing: [],
-  };
-  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
-    const server = ws.connectToServer();
-    server.onMessage((text) => {
-      if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
-    });
-  });
-}
 
 /** A worktree's row in the sidebar, by its branch. */
 const row = (nav: Locator, branch: string) => nav.getByRole("button", { name: new RegExp(`^${branch}`) });
@@ -63,9 +36,8 @@ function holdRemovals(daemon: FakeDaemon): { answer: (result: CommandResult) => 
   return { answer: (result) => pending.resolve(result) };
 }
 
-test("Beta 機能 worktree-remove-background が On なら、「削除する」で確認の画面が閉じ、削除中も別の worktree を開け、終わると行が消える", async ({ page, hub, context, isMobile }) => {
+test("「削除する」で確認の画面が閉じ、削除中も別の worktree を開け、終わると行が消える", async ({ page, hub, isMobile }) => {
   test.skip(isMobile, "右クリックのメニュー");
-  await removeInBackground(context);
   const a = worktreeSession("消す方", { branch: "feat/a" });
   const b = worktreeSession("開く方", { branch: "feat/b" });
   const daemon = await hub.fakeDaemon({ name: "mac", sessions: [a, b] });
@@ -89,9 +61,8 @@ test("Beta 機能 worktree-remove-background が On なら、「削除する」�
   await expect(page).toHaveURL(new RegExp(`#/s/${daemon.machineId}/${b.sessionId}$`));
 });
 
-test("裏の削除で消せなかったら、画面の上に理由が出て行が戻り、変更が残っていたら「変更を捨てて削除」の形で開き直す", async ({ page, hub, context, isMobile }) => {
+test("裏の削除で消せなかったら、画面の上に理由が出て行が戻り、変更が残っていたら「変更を捨てて削除」の形で開き直す", async ({ page, hub, isMobile }) => {
   test.skip(isMobile, "右クリックのメニュー");
-  await removeInBackground(context);
   const a = worktreeSession("消す方", { branch: "feat/a" });
   const daemon = await hub.fakeDaemon({ name: "mac", sessions: [a] });
   const removals = holdRemovals(daemon);

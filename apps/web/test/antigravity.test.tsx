@@ -9,7 +9,6 @@ import userEvent from "@testing-library/user-event";
 import { EditorView } from "@codemirror/view";
 import type { AgentDefault, AgentInfo, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
-import { AgentMark } from "@/components/agent-mark";
 import { LaunchMenu } from "@/components/launch-menu";
 import { PermissionRequests } from "@/components/permission-card";
 import {
@@ -150,13 +149,6 @@ test("Antigravity can be the default agent, beside Claude Code and Codex", async
   codexView.unmount();
   renderCategory("antigravity");
   expect(on()).toBeTruthy();
-});
-
-test("the mark of Antigravity is a stand-in of its initial, named for screen readers", () => {
-  render(<AgentMark agent="antigravity" />);
-  const mark = screen.getByRole("img", { name: "Antigravity" });
-  expect(mark.getAttribute("class")).toContain("text-[#9B7BF7]");
-  expect(mark.querySelectorAll("path")).toHaveLength(2);
 });
 
 /** Antigravity's models as gasho-daemon lists them once it learned them (4rtofl/Gasho.Daemon#147), as agy 1.5.26 has them. */

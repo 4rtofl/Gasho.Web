@@ -59,13 +59,12 @@ test("the dialog offers 23 emoji after 「絵文字なし」: 24 cells", () => {
   assert.equal(new Set(REACTION_EMOJIS).size, REACTION_EMOJIS.length);
 });
 
-test("Reactions show for the working servers whose gasho-daemon keeps them, and only while the Beta feature is on", () => {
+test("Reactions show for the working servers whose gasho-daemon keeps them", () => {
   const mac = machine("mac", { canReactions: true, canAutomations: true, automations: [reaction("a"), reaction("b")] });
   const old = machine("old", { canAutomations: true, automations: [reaction("c")] });
   const none = machine("none", { canReactions: true, canAutomations: true, automations: [] });
-  assert.equal(showsReactions(true, [mac, old]), true);
-  assert.equal(showsReactions(false, [mac]), false);
-  assert.equal(showsReactions(true, [old]), false);
+  assert.equal(showsReactions([mac, old]), true);
+  assert.equal(showsReactions([old]), false);
   assert.deepEqual(
     listReactions([old, mac, none]).map((r) => r.key),
     ["mac/a", "mac/b"],

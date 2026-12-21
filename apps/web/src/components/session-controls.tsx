@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Controls next to the model picker of the chat box (PromptInput's `actions`) of a session started from Gasho: the
-// effort level, the tools (ultracode and fast mode; with the Beta feature prompt-tools, 4rtofl/Gasho.Epic#780, and in
-// the effort menu without it) and the button that shows or hides the list of the work running in the background.
+// effort level, the tools (ultracode and fast mode, 4rtofl/Gasho.Epic#780) and the button that shows or hides the list
+// of the work running in the background.
 // What is picked in the menus is switched (for this session only) when the next message is sent. The SDK's
 // MessageInput picks the effort level on a slider instead (EffortSlider).
 import { Check, ChevronDown, Gauge, LoaderCircle, SlidersHorizontal, Workflow, Zap, type LucideIcon } from "lucide-react";
@@ -70,9 +70,6 @@ export interface ToggleChoice {
   onChange: (on: boolean) => void;
 }
 
-/** Ultracode in the effort menu (without the Beta feature prompt-tools). */
-export type UltracodeChoice = ToggleChoice;
-
 /**
  * The open state of a menu whose button a touch opens on a tap, not when the finger lands: swiping the toolbar
  * sideways must only scroll it. The button takes `trigger`.
@@ -94,33 +91,25 @@ function useTapToOpen() {
   return { open, setOpen, trigger };
 }
 
-/**
- * The effort level, picked from a menu of radio items: `levels`, Claude Code's by default. With `ultracode`, the menu
- * also turns ultracode on and off (it stays open for that), and the button shows it while it is on.
- */
+/** The effort level, picked from a menu of radio items: `levels`, Claude Code's by default. */
 export function EffortPicker({
   value,
   current,
   onChange,
   levels = EFFORTS,
-  ultracode,
   disabled,
 }: {
   value: string | undefined;
   current: string | undefined;
   onChange: (effort: string) => void;
   levels?: readonly EffortChoice[];
-  ultracode?: UltracodeChoice;
   disabled?: boolean;
 }) {
   const selected = levels.find((e) => e.id === value);
-  const effortPending = value !== undefined && value !== current;
-  const ultraOn = Boolean(ultracode?.value);
-  const ultraPending = ultracode !== undefined && ultracode.value !== ultracode.current;
-  const pending = effortPending || ultraPending;
+  const pending = value !== undefined && value !== current;
   const titleId = useId();
   const { open, setOpen, trigger } = useTapToOpen();
-  const label = `Effort：${selected?.name ?? "不明"}${ultraOn ? "・Ultracode オン" : ""}${pending ? "（送るときに切り替えます）" : ""}`;
+  const label = `Effort：${selected?.name ?? "不明"}${pending ? "（送るときに切り替えます）" : ""}`;
   return (
     // Not modal: a modal menu would lock the page's scrolling under the floating chat box.
     <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
@@ -130,12 +119,11 @@ export function EffortPicker({
           disabled={disabled}
           {...trigger}
           aria-label={label}
-          title={pending ? "送るときに切り替えます" : ultracode ? "Effort と Ultracode" : "Effort"}
+          title={pending ? "送るときに切り替えます" : "Effort"}
           className={cn(BUTTON, "data-[state=open]:bg-white/[0.07] data-[state=open]:text-neutral-100")}
         >
           <Gauge className="size-4 shrink-0" />
           <span>{selected?.name ?? "Effort"}</span>
-          {ultraOn && <Workflow aria-hidden className="size-3.5 shrink-0 text-violet-300" />}
           {/* On a phone the toolbar is short of room; the button still opens the menu. */}
           <ChevronDown className="hidden size-3.5 shrink-0 sm:block" />
           {pending && <PendingDot />}
@@ -170,13 +158,6 @@ export function EffortPicker({
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>
-          {ultracode && (
-            <>
-              <DropdownMenu.Separator className="mx-1 my-1.5 h-px bg-white/[0.08]" />
-              {/* Stays open: the effort level can be picked after it. */}
-              <ToolItem tool={ULTRACODE} choice={ultracode} />
-            </>
-          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -233,7 +214,7 @@ function ToolItem({ tool, choice }: { tool: Tool; choice: ToggleChoice }) {
 }
 
 /**
- * The tools of the session (the Beta feature prompt-tools, 4rtofl/Gasho.Epic#780): a button with a menu of switches,
+ * The tools of the session (4rtofl/Gasho.Epic#780): a button with a menu of switches,
  * ultracode and fast mode, of those given. The button shows the ones on, and a dot while one differs from what the
  * session uses. Nothing when neither is given.
  */

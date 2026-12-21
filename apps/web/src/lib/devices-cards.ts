@@ -17,7 +17,6 @@ import {
   antigravityAbsence,
   codexOutdated,
 } from "./agents.ts";
-import { AHEAD_TEXT } from "./channel.ts";
 import { compareVersions, INSTALL_COMMAND, needsReinstall, newerPublished, RESTART_SLOW_MS, STEP_LABEL } from "./daemon-update.ts";
 import { elapsedTime, relativeTime } from "./format.ts";
 import { hubOrigin } from "./hub-url.ts";
@@ -220,8 +219,6 @@ export function summarize(o: {
   latest: LatestVersions | undefined;
   logins: LoginProblem[];
   dbFailing: boolean;
-  /** On Stable, a part runs a newer version than Stable's. */
-  ahead: boolean;
   /** The Gasho server's version. */
   version?: string;
   now: number;
@@ -279,7 +276,6 @@ export function summarize(o: {
   if (latest.error) return { mark: "warn", title: "最新のバージョンを調べられませんでした", sub: latest.error, update: false, check: true };
   if (!latest.daemon && !latest.hub) return { mark: "latest", title: "最新のバージョンは、まだわかりません", sub: latest.hubError, update: false, check: true };
   const checked = `${relativeTime(latest.checkedAt, now)}に調べました`;
-  if (o.ahead) return { mark: "latest", title: "更新はありません", sub: `${AHEAD_TEXT}${checked}`, update: false, check: true };
   return {
     mark: "latest",
     title: "すべて最新です",

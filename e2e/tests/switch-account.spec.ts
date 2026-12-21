@@ -2,13 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// 「アカウントを切り替え」 in a session's "＋" menu (the Beta feature session-account-switch, 4rtofl/Gasho.Epic#994):
-// offered for a session of Claude Code by a gasho-daemon that switches (canSwitchAccount), not chosen mid-turn, and
-// switching from a dialog that tells of the prompt cache, with gasho-daemon's answer when it cannot. It needs a
-// gasho-hub that relays canSwitchAccount and session.switchAccount (4rtofl/Gasho.Hub#295), which the test tells from
-// what the page is told.
+// 「アカウントを切り替え」 in a session's "＋" menu (session-account-switch, 4rtofl/Gasho.Epic#994): offered for a session of Claude
+// Code by a gasho-daemon that switches (canSwitchAccount), not chosen mid-turn, and switching from a dialog that tells
+// of the prompt cache, with gasho-daemon's answer when it cannot. It needs a gasho-hub that relays canSwitchAccount and
+// session.switchAccount (4rtofl/Gasho.Hub#295), which the test tells from what the page is told.
 import type { BrowserContext, Page } from "@playwright/test";
-import type { AgentAccount, BetaFeature, MachineAccounts } from "@gasho/protocol";
+import type { AgentAccount, MachineAccounts } from "@gasho/protocol";
 import { commandResult } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
@@ -18,24 +17,8 @@ const home: AgentAccount = { id: "home", status: "available", email: "home@examp
 const work: AgentAccount = { id: "work", status: "available", email: "work@example.com", default: false };
 const accounts: MachineAccounts = { claude: { accounts: [home, work] } };
 
-/**
- * Tells every page of the context, in place of what gasho-hub tells of the Beta features, whether
- * session-account-switch is enabled. What it gives: whether gasho-hub told the page of a working server that switches.
- */
-async function switchAccount(context: BrowserContext, enabled: boolean): Promise<() => boolean> {
-  const feature: BetaFeature = {
-    id: "session-account-switch",
-    name: "セッションのアカウントの切り替え",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#994",
-    status: "trial",
-    default: true,
-    requires: {},
-    on: enabled,
-    chosen: true,
-    enabled,
-    missing: [],
-  };
+/** Tells whether gasho-hub told the pages of the context of a working server that switches. */
+async function followSwitch(context: BrowserContext): Promise<() => boolean> {
   let relays = false;
   await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
     const server = ws.connectToServer();
@@ -43,8 +26,7 @@ async function switchAccount(context: BrowserContext, enabled: boolean): Promise
       if (typeof text !== "string") return ws.send(text);
       const m = JSON.parse(text) as { type: string; machines?: { canSwitchAccount?: boolean }[]; machine?: { canSwitchAccount?: boolean } };
       if ([...(m.machines ?? []), ...(m.machine ? [m.machine] : [])].some((x) => x.canSwitchAccount)) relays = true;
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
+      ws.send(text);
     });
   });
   return () => relays;
@@ -55,8 +37,8 @@ const item = (page: Page) => page.getByRole("menuitem", { name: /^アカウン�
 const dialog = (page: Page) => page.getByRole("dialog", { name: "アカウントを切り替え" });
 const daemonOptions = { capabilities: { accounts, canPickAccount: true, canSwitchAccount: true, features: ["files" as const] } };
 
-test("Beta 機能が On なら、「＋」の「アカウントを切り替え」から、選んだアカウントへ切り替える。ターンの最中は選べず、理由が出る", async ({ page, hub, context }) => {
-  const relays = await switchAccount(context, true);
+test("「＋」の「アカウントを切り替え」から、選んだアカウントへ切り替える。ターンの最中は選べず、理由が出る", async ({ page, hub, context }) => {
+  const relays = await followSwitch(context);
   const daemon = await openSession(page, hub, { session: { account: "home" }, daemon: daemonOptions });
   await expect(chatBox(page)).toBeVisible();
   if (!relays()) {
@@ -96,12 +78,4 @@ test("Beta 機能が On なら、「＋」の「アカウントを切り替え�
     await expect(dialog(page)).toContainText(why);
     await expect(dialog(page).getByRole("button", { name: "切り替える" })).toBeEnabled();
   });
-});
-
-test("Beta 機能が Off なら、「アカウントを切り替え」は無く、入力欄は添付のボタンのまま", async ({ page, hub, context }) => {
-  await switchAccount(context, false);
-  await openSession(page, hub, { session: { account: "home" }, daemon: daemonOptions });
-  await expect(chatBox(page)).toBeVisible();
-  await expect(menu(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "ファイルを添付" })).toBeVisible();
 });

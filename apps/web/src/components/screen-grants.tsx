@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// A session's grants of Senjus' screens (SessionInfo.screenGrants, the Beta feature senju, 4rtofl/Gasho.Epic#782), at
+// A session's grants of Senjus' screens (SessionInfo.screenGrants, Senju, 4rtofl/Gasho.Epic#782), at
 // the foot of its card on the home: each Senju with its level and 「やめさせる」 (screen.revoke), and 「画面を許す」,
 // which opens a dialog to pick a Senju and a level (screen.grant). Shown only while the session has a grant: the first
 // one comes from the question's 「このセッションのあいだ」, or is not needed with the Senju's policy.
@@ -11,22 +11,20 @@ import { Dialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import type { MachineInfo, ScreenLevel, SessionInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
-import { SENJU } from "@/lib/beta";
 import { useFocusBack } from "@/lib/focus-back";
 import { isSession, LEVEL_NOTE, LEVEL_TEXT, policyOf, POLICIES, screenSessionName, senjuState, STATE_TEXT } from "@/lib/senju";
-import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const SMALL = "rounded-md px-1.5 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50";
 
-/** The strip of a session's grants; nothing while it has none, or while the Beta feature senju is not enabled. */
+/** The strip of a session's grants; nothing while it has none. */
 export function ScreenGrants({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  const enabled = useBetaFeature(SENJU);
   const [granting, setGranting] = useState(false);
   const [revoking, setRevoking] = useState<string>();
   const [error, setError] = useState<string>();
   const grants = session.screenGrants ?? [];
-  if (!enabled || grants.length === 0) return null;
+  if (grants.length === 0) return null;
   const revoke = async (device: string) => {
     setRevoking(device);
     setError(undefined);

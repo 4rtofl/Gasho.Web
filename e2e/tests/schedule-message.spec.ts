@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Messages sent at a time chosen from the chat box's ＋ (the Beta feature scheduled-messages, 4rtofl/Gasho.Epic#849).
-// The gasho-hub the tests run may be older than the one that relays them (4rtofl/Gasho.Hub#298): the page's socket
-// is wrapped, telling the page that the feature is enabled and that the working server keeps scheduled messages
-// (canScheduleMessages, scheduledMessages), and answering the schedule.* commands as gasho-daemon would.
+// Messages sent at a time chosen from the chat box's ＋ (scheduled-messages, 4rtofl/Gasho.Epic#849). The gasho-hub the
+// tests run may be older than the one that relays them (4rtofl/Gasho.Hub#298): the page's socket is wrapped, telling
+// the page that the working server keeps scheduled messages (canScheduleMessages, scheduledMessages), and answering the
+// schedule.* commands as gasho-daemon would.
 import type { BrowserContext, Page } from "@playwright/test";
-import type { BetaFeature, MachineInfo, ScheduledMessage } from "@gasho/protocol";
+import type { MachineInfo, ScheduledMessage } from "@gasho/protocol";
 import { chatBox, expect, test } from "./fixtures.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
 import { openSession, SESSION_ID } from "./session-helpers.ts";
@@ -23,25 +23,12 @@ interface Scheduled {
   push: (messages: ScheduledMessage[]) => void;
 }
 
-async function scheduledMessages(context: BrowserContext, enabled: boolean, messages: ScheduledMessage[] = []): Promise<Scheduled> {
-  const feature: BetaFeature = {
-    id: "scheduled-messages",
-    name: "メッセージの予約",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#849",
-    status: "trial",
-    default: false,
-    requires: {},
-    on: enabled,
-    chosen: true,
-    enabled,
-    missing: [],
-  };
+async function scheduledMessages(context: BrowserContext, messages: ScheduledMessage[] = []): Promise<Scheduled> {
   const sent: Sent[] = [];
   let list = messages;
   let last: MachineInfo | undefined;
   let toPage: ((text: string) => void) | undefined;
-  const told = (m: MachineInfo): MachineInfo => (enabled ? { ...m, canScheduleMessages: true, scheduledMessages: list } : m);
+  const told = (m: MachineInfo): MachineInfo => ({ ...m, canScheduleMessages: true, scheduledMessages: list });
   await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
     const server = ws.connectToServer();
     toPage = (text) => ws.send(text);
@@ -61,9 +48,8 @@ async function scheduledMessages(context: BrowserContext, enabled: boolean, mess
       const m = JSON.parse(text) as { type: string; machines?: MachineInfo[]; machine?: MachineInfo };
       if (m.type === "snapshot") {
         last = m.machines?.[0] ?? last;
-        return ws.send(JSON.stringify({ ...m, machines: m.machines?.map(told), beta: { channel: "beta", features: [feature], concluded: [] } }));
+        return ws.send(JSON.stringify({ ...m, machines: m.machines?.map(told) }));
       }
-      if (m.type === "beta") return ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature], concluded: [] } }));
       if (m.type === "machine" && m.machine) {
         last = m.machine;
         return ws.send(JSON.stringify({ ...m, machine: told(m.machine) }));
@@ -94,7 +80,7 @@ function tokyoLabel(at: number): string {
 }
 
 test("＋ に「メッセージを予約」が出て、選んだ日時に送る予約を gasho-daemon に送る。送信のボタンは「予約」になる", async ({ page, hub, context }) => {
-  const scheduled = await scheduledMessages(context, true);
+  const scheduled = await scheduledMessages(context);
   const daemon = await openSession(page, hub);
   await expect(chatBox(page)).toBeVisible();
 
@@ -147,7 +133,7 @@ test("＋ に「メッセージを予約」が出て、選んだ日時に送る�
 
 test("予約の日時を変更すると schedule.edit、取り消すと schedule.cancel を送る。失敗した予約は理由が出る", async ({ page, hub, context }) => {
   const sendAt = Date.now() + 3 * 3600_000 - ((Date.now() + 3 * 3600_000) % (15 * 60_000));
-  const scheduled = await scheduledMessages(context, true, [
+  const scheduled = await scheduledMessages(context, [
     { id: "w1", sessionId: SESSION_ID, text: "朝に読んで", sendAt, createdAt: 0, state: "waiting" },
     {
       id: "f1",
@@ -184,12 +170,4 @@ test("予約の日時を変更すると schedule.edit、取り消すと schedule
 
   scheduled.push([]);
   await expect(rows).toHaveCount(0);
-});
-
-test("Beta 機能 scheduled-messages が Off なら、＋ は出ず、今までどおりクリップのボタン", async ({ page, hub, context }) => {
-  await scheduledMessages(context, false);
-  await openSession(page, hub);
-  await expect(chatBox(page)).toBeVisible();
-  await expect(plus(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "ファイルを添付" })).toBeVisible();
 });

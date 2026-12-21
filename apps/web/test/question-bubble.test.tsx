@@ -2,33 +2,17 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The bubble 「✋質問」 under a session's tab when the session comes to wait for an answer (the Beta feature
-// tab-question-bubble, 4rtofl/Gasho.Epic#958): which sessions owe one (lib/question-bubbles), and the tab that shows it
+// The bubble 「✋質問」 under a session's tab when the session comes to wait for an answer (4rtofl/Gasho.Epic#958, a trial
+// feature kept shown, 4rtofl/Gasho.Web#384): which sessions owe one (lib/question-bubbles), and the tab that shows it
 // once in view (components/question-bubble). The bubble's following the tab as the row scrolls, and its going after
 // 5 seconds, are seen in the browser (e2e/tests/question-bubble.spec.ts).
 import { act, render, screen } from "@testing-library/react";
-import type { BetaFeature, MachineInfo, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { SessionTabs } from "@/components/session-tabs";
-import { BETA_FEATURES } from "@/lib/beta";
 import { followQuestionBubbles, owesQuestionBubble, questionBubbleShown } from "@/lib/question-bubbles";
 import { worktreesByLastUse } from "@/lib/sessions";
-import { connectHub, type Hub, machine, session } from "./hub";
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "tab-question-bubble",
-  name: "回答待ちのタブの吹き出し",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#958",
-  status: "trial",
-  default: true,
-  requires: {},
-  on: enabled,
-  chosen: false,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true) => ({ channel: "beta" as const, features: [feature(enabled)], concluded: [] });
+import { connectHub, type Hub, machine, OLD_BETA_OFF, session } from "./hub";
 
 // The sessions seen stay between the tests of this file: each test has a working server of its own.
 const work = (status: SessionInfo["status"], extra: Partial<SessionInfo> = {}) => session("s1", { name: "作業", cwd: "/repo", status, startedAt: 1, ...extra });
@@ -42,14 +26,10 @@ beforeAll(() => {
 afterAll(() => stop());
 
 /** Connects with `sessions` on the working server `id`, as the page first sees them. */
-async function connect(id: string, sessions: SessionInfo[], enabled = true): Promise<Hub> {
-  return connectHub({ beta: beta(enabled), machines: [mac(id, sessions)] });
+async function connect(id: string, sessions: SessionInfo[], beta?: unknown): Promise<Hub> {
+  return connectHub({ beta, machines: [mac(id, sessions)] });
 }
 const tell = (hub: Hub, id: string, sessions: SessionInfo[], extra: Partial<MachineInfo> = {}) => hub.say({ type: "machine", machine: mac(id, sessions, extra) });
-
-test("the screen tells the Gasho server it knows tab-question-bubble", () => {
-  expect(BETA_FEATURES).toContain("tab-question-bubble");
-});
 
 test("a session owes its bubble when it comes to wait, not when it was waiting as the page first saw it", async () => {
   const hub = await connect("owe", [work("waiting"), other("busy")]);
@@ -87,10 +67,10 @@ test("a session that waited on while its working server was away does not owe it
   expect(owesQuestionBubble("away", "s1")).toBe(false);
 });
 
-test("while the Beta feature is Off, no session owes one", async () => {
-  const hub = await connect("off", [work("busy")], false);
+test("a Gasho server that tells tab-question-bubble Off (an older one, on Stable) does not keep a session from owing one", async () => {
+  const hub = await connect("off", [work("busy")], OLD_BETA_OFF);
   await tell(hub, "off", [work("waiting")]);
-  expect(owesQuestionBubble("off", "s1")).toBe(false);
+  expect(owesQuestionBubble("off", "s1")).toBe(true);
 });
 
 /** The tabs' IntersectionObserver, which the test DOM has not: a test says how much of each tab is in the row. */
@@ -124,8 +104,8 @@ afterEach(() => {
   FakeObserver.all = [];
 });
 
-async function tabs(id: string, sessions: SessionInfo[], enabled = true): Promise<Hub> {
-  const hub = await connect(id, sessions, enabled);
+async function tabs(id: string, sessions: SessionInfo[], beta?: unknown): Promise<Hub> {
+  const hub = await connect(id, sessions, beta);
   const draw = (m: MachineInfo) => <SessionTabs worktree={worktreesByLastUse([m])[0]!} current="s2" onAction={() => {}} onAskTrust={() => {}} />;
   const view = render(draw(mac(id, sessions)));
   const say = hub.say;
@@ -174,9 +154,9 @@ test("while the page is hidden, it waits until the page is seen", async () => {
   state.mockRestore();
 });
 
-test("while the Beta feature is Off, no tab shows it", async () => {
-  const hub = await tabs("tabs-off", [work("busy"), other("idle")], false);
+test("a Gasho server that tells tab-question-bubble Off (an older one, on Stable) does not keep the tab from showing it", async () => {
+  const hub = await tabs("tabs-off", [work("busy"), other("idle")], OLD_BETA_OFF);
   await tell(hub, "tabs-off", [work("waiting"), other("idle")]);
-  expect(bubble()).toBeNull();
-  expect(told("作業")).toBeNull();
+  expect(bubble()?.textContent).toBe("✋質問");
+  expect(told("作業")).not.toBeNull();
 });

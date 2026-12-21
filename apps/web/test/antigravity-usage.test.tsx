@@ -2,40 +2,25 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The usage limits of Antigravity's accounts (the Beta feature antigravity-usage, 4rtofl/Gasho.Epic#1053): each group of
-// models' 5-hour and weekly ones in the accounts' rows, and in the footer of a session of Antigravity those of its
+// The usage limits of Antigravity's accounts (4rtofl/Gasho.Epic#1053, a trial feature kept shown, 4rtofl/Gasho.Web#384):
+// each group of models' 5-hour and weekly ones in the accounts' rows, and in the footer of a session of Antigravity those of its
 // model's group. Read only from a gasho-daemon that says it reads them, and nothing shown where agy told none.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentAccount, AntigravityUsage, BetaFeature, BetaInfo, ClientToHub, MachineInfo } from "@gasho/protocol";
+import type { AgentAccount, AntigravityUsage, ClientToHub, MachineInfo } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
 import { AccountsPanel } from "@/components/accounts";
 import { SessionFooter } from "@/components/session-footer";
 import { antigravityUsageLines } from "@/lib/account-usage";
 import { antigravityRows, shortLabel } from "@/lib/plan-usage";
 import { getAppState } from "@/lib/store";
-import { connectHub, machine, session, type Hub } from "./hub";
+import { connectHub, machine, OLD_BETA_OFF, session, type Hub } from "./hub";
 
 beforeEach(() => {
   location.hash = "";
 });
 
 const hour = 3_600_000;
-const feature = (id: string, enabled = true): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1053",
-  status: "trial",
-  default: true,
-  requires: {},
-  on: enabled,
-  chosen: true,
-  enabled,
-  missing: [],
-});
-const beta = (usage = true): BetaInfo => ({ channel: "beta", features: [feature("unified-accounts"), feature("antigravity-usage", usage)], concluded: [] });
-
 const agyHome: AgentAccount = { id: "home", status: "available", email: "me@gmail.com", default: true };
 const agyWork: AgentAccount = { id: "g1", status: "available", email: "work@gmail.com", default: false };
 const models = [
@@ -89,8 +74,14 @@ test("an account's usage is a line for each group, without a limit reset since",
   expect(antigravityUsageLines(undefined, now)).toEqual([]);
 });
 
+test("a Gasho server that tells antigravity-usage Off (an older one, on Stable) does not keep the accounts from reading Antigravity's usage", async () => {
+  const hub = await connectHub({ beta: OLD_BETA_OFF, machines: [linux()] });
+  render(<AccountsPanel />);
+  expect(usageGets(hub).map(({ agent, account }) => `${agent}:${account}`)).toEqual(["antigravity:home", "antigravity:g1"]);
+});
+
 test("the accounts read each logged-in account of Antigravity and show each group's limits in its row", async () => {
-  const hub = await connectHub({ beta: beta(), machines: [linux()] });
+  const hub = await connectHub({ machines: [linux()] });
   render(<AccountsPanel />);
   expect(usageGets(hub).map(({ agent, account }) => `${agent}:${account}`)).toEqual(["antigravity:home", "antigravity:g1"]);
   await hub.say({ type: "machine.usage", machine: "linux", agent: "antigravity", account: "home", usage: { antigravity: read([12, 40], [0, 0]) } });
@@ -103,12 +94,9 @@ test("the accounts read each logged-in account of Antigravity and show each grou
   expect(within(work).queryByText(/5時間|週|読め/)).toBeNull();
 });
 
-test("without the Beta feature, or from a gasho-daemon that does not say it reads them, Antigravity's usage is neither read nor shown", async () => {
-  for (const [info, m] of [
-    [beta(false), linux()],
-    [beta(), linux({ canReadAntigravityUsage: undefined })],
-  ] as const) {
-    const hub = await connectHub({ beta: info, machines: [m] });
+test("from a gasho-daemon that does not say it reads them, Antigravity's usage is neither read nor shown", async () => {
+  for (const m of [linux({ canReadAntigravityUsage: undefined })]) {
+    const hub = await connectHub({ machines: [m] });
     const view = render(<AccountsPanel />);
     expect(usageGets(hub).filter((g) => g.agent === "antigravity")).toEqual([]);
     view.unmount();
@@ -122,7 +110,7 @@ test("without the Beta feature, or from a gasho-daemon that does not say it read
 
 test("a session of Antigravity shows its model's group's limits in its footer, read with its account", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: beta(), machines: [linux()] });
+  const hub = await connectHub({ machines: [linux()] });
   const m = getAppState().machines[0] as MachineInfo;
   render(<SessionFooter machine={m} session={m.sessions[0]!} />);
   expect(usageGets(hub).at(-1)).toEqual({ type: "usage.get", machine: "linux", maxAgeMs: 300_000, agent: "antigravity", account: "home" });

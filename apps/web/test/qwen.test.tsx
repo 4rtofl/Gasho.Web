@@ -2,15 +2,14 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Qwen Code (qwen --acp, 4rtofl/Gasho.Epic#793): a fourth agent, which gasho-daemon tells only while the Beta feature
-// qwen-code is on. Where it is offered, how it is picked, and its effort levels with thinking off ("none").
+// Qwen Code (qwen --acp, 4rtofl/Gasho.Epic#793): a fourth agent, offered where gasho-daemon tells it. Where it is
+// offered, how it is picked, and its effort levels with thinking off ("none").
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorView } from "@codemirror/view";
 import type { AgentInfo, AgentModel, MachineInfo, ServerInfo } from "@gasho/protocol";
 import { expect, test } from "vitest";
 import { AgentMark } from "@/components/agent-mark";
-import { BETA_FEATURES } from "@/lib/beta";
 import { adjustsEffort, agentProblem, launchAgentField, launchAgentFor } from "@/lib/agents";
 import { agentLines } from "@/lib/devices-cards";
 import { LaunchDialog } from "@/views/launch";
@@ -77,9 +76,4 @@ test("a session of Qwen Code offers thinking off among its effort levels, and se
   await user.click(screen.getByRole("button", { name: "送信" }));
   await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", text: "すぐ答えて", agentEffort: "none" }));
   expect(hub.commands().at(-1)).not.toHaveProperty("effort");
-});
-
-// Without it in the list, the Gasho server takes gasho-web for one that does not know the feature (4rtofl/Gasho.Epic#826).
-test("the page says it knows the Beta feature qwen-code", () => {
-  expect(BETA_FEATURES).toContain("qwen-code");
 });

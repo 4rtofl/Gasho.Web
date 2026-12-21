@@ -8,7 +8,7 @@
 // the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho. A plugin's
 // tabs in the row, and the row without the sessions' tabs while a plugin lists the sessions in the sidebar.
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import type { BetaFeature, BetaInfo, SessionInfo } from "@gasho/protocol";
+import type { SessionInfo } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { frames, pointOn, startDrag } from "./home-sidebar.ts";
@@ -342,42 +342,24 @@ test("Reaction が起動したセッションのタブは「＋」の右に区�
 });
 
 /**
- * Tells every page of the context, in place of what gasho-hub tells of the Beta features, that session-tab-pin is
- * enabled, and that every working server pins tabs (canPinSessions): whether gasho-hub has it and relays that, and the
- * parts it needs, are gasho-hub's to test. Set before the page opens.
+ * Tells every page of the context that every working server pins tabs (canPinSessions, session-tab-pin,
+ * 4rtofl/Gasho.Epic#800): whether gasho-hub relays that is gasho-hub's to test. Set before the page opens.
  */
-async function tabPinBeta(context: BrowserContext): Promise<void> {
-  const feature: BetaFeature = {
-    id: "session-tab-pin",
-    name: "session-tab-pin",
-    description: "",
-    epic: "4rtofl/Gasho.Epic#800",
-    status: "trial",
-    default: true,
-    requires: {},
-    on: true,
-    chosen: false,
-    enabled: true,
-    missing: [],
-  };
+async function pinsTabs(context: BrowserContext): Promise<void> {
   await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((text) => {
       if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string; beta?: BetaInfo; machines?: { canPinSessions?: boolean }[]; machine?: { canPinSessions?: boolean } };
+      const m = JSON.parse(text) as { type: string; machines?: { canPinSessions?: boolean }[]; machine?: { canPinSessions?: boolean } };
       // The snapshot's working servers, and one told again ("machine"): other messages name theirs by its id.
       for (const x of [...(m.type === "snapshot" ? (m.machines ?? []) : []), ...(m.type === "machine" && m.machine ? [m.machine] : [])]) x.canPinSessions = true;
-      if (m.type === "snapshot" || m.type === "beta") {
-        const others = (m.beta?.features ?? []).filter((f) => f.id !== feature.id);
-        m.beta = { channel: "beta", concluded: [], ...m.beta, features: [...others, feature] };
-      }
       ws.send(JSON.stringify(m));
     });
   });
 }
 
 test("Reaction が起動したセッションのタブのメニューには「タブを固定」が出ず、人が起動したセッションのタブには出る", async ({ page, hub, context }, testInfo) => {
-  await tabPinBeta(context);
+  await pinsTabs(context);
   const R1 = id(5);
   await openTabs(page, hub, {
     sessions: [tabSession(ONE, "一つ目", 3 * HOUR), tabSession(TWO, "二つ目", 2 * HOUR), tabSession(R1, "PR のレビュー #1", 1 * HOUR, { reactionId: "reaction-review" })],
@@ -434,7 +416,7 @@ test("タブのメニューが、Chromium では右クリックとコンテキ�
 
   const menu = await openMenu(page, tab(page, "一つ目"), testInfo);
   await expect(menu.getByText("一つ目", { exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveText(["名前を変更…", "フォーク…", "削除…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["名前を変更…", "フォーク…", "タブを固定", "削除…"]);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   // Not the open tab: the menu opened (on a touch screen, the finger lifted) without opening its session. (While the
@@ -635,7 +617,8 @@ test("オフラインと gasho-daemon 0.9 未満では、メニューの項目�
   await page.goto(`/#/s/${old.machineId}/${id(7)}`);
   let menu = await openMenu(page, tab(page, "古いセッション"), testInfo);
   await expect(menu.getByText("old の gasho-daemon を 0.9.0 以上に更新すると使えます。")).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  // 「タブを固定」 too, which a gasho-daemon that does not pin (canPinSessions) cannot do either.
+  await expect(menu.getByRole("menuitem")).toHaveCount(4);
   for (const item of await menu.getByRole("menuitem").all()) await expect(item).toBeDisabled();
   await page.keyboard.press("Escape");
 
@@ -652,7 +635,8 @@ test("オフラインと gasho-daemon 0.9 未満では、メニューの項目�
   await expect(page.getByText("working server がオフラインです。")).toBeVisible();
   menu = await openMenu(page, tab(page, "二つ目"), testInfo);
   await expect(menu.getByText("mac はオフラインです。")).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  // 「タブを固定」 too, which a gasho-daemon that does not pin (canPinSessions) cannot do either.
+  await expect(menu.getByRole("menuitem")).toHaveCount(4);
   for (const item of await menu.getByRole("menuitem").all()) await expect(item).toBeDisabled();
 });
 
