@@ -149,6 +149,22 @@ describe("the grid of cards", () => {
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "github" }, { plugin: "review" }]);
   });
 
+  test("adding a plugin of API 2.x asks first, with its permission process and the commands it may run", async () => {
+    const user = userEvent.setup();
+    const wasm = { api: "2.0", permissions: ["process" as const], commands: ["claude", "git"] };
+    const hub = await connectHub({ plugins, machines: [machine("m1", [], { name: "mac" })] });
+    render(<PluginsView />);
+    await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [...catalog.plugins, listed("words", "語の意味", { daemon: true, wasm })] } });
+    // Its 1.x parts ask for nothing: what its 2.x parts ask is enough to be asked first.
+    await user.click(within(card("語の意味")).getByRole("button", { name: "入れる" }));
+    const asked = screen.getByRole("dialog", { name: "語の意味 を入れますか？" });
+    expect(within(asked).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("コマンドを動かす");
+    expect(within(asked).getByRole("list", { name: "動かすコマンド" }).textContent).toBe("claudegit");
+    expect(sent(hub, "plugin.install")).toHaveLength(0);
+    await user.click(within(asked).getByRole("button", { name: "入れる" }));
+    expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "words" }]);
+  });
+
   test("a card's 「更新」 updates the plugin where it is", async () => {
     const user = userEvent.setup();
     const hub = await open();

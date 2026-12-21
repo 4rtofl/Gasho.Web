@@ -385,6 +385,8 @@ export function PluginsView() {
       {asking && (
         <InstallDialog
           plugin={asking}
+          permissions={entries.find((x) => x.id === asking.id)?.permissions ?? asking.permissions ?? []}
+          commands={entries.find((x) => x.id === asking.id)?.commands ?? []}
           onClose={() => setAsking(undefined)}
           onInstall={() => {
             setAsking(undefined);
@@ -802,7 +804,20 @@ function MachineStates({ info, machines }: { info: PluginInfo; machines: Machine
 }
 
 /** Adding a plugin that asks Gasho to do something: what it asks, before it is added (the card then shows it being added). */
-function InstallDialog({ plugin, onClose, onInstall }: { plugin: CatalogPlugin; onClose: () => void; onInstall: () => void }) {
+function InstallDialog({
+  plugin,
+  permissions,
+  commands,
+  onClose,
+  onInstall,
+}: {
+  plugin: CatalogPlugin;
+  permissions: PluginPermission[];
+  /** What the permission "process" may run (plugin API 2). */
+  commands: string[];
+  onClose: () => void;
+  onInstall: () => void;
+}) {
   const back = useFocusBack();
   return (
     <Dialog.Root
@@ -824,10 +839,22 @@ function InstallDialog({ plugin, onClose, onInstall }: { plugin: CatalogPlugin; 
               <div className="rounded-xl border border-border bg-background px-3 py-2">
                 <p className="text-xs">Gasho に頼む操作</p>
                 <ul aria-label="Gasho に頼む操作" className="mt-1 text-foreground">
-                  {permissionList(plugin.permissions ?? []).map((p) => (
+                  {permissionList(permissions).map((p) => (
                     <li key={p}>{p}</li>
                   ))}
                 </ul>
+                {commands.length > 0 && (
+                  <>
+                    <p className="mt-2 text-xs">動かすコマンド</p>
+                    <ul aria-label="動かすコマンド" className="mt-1 flex flex-wrap gap-1.5 text-foreground">
+                      {commands.map((c) => (
+                        <li key={c} className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs">
+                          {c}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </div>
               <p>入れると、すぐに有効になります。プラグインは、Gasho の画面と同じ権限で動きます。</p>
               {plugin.daemon && <p>working server で動く部分は、すべての working server で動かします（あとから登録したものでも）。</p>}
