@@ -46,6 +46,8 @@ import { cn } from "@/lib/utils";
 import { viewerShows } from "./definition";
 import { reportPluginError, usePluginRegistry, type PluginPart } from "./registry";
 import { PanelScopeContext, PluginScopeContext, readiness, SessionScopeContext, usePluginInfo, useSetting } from "./sdk";
+import { TreeIcon } from "./tree/icons";
+import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useTreePlugins, type DaemonPlace, type DaemonView } from "./views";
 
 // ---- scope and error boundary ----
 
@@ -216,12 +218,30 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
   const m = useAppSelector((st) => st.machines.find((x) => x.id === machine));
   const plugin = panel.plugin ?? "";
+  const tree = useDaemonViews("sessionPanel", machine).find((v) => v.info.id === plugin && v.view.id === panel.id);
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   const why = unavailable(info, part, errors, loading, synced);
   const Panel = part && Object.hasOwn(part.def.sessionPanels ?? {}, panel.id ?? "") ? part.def.sessionPanels?.[panel.id ?? ""] : undefined;
-  const problem = why ?? (!m || !s ? `このセッションは見つかりません。終了したか、${m?.name ?? "この working server"} の gasho-daemon が接続していません。` : !Panel ? "このパネルはありません。" : undefined);
+  const gone = !m || !s ? `このセッションは見つかりません。終了したか、${m?.name ?? "この working server"} の gasho-daemon が接続していません。` : undefined;
+  if (tree) {
+    return (
+      <SidePanel title={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose}>
+        {gone ? (
+          <p className="text-sm text-muted-foreground">{gone}</p>
+        ) : (
+          <DaemonViewPart
+            key={JSON.stringify([machine, sessionId, panel.id, panel.params])}
+            info={tree.info}
+            machine={machine}
+            where={{ slot: "session-panel", id: tree.view.id, sessionId, params: panel.params ?? {} }}
+          />
+        )}
+      </SidePanel>
+    );
+  }
+  const problem = why ?? gone ?? (!Panel ? "このパネルはありません。" : undefined);
   if (problem || !part || !m || !s || !Panel) {
     return (
       <SidePanel title={info?.manifest.name ?? plugin} docked={docked} onClose={onClose}>
@@ -252,13 +272,32 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
 // ---- session header items (P3) ----
 
 const DEFAULT_ORDER = 500;
+const NONE: ReadonlySet<string> = new Set();
+
+/** The trees of plugins' daemon parts in a place of a session's screen, after the web parts' (plugins/views.tsx). */
+function SessionTrees({ views, machine, session, slot, quiet }: { views: DaemonView[]; machine: MachineInfo; session: SessionInfo; slot: string; quiet?: boolean }) {
+  return (
+    <>
+      {views.map(({ info, view }) => (
+        <DaemonViewPart key={`${info.id}.${view.id}`} info={info} machine={machine.id} where={{ slot, id: view.id, sessionId: session.sessionId }} quiet={quiet} />
+      ))}
+    </>
+  );
+}
 
 /**
  * The plugins' items of an extension point whose `order` is in [from, to): by their order, then in the plugins' order,
  * then as each plugin wrote them.
  */
-function ordered<T extends { order?: number }>(parts: PluginPart[], pick: (def: PluginDefinition) => T[] | undefined, from = -Infinity, to = Infinity) {
+function ordered<T extends { order?: number }>(
+  parts: PluginPart[],
+  pick: (def: PluginDefinition) => T[] | undefined,
+  from = -Infinity,
+  to = Infinity,
+  trees: ReadonlySet<string> = NONE,
+) {
   return parts
+    .filter((part) => !trees.has(part.info.id))
     .flatMap((part, p) => (pick(part.def) ?? []).map((item, i) => ({ part, item, rank: [item.order ?? DEFAULT_ORDER, p, i] as const })))
     .filter(({ rank }) => rank[0] >= from && rank[0] < to)
     .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
@@ -289,7 +328,9 @@ export function PluginHeaderItems({
   to: number;
 }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.sessionHeader, from, to);
+  const panels = useDaemonViews("sessionPanel", machine.id);
+  const trees = to === Infinity ? panels.filter((v) => v.view.label !== undefined) : [];
+  const items = ordered(parts, (def) => def.sessionHeader, from, to, useTreePlugins("sessionPanel", machine.id));
   const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
@@ -298,6 +339,24 @@ export function PluginHeaderItems({
           <HeaderItem part={part} item={item} machine={latest} session={session} panel={panel} />
         </Part>
       ))}
+      {/* A session panel of a daemon part with a label opens from an item of its own, at the end of the header. */}
+      {trees.map(({ info, view }) => {
+        const pressed = panel?.kind === "plugin" && panel.plugin === info.id && panel.id === view.id;
+        return (
+          <button
+            key={`${info.id}.${view.id}`}
+            type="button"
+            aria-pressed={pressed}
+            onClick={() =>
+              go({ name: "session", machine: machine.id, sessionId: session.sessionId, panel: { kind: "plugin", plugin: info.id, id: view.id, params: {} } }, { replace: panel !== undefined })
+            }
+            className={cn("inline-flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline", pressed && "text-foreground")}
+          >
+            <TreeIcon name={view.icon} />
+            {view.label}
+          </button>
+        );
+      })}
     </>
   );
 }
@@ -370,7 +429,8 @@ function HeaderButton({ part, item, ctx, panel }: { part: PluginPart; item: Sess
 /** The plugins' parts at the end of a session's conversation, below its newest entry. */
 export function PluginConversationEnd({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.conversationEnd);
+  const trees = useDaemonViews("conversationEnd", machine.id);
+  const items = ordered(parts, (def) => def.conversationEnd, -Infinity, Infinity, useTreePlugins("conversationEnd", machine.id));
   const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
@@ -380,6 +440,7 @@ export function PluginConversationEnd({ machine, session }: { machine: MachineIn
           <ConversationEndPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
+      <SessionTrees views={trees} machine={machine} session={session} slot="conversation-end" />
     </>
   );
 }
@@ -402,7 +463,8 @@ function ConversationEndPart({ part, item, machine, session }: { part: PluginPar
 /** Whether a plugin puts parts at the bottom of the latest reply's card: without any, the card leaves the place out. */
 export function useReplyCardEndParts(): boolean {
   const { parts } = usePluginRegistry();
-  return parts.some((p) => (p.def.replyCardEnd?.length ?? 0) > 0);
+  const trees = useAnyDaemonViews("replyCardEnd");
+  return trees || parts.some((p) => (p.def.replyCardEnd?.length ?? 0) > 0);
 }
 
 /**
@@ -411,7 +473,8 @@ export function useReplyCardEndParts(): boolean {
  */
 export function PluginReplyCardEnd({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.replyCardEnd);
+  const trees = useDaemonViews("replyCardEnd", machine.id);
+  const items = ordered(parts, (def) => def.replyCardEnd, -Infinity, Infinity, useTreePlugins("replyCardEnd", machine.id));
   const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
@@ -421,6 +484,7 @@ export function PluginReplyCardEnd({ machine, session }: { machine: MachineInfo;
           <ReplyCardEndPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
+      <SessionTrees views={trees} machine={machine} session={session} slot="reply-card-end" />
     </>
   );
 }
@@ -443,7 +507,8 @@ function ReplyCardEndPart({ part, item, machine, session }: { part: PluginPart; 
 /** The plugins' parts in the line under a session's chat box, left of the character count. */
 export function PluginComposerFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.composerFooter);
+  const trees = useDaemonViews("composerFooter", machine.id);
+  const items = ordered(parts, (def) => def.composerFooter, -Infinity, Infinity, useTreePlugins("composerFooter", machine.id));
   const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
@@ -453,6 +518,7 @@ export function PluginComposerFooter({ machine, session }: { machine: MachineInf
           <ComposerFooterPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
+      <SessionTrees views={trees} machine={machine} session={session} slot="composer-footer" quiet />
     </>
   );
 }
@@ -474,7 +540,8 @@ function ComposerFooterPart({ part, item, machine, session }: { part: PluginPart
 /** Whether a plugin puts parts in the line under the chat box (P14): without any, a phone leaves the line out. */
 export function useComposerFooterParts(): boolean {
   const { parts } = usePluginRegistry();
-  return parts.some((p) => (p.def.composerFooter?.length ?? 0) > 0);
+  const trees = useAnyDaemonViews("composerFooter");
+  return trees || parts.some((p) => (p.def.composerFooter?.length ?? 0) > 0);
 }
 
 // ---- the footer of a session's screen (P21) ----
@@ -482,7 +549,10 @@ export function useComposerFooterParts(): boolean {
 /** The plugins' parts on one side of the footer of a session's screen. */
 export function PluginSessionFooter({ machine, session, side }: { machine: MachineInfo; session: SessionInfo; side: "left" | "right" }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.sessionFooter?.filter((item) => (item.side ?? "right") === side));
+  const all = useDaemonViews("sessionFooter", machine.id);
+  // The trees go on the right, where a web part's items go unless they say otherwise.
+  const trees = side === "right" ? all : [];
+  const items = ordered(parts, (def) => def.sessionFooter?.filter((item) => (item.side ?? "right") === side), -Infinity, Infinity, useTreePlugins("sessionFooter", machine.id));
   const latest = useLatestMachine(machine, items.length > 0);
   return (
     <>
@@ -492,6 +562,7 @@ export function PluginSessionFooter({ machine, session, side }: { machine: Machi
           <SessionFooterPart part={part} item={item} machine={latest} session={session} />
         </Part>
       ))}
+      <SessionTrees views={trees} machine={machine} session={session} slot="session-footer" quiet />
     </>
   );
 }
@@ -515,8 +586,12 @@ function SessionFooterPart({ part, item, machine, session }: { part: PluginPart;
 /** Whether a plugin shows parts by text selected in Claude's answers (P22): without any, selections are not read. */
 export function useAnswerSelectionParts(): boolean {
   const { parts } = usePluginRegistry();
-  return parts.some((p) => (p.def.answerSelection?.length ?? 0) > 0);
+  const trees = useAnyDaemonViews("answerSelection");
+  return trees || parts.some((p) => (p.def.answerSelection?.length ?? 0) > 0);
 }
+
+/** How much of the answer around the selected text a view of plugin API 2 gets, before it and after it. */
+const AROUND_SELECTION = 4000;
 
 /**
  * The plugins' parts by text selected in one of Claude's answers, in a popup below the selection (above it when there
@@ -535,15 +610,18 @@ export function PluginAnswerSelection({
   onClose: () => void;
 }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.answerSelection);
+  const trees = useDaemonViews("answerSelection", machine.id);
+  const items = ordered(parts, (def) => def.answerSelection, -Infinity, Infinity, useTreePlugins("answerSelection", machine.id));
   const latest = useLatestMachine(machine, items.length > 0);
   // contextElement: the popup moves as what scrolls the answer scrolls, and is hidden when the answer is scrolled away.
   const anchor = useMemo(
     () => ({ current: { getBoundingClientRect: () => selection.range.getBoundingClientRect(), contextElement: selection.container } }),
     [selection],
   );
-  if (items.length === 0) return null;
+  if (items.length === 0 && trees.length === 0) return null;
   const selected: AnswerSelection = { text: selection.text, answer: selection.answer, start: selection.start, end: selection.end };
+  const textBefore = selection.answer.slice(Math.max(0, selection.start - AROUND_SELECTION), selection.start);
+  const textAfter = selection.answer.slice(selection.end, selection.end + AROUND_SELECTION);
   return (
     <RadixPopover.Root open modal={false} onOpenChange={(open) => !open && onClose()}>
       <RadixPopover.Anchor virtualRef={anchor} />
@@ -567,6 +645,23 @@ export function PluginAnswerSelection({
               <Part key={`${part.info.id}.${item.id}.${selection.id}`} part={part} fallback={null} bare>
                 <AnswerSelectionPart part={part} item={item} machine={latest} session={session} selection={selected} />
               </Part>
+            ))}
+            {trees.map(({ info, view }) => (
+              // Made anew for every selection, as the web parts' parts are drawn anew.
+              <DaemonViewPart
+                key={`${info.id}.${view.id}.${selection.id}`}
+                info={info}
+                machine={machine.id}
+                where={{
+                  slot: "answer-selection",
+                  id: view.id,
+                  sessionId: session.sessionId,
+                  selectedText: selection.text,
+                  replyText: textBefore + selection.text + textAfter,
+                  textBefore,
+                  textAfter,
+                }}
+              />
             ))}
           </div>
         </RadixPopover.Content>
@@ -616,7 +711,8 @@ function worktreeInfo(w: WorktreeSessions): WorktreeInfo {
 /** The plugins' tabs of a worktree, after its sessions' tabs. `open`: the plugin's screen open below, if any. */
 export function PluginWorktreeTabs({ worktree, open }: { worktree: WorktreeSessions; open?: WorktreeView }) {
   const { parts } = usePluginRegistry();
-  const items = ordered(parts, (def) => def.worktreeTabs);
+  const trees = useDaemonViews("worktreeView", worktree.machine.id).filter((v) => v.view.label !== undefined);
+  const items = ordered(parts, (def) => def.worktreeTabs, -Infinity, Infinity, useTreePlugins("worktreeView", worktree.machine.id));
   const machine = useLatestMachine(worktree.machine, items.length > 0);
   const shown = machine === worktree.machine ? worktree : { ...worktree, machine };
   return (
@@ -627,6 +723,10 @@ export function PluginWorktreeTabs({ worktree, open }: { worktree: WorktreeSessi
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null} bare>
           <WorktreeTabs part={part} item={item} worktree={shown} open={open} />
         </Part>
+      ))}
+      {/* A view of a daemon part with a label has a tab of its own. */}
+      {trees.map(({ info, view }) => (
+        <WorktreeTabButton key={`${info.id}.${view.id}`} plugin={info.id} tab={{ label: view.label ?? view.id, view: view.id }} worktree={worktree} open={open} />
       ))}
     </div>
   );
@@ -679,10 +779,23 @@ function WorktreeTabButton({ plugin, tab, worktree, open }: { plugin: string; ta
 /** The plugin's screen a worktree's tab opened, below the tabs. */
 export function PluginWorktreeView({ worktree, view }: { worktree: WorktreeSessions; view: WorktreeView }) {
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
+  const tree = useDaemonViews("worktreeView", worktree.machine.id).find((v) => v.info.id === view.plugin && v.view.id === view.id);
   const info = infos.find((p) => p.id === view.plugin);
   const part = parts.find((p) => p.info.id === view.plugin);
   const why = unavailable(info, part, errors, loading, synced);
   const View = part && Object.hasOwn(part.def.worktreeViews ?? {}, view.id) ? part.def.worktreeViews?.[view.id] : undefined;
+  if (tree) {
+    return (
+      <div className="min-h-0 p-4">
+        <DaemonViewPart
+          key={JSON.stringify([worktree.id, view.id, view.params])}
+          info={tree.info}
+          machine={worktree.machine.id}
+          where={{ slot: "worktree-view", id: view.id, worktree: worktree.path, params: view.params }}
+        />
+      </div>
+    );
+  }
   if (why || !part || !View) {
     return (
       <Notice title={info?.manifest.name ?? view.plugin}>
@@ -700,18 +813,36 @@ export function PluginWorktreeView({ worktree, view }: { worktree: WorktreeSessi
 
 // ---- the view of a file in a session's file panel (P20) ----
 
-/** The plugins' view of the file at `path`: the first plugin's, in the plugins' order, whose viewer shows it. */
-export function useFileViewer(path: string): { part: PluginPart; viewer: FileViewer } | undefined {
-  const { parts } = usePluginRegistry();
+/** A viewer of a plugin: its web part's, or a view of its daemon part drawn from its tree (`tree`). */
+export type FoundViewer<V> = { part: PluginPart; viewer: V; tree?: undefined } | { tree: DaemonView; part?: undefined; viewer?: undefined };
+
+/** The first viewer, in the plugins' order, that shows the file `name`: a tree where its plugin draws the place so. */
+function findViewer<V extends { extensions: string[] }>(parts: PluginPart[], trees: DaemonView[], name: string, pick: (def: PluginDefinition) => V[] | undefined): FoundViewer<V> | undefined {
+  const drawn = new Set(trees.map((t) => t.info.id));
+  const tree = trees.find((t) => viewerShows({ extensions: t.view.extensions ?? [] }, name));
   for (const part of parts) {
-    const viewer = part.def.fileViewers?.find((v) => viewerShows(v, path));
+    if (tree?.info.id === part.info.id) return { tree };
+    if (drawn.has(part.info.id)) continue;
+    const viewer = pick(part.def)?.find((v) => viewerShows(v, name));
     if (viewer) return { part, viewer };
   }
-  return undefined;
+  return tree ? { tree } : undefined;
+}
+
+/** The plugins' view of the file at `path` on `machine`: the first plugin's, in the plugins' order, whose viewer shows it. */
+export function useFileViewer(path: string, machine = ""): FoundViewer<FileViewer> | undefined {
+  const { parts } = usePluginRegistry();
+  const trees = useDaemonViews("fileViewer", machine);
+  return findViewer(parts, trees, path, (def) => def.fileViewers);
 }
 
 /** A plugin's view of a file in the file panel; Gasho's own (`fallback`) while it throws. */
-export function PluginFileView({ part, viewer, fallback, ...props }: FileViewerProps & { part: PluginPart; viewer: FileViewer; fallback: ReactNode }) {
+export function PluginFileView({ part, viewer, tree, fallback, ...props }: FileViewerProps & FoundViewer<FileViewer> & { fallback: ReactNode }) {
+  if (tree) {
+    return (
+      <DaemonViewPart info={tree.info} machine={props.machine.id} where={{ slot: "file-viewer", id: tree.view.id, sessionId: props.session.sessionId, filePath: props.path }} />
+    );
+  }
   const View = viewer.component;
   return (
     <SessionScopeContext.Provider value={sessionContext(part, props.machine, props.session)}>
@@ -725,17 +856,23 @@ export function PluginFileView({ part, viewer, fallback, ...props }: FileViewerP
 // ---- the view of a file attached in a session's conversation (P23) ----
 
 /** The plugins' view of a file attached as `name`: the first plugin's, in the plugins' order, whose viewer shows it. */
-export function useAttachmentViewer(name: string): { part: PluginPart; viewer: AttachmentViewer } | undefined {
+export function useAttachmentViewer(name: string, machine = ""): FoundViewer<AttachmentViewer> | undefined {
   const { parts } = usePluginRegistry();
-  for (const part of parts) {
-    const viewer = part.def.attachmentViewers?.find((v) => viewerShows(v, name));
-    if (viewer) return { part, viewer };
-  }
-  return undefined;
+  const trees = useDaemonViews("attachmentViewer", machine);
+  return findViewer(parts, trees, name, (def) => def.attachmentViewers);
 }
 
 /** A plugin's view of an attached file, in the dialog the conversation opens. */
-export function PluginAttachmentView({ part, viewer, ...props }: AttachmentViewerProps & { part: PluginPart; viewer: AttachmentViewer }) {
+export function PluginAttachmentView({ part, viewer, tree, ...props }: AttachmentViewerProps & FoundViewer<AttachmentViewer>) {
+  if (tree) {
+    return (
+      <DaemonViewPart
+        info={tree.info}
+        machine={props.machine.id}
+        where={{ slot: "attachment-viewer", id: tree.view.id, sessionId: props.session.sessionId, attachment: { name: props.name, url: props.url } }}
+      />
+    );
+  }
   const View = viewer.component;
   return (
     <SessionScopeContext.Provider value={sessionContext(part, props.machine, props.session)}>
