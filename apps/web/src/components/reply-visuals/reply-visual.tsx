@@ -15,7 +15,7 @@ import { ActivityHeatmap } from "@/components/ui/activity-heatmap";
 import { StatCard, TILE, TILE_SHADOW } from "@/components/ui/stat-card";
 import { checkVisual, stringify, type Issue } from "@/lib/reply-visuals/check.ts";
 import { currencyDigits, formatters } from "@/lib/reply-visuals/format.ts";
-import { COMPONENT_NAMES, componentsFor, type VisualComponent, type VisualSpec } from "@/lib/reply-visuals/spec.ts";
+import { COMPONENT_NAMES, isComponent, type VisualComponent, type VisualSpec } from "@/lib/reply-visuals/spec.ts";
 import { looseTable, toTable, type Table } from "@/lib/reply-visuals/table.ts";
 import { cn, copyToClipboard } from "@/lib/utils";
 import { useSeries } from "./env";
@@ -53,13 +53,12 @@ const ACTION =
 
 /**
  * A gasho-ui block. `pending`: the reply is still being written and the block may not be whole: until it can be read,
- * it shows as one being made. `animate`: the figure comes in with motion. `dataTable`: data-table is a part (the Beta
- * feature reply-data-table); else its block cannot be read.
+ * it shows as one being made. `animate`: the figure comes in with motion.
  */
-export function ReplyVisual({ code, pending, animate, dataTable = false }: { code: string; pending: boolean; animate: boolean; dataTable?: boolean }) {
-  const result = useMemo(() => checkVisual(code, { dataTable }), [code, dataTable]);
+export function ReplyVisual({ code, pending, animate }: { code: string; pending: boolean; animate: boolean }) {
+  const result = useMemo(() => checkVisual(code), [code]);
   if (!result.ok || !result.spec) {
-    if (pending) return <VisualSkeleton code={code} dataTable={dataTable} />;
+    if (pending) return <VisualSkeleton code={code} />;
     return <VisualError code={code} errors={result.errors} component={result.component} />;
   }
   return <VisualFrame spec={result.spec} animate={animate} />;
@@ -304,9 +303,9 @@ export function TableView({ table, className }: { table: Table; className?: stri
 
 /* ---------------------------------------------------------------- Being made, and unreadable */
 
-function VisualSkeleton({ code, dataTable }: { code: string; dataTable: boolean }) {
+function VisualSkeleton({ code }: { code: string }) {
   const id = /"component"\s*:\s*"([a-z-]+)"/.exec(code)?.[1];
-  const name = id && (componentsFor({ dataTable }) as string[]).includes(id) ? COMPONENT_NAMES[id as VisualComponent] : undefined;
+  const name = id && isComponent(id) ? COMPONENT_NAMES[id] : undefined;
   return (
     <div className={cn(TILE, "my-4 p-4")} role="status" aria-busy="true" aria-label="図を用意しています">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

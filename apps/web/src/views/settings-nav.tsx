@@ -9,13 +9,12 @@
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
 // sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
 // each that folds, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
-import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, SquareTerminal, Type, type LucideIcon } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Settings, SquareTerminal, Type, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PushSettingsSection } from "@/components/push-settings";
-import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { EFFORTS } from "@/components/session-controls";
 import { CategoryScopes, ScopeChip, SettingsCard, type SettingsScope } from "@/components/settings-section";
 import { AnimatedTabs } from "@/components/ui/animated-tabs";
@@ -24,6 +23,7 @@ import { Sidebar, useSidebar, type SidebarSection } from "@/components/ui/sideba
 import { Switch } from "@/components/ui/switch";
 import { AGENT_NAME, adjustsEffort } from "@/lib/agents";
 import { useChatTextSize } from "@/lib/chat-text";
+import { useCtrlEnterSendSetting } from "@/lib/ctrl-enter-send";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useSubscriptionEndpoint } from "@/lib/push";
 import { go, useRoute, type Route } from "@/lib/route";
@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { PluginSettingsSections, usePluginsWithSettings } from "@/plugins/parts";
 import {
   ChatTextSection,
+  CtrlEnterSendSection,
   HomeNotificationsSection,
   VersionsSection,
   useAgentDefaults,
@@ -67,8 +68,9 @@ const defaultsText = (agent: AgentKind, model: string | undefined, effort: strin
 
 /** The categories shown, in their order: those whose settings this Gasho server and its working servers have. */
 export function useSettingsCategories(): SettingsCategory[] {
-  const { server, push } = useAppState();
+  const { push } = useAppState();
   const [textSize] = useChatTextSize();
+  const [ctrlEnterSendOn] = useCtrlEnterSendSetting();
   const endpoint = useSubscriptionEndpoint(push);
   const mine = endpoint ? push?.subscriptions.find((s) => s.endpoint === endpoint) : undefined;
   const agent = useDefaultAgent();
@@ -77,8 +79,7 @@ export function useSettingsCategories(): SettingsCategory[] {
   const codex = useAgentDefaults("codex");
   const antigravity = useAgentDefaults("antigravity");
   const qwen = useAgentDefaults("qwen");
-  const headings = server?.headings;
-  // The order of the sidebar's items (Beta feature sidebar-items): its row says how many are shown and put away.
+  // The order of the sidebar's items (4rtofl/Gasho.Epic#768): its row says how many are shown and put away.
   const sidebarIds = useSidebarEntries().map((e) => e.id);
   const sidebarPrefs = useSidebarItemsPrefs();
   const sidebarHidden = sidebarLayout(sidebarIds, sidebarPrefs).hidden.length;
@@ -99,6 +100,14 @@ export function useSettingsCategories(): SettingsCategory[] {
         ]
       : [];
   return [
+    {
+      id: "general",
+      name: "一般",
+      icon: Settings,
+      tile: "bg-neutral-600",
+      value: `Ctrl+Enter で送信 ${ctrlEnterSendOn ? "オン" : "オフ"}`,
+      scope: "browser",
+    },
     { id: "display", name: "表示", icon: Type, tile: "bg-sky-600", value: `会話の文字 ${textSize}px`, scope: "browser" },
     { id: "notify", name: "通知", icon: Bell, tile: "bg-rose-600", value: mine ? `オン・${mine.kinds.length} 種類` : "オフ" },
     ...(model.shown
@@ -121,21 +130,15 @@ export function useSettingsCategories(): SettingsCategory[] {
     ...agentRow("codex", codex, Code2, "bg-emerald-700"),
     ...agentRow("antigravity", antigravity, Code2, "bg-indigo-600"),
     ...agentRow("qwen", qwen, Code2, "bg-violet-700"),
-    ...(headings || sidebarPrefs
-      ? [
-          {
-            id: "sidebar" as const,
-            name: "サイドバー",
-            icon: PanelLeft,
-            tile: "bg-violet-600",
-            value: sidebarPrefs
-              ? `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`
-              : `worktree の見出し ${headings!.length === 0 ? "なし" : `${headings!.length} 個`}`,
-            scope: "server" as const,
-            words: sidebarPrefs ? "サイドバーの項目 並べ替え 隠す その他のツール" : undefined,
-          },
-        ]
-      : []),
+    {
+      id: "sidebar" as const,
+      name: "サイドバー",
+      icon: PanelLeft,
+      tile: "bg-violet-600",
+      value: `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`,
+      scope: "server" as const,
+      words: "サイドバーの項目 並べ替え 隠す その他のツール",
+    },
     ...(plugins.length > 0
       ? [
           {
@@ -159,7 +162,7 @@ export function searchCategories(categories: SettingsCategory[], query: string):
 
 /** The groups the categories are listed in, apart; the agents' under a heading of their own. */
 const GROUPS: { title?: string; ids: readonly SettingsCategoryId[] }[] = [
-  { ids: ["display", "notify"] },
+  { ids: ["general", "display", "notify"] },
   { title: AGENTS_HEADING, ids: AGENTS },
   { ids: ["sidebar", "plugins"] },
   { ids: ["about"] },
@@ -284,6 +287,8 @@ export function SettingsView() {
 
 function CategoryContent({ id }: { id: SettingsCategoryId }) {
   switch (id) {
+    case "general":
+      return <CtrlEnterSendSection />;
     case "display":
       return <ChatTextSection />;
     case "notify":
@@ -309,12 +314,7 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
     case "plugins":
       return <PluginSettingsSections />;
     case "about":
-      return (
-        <>
-          <VersionsSection />
-          <ReleaseChannelSection />
-        </>
-      );
+      return <VersionsSection />;
   }
 }
 

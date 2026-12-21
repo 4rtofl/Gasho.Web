@@ -128,7 +128,7 @@ function githubOf(call?: number, signal?: AbortSignal) {
 
 /** What ctx.session.run fails with when gasho-daemon does not run agents for plugins (SessionWire.run is absent). */
 const NO_RUN =
-  "この working server の gasho-daemon では、プラグインからセッションのエージェントを動かせません（Beta 機能 plugin-session-run と Plugin API 1.31 が要ります）。";
+  "この working server の gasho-daemon では、プラグインからセッションのエージェントを動かせません（Plugin API 1.31 が要ります）。";
 /** What ctx.session.run fails with when it was aborted before it started (as gasho-daemon says it). */
 const RUN_STOPPED = "動かす前に止められました。";
 

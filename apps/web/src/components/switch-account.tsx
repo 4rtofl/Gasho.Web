@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// 「アカウントを切り替え」 in a session's "＋" menu (4rtofl/Gasho.Epic#994, the Beta feature session-account-switch):
+// 「アカウントを切り替え」 in a session's "＋" menu (4rtofl/Gasho.Epic#994):
 // gasho-daemon hibernates the session and wakes it with the account picked, on the same conversation
 // (session.switchAccount). The item says why it cannot be chosen in the words gasho-daemon refuses with; what the
 // screen cannot see (work scheduled in the session, say) gasho-daemon refuses, and the dialog shows its answer.
@@ -15,9 +15,8 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "
 import type { PromptMenuItem } from "@/components/ui/prompt-input";
 import { accountChoiceName, agentAccounts, planLabel, sortedAccounts } from "@/lib/accounts";
 import { sessionAgent } from "@/lib/agents";
-import { SESSION_ACCOUNT_SWITCH, UNIFIED_ACCOUNTS } from "@/lib/beta";
 import { useFocusBack } from "@/lib/focus-back";
-import { sendCommand, useBetaFeature } from "@/lib/store";
+import { sendCommand } from "@/lib/store";
 
 /** A little longer than the Gasho server waits: the session hibernates, then starts again with the account. */
 export const SWITCH_WAIT_MS = 120_000;
@@ -60,14 +59,13 @@ export function switchBlocked(m: MachineInfo, s: SessionInfo): string | undefine
 }
 
 /**
- * The item of the "＋" menu while the Beta feature is enabled and gasho-daemon switches, and its dialog while it is open: the Composer puts the
- * item among its menuItems and the dialog beside the box.
+ * The item of the "＋" menu while gasho-daemon switches, and its dialog while it is open: the Composer puts the item
+ * among its menuItems and the dialog beside the box.
  */
 export function useSwitchAccount(m: MachineInfo, s: SessionInfo): { item?: PromptMenuItem; dialog: ReactNode } {
-  const enabled = useBetaFeature(SESSION_ACCOUNT_SWITCH);
   const [open, setOpen] = useState(false);
-  // Not offered at all by a gasho-daemon that does not switch (an older one, or one with the Beta feature off).
-  if (!enabled || !s.managed || m.canSwitchAccount !== true) return { dialog: null };
+  // Not offered at all by a gasho-daemon that does not switch (an older one).
+  if (!s.managed || m.canSwitchAccount !== true) return { dialog: null };
   return {
     item: {
       id: "switch-account",
@@ -82,7 +80,6 @@ export function useSwitchAccount(m: MachineInfo, s: SessionInfo): { item?: Promp
 
 /** The dialog that picks the account and switches to it; it stays open while gasho-daemon switches. */
 export function SwitchAccountDialog({ machine, session, onClose }: { machine: MachineInfo; session: SessionInfo; onClose: () => void }) {
-  const unified = useBetaFeature(UNIFIED_ACCOUNTS);
   const back = useFocusBack();
   const targets = switchTargets(machine, session);
   const [picked, setPicked] = useState(() => targets[0]?.id);
@@ -123,7 +120,7 @@ export function SwitchAccountDialog({ machine, session, onClose }: { machine: Ma
                     ? "休止中のセッションは、次に再開するときに、選んだアカウントで動きます。"
                     : "このセッションを休止し、選んだアカウントで同じ会話を再開します。プロンプトのキャッシュが切れるため、次の返答は時間がかかり、使用量も多めになります。"}
                 </p>
-                {own && <p>今のアカウント：{accountChoiceName(own, unified)}</p>}
+                {own && <p>今のアカウント：{accountChoiceName(own)}</p>}
               </div>
             </Dialog.Description>
             <fieldset className="mt-4 space-y-1.5" disabled={busy}>
@@ -131,7 +128,7 @@ export function SwitchAccountDialog({ machine, session, onClose }: { machine: Ma
               {targets.map((a) => (
                 <label key={a.id} className={OPTION}>
                   <input type="radio" name="account" value={a.id} checked={account?.id === a.id} onChange={() => setPicked(a.id)} className="mt-1 accent-primary" />
-                  <span className="min-w-0 flex-1 truncate">{accountChoiceName(a, unified)}</span>
+                  <span className="min-w-0 flex-1 truncate">{accountChoiceName(a)}</span>
                   {planLabel(a.plan) && <span className="shrink-0 text-xs text-muted-foreground">{planLabel(a.plan)}</span>}
                 </label>
               ))}

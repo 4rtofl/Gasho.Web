@@ -8,11 +8,10 @@
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaInfo, MachineInfo, PluginInfo, TranscriptEntry } from "@gasho/protocol";
+import type { MachineInfo, PluginInfo, TranscriptEntry } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
-import { BETA_FEATURES } from "@/lib/beta";
 import { PluginPageView } from "@/plugins/parts";
-import { connectHub, machine, session } from "./hub";
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 beforeEach(() => {
   location.hash = "";
@@ -110,25 +109,16 @@ test("MessageInput says why it cannot send: no permission, an unknown session", 
   expect((await screen.findAllByText(/このセッション（gone）は見つかりません。/)).length).toBeGreaterThan(0);
 });
 
-// Files in MessageInput: the Beta feature chat-attachments (4rtofl/Gasho.Epic#1002).
-const attachments = (enabled: boolean): BetaInfo => ({
-  channel: "beta",
-  features: [{ id: "chat-attachments", name: "プラグインの Chat からの添付", description: "", epic: "4rtofl/Gasho.Epic#1002", status: "trial", default: true, requires: {}, on: enabled, chosen: false, enabled, missing: [] }],
-  concluded: [],
-});
+// Files in MessageInput (4rtofl/Gasho.Epic#1002, a trial feature kept shown, 4rtofl/Gasho.Web#384).
 const takesFiles: Partial<MachineInfo> = { profiles: ["chat"], features: ["files"] };
 // Each test has a chat of its own: what is left in a chat's box stays between the tests.
 const chatOf = (id: string) => session(id, { cwd: `/data/chats/${id}`, profile: "chat" });
 const paste = (...files: File[]) => fireEvent.paste(screen.getByRole("textbox", { name: "メッセージ" }), { clipboardData: { files, types: ["Files"], getData: () => "" } });
 const drop = (...files: File[]) => fireEvent.drop(screen.getByRole("textbox", { name: "メッセージ" }), { dataTransfer: { files, types: ["Files"] } });
 
-test("the screen tells the Gasho server it knows chat-attachments", () => {
-  expect(BETA_FEATURES).toContain("chat-attachments");
-});
-
 test("MessageInput sends the files attached to it with the text, and gives them back when they are refused", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: attachments(true), machines: [machine("m1", [chatOf("f1")], takesFiles)], plugins: [info()] });
+  const hub = await connectHub({ machines: [machine("m1", [chatOf("f1")], takesFiles)], plugins: [info()] });
   render(<PluginPageView plugin="notes" page="chat" params={{ session: "f1" }} />);
   expect(await screen.findByRole("button", { name: "ファイルを添付" })).toBeTruthy();
   paste(new File(["a"], "memo.txt", { type: "text/plain" }));
@@ -155,7 +145,7 @@ test("MessageInput sends the files attached to it with the text, and gives them 
 
 test("MessageInput sends no more than 10MB of files at once, and says so", async () => {
   const user = userEvent.setup();
-  const hub = await connectHub({ beta: attachments(true), machines: [machine("m1", [chatOf("f2")], takesFiles)], plugins: [info()] });
+  const hub = await connectHub({ machines: [machine("m1", [chatOf("f2")], takesFiles)], plugins: [info()] });
   render(<PluginPageView plugin="notes" page="chat" params={{ session: "f2" }} />);
   await screen.findByRole("button", { name: "ファイルを添付" });
   const sixMegabytes = new Uint8Array(6 * 1024 * 1024);
@@ -166,11 +156,14 @@ test("MessageInput sends no more than 10MB of files at once, and says so", async
   expect(hub.commands().filter((c) => c.type === "session.input")).toEqual([]);
 });
 
-test.each<[string, boolean, Partial<MachineInfo>]>([
-  ["while chat-attachments is off", false, takesFiles],
-  ["for a working server that takes no files", true, { profiles: ["chat"], features: ["model"] }],
-])("MessageInput takes no files %s", async (_, enabled, extra) => {
-  await connectHub({ beta: attachments(enabled), machines: [machine("m1", [chatOf("f3")], extra)], plugins: [info()] });
+test("a Gasho server that tells chat-attachments Off (an older one, on Stable) does not keep MessageInput from taking files", async () => {
+  await connectHub({ beta: OLD_BETA_OFF, machines: [machine("m1", [chatOf("f4")], takesFiles)], plugins: [info()] });
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "f4" }} />);
+  expect(await screen.findByRole("button", { name: "ファイルを添付" })).toBeTruthy();
+});
+
+test("MessageInput takes no files for a working server that takes none", async () => {
+  await connectHub({ machines: [machine("m1", [chatOf("f3")], { profiles: ["chat"], features: ["model"] })], plugins: [info()] });
   render(<PluginPageView plugin="notes" page="chat" params={{ session: "f3" }} />);
   await screen.findByRole("textbox", { name: "メッセージ" });
   expect(screen.queryByRole("button", { name: "ファイルを添付" })).toBeNull();

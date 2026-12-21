@@ -6,7 +6,7 @@
 // categories list the sessions there (docs/plugins.md, P17): rename it, fork it, or remove it. The menu opens with a
 // right-click (a long press on a touch screen, the context menu key on a keyboard). Each item opens a dialog, which the
 // app keeps at its top (SessionActionDialog): it stays open while the tabs redraw, and when a fork opens in their place.
-// The tabs' menu also pins the tab and unpins it (the Beta feature session-tab-pin), at once, without a dialog.
+// The tabs' menu also pins the tab and unpins it (4rtofl/Gasho.Epic#800), at once, without a dialog.
 import { GitFork, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
@@ -22,8 +22,7 @@ import { leaveRemovedSession } from "@/lib/session-launch";
 import { forkName, MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { hidesSessionTabs } from "@/lib/session-list";
 import { daemonAtLeast, tabAfterRemoval, workRemovalStops, worktreeId, worktreesByLastUse } from "@/lib/sessions";
-import { UNIFIED_ACCOUNTS } from "@/lib/beta";
-import { getAppState, sendCommand, subscribeAppState, useAppState, useBetaFeature } from "@/lib/store";
+import { getAppState, sendCommand, subscribeAppState, useAppState } from "@/lib/store";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { useSessionListMode } from "@/plugins/session-list";
@@ -96,8 +95,8 @@ export async function pinSession(machine: string, sessionId: string, pinned: boo
 }
 
 /**
- * The menu of a session's tab; `children` is the tab, which opens it. `onPin`: given by the tabs while the Beta feature
- * session-tab-pin is enabled, for 「タブを固定」 and 「固定を解除」.
+ * The menu of a session's tab; `children` is the tab, which opens it. `onPin`: given by the tabs, for 「タブを固定」 and
+ * 「固定を解除」.
  */
 /** The session as the store has it now, and its working server. */
 function latestSession(machineId: string, sessionId: string): { machine: MachineInfo; session: SessionInfo } | undefined {
@@ -213,7 +212,6 @@ interface DialogProps {
 
 /** Renaming a session, or forking it under a new name. */
 function NameDialog({ request: { action, machine, session }, onClose }: DialogProps) {
-  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
   const back = useFocusBack();
   const fork = action === "fork";
   const namedIn = sessionAgent(session) === "codex" ? "Codex にも" : "公式アプリにも";
@@ -340,7 +338,7 @@ function NameDialog({ request: { action, machine, session }, onClose }: DialogPr
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.id === own ? `${accountChoiceName(a, unifiedAccounts)}（元のセッションと同じ）` : accountChoiceName(a, unifiedAccounts)}
+                        {a.id === own ? `${accountChoiceName(a)}（元のセッションと同じ）` : accountChoiceName(a)}
                       </option>
                     ))}
                   </select>

@@ -2,14 +2,16 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The accounts as one list for each working server (the Beta feature unified-accounts, 4rtofl/Gasho.Epic#777), in the
-// sidebar's アカウント popover (a computer) and on #/accounts (a phone). A row for each account of Claude Code, Codex
+// The accounts as one list for each working server (4rtofl/Gasho.Epic#777), in the sidebar's アカウント popover (a
+// computer) and on #/accounts (a phone). A row for each account of Claude Code, Codex
 // and Antigravity and each API connection, by kind and the default first, with its kind's mark, plan and usage; "home"
 // is one of them, by its address, and is not listed while it is not logged in. What can be done to a row is in its
 // 「…」: made its kind's default, logged out (an API connection: removed). The + by the working server's name adds one:
 // the kind picked opens a dialog of its steps (the page to open, then the code typed back here or Codex's device code
-// waited for), or the form of an API connection. A gasho-daemon that does not add a kind says so in the menu.
-import { Check, Copy, Ellipsis, ExternalLink, Eye, EyeOff, LoaderCircle, LogIn, LogOut, Plug, Plus, Trash2, X } from "lucide-react";
+// waited for), or the form of an API connection. A gasho-daemon that does not add a kind says so in the menu. With the
+// CVP (4rtofl/Gasho.Epic#1069), the 「…」 of an account of Claude Code also switches whether
+// CVP is on for it (account.cvp.set), where its gasho-daemon keeps that (canSetAccountCvp), and its row says 「CVP」.
+import { Check, Copy, Ellipsis, ExternalLink, Eye, EyeOff, LoaderCircle, LogIn, LogOut, Plug, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AccountLogin, AgentAccount, MachineInfo } from "@gasho/protocol";
@@ -42,9 +44,8 @@ import {
 } from "@/lib/accounts";
 import { readsAccountUsage, readsAntigravityUsage, useAccountUsageReads, usageTargets } from "@/lib/account-usage";
 import { AGENT_STATUS_LABEL } from "@/lib/agents";
-import { ANTIGRAVITY_USAGE } from "@/lib/beta";
 import { sessionLabel } from "@/lib/format";
-import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { cn, copyToClipboard } from "@/lib/utils";
 
 const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-border-hover disabled:opacity-60";
@@ -52,14 +53,13 @@ const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 te
 /** Every working server's accounts, those connected first. */
 export function UnifiedAccountsPanel() {
   const machines = useAppSelector((s) => s.machines, Object.is);
-  const agyUsage = useBetaFeature(ANTIGRAVITY_USAGE);
-  useAccountUsageReads(machines.flatMap((m) => [...ACCOUNT_AGENTS, "antigravity" as const].flatMap((agent) => usageTargets(m, agent, agyUsage))));
+  useAccountUsageReads(machines.flatMap((m) => [...ACCOUNT_AGENTS, "antigravity" as const].flatMap((agent) => usageTargets(m, agent))));
   if (machines.length === 0) return <p className="px-1 py-2 text-sm text-muted-foreground">working server がまだありません。</p>;
   const shown = [...machines].sort((a, b) => Number(b.connected) - Number(a.connected));
   return (
     <div className="space-y-3">
       {shown.map((m) => (
-        <MachineAccounts key={m.id} machine={m} agyUsage={agyUsage} />
+        <MachineAccounts key={m.id} machine={m} />
       ))}
     </div>
   );
@@ -82,16 +82,17 @@ type Asking =
   | { kind: "inUse"; item: UnifiedAccount; sessions: string[] }
   | { kind: "default"; item: UnifiedAccount; turns: number };
 
-const nameOf = (u: UnifiedAccount) => accountName(u.account, true);
+const nameOf = (u: UnifiedAccount) => accountName(u.account);
 const rowKey = (u: UnifiedAccount) => `${u.agent}/${u.account.id}`;
 
-/** `agyUsage`: the Beta feature antigravity-usage is enabled. */
-function MachineAccounts({ machine: m, agyUsage }: { machine: MachineInfo; agyUsage: boolean }) {
+function MachineAccounts({ machine: m }: { machine: MachineInfo }) {
   const manages = managesAccounts(m);
   const list = unifiedAccounts(m);
   const offline = !m.connected;
   const usage = readsAccountUsage(m);
-  const antigravity = readsAntigravityUsage(m, agyUsage);
+  // Whether CVP can be switched for an account of Claude Code: where gasho-daemon keeps it.
+  const setsCvp = m.canSetAccountCvp === true;
+  const antigravity = readsAntigravityUsage(m);
   const showsUsage = (u: UnifiedAccount) =>
     u.provider !== "api" && u.account.status === "available" && (u.agent === "antigravity" ? antigravity : usage);
   const [adding, setAdding] = useState<AccountProvider>();
@@ -149,6 +150,15 @@ function MachineAccounts({ machine: m, agyUsage }: { machine: MachineInfo; agyUs
           : `${nameOf(u)} を ${PROVIDER_NAME[u.provider]} の既定にしました。新しく始めるセッションから使います。`,
     );
   };
+  const setCvp = (u: UnifiedAccount, enabled: boolean) =>
+    run(
+      u,
+      () => sendCommand(m.id, { type: "account.cvp.set", agent: "claude", account: u.account.id, enabled }, ACCOUNT_WAIT_MS),
+      () =>
+        enabled
+          ? `${nameOf(u)} の CVP を有効にしました。このアカウントの Opus・Sonnet・Mythos のセッションで、モデル名に「CVP」と出します。`
+          : `${nameOf(u)} の CVP を無効にしました。`,
+    );
   // Switching Codex stops its turns under way: asked first when there are some.
   const askDefault = (u: UnifiedAccount) => {
     const turns = u.agent === "codex" ? codexTurnsToStop(m) : 0;
@@ -189,6 +199,8 @@ function MachineAccounts({ machine: m, agyUsage }: { machine: MachineInfo; agyUs
               onDefault={() => askDefault(u)}
               onLogout={() => setAsking({ kind: "logout", item: u })}
               onLogin={addsProvider(m, u.provider) ? () => setAdding(u.provider) : undefined}
+              cvp={u.provider === "claude" && u.account.cvp === true}
+              onCvp={setsCvp && u.provider === "claude" ? (on) => void setCvp(u, on) : undefined}
             />
           ))}
         </ul>
@@ -315,6 +327,8 @@ function AccountRow({
   onDefault,
   onLogout,
   onLogin,
+  cvp,
+  onCvp,
 }: {
   item: UnifiedAccount;
   /** Its plan's usage, where it is read. */
@@ -325,12 +339,16 @@ function AccountRow({
   onLogout: () => void;
   /** Logs in again (an account no longer logged in): the dialog of its kind. */
   onLogin?: () => void;
+  /** Whether CVP is on for it, as its row says (cvp-model-label). */
+  cvp: boolean;
+  /** Switches it (account.cvp.set): an account of Claude Code, where gasho-daemon keeps it. */
+  onCvp?: (on: boolean) => void;
 }) {
   const a = u.account;
   const name = nameOf(u);
   const loggedOut = a.status === "loginRequired";
   // A logged-in account shows its plan alone: "使えます" tells nothing here.
-  const sub = [PROVIDER_NAME[u.provider], u.provider === "api" ? a.api?.model : planLabel(a.plan), a.status !== "available" && AGENT_STATUS_LABEL[a.status]]
+  const sub = [PROVIDER_NAME[u.provider], u.provider === "api" ? a.api?.model : planLabel(a.plan), cvp && "CVP", a.status !== "available" && AGENT_STATUS_LABEL[a.status]]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -355,7 +373,7 @@ function AccountRow({
           ログイン
         </button>
       )}
-      <RowMenu item={u} name={name} disabled={disabled} busy={busy} onDefault={onDefault} onLogout={onLogout} />
+      <RowMenu item={u} name={name} disabled={disabled} busy={busy} onDefault={onDefault} onLogout={onLogout} cvp={cvp} onCvp={onCvp} />
     </li>
   );
 }
@@ -368,6 +386,8 @@ function RowMenu({
   busy,
   onDefault,
   onLogout,
+  cvp,
+  onCvp,
 }: {
   item: UnifiedAccount;
   name: string;
@@ -375,6 +395,8 @@ function RowMenu({
   busy: boolean;
   onDefault: () => void;
   onLogout: () => void;
+  cvp: boolean;
+  onCvp?: (on: boolean) => void;
 }) {
   const api = u.provider === "api";
   const canDefault = !u.account.default && !api && u.account.status === "available";
@@ -398,6 +420,21 @@ function RowMenu({
                 <Check />
                 {PROVIDER_NAME[u.provider]} の既定にする
               </DropdownMenu.Item>
+              <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
+            </>
+          )}
+          {onCvp && (
+            <>
+              <DropdownMenu.CheckboxItem checked={cvp} onCheckedChange={(on) => onCvp(on)} className={MENU_ITEM}>
+                <ShieldCheck aria-hidden className={cvp ? "text-emerald-500" : "text-muted-foreground"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block">CVP が有効</span>
+                  <span className="block text-[11px] text-muted-foreground">Opus・Sonnet・Mythos のセッションのモデル名に「CVP」と出す</span>
+                </span>
+                <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", cvp ? "bg-emerald-500" : "bg-surface-hover")}>
+                  <span className={cn("absolute top-0.5 size-3 rounded-full bg-white transition-[left]", cvp ? "left-3.5" : "left-0.5")} />
+                </span>
+              </DropdownMenu.CheckboxItem>
               <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
             </>
           )}
@@ -503,7 +540,7 @@ function AddedView({ added, onClose }: { added: Added; onClose: () => void }) {
 }
 
 const addedOf = (provider: AccountProvider, a: AgentAccount | undefined): Added => ({
-  name: a ? accountName(a, true) : PROVIDER_NAME[provider],
+  name: a ? accountName(a) : PROVIDER_NAME[provider],
   detail: [PROVIDER_NAME[provider], provider === "api" ? a?.api?.model : planLabel(a?.plan)].filter(Boolean).join(" · "),
 });
 

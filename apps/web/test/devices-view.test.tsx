@@ -24,7 +24,8 @@ test("opened while the Gasho server cannot be reached, the devices are read once
   hub.drop();
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
   render(<DevicesView />);
-  expect(screen.getAllByText("Gasho サーバーにつながると出します。")).toHaveLength(2);
+  // working server, ブラウザ and Senju.
+  expect(screen.getAllByText("Gasho サーバーにつながると出します。")).toHaveLength(3);
   vi.stubGlobal("fetch", async () => Response.json([{ id: "b1", kind: "browser", name: "macbook", createdAt: 0 }]));
   await hub.reopen();
   await hub.say({ type: "snapshot", machines: [machine("m1", [])], notifications: [], events: [] });

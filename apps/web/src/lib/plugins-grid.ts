@@ -19,6 +19,7 @@ export const PERMISSION_NAMES: Record<PluginPermission, string> = {
   "worktree.remove": "worktree を削除する",
   "session.notification": "セッションの通知を受け取る",
   terminal: "ターミナルを開く",
+  process: "コマンドを動かす",
 };
 
 /** A plugin as its card shows it: installed (`info`), in the catalog (`catalog`), or both. */
@@ -32,6 +33,8 @@ export interface PluginEntry {
   genre?: string;
   /** What it asks Gasho to do: the installed version's, or else the catalog's. */
   permissions: PluginPermission[];
+  /** The commands its parts of plugin API 2 may run (the permission "process"), while the screen uses those parts. */
+  commands: string[];
   /** Whether it has a part that runs on the working servers. */
   daemon: boolean;
   info?: PluginInfo;
@@ -54,13 +57,17 @@ export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | unde
       const info = installed.get(id);
       const c = listed.get(id);
       const m = info?.manifest;
+      // What its parts of plugin API 2 ask too.
+      const w = info ? m?.wasm : c?.wasm;
+      const base = (info ? m?.permissions : c?.permissions) ?? [];
       return {
         id,
         name: m?.name ?? c?.name ?? id,
         description: m?.description ?? c?.description,
         version: m?.version ?? c?.version,
         genre: info ? genreOf(info, catalog) : c?.genre,
-        permissions: (info ? m?.permissions : c?.permissions) ?? [],
+        permissions: [...base, ...(w?.permissions ?? []).filter((p) => !base.includes(p))],
+        commands: w?.permissions?.includes("process") ? (w.commands ?? []) : [],
         daemon: info ? Boolean(m?.daemon) : Boolean(c?.daemon),
         info,
         catalog: c,

@@ -2,38 +2,22 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Pinning a session's tab from its menu (the Beta feature session-tab-pin, 4rtofl/Gasho.Epic#800): pinned tabs come
-// first, with their status and agent only and without their "×"; gasho-daemon keeps which are pinned, and the order is
-// this browser's. Off, the tabs are as they were.
+// Pinning a session's tab from its menu (4rtofl/Gasho.Epic#800, a trial feature kept shown, 4rtofl/Gasho.Web#384):
+// pinned tabs come first, with their status and agent only and without their "×"; gasho-daemon keeps which are pinned,
+// and the order is this browser's.
 import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { BetaFeature, MachineInfo, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
 import { SessionTabs } from "@/components/session-tabs";
-import { BETA_FEATURES } from "@/lib/beta";
 import { useNotice } from "@/lib/notice";
 import { worktreeKey, worktreesByLastUse } from "@/lib/sessions";
 import { operationText } from "@/views/home";
-import { connectHub, machine, session } from "./hub";
+import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
 
 beforeEach(() => {
   location.hash = "";
 });
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "session-tab-pin",
-  name: "セッションのタブの固定",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#800",
-  status: "trial",
-  default: true,
-  requires: { web: "1.0.0", daemon: "1.0.0" },
-  on: enabled,
-  chosen: false,
-  enabled,
-  missing: [],
-});
-const beta = (enabled = true) => ({ channel: "beta" as const, features: [feature(enabled)], concluded: [] });
 
 // Each test has a working server of its own: the order saved in this page view (lib/order) stays between tests.
 const mac = (id: string, sessions: SessionInfo[], extra: Partial<MachineInfo> = {}) =>
@@ -42,8 +26,8 @@ const first = session("s1", { name: "最初", cwd: "/repo", startedAt: 1 });
 const second = session("s2", { name: "指示", cwd: "/repo", startedAt: 2, pinned: true });
 const third = session("s3", { name: "三つめ", cwd: "/repo", startedAt: 3 });
 
-async function tabs(m: MachineInfo, enabled = true) {
-  const hub = await connectHub({ beta: beta(enabled), machines: [m] });
+async function tabs(m: MachineInfo, beta?: unknown) {
+  const hub = await connectHub({ beta, machines: [m] });
   const view = (m: MachineInfo) => <SessionTabs worktree={worktreesByLastUse([m])[0]!} current="s1" onAction={() => {}} onAskTrust={() => {}} />;
   const { rerender } = render(view(m));
   /** Draws the tabs of `m` again, as when gasho-daemon sends its sessions changed. */
@@ -55,10 +39,6 @@ const tabNames = () =>
     .getAllByRole("button")
     .map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "")
     .filter((n) => ["最初", "指示", "三つめ"].includes(n));
-
-test("the screen tells the Gasho server it knows session-tab-pin", () => {
-  expect(BETA_FEATURES).toContain("session-tab-pin");
-});
 
 test("a pinned tab comes first, named on hover only, with neither its name nor its ×", async () => {
   await tabs(mac("look", [first, second, third]));
@@ -127,13 +107,13 @@ test("a tab gasho-daemon refuses to pin goes back alone: a tab unpinned while it
   await waitFor(() => expect(tabNames()).toEqual(["指示", "最初", "三つめ"]));
 });
 
-test("while the Beta feature is off, a tab is not pinned and its menu does not pin it", async () => {
+test("a Gasho server that tells session-tab-pin Off (an older one, on Stable) does not turn it off: the tab is pinned, and its menu unpins it", async () => {
   const user = userEvent.setup();
-  await tabs(mac("off", [first, second, third]), false);
-  expect(tabNames()).toEqual(["最初", "指示", "三つめ"]);
-  expect(screen.getByRole("button", { name: "指示 を削除" })).toBeTruthy();
+  await tabs(mac("off", [first, second, third]), OLD_BETA_OFF);
+  expect(tabNames()).toEqual(["指示", "最初", "三つめ"]);
+  expect(screen.queryByRole("button", { name: "指示 を削除" })).toBeNull();
   await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "指示" }) });
-  expect(screen.queryByRole("menuitem", { name: /固定/ })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "固定を解除" })).toBeTruthy();
 });
 
 test("the operations log says a tab was pinned and unpinned", () => {

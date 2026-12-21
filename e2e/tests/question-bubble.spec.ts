@@ -2,50 +2,19 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The bubble 「✋質問」 under a session's tab when the session comes to wait for an answer (the Beta feature
-// tab-question-bubble, 4rtofl/Gasho.Epic#958): it comes down from the tab once the tab is in view, for 5 seconds, and
-// follows the tab as the row scrolls. A tab scrolled out of the row, or on another worktree's tabs, shows it once seen.
-// Not for a session already waiting as the page opened, nor while the Beta feature is Off.
+// The bubble 「✋質問」 under a session's tab when the session comes to wait for an answer (tab-question-bubble,
+// 4rtofl/Gasho.Epic#958): it comes down from the tab once the tab is in view, for 5 seconds, and follows the tab as the
+// row scrolls. A tab scrolled out of the row, or on another worktree's tabs, shows it once seen. Not for a session
+// already waiting as the page opened.
 //
-// gasho-hub enables the feature only for the versions of gasho-web and gasho-daemon that have it, and those the tests
-// run say others: as prompt-tools.spec.ts does, the test tells the page, in place of what gasho-hub tells of the Beta
-// features, whether it is enabled. The last test makes the sessions wait as the staging does, with gasho-daemon's mocks
-// of the agents (/mock:question, /mock:ask; docs/mock-agents.md of 4rtofl/Gasho.Daemon).
-import type { BrowserContext, Locator, Page } from "@playwright/test";
-import type { BetaFeature, BetaInfo, SessionInfo } from "@gasho/protocol";
+// The last test makes the sessions wait as the staging does, with gasho-daemon's mocks of the agents (/mock:question,
+// /mock:ask; docs/mock-agents.md of 4rtofl/Gasho.Daemon).
+import type { Page } from "@playwright/test";
+import type { SessionInfo } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession, type GashoHub, runsGo, runsRust } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
-import { CLIENT_SOCKET } from "./screen.ts";
 
 const BUBBLE_MS = 5000;
-
-const feature = (enabled: boolean): BetaFeature => ({
-  id: "tab-question-bubble",
-  name: "回答待ちのタブの吹き出し",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#958",
-  status: "trial",
-  default: true,
-  requires: {},
-  on: enabled,
-  chosen: !enabled,
-  enabled,
-  missing: [],
-});
-
-/** Tells every page of the context, in place of what gasho-hub tells of the Beta features, whether the feature is enabled. Set before the page opens. */
-async function questionBubbles(context: BrowserContext, enabled: boolean): Promise<void> {
-  await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
-    const server = ws.connectToServer();
-    server.onMessage((text) => {
-      if (typeof text !== "string") return ws.send(text);
-      const m = JSON.parse(text) as { type: string; beta?: BetaInfo };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      const features = (m.beta?.features ?? []).filter((f) => f.id !== "tab-question-bubble");
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", concluded: [], ...m.beta, features: [...features, feature(enabled)] } }));
-    });
-  });
-}
 
 const WORKTREE = { path: "/work/gasho", repo: "/work/gasho", branch: "main" };
 const OTHER = { path: "/work/other", repo: "/work/gasho", branch: "other" };
@@ -102,8 +71,7 @@ async function expectNoBubble(page: Page): Promise<void> {
   await expect(bubble(page)).toHaveCount(0);
 }
 
-test("見えているタブのセッションが回答待ちになると、タブから下へ「✋質問」が出て、5 秒ほどで消える。同じ回答待ちのあいだは 2 度出ない", async ({ page, hub, context }) => {
-  await questionBubbles(context, true);
+test("見えているタブのセッションが回答待ちになると、タブから下へ「✋質問」が出て、5 秒ほどで消える。同じ回答待ちのあいだは 2 度出ない", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub, 3);
   await expectNoBubble(page);
   daemon.updateSession(id(2), { status: "waiting", waitingFor: "input needed" });
@@ -115,8 +83,7 @@ test("見えているタブのセッションが回答待ちになると、タ�
   await expectBubble(page, "一つ目");
 });
 
-test("ページを開いたときに既に回答待ちだったセッションには出ず、いったん回答待ちでなくなってからまた回答待ちになると出る", async ({ page, hub, context }) => {
-  await questionBubbles(context, true);
+test("ページを開いたときに既に回答待ちだったセッションには出ず、いったん回答待ちでなくなってからまた回答待ちになると出る", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub, 3, { sessions: [tabSession(1), tabSession(2, { status: "waiting", waitingFor: "input needed" }), tabSession(3)] });
   await expectNoBubble(page);
   daemon.updateSession(id(2), { status: "busy", waitingFor: undefined });
@@ -125,8 +92,7 @@ test("ページを開いたときに既に回答待ちだったセッション�
   await expectBubble(page, "二つ目");
 });
 
-test("行の外に隠れたタブのセッションが回答待ちになると、スクロールしてタブが見えたときに出る", async ({ page, hub, context }) => {
-  await questionBubbles(context, true);
+test("行の外に隠れたタブのセッションが回答待ちになると、スクロールしてタブが見えたときに出る", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub, NAMES.length);
   const last = NAMES.at(-1)!;
   await expect(tab(page, last)).not.toBeInViewport();
@@ -136,8 +102,7 @@ test("行の外に隠れたタブのセッションが回答待ちになると�
   await expectBubble(page, last);
 });
 
-test("別の worktree のセッションが回答待ちになると、その worktree を開いてタブが見えたときに出る", async ({ page, hub, context }) => {
-  await questionBubbles(context, true);
+test("別の worktree のセッションが回答待ちになると、その worktree を開いてタブが見えたときに出る", async ({ page, hub }) => {
   const away = fakeSession({ sessionId: id(9), cwd: OTHER.path, name: "別の作業", worktree: OTHER });
   const daemon = await openTabs(page, hub, 2, { sessions: [tabSession(1), tabSession(2), away] });
   daemon.updateSession(id(9), { status: "waiting", waitingFor: "input needed" });
@@ -174,8 +139,7 @@ async function scrollRow(page: Page, name: string, by: number): Promise<number> 
   );
 }
 
-test("吹き出しを出しているあいだに行をスクロールすると、吹き出しはなめらかにタブへ追いつく", async ({ page, hub, context }) => {
-  await questionBubbles(context, true);
+test("吹き出しを出しているあいだに行をスクロールすると、吹き出しはなめらかにタブへ追いつく", async ({ page, hub }) => {
   const daemon = await openTabs(page, hub, NAMES.length);
   daemon.updateSession(id(2), { status: "waiting", waitingFor: "input needed" });
   await expect(bubble(page)).toBeVisible();
@@ -185,22 +149,13 @@ test("吹き出しを出しているあいだに行をスクロールすると�
   await expect.poll(async () => Math.abs((await offset(page, "二つ目")).x)).toBeLessThan(1);
 });
 
-test("動きを減らす設定では、行をスクロールすると吹き出しはすぐタブに合う", async ({ page, hub, context }) => {
+test("動きを減らす設定では、行をスクロールすると吹き出しはすぐタブに合う", async ({ page, hub }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await questionBubbles(context, true);
   const daemon = await openTabs(page, hub, NAMES.length);
   daemon.updateSession(id(2), { status: "waiting", waitingFor: "input needed" });
   await expect(bubble(page)).toBeVisible();
   await expect.poll(async () => Math.abs((await offset(page, "二つ目")).x)).toBeLessThan(1);
   expect(Math.abs(await scrollRow(page, "二つ目", 40))).toBeLessThan(1);
-});
-
-test("Beta 機能 tab-question-bubble が Off なら、回答待ちになっても吹き出しは出ない", async ({ page, hub, context }) => {
-  await questionBubbles(context, false);
-  const daemon = await openTabs(page, hub, 3);
-  daemon.updateSession(id(2), { status: "waiting", waitingFor: "input needed" });
-  await expectNoBubble(page);
-  await expect(told(page, "二つ目")).toHaveCount(0);
 });
 
 /** The session's chat box: chatBox's 「Agent への指示を入力…」, or 「続けて指示する」 while the screen shows its turns. */
@@ -212,10 +167,9 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByRole("main").getByRole("button", { name: "送信" }).click();
 }
 
-test("モック: /mock:question と /mock:ask で回答待ちになったセッションのタブから、吹き出しが出て消える", async ({ page, hub, context }) => {
+test("モック: /mock:question と /mock:ask で回答待ちになったセッションのタブから、吹き出しが出て消える", async ({ page, hub }) => {
   test.skip(!runsGo("hub") || !runsRust("daemon"), "エージェントのモックを動かす Go の gasho-hub と Rust の gasho-daemon（GASHO_E2E_HUB_BIN・GASHO_E2E_DAEMON_BIN）が要る");
   test.slow();
-  await questionBubbles(context, true);
   const folder = `${hub.home}/work/mock`;
   const daemon = await hub.startDaemon({
     name: "mac",

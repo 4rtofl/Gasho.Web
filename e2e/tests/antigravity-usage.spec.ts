@@ -2,13 +2,11 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The usage limits of Antigravity's accounts (the Beta feature antigravity-usage, 4rtofl/Gasho.Epic#1053): each group of
-// models' 5-hour and weekly ones in the accounts' rows, and in the footer of a session of Antigravity those of its
-// model's group, with the details they open. With a fake gasho-daemon that answers usage.get as gasho-daemon reads
-// `agy usage --json`. As accounts.spec.ts does, the test tells the page, in place of what gasho-hub tells of the Beta
-// features, that they are enabled.
+// The usage limits of Antigravity's accounts (antigravity-usage, 4rtofl/Gasho.Epic#1053): each group of models' 5-hour
+// and weekly ones in the accounts' rows, and in the footer of a session of Antigravity those of its model's group, with
+// the details they open. With a fake gasho-daemon that answers usage.get as gasho-daemon reads `agy usage --json`.
 import type { BrowserContext, Page } from "@playwright/test";
-import type { AgentAccount, AntigravityUsage, BetaFeature, MachineAccounts } from "@gasho/protocol";
+import type { AgentAccount, AntigravityUsage, MachineAccounts } from "@gasho/protocol";
 import { type FakeDaemon, goHubFrom } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { CLIENT_SOCKET, onPhone } from "./screen.ts";
@@ -56,34 +54,18 @@ function answersUsage(d: FakeDaemon): void {
   }));
 }
 
-const feature = (id: string): BetaFeature => ({
-  id,
-  name: id,
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1053",
-  status: "trial",
-  default: true,
-  requires: {},
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-});
-
 /**
- * Tells every page of the context that unified-accounts and antigravity-usage are enabled, and whether gasho-hub passed
- * on canReadAntigravityUsage: one older than 4rtofl/Gasho.Hub#310 leaves it out of what a working server can do.
+ * Tells whether gasho-hub passed on canReadAntigravityUsage to the pages of the context: one older than
+ * 4rtofl/Gasho.Hub#310 leaves it out of what a working server can do.
  */
-async function enable(context: BrowserContext): Promise<{ relayed: () => boolean }> {
+async function followRelay(context: BrowserContext): Promise<{ relayed: () => boolean }> {
   let relayed = false;
   await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((text) => {
       if (typeof text !== "string") return ws.send(text);
       if (text.includes('"canReadAntigravityUsage":true')) relayed = true;
-      const m = JSON.parse(text) as { type: string };
-      if (m.type !== "snapshot" && m.type !== "beta") return ws.send(text);
-      ws.send(JSON.stringify({ ...m, beta: { channel: "beta", features: [feature("unified-accounts"), feature("antigravity-usage")], concluded: [] } }));
+      ws.send(text);
     });
   });
   return { relayed: () => relayed };
@@ -106,7 +88,7 @@ test.describe("Antigravity の使用量", () => {
   test.skip(!goHubFrom("1.24.0"), "アカウントを中継する gasho-hub（1.24.0 から。GASHO_E2E_HUB_BIN）が要る");
 
   test("アカウントの行に、モデルのグループごとの 5 時間と週の使用率を出す。agy にログインしていないアカウントには出さない", async ({ page, hub, context }) => {
-    const { relayed } = await enable(context);
+    const { relayed } = await followRelay(context);
     const d = await hub.fakeDaemon({ name: "linux", capabilities });
     answersUsage(d);
     const where = await openAccounts(page);
@@ -123,7 +105,7 @@ test.describe("Antigravity の使用量", () => {
 
   test("Antigravity のセッションのフッターに、そのモデルのグループの 5 時間と週の使用率を出し、押すと詳細を出す", async ({ page, hub, context, isMobile }) => {
     if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
-    const { relayed } = await enable(context);
+    const { relayed } = await followRelay(context);
     await openSession(page, hub, {
       session: { agent: "antigravity", model: "gemini-4-neon", context: { used: 52_000, size: 1_000_000, percent: 5, at: Date.now() - 60_000 } },
       daemon: { name: "linux", capabilities },

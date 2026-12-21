@@ -109,6 +109,8 @@ export interface AIResponseContextValue {
   content: string;
   status: AIResponseStatus;
   modelName?: string;
+  /** Gasho: what a pointer on the model's name tells (「CVP（Defense Access）」). */
+  modelTitle?: string;
   sources: AIResponseSource[];
   copied: boolean;
   copyContent: () => void;
@@ -737,8 +739,9 @@ export const STATUS_LABELS: Record<AIResponseStatus, string> = {
 };
 
 export const AIResponseHeader: React.FC<AIResponseHeaderProps> = ({ title = "アシスタント", modelBadge, timestamp, icon, statusLabel, className }) => {
-  const { status, modelName, accentColor } = useAIResponseContext();
+  const { status, modelName, modelTitle, accentColor } = useAIResponseContext();
   const badge = modelBadge || modelName;
+  const badgeTitle = modelBadge ? undefined : modelTitle;
   const busy = status === "streaming" || status === "generating";
   const label = statusLabel ?? STATUS_LABELS[status];
 
@@ -747,7 +750,11 @@ export const AIResponseHeader: React.FC<AIResponseHeaderProps> = ({ title = "ア
       <div className="flex min-w-0 items-center gap-2.5">
         {icon ?? <Orb active={busy} accent={accentColor} />}
         <span className="truncate text-[length:calc(13px*var(--chat-scale,1))] font-medium tracking-[-0.01em] text-foreground">{title}</span>
-        {badge && <span className={`truncate text-[length:calc(12px*var(--chat-scale,1))] ${muted}`}>{badge}</span>}
+        {badge && (
+          <span title={badgeTitle} className={`truncate text-[length:calc(12px*var(--chat-scale,1))] ${muted}`}>
+            {badge}
+          </span>
+        )}
       </div>
 
       <div className={`flex shrink-0 items-center gap-3 text-[length:calc(12px*var(--chat-scale,1))] ${muted}`} role="status" aria-live="polite">
@@ -1047,6 +1054,8 @@ export interface AIResponseProps {
   content?: string;
   status?: AIResponseStatus;
   modelName?: string;
+  /** Gasho: what a pointer on the model's name tells. */
+  modelTitle?: string;
   sources?: AIResponseSource[];
   /** Any CSS color (validated). Tints the orb */
   accentColor?: string;
@@ -1064,6 +1073,7 @@ export const AIResponse: React.FC<AIResponseProps> = ({
   content = "",
   status = "complete",
   modelName,
+  modelTitle,
   sources = [],
   accentColor,
   copyText,
@@ -1079,6 +1089,7 @@ export const AIResponse: React.FC<AIResponseProps> = ({
     content,
     status,
     modelName,
+    modelTitle,
     sources,
     copied,
     copyContent: () => void copy(typeof copyText === "function" ? copyText() : (copyText ?? content)),

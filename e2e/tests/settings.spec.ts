@@ -28,8 +28,8 @@ test("分類を押すとその中身だけが出て、#/settings/<分類> にな
     await expect(page.getByRole("slider", { name: "会話の文字の大きさ" })).toHaveCount(0);
   } else {
     // A computer shows the first, beside the categories in the sidebar.
-    await expect(categoryHeading(page, "表示")).toBeVisible();
-    await expect(categoryRow(page, "表示")).toHaveAttribute("aria-current", "page");
+    await expect(categoryHeading(page, "一般")).toBeVisible();
+    await expect(categoryRow(page, "一般")).toHaveAttribute("aria-current", "page");
   }
 
   await categoryRow(page, "バージョン").click();

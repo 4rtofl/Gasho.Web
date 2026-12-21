@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
 import { launchAgentField } from "./agents.ts";
 import { go, pageOf, parseHash, type Route, useRoute } from "./route.ts";
-import { sendCommand } from "./store.ts";
+import { getAppState, sendCommand } from "./store.ts";
 
 /** How long to wait for a new session, a little longer than the Gasho server does. */
 const LAUNCH_WAIT_MS = 60_000;
@@ -28,6 +28,8 @@ export interface LaunchInput {
   account?: string;
 }
 
+const takesTables = (machine: string): boolean => getAppState().machines.find((m) => m.id === machine)?.canLaunchTables === true;
+
 function launchSession(machine: string, input: LaunchInput): Promise<CommandResult> {
   return sendCommand(
     machine,
@@ -41,6 +43,9 @@ function launchSession(machine: string, input: LaunchInput): Promise<CommandResu
       ...(input.effort ? { effort: input.effort } : {}),
       ...(input.profile ? { profile: input.profile } : {}),
       ...(input.account ? { account: input.account } : {}),
+      // The screen draws gasho-ui's data-table in replies: the session is told it may answer with one. Only where
+      // gasho-daemon says it takes it: an older one refuses a session.launch with a field it does not know.
+      ...(takesTables(machine) ? { tables: true } : {}),
     },
     LAUNCH_WAIT_MS,
   );

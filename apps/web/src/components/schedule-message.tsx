@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Messages sent at a time chosen from the chat box's ＋ (4rtofl/Gasho.Epic#849, the Beta feature scheduled-messages):
+// Messages sent at a time chosen from the chat box's ＋ (4rtofl/Gasho.Epic#849):
 // the dialog that picks the day and the 15-minute slot, the line over the box while a time is chosen for the message
 // being written, and the session's messages gasho-daemon keeps (waiting, or failed with why), which can be moved to
 // another time or taken back. gasho-daemon keeps and sends them; nothing here calls an AI.

@@ -24,22 +24,21 @@ export const DEFAULT_SET_WAIT_MS = 75_000;
 export const ACCOUNT_WAIT_MS = 30_000;
 
 /**
- * What an account is called: an API connection's name, its address, or for one that does not tell it, where it is.
- * With unified-accounts (`unified`), "home" is called as any other: it is not told apart.
+ * What an account is called: an API connection's name, or its address. "home" is called as any other: it is not told
+ * apart (4rtofl/Gasho.Epic#777).
  */
-export function accountName(a: AgentAccount, unified = false): string {
+export function accountName(a: AgentAccount): string {
   if (a.api) return a.api.name;
-  if (a.email) return a.email;
-  return a.id === "home" && !unified ? "この機械の既存のログイン" : "アドレスの分からないアカウント";
+  return a.email ?? "アドレスの分からないアカウント";
 }
 
 /** What an account is called among those to pick from: an API connection, also by its model. */
-export const accountChoiceName = (a: AgentAccount, unified = false): string => (a.api ? `${a.api.name} · ${a.api.model}` : accountName(a, unified));
+export const accountChoiceName = (a: AgentAccount): string => (a.api ? `${a.api.name} · ${a.api.model}` : accountName(a));
 
 /** A plan as Claude Code (subscriptionType) and Codex (planType) name it, as people call it. */
 export function planLabel(plan: string | undefined): string | undefined {
   if (!plan) return undefined;
-  const known: Record<string, string> = { max: "Max", pro: "Pro", team: "Team", enterprise: "Enterprise", plus: "Plus", free: "Free", business: "Business" };
+  const known: Record<string, string> = { ultra: "Ultra", max: "Max", pro: "Pro", team: "Team", enterprise: "Enterprise", plus: "Plus", free: "Free", business: "Business" };
   return known[plan.toLowerCase()] ?? plan;
 }
 
@@ -103,21 +102,6 @@ export function codexTurnsToStop(m: MachineInfo): number {
   return m.sessions.filter((s) => s.agent === "codex" && (s.status === "busy" || s.status === "waiting")).length;
 }
 
-/**
- * Whether an agent on a connected working server cannot be used until someone logs in: the sidebar's アカウント button
- * shows a dot then.
- */
-export function needsLogin(machines: readonly MachineInfo[]): boolean {
-  return machines.some(
-    (m) =>
-      m.connected &&
-      accountAgents(m).some((agent) => {
-        const def = m.accounts?.[agent]?.accounts.find((a) => a.default);
-        return (def?.status ?? m.agents?.[agent]?.status) === "loginRequired";
-      }),
-  );
-}
-
 /** A kind of account in the one list of unified-accounts: an agent's, or an API connection (Claude Code's). */
 export type AccountProvider = "claude" | "codex" | "antigravity" | "api";
 
@@ -174,8 +158,9 @@ export function addsProvider(m: MachineInfo, p: AccountProvider): boolean {
 }
 
 /**
- * needsLogin with unified-accounts: an account listed that is not logged in, on a connected working server ("home" is
- * not listed while it is not). A gasho-daemon that does not keep accounts: one of its agents not logged in.
+ * Whether someone has to log in, which the sidebar's アカウント button shows with a dot: an account listed that is not
+ * logged in, on a connected working server ("home" is not listed while it is not). A gasho-daemon that does not keep
+ * accounts: one of its agents not logged in.
  */
 export function needsLoginUnified(machines: readonly MachineInfo[]): boolean {
   return machines.some((m) =>

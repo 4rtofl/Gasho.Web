@@ -26,8 +26,7 @@ import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/ag
 import { StatusDot } from "@/components/status-badge";
 import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command-palette";
 import { AccountsButton } from "@/components/accounts";
-import { needsLogin, needsLoginUnified, otherAccount } from "@/lib/accounts";
-import { betaEnabled, UNIFIED_ACCOUNTS } from "@/lib/beta";
+import { needsLoginUnified, otherAccount } from "@/lib/accounts";
 import { totalBadge } from "@/lib/sidebar-items";
 import { elementKey, withHeadingKey, withRowKey, type RowShows } from "@/lib/sidebar-rows";
 import { Keyed, whileOpen } from "@/lib/keyed";
@@ -111,7 +110,6 @@ import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/wor
 import { AutomationsView } from "@/views/automations";
 import { ReactionsView } from "@/views/reactions";
 import { ReactionsIcon, ReactionsStack, useReactionsShown } from "@/components/reactions-sidebar";
-import { BetaView } from "@/views/beta";
 import { DevicesView } from "@/views/devices";
 import { MISMATCH_TEXT } from "@/lib/protocol-range";
 import { FilePanel, FolderPanel } from "@/views/files";
@@ -300,7 +298,7 @@ export function App() {
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
-  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch, unifiedAccounts } = useAppSelector((s) => ({
+  const { auth, machines, notifications, connected, plugins, catalog, latest, server, outdated, protocolMismatch } = useAppSelector((s) => ({
     auth: s.auth,
     machines: s.machines,
     notifications: s.notifications,
@@ -311,7 +309,6 @@ export function App() {
     server: s.server,
     outdated: s.outdated,
     protocolMismatch: s.protocolMismatch,
-    unifiedAccounts: betaEnabled(s.beta, UNIFIED_ACCOUNTS),
   }));
   // A plugin's page in a window of its own (lib/popout): the page alone, without the sidebar and the top bar.
   const own = popout();
@@ -374,8 +371,7 @@ export function App() {
   // A panel takes a phone's screen: its heading goes into the top bar, in this place (see SidePanel).
   const [panelBar, setPanelBar] = useState<HTMLElement | null>(null);
   // The sidebar's items (Gasho's and the plugins', docs/plugins.md) and the badges the plugins' hooks give, in the
-  // order set on the settings screen, with the plugins' items put away in 「その他のツール」 (Beta feature
-  // sidebar-items; none while it is off).
+  // order set on the settings screen, with the plugins' items put away in 「その他のツール」 (4rtofl/Gasho.Epic#768).
   const entries = useSidebarEntries();
   // The automations are Reactions (4rtofl/Gasho.Epic#823): the sidebar has them in place of 自動処理.
   const reactions = useReactionsShown();
@@ -877,8 +873,8 @@ export function App() {
         return badges.get(id);
     }
   };
-  // ホーム, the plugins' items, 端末, プラグイン, 自動処理 (4rtofl/Gasho.Epic#251) and, on the Beta channel only, Beta 機能
-  // (4rtofl/Gasho.Epic#262), in the order set; those put away are left out, and 「その他のツール」 lists them.
+  // ホーム, the plugins' items, 端末, プラグイン and 自動処理 (4rtofl/Gasho.Epic#251), in the order set; those put away
+  // are left out, and 「その他のツール」 lists them.
   // Keyed as the rows of the list are: drawn again only when their name, icon or badge changes.
   const topItems = new Map(entries.map((e): [string, SidebarItem] => [e.id, withRowKey({ id: e.id, label: e.label, icon: e.icon, badge: badgeOf(e.id) }, { icon: elementKey(e.icon) })]));
   const { arranged, hidden } = sidebarLayout([...topItems.keys()], sidebarPrefs);
@@ -889,7 +885,7 @@ export function App() {
       ? []
       : [
           withRowKey(
-            { id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: (unifiedAccounts ? needsLoginUnified : needsLogin)(machines) ? "要ログイン" : undefined },
+            { id: "accounts", label: "アカウント", icon: <CircleUserRound />, badge: needsLoginUnified(machines) ? "要ログイン" : undefined },
             { icon: "accounts" },
           ),
         ]),
@@ -958,7 +954,7 @@ export function App() {
   const shownActiveId = hidden.includes(activeId) ? MORE_TOOLS : activeId;
   // A row of the sidebar opened (pressed, moved to with ⌥⌘↑↓, or picked from ⌘K).
   const openItem = (id: string) => {
-    if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "beta" || id === "automations" || id === "accounts") return go({ name: id });
+    if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "automations" || id === "accounts") return go({ name: id });
     const item = pluginItems.find((i) => i.id === id);
     if (item) return go({ name: "plugin", plugin: item.plugin, page: item.page.id, params: item.page.params ?? {} });
     // A session's row of the plugin's categories.
@@ -1205,7 +1201,6 @@ export function App() {
               {route.name === "devices" && <DevicesView />}
               {route.name === "settings" && <SettingsView />}
               {route.name === "plugins" && <PluginsView />}
-              {route.name === "beta" && <BetaView />}
               {route.name === "automations" && (reactions ? <ReactionsView route={route} /> : <AutomationsView />)}
               {route.name === "accounts" && <AccountsView />}
               {/* The page stays where it is while its panel opens beside it, so it keeps its state and its scroll. */}

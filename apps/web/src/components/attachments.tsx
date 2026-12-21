@@ -46,7 +46,7 @@ export function FileChip({ name, title }: { name: string; title?: string }) {
  */
 export function AttachmentChip({ name, path }: { name: string; path: string }) {
   const source = useContext(SentFilesSource);
-  const found = useAttachmentViewer(name);
+  const found = useAttachmentViewer(name, source?.machine);
   const machine = useAppSelector((s) => s.machines.find((m) => m.id === source?.machine));
   const session = machine?.sessions.find((s) => s.sessionId === source?.sessionId);
   const [open, setOpen] = useState(false);

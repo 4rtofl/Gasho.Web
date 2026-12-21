@@ -2,17 +2,16 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The Reactions (4rtofl/Gasho.Epic#823, Beta feature reactions, 4rtofl/Gasho.Web#268, #277), with the real gasho-hub and
-// gasho-daemon, whose mocks of the agents (reactions-helpers.ts) put back their sample Reactions and runs at each start.
-// While reactions is On, the sidebar has no 「自動処理」 but the Reactions' AvatarStack, in the order they ran (the latest
-// on the left), with the initials of those without an emoji, the paused ones dim, and the rest in the dropdown of "+N"
-// in the same order. 「新しい Reaction」 makes a draft and opens its conversation, where /mock:reaction decides it (the
-// mock Claude runs `gasho-daemon automation edit`): it is enabled. The conversation starts right under its heading, with
-// no band of what was decided (4rtofl/Gasho.Epic#950). The button at the right end of the row of the sidebar's
-// 「Reactions」 folds the AvatarStack away, and it stays folded when the page is loaded again. A run is posted in the
-// conversation, and one not open has a blue dot until it is opened. The switch, ▷, ✎ and 🗑 work, and a draft's switch
-// and ▷ cannot be pressed. While reactions is Off, the sidebar and the screen are as before. On a phone's width (375px),
-// the list and the conversation take turns, and the dialog and the dropdown stay on the screen.
+// The Reactions (4rtofl/Gasho.Epic#823, 4rtofl/Gasho.Web#268, #277), with the real gasho-hub and gasho-daemon, whose
+// mocks of the agents (reactions-helpers.ts) put back their sample Reactions and runs at each start. The sidebar has no
+// 「自動処理」 but the Reactions' AvatarStack, in the order they ran (the latest on the left), with the initials of those
+// without an emoji, the paused ones dim, and the rest in the dropdown of "+N" in the same order. 「新しい Reaction」 makes a
+// draft and opens its conversation, where /mock:reaction decides it (the mock Claude runs `gasho-daemon automation
+// edit`): it is enabled. The conversation starts right under its heading, with no band of what was decided
+// (4rtofl/Gasho.Epic#950). The button at the right end of the row of the sidebar's 「Reactions」 folds the AvatarStack
+// away, and it stays folded when the page is loaded again. A run is posted in the conversation, and one not open has a
+// blue dot until it is opened. The switch, ▷, ✎ and 🗑 work, and a draft's switch and ▷ cannot be pressed. On a phone's
+// width (375px), the list and the conversation take turns, and the dialog and the dropdown stay on the screen.
 import type { Browser, Locator, Page } from "@playwright/test";
 import { type GashoHub, runsRust } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
@@ -26,7 +25,7 @@ import {
   reactionChatBox,
   reactionList,
   reactionRow,
-  reactionsBeta,
+  followReactions,
   SAMPLES,
   sidebarReactions,
   startMockDaemon,
@@ -80,20 +79,20 @@ async function expectOnScreen(page: Page, box: Locator): Promise<void> {
   expect(b.y + b.height).toBeLessThanOrEqual(v.height);
 }
 
-/** Another browser registered with the same Gasho server, with reactions On too. */
+/** Another browser registered with the same Gasho server. */
 async function otherPage(browser: Browser, hub: GashoHub, page: Page): Promise<Page> {
   const context = await browser.newContext({ baseURL: hub.screenUrl, viewport: page.viewportSize() });
   await context.addCookies([await hub.browserCookie("e2e-other")]);
-  const beta = await reactionsBeta(context, true);
+  const relay = await followReactions(context);
   const other = await context.newPage();
-  await openScreen(other, beta, "/#/automations");
+  await openScreen(other, relay, "/#/automations");
   return other;
 }
 
-test("Reactions が On なら、サイドバーに「自動処理」が無く、見本の Reaction が動いた順に絵文字か頭文字で並び、「+1」のドロップダウンに残りが出る", async ({ page, hub, context }) => {
-  const beta = await reactionsBeta(context, true);
+test("サイドバーに「自動処理」が無く、見本の Reaction が動いた順に絵文字か頭文字で並び、「+1」のドロップダウンに残りが出る", async ({ page, hub, context }) => {
+  const relay = await followReactions(context);
   await startMockDaemon(hub);
-  await openScreen(page, beta);
+  await openScreen(page, relay);
 
   const sidebar = await sidebarReactions(page);
   await expect(sidebar.getByRole("button", { name: "Reactions", exact: true })).toBeVisible();
@@ -138,9 +137,9 @@ test("Reactions が On なら、サイドバーに「自動処理」が無く、
 });
 
 test("サイドバーの「Reactions」の行の右端のボタンで AvatarStack を畳み・開け、読み直しても畳んだまま。畳んでも見出しで画面が開く", async ({ page, hub, context }) => {
-  const beta = await reactionsBeta(context, true);
+  const relay = await followReactions(context);
   await startMockDaemon(hub);
-  await openScreen(page, beta);
+  await openScreen(page, relay);
 
   let sidebar = await sidebarReactions(page);
   await expect(avatarStack(sidebar)).toBeVisible();
@@ -172,9 +171,9 @@ test("サイドバーの「Reactions」の行の右端のボタンで AvatarStac
 });
 
 test("「新しい Reaction」で作ると作りかけの会話が開き、/mock:reaction を送ると有効になり、見出しの下に決めたことの帯は出ない", async ({ page, hub, context }) => {
-  const beta = await reactionsBeta(context, true);
+  const relay = await followReactions(context);
   await startMockDaemon(hub);
-  await openScreen(page, beta, "/#/automations");
+  await openScreen(page, relay, "/#/automations");
 
   await press(page, reactionList(page).getByRole("button", { name: "新しい Reaction" }));
   const dialog = page.getByRole("dialog", { name: "新しい Reaction" });
@@ -260,9 +259,9 @@ test("「新しい Reaction」で作ると作りかけの会話が開き、/mock
 });
 
 test("動いた結果が会話に投稿され、開いていない Reaction には青い点が付き、開くと消える。投稿から起動したセッションを開ける", async ({ page, hub, context, browser }) => {
-  const beta = await reactionsBeta(context, true);
+  const relay = await followReactions(context);
   await startMockDaemon(hub);
-  await openScreen(page, beta, "/#/automations");
+  await openScreen(page, relay, "/#/automations");
 
   // The posts of the sample runs: 朝のまとめ's three, the latest last, among its conversation's pages.
   await openFromList(page, SAMPLES.morning);
@@ -304,9 +303,9 @@ test("動いた結果が会話に投稿され、開いていない Reaction に�
 });
 
 test("スイッチで止める・動かすと一覧の組とサイドバーの濃さが変わり、鉛筆で名前と絵文字を変え、ごみ箱で消せる。▷ は worktree の Reaction では押せない", async ({ page, hub, context }) => {
-  const beta = await reactionsBeta(context, true);
+  const relay = await followReactions(context);
   await startMockDaemon(hub);
-  await openScreen(page, beta, "/#/automations");
+  await openScreen(page, relay, "/#/automations");
 
   // The worktree of a pull request's branch: no pull request to run for.
   await openFromList(page, SAMPLES.comment);
@@ -359,27 +358,12 @@ test("スイッチで止める・動かすと一覧の組とサイドバーの�
   await expect(stackTexts(sidebar)).toHaveText(["☀️", "コ", "🚀", "WR", "🧪"]);
 });
 
-test("Reactions が Off なら、サイドバーは「自動処理」のままで、自動処理の画面が出る", async ({ page, hub, context }) => {
-  const beta = await reactionsBeta(context, false);
-  await startMockDaemon(hub);
-  await openScreen(page, beta);
-
-  const sidebar = await sidebarReactions(page);
-  await expect(sidebar.getByRole("button", { name: "自動処理", exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "Reactions", exact: true })).toHaveCount(0);
-  await expect(avatarStack(sidebar)).toHaveCount(0);
-  await press(page, sidebar.getByRole("button", { name: "自動処理", exact: true }));
-  await expect(page.getByRole("heading", { level: 1, name: "自動処理" })).toBeVisible();
-  await expect(page.getByText(SAMPLES.morning, { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "新しい Reaction" })).toHaveCount(0);
-});
-
 test("Reaction が 1 つもないと、サイドバーと Reactions の画面にそう出る。スマホの幅では一覧に出る", async ({ page, hub, context }) => {
-  const beta = await reactionsBeta(context, true);
+  const relay = await followReactions(context);
   // Without the mocks: none of the samples.
   test.skip(!runsRust("daemon"), "Reactions を扱う Rust の gasho-daemon（GASHO_E2E_DAEMON_BIN）が要る");
   await hub.startDaemon({ name: MACHINE });
-  await openScreen(page, beta, "/#/automations");
+  await openScreen(page, relay, "/#/automations");
 
   const none = (onPhone(page) ? reactionList(page) : pane(page)).getByText("Reaction はまだありません", { exact: true });
   await expect(none).toBeVisible();
@@ -397,9 +381,9 @@ test.describe("スマホの幅（375px）", () => {
   test.use({ viewport: { width: 375, height: 667 }, hasTouch: true });
 
   test("一覧と会話を行き来でき、ドロワーの絵文字は 1 回のタップで開き、ツールチップは出ない", async ({ page, hub, context }) => {
-    const beta = await reactionsBeta(context, true);
+    const relay = await followReactions(context);
     await startMockDaemon(hub);
-    await openScreen(page, beta, "/#/automations");
+    await openScreen(page, relay, "/#/automations");
 
     // The list only, then the conversation only, and back.
     await expect(reactionList(page)).toBeVisible();
@@ -439,10 +423,10 @@ test.describe("スマホの幅（375px）", () => {
   });
 
   test("Reaction が 1 つもないと、一覧に「Reaction はまだありません」と出る", async ({ page, hub, context }) => {
-    const beta = await reactionsBeta(context, true);
+    const relay = await followReactions(context);
     test.skip(!runsRust("daemon"), "Reactions を扱う Rust の gasho-daemon（GASHO_E2E_DAEMON_BIN）が要る");
     await hub.startDaemon({ name: MACHINE });
-    await openScreen(page, beta, "/#/automations");
+    await openScreen(page, relay, "/#/automations");
 
     await expect(reactionList(page).getByText("Reaction はまだありません", { exact: true })).toBeVisible();
     await expect(reactionList(page).getByRole("button", { name: "新しい Reaction" })).toBeVisible();
@@ -450,9 +434,9 @@ test.describe("スマホの幅（375px）", () => {
   });
 
   test("「新しい Reaction」と鉛筆の Modal が画面の中に収まり、作ると会話に移る", async ({ page, hub, context }) => {
-    const beta = await reactionsBeta(context, true);
+    const relay = await followReactions(context);
     await startMockDaemon(hub);
-    await openScreen(page, beta, "/#/automations");
+    await openScreen(page, relay, "/#/automations");
 
     await reactionList(page).getByRole("button", { name: "新しい Reaction" }).tap();
     const dialog = page.getByRole("dialog", { name: "新しい Reaction" });

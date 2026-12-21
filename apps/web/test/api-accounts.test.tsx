@@ -73,18 +73,13 @@ test("a session of an API connection names it in its header, and its chat box sh
   expect(hub.commands().at(-1)).not.toHaveProperty("model");
 });
 
-test("the accounts screen shows the API connections apart, by name and model, without a default, a logout or a usage", async () => {
+test("the accounts list an API connection by its name and model, as text, without a default's mark or a usage", async () => {
   const hub = await connectHub({ machines: [linux()] });
   render(<AccountsPanel />);
-  const claude = screen.getByRole("group", { name: "Claude Code" });
-  const apis = within(claude).getByRole("group", { name: "API 接続" });
-  const row = within(apis).getByRole("listitem", { name: "<b>手元</b> の Qwen" });
-  expect(row.textContent).toBe("<b>手元</b> の Qwenqwen3-coder");
-  expect(within(row).queryByRole("button")).toBeNull();
-  expect(within(claude).queryByRole("button", { name: /手元.*をログアウト/ })).toBeNull();
-  expect(within(apis).queryByRole("button", { name: /既定にする|ログアウト/ })).toBeNull();
-  expect(apis.textContent).toContain("API 接続の登録と削除は、working server で gasho-daemon account のコマンドで行います。");
-  expect(apis.querySelector("b")).toBeNull();
+  const row = screen.getByRole("listitem", { name: "API 接続 <b>手元</b> の Qwen" });
+  expect(row.textContent).toContain("API 接続 · qwen3-coder");
+  expect(row.textContent).not.toContain("既定");
+  expect(row.querySelector("b")).toBeNull();
   // Its usage is not read: it has no plan.
   const usageGets = hub.sent.filter((m): m is Extract<ClientToHub, { type: "usage.get" }> => m.type === "usage.get");
   expect(usageGets.map((g) => g.account)).toEqual(["home"]);
