@@ -149,6 +149,15 @@ function defaultAnswer(d: FakeDaemon, msg: HubToDaemon): Answer {
       return { type: "media", requestId: msg.requestId, notFound: true };
     case "plugin.request":
       return { type: "plugin.response", requestId: msg.requestId, error: "fake daemon: no plugins run here" };
+    // The views of plugins of plugin API 2: a test that has a fake daemon draw one answers them itself (FakeDaemon.on).
+    case "plugin.view.render":
+    case "plugin.view.contributions":
+      return { type: "plugin.view.tree", requestId: msg.requestId, error: "fake daemon: no components run here" };
+    case "plugin.view.event":
+      return { type: "plugin.view.result", requestId: msg.requestId, error: "fake daemon: no components run here" };
+    case "plugin.view.close":
+    case "plugin.shared.result":
+      return undefined;
     case "usage.get":
       // Asked only of a fake daemon whose capabilities say canReadUsage.
       return { type: "usage", error: "fake daemon: no usage" };

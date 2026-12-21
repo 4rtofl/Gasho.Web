@@ -365,7 +365,7 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
   const eol = useMemo(() => (text === undefined ? undefined : toEditable(text).eol), [text]);
   // A plugin's view of the file (P20), and Gasho's of an image, get the entries of its folder, read afresh as the file
   // list reads them: an image's arrows go to the other images there.
-  const viewer = useFileViewer(path);
+  const viewer = useFileViewer(path, machine);
   const withFolder = viewer !== undefined || isPreviewedImage(path);
   const folder = parentPath(path);
   const entries = withFolder ? dirs[fileKey(machine, sessionId, folder)]?.dir?.entries : undefined;
