@@ -9,7 +9,7 @@
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
 // sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
 // each that folds, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, SquareTerminal, Type, type LucideIcon } from "lucide-react";
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Settings, SquareTerminal, Type, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
@@ -23,16 +23,19 @@ import { IOSSearchBar } from "@/components/ui/ios-search-bar";
 import { Sidebar, useSidebar, type SidebarSection } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { AGENT_NAME, adjustsEffort } from "@/lib/agents";
+import { CTRL_ENTER_SEND } from "@/lib/beta";
 import { useChatTextSize } from "@/lib/chat-text";
+import { useCtrlEnterSendSetting } from "@/lib/ctrl-enter-send";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useSubscriptionEndpoint } from "@/lib/push";
 import { go, useRoute, type Route } from "@/lib/route";
 import { CATEGORY_WORDS, matchesQuery, useSettingsQuery, type SettingsCategoryId } from "@/lib/settings-categories";
-import { OWN_BUILD, useAppState } from "@/lib/store";
+import { OWN_BUILD, useAppState, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PluginSettingsSections, usePluginsWithSettings } from "@/plugins/parts";
 import {
   ChatTextSection,
+  CtrlEnterSendSection,
   HomeNotificationsSection,
   VersionsSection,
   useAgentDefaults,
@@ -69,6 +72,8 @@ const defaultsText = (agent: AgentKind, model: string | undefined, effort: strin
 export function useSettingsCategories(): SettingsCategory[] {
   const { server, push } = useAppState();
   const [textSize] = useChatTextSize();
+  const ctrlEnterSend = useBetaFeature(CTRL_ENTER_SEND);
+  const [ctrlEnterSendOn] = useCtrlEnterSendSetting();
   const endpoint = useSubscriptionEndpoint(push);
   const mine = endpoint ? push?.subscriptions.find((s) => s.endpoint === endpoint) : undefined;
   const agent = useDefaultAgent();
@@ -99,6 +104,18 @@ export function useSettingsCategories(): SettingsCategory[] {
         ]
       : [];
   return [
+    ...(ctrlEnterSend
+      ? [
+          {
+            id: "general" as const,
+            name: "一般",
+            icon: Settings,
+            tile: "bg-neutral-600",
+            value: `Ctrl+Enter で送信 ${ctrlEnterSendOn ? "オン" : "オフ"}`,
+            scope: "browser" as const,
+          },
+        ]
+      : []),
     { id: "display", name: "表示", icon: Type, tile: "bg-sky-600", value: `会話の文字 ${textSize}px`, scope: "browser" },
     { id: "notify", name: "通知", icon: Bell, tile: "bg-rose-600", value: mine ? `オン・${mine.kinds.length} 種類` : "オフ" },
     ...(model.shown
@@ -159,7 +176,7 @@ export function searchCategories(categories: SettingsCategory[], query: string):
 
 /** The groups the categories are listed in, apart; the agents' under a heading of their own. */
 const GROUPS: { title?: string; ids: readonly SettingsCategoryId[] }[] = [
-  { ids: ["display", "notify"] },
+  { ids: ["general", "display", "notify"] },
   { title: AGENTS_HEADING, ids: AGENTS },
   { ids: ["sidebar", "plugins"] },
   { ids: ["about"] },
@@ -284,6 +301,8 @@ export function SettingsView() {
 
 function CategoryContent({ id }: { id: SettingsCategoryId }) {
   switch (id) {
+    case "general":
+      return <CtrlEnterSendSection />;
     case "display":
       return <ChatTextSection />;
     case "notify":
