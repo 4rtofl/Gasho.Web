@@ -11,9 +11,13 @@
 // sidebar to call when a row is dropped in another category (moveWorktree). Gasho's own groupings (lib/worktree-groupings,
 // BUILTIN_GROUPINGS) are offered first, and published as a plugin's are (BuiltinProbe), so that the sidebar draws, holds
 // and keeps the order of theirs as it does a plugin's. Of those, 「手で決めた状態」 keeps where a row is dropped on the Gasho
-// server (worktree.place), as a plugin's useOnMove would.
+// server (worktree.place), as a plugin's useOnMove would. A plugin's hub part (plugin API 2) gives one grouping as a tree
+// (HubProbe, plugins/hub-lists.tsx) in place of its web part's, published here as theirs are; a worktree dropped in one
+// of its groups is told to the hub part, with the group's on-drop.
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { WorktreeGrouping, WorktreeListContext, WorktreeMove } from "@gasho/plugin-sdk";
+import type { PluginInfo } from "@gasho/protocol";
+import { treeGroups, worktreeCategoriesOf, worktreeOfKey, type TreeGroup } from "@/lib/hub-lists";
 import { placementOf } from "@/lib/grouping-manual";
 import { countChange, MAX_CHANGES } from "@/lib/session-list";
 import { chooseGrouping, useGroupingChoice } from "@/lib/session-list-prefs";
@@ -35,6 +39,7 @@ import {
   type PublishedGrouping,
   type WorktreeListMode,
 } from "@/lib/worktree-groupings";
+import { HUB_LISTS, hubListLabel, hubVersion, sendHubListEvent, useHubContribution, useHubListPlugins } from "./hub-lists";
 import { Part } from "./parts";
 import { usePluginRegistry, type PluginPart } from "./registry";
 
@@ -51,6 +56,9 @@ function publish(next: PublishedGrouping | undefined): void {
 function unpublish(plugin: string, version: string, grouping: string): void {
   if (published?.plugin === plugin && published.version === version && published.grouping === grouping) publish(undefined);
 }
+
+/** The id of the grouping a plugin's hub part gives (its item of `contributes` has the place's). */
+const HUB_GROUPING = HUB_LISTS.worktreeGroupings;
 
 /** What the useOnMove of the grouping in use gave when the probe was drawn last. */
 let mover: { plugin: string; version: string; grouping: string; onMove: unknown } | undefined;
@@ -72,11 +80,17 @@ function useBuiltinData(): BuiltinData {
 }
 
 /** The groupings offered (Gasho's own and those of the loaded web parts), what was picked here, and the grouping to use. */
-function useChoice(parts: PluginPart[]): { options: GroupingOption[]; stored: GroupingChoice | undefined; choice: GroupingChoice | undefined; data: BuiltinData } {
+function useChoice(parts: PluginPart[], hubs: PluginInfo[]): { options: GroupingOption[]; stored: GroupingChoice | undefined; choice: GroupingChoice | undefined; data: BuiltinData } {
   const stored = useGroupingChoice();
   const data = useBuiltinData();
+  const byHub = new Set(hubs.map((h) => h.id));
   const options = groupingOptions(
-    parts.flatMap((p) => (p.def.worktreeGroupings?.length ? [{ id: p.info.id, name: p.info.manifest.name, groupings: p.def.worktreeGroupings }] : [])),
+    [
+      ...hubs.map((h) => ({ id: h.id, name: h.manifest.name, groupings: [{ id: HUB_GROUPING, label: hubListLabel(h, "worktreeGroupings") }] })),
+      ...parts.flatMap((p) =>
+        p.def.worktreeGroupings?.length && !byHub.has(p.info.id) ? [{ id: p.info.id, name: p.info.manifest.name, groupings: p.def.worktreeGroupings }] : [],
+      ),
+    ],
     data,
   );
   return { options, stored, choice: effectiveChoice(stored, options), data };
@@ -102,13 +116,20 @@ export function useWorktreeGroupings(): WorktreeGroupings {
   const { infos, parts, errors } = usePluginRegistry();
   const synced = useAppSelector((s) => s.synced);
   const list = usePublished();
-  const { options, choice, data } = useChoice(parts);
+  const hubs = useHubListPlugins("worktreeGroupings");
+  const byHub = new Set(hubs.map((h) => h.id));
+  const { options, choice, data } = useChoice(parts, hubs);
   const mode = worktreeListMode(
     choice,
     {
       known: synced,
       infos: infos.map((i) => ({ id: i.id, enabled: i.enabled, hash: i.hash, web: i.web, name: i.manifest.name })),
-      parts: parts.map((p) => ({ id: p.info.id, version: p.version, name: p.info.manifest.name, groupings: (p.def.worktreeGroupings ?? []).map((g) => g.id) })),
+      parts: [
+        ...hubs.map((h) => ({ id: h.id, version: hubVersion(h), name: h.manifest.name, groupings: [HUB_GROUPING] })),
+        ...parts
+          .filter((p) => !byHub.has(p.info.id))
+          .map((p) => ({ id: p.info.id, version: p.version, name: p.info.manifest.name, groupings: (p.def.worktreeGroupings ?? []).map((g) => g.id) })),
+      ],
       errors,
     },
     list,
@@ -124,7 +145,9 @@ export function useWorktreeGroupings(): WorktreeGroupings {
     shown &&
     (shown.plugin === BUILTIN
       ? builtinGrouping(shown.grouping)?.movable
-      : parts.find((p) => p.info.id === shown.plugin)?.def.worktreeGroupings?.find((g) => g.id === shown.grouping)?.useOnMove);
+      : byHub.has(shown.plugin)
+        ? true
+        : parts.find((p) => p.info.id === shown.plugin)?.def.worktreeGroupings?.find((g) => g.id === shown.grouping)?.useOnMove);
   return { options, picked, pick, mode, ...(shown && movable ? { move: (m: WorktreeMove) => moveWorktree(shown.plugin, shown.grouping, m) } : {}) };
 }
 
@@ -143,7 +166,8 @@ async function moveWorktree(plugin: string, grouping: string, move: WorktreeMove
  */
 export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListContext; off: boolean }) {
   const { parts } = usePluginRegistry();
-  const { stored, choice, data } = useChoice(parts);
+  const hubs = useHubListPlugins("worktreeGroupings");
+  const { stored, choice, data } = useChoice(parts, hubs);
   // effectiveChoice makes the choice anew each time: the effect goes by its parts.
   const first = stored === undefined && typeof choice === "object" ? choice : undefined;
   const firstPlugin = first?.plugin;
@@ -156,6 +180,8 @@ export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListCon
     const own = builtinGrouping(choice.grouping);
     return own && isOffered(own, data) ? <BuiltinProbe key={own.id} grouping={own} ctx={ctx} data={data} /> : null;
   }
+  const hub = hubs.find((h) => h.id === choice.plugin);
+  if (hub) return choice.grouping === HUB_GROUPING ? <HubProbe key={hubVersion(hub)} info={hub} ctx={ctx} /> : null;
   const part = parts.find((p) => p.info.id === choice.plugin);
   const grouping = part?.def.worktreeGroupings?.find((g) => g.id === choice.grouping);
   if (!part || !grouping) return null;
@@ -203,6 +229,48 @@ function Probe({ part, grouping, ctx }: { part: PluginPart; grouping: WorktreeGr
     [plugin, version, id],
   );
   return null;
+}
+
+/** Publishes the groups a plugin's hub part gives for worktree-groupings; a worktree dropped in one goes to its on-drop. */
+function HubProbe({ info, ctx }: { info: PluginInfo; ctx: WorktreeListContext }) {
+  const { tree, error } = useHubContribution(info, "worktreeGroupings");
+  const plugin = info.id;
+  const version = hubVersion(info);
+  const groups = useMemo(() => (tree ? treeGroups(tree) : undefined), [tree]);
+  const categories = useMemo(() => groups && normalizeWorktreeCategories(worktreeCategoriesOf(groups), ctx), [groups, ctx]);
+  useLayoutEffect(() => {
+    if (!categories) {
+      if (error !== undefined) publish({ plugin, version, grouping: HUB_GROUPING, failed: true });
+      return;
+    }
+    const json = JSON.stringify(categories);
+    const now = published;
+    if (now && !("failed" in now) && now.plugin === plugin && now.version === version && now.grouping === HUB_GROUPING && now.json === json) return;
+    publish({ plugin, version, grouping: HUB_GROUPING, categories, json });
+  }, [categories, error, plugin, version]);
+  useLayoutEffect(() => {
+    mover = { plugin, version, grouping: HUB_GROUPING, onMove: (m: WorktreeMove) => dropInGroup(plugin, groups ?? [], m) };
+  });
+  useLayoutEffect(
+    () => () => {
+      unpublish(plugin, version, HUB_GROUPING);
+      if (mover?.plugin === plugin && mover.version === version && mover.grouping === HUB_GROUPING) mover = undefined;
+    },
+    [plugin, version],
+  );
+  return null;
+}
+
+/** Tells the hub part that a worktree was dropped in one of its groups (a drop, to the group's on-drop). */
+async function dropInGroup(plugin: string, groups: readonly TreeGroup[], move: WorktreeMove): Promise<void> {
+  const group = move.to === null ? undefined : groups.find((g) => g.id === move.to);
+  const worktree = worktreeOfKey(move.worktree);
+  if (!group?.onDrop || !worktree) throw new Error("この分け方では、ここに worktree を移せません。");
+  await sendHubListEvent(plugin, "worktreeGroupings", {
+    action: group.onDrop,
+    ...(group.key !== undefined ? { key: group.key } : {}),
+    value: { tag: "drop", val: { tag: "worktree", val: worktree } },
+  });
 }
 
 /**

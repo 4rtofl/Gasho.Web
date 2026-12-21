@@ -157,7 +157,15 @@ export function browserSettings(info: PluginInfo): Record<string, unknown> {
 /** A setting of the plugin being drawn (gasho-plugin.json `settings`), and a function that changes it. */
 export function useSetting<T>(key: string): [T, (value: T) => Promise<void>] {
   const info = usePluginInfo();
-  const spec = info.manifest.settings?.[key];
+  return useSettingOf<T>(key, info.manifest.settings?.[key]);
+}
+
+/**
+ * The setting `key` as `spec` says (one of gasho-plugin.json `settings`, or of `wasm.settings`, whose scope "hub" the
+ * Gasho server keeps as "server").
+ */
+export function useSettingOf<T>(key: string, spec: PluginSettingSpec | undefined): [T, (value: T) => Promise<void>] {
+  const info = usePluginInfo();
   const storageKey = `${info.id}.${key}`;
   const saved = useSyncExternalStore(
     (l) => {
@@ -343,7 +351,7 @@ function Panel({ title, subtitle, actions, children }: { title: React.ReactNode;
   );
 }
 
-function Tile({ title, icon, className, children }: { title?: string; icon?: React.ReactNode; className?: string; children?: React.ReactNode }) {
+export function Tile({ title, icon, className, children }: { title?: string; icon?: React.ReactNode; className?: string; children?: React.ReactNode }) {
   return (
     <section className={cn(TILE, TILE_SHADOW, "flex h-full flex-col p-4", className)}>
       {title && (

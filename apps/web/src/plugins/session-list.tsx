@@ -5,12 +5,17 @@
 // The sidebar's sessions in a plugin's categories (docs/plugins.md, P17). The plugin's hook runs once, out of sight
 // (PluginSessionListProbe, beside the sidebar badges' probes), in the plugin's scope and error boundary; what it answers
 // is checked (lib/session-list) and published here, and the sidebar draws that, outside the boundary: an error of the
-// plugin's brings Gasho's list of worktrees back, and one of Gasho's is not taken for the plugin's.
-import { Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+// plugin's brings Gasho's list of worktrees back, and one of Gasho's is not taken for the plugin's. A plugin's hub part
+// (plugin API 2) gives its categories as a tree in place of its web part (HubProbe, plugins/hub-lists.tsx), which is
+// published here as a web part's answer is.
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { SessionListContext } from "@gasho/plugin-sdk";
-import { countChange, MAX_CHANGES, normalizeCategories, sessionListMode, type PublishedList, type SessionListMode } from "@/lib/session-list";
+import type { PluginInfo } from "@gasho/protocol";
+import { sessionCategoriesOf, treeGroups } from "@/lib/hub-lists";
+import { countChange, MAX_CHANGES, normalizeCategories, sessionKey, sessionListMode, type PublishedList, type SessionListMode } from "@/lib/session-list";
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
 import { useAppSelector } from "@/lib/store";
+import { hubVersion, useHubContribution, useHubListPlugins } from "./hub-lists";
 import { Part } from "./parts";
 import { usePluginRegistry, type PluginPart } from "./registry";
 
@@ -44,11 +49,19 @@ export function useSessionListMode(): SessionListMode {
   const synced = useAppSelector((s) => s.synced);
   const list = usePublished();
   const remembered = useRememberedList();
+  const hubs = useHubListPlugins("sessionCategories");
+  const byHub = new Set(hubs.map((h) => h.id));
   return sessionListMode(
     {
       known: synced,
       infos: infos.map((i) => ({ id: i.id, enabled: i.enabled, hash: i.hash, web: i.web, name: i.manifest.name })),
-      parts: parts.map((p) => ({ id: p.info.id, version: p.version, hasList: p.def.sessionList !== undefined, hideTabs: p.def.sessionList?.hideSessionTabs === true })),
+      // The hub parts' lists come first; the web part of a plugin whose hub part gives its list is not used for it.
+      parts: [
+        ...hubs.map((h) => ({ id: h.id, version: hubVersion(h), hasList: true, hideTabs: hidesTabs(h) })),
+        ...parts
+          .filter((p) => !byHub.has(p.info.id))
+          .map((p) => ({ id: p.info.id, version: p.version, hasList: p.def.sessionList !== undefined, hideTabs: p.def.sessionList?.hideSessionTabs === true })),
+      ],
       errors,
     },
     list,
@@ -62,7 +75,9 @@ export function useSessionListMode(): SessionListMode {
  */
 export function PluginSessionListProbe({ ctx }: { ctx: SessionListContext }) {
   const { parts } = usePluginRegistry();
-  const part = parts.find((p) => p.def.sessionList);
+  const hubs = useHubListPlugins("sessionCategories");
+  const hub = hubs[0];
+  const part = hub ? undefined : parts.find((p) => p.def.sessionList);
   const mode = useSessionListMode();
   const shown = mode.kind === "plugin" ? mode.plugin : undefined;
   const hideTabs = mode.kind === "plugin" && mode.hideTabs;
@@ -71,6 +86,7 @@ export function PluginSessionListProbe({ ctx }: { ctx: SessionListContext }) {
     if (shown) rememberList({ plugin: shown, hideTabs });
     else if (forget) rememberList(undefined);
   }, [shown, hideTabs, forget]);
+  if (hub) return <HubProbe key={hubVersion(hub)} info={hub} ctx={ctx} />;
   if (!part) return null;
   return (
     <Part part={part} bare fallback={<Failed part={part} />}>
@@ -102,6 +118,38 @@ function Probe({ part, ctx }: { part: PluginPart; ctx: SessionListContext }) {
     publish({ plugin, version, hideTabs, categories, json });
   });
   // Disabled, removed, or replaced by another version: its list goes with it.
+  useLayoutEffect(() => () => unpublish(plugin, version), [plugin, version]);
+  return null;
+}
+
+/** Whether the tabs above a session leave out its worktree's sessions while the hub part's list shows (contributes). */
+const hidesTabs = (info: PluginInfo) => info.manifest.wasm?.contributes?.sessionCategories?.[0]?.hideSessionTabs === true;
+
+/** Publishes the categories a plugin's hub part gives for session-categories, as a web part's are. */
+function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) {
+  const { tree, error } = useHubContribution(info, "sessionCategories");
+  const plugin = info.id;
+  const version = hubVersion(info);
+  const categories = useMemo(() => {
+    if (!tree) return undefined;
+    const worktrees = new Map(ctx.worktrees.map((w) => [w.key, w]));
+    const placed = new Map(ctx.sessions.map((s) => [sessionKey(s.machine.id, s.session.sessionId), worktrees.get(s.worktree)]));
+    return normalizeCategories(
+      sessionCategoriesOf(treeGroups(tree), (machine, sessionId) => placed.get(sessionKey(machine, sessionId))),
+      ctx,
+    );
+  }, [tree, ctx]);
+  useLayoutEffect(() => {
+    if (!categories) {
+      // None came: the sidebar goes back to the worktrees, and the plugins screen can tell why.
+      if (error !== undefined) publish({ plugin, version, failed: true });
+      return;
+    }
+    const json = JSON.stringify(categories);
+    const now = published;
+    if (now && !("failed" in now) && now.plugin === plugin && now.version === version && now.json === json) return;
+    publish({ plugin, version, hideTabs: hidesTabs(info), categories, json });
+  }, [categories, error, plugin, version, info]);
   useLayoutEffect(() => () => unpublish(plugin, version), [plugin, version]);
   return null;
 }

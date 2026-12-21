@@ -30,7 +30,9 @@ import {
 import { useSortable } from "@/lib/sortable";
 import { getAppState, setSidebarItems, useAppSelector, useBetaFeature } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useHubSidebarItems } from "@/plugins/hub-views";
 import { usePluginRegistry } from "@/plugins/registry";
+import { TreeIcon } from "@/plugins/tree/icons";
 
 /** The id of 「その他のツール」 among the sidebar's items (never saved: it is not moved). */
 export const MORE_TOOLS = "more-tools";
@@ -62,12 +64,27 @@ const AUTOMATIONS = "automations";
 function useAllSidebarEntries(): SidebarEntry[] {
   const { parts } = usePluginRegistry();
   const betaShown = useAppSelector((s) => showsBeta(s.beta));
-  const plugins = parts.flatMap(({ info, def }) =>
-    (def.sidebar ?? []).map((item): SidebarEntry => {
-      const Icon = item.icon;
-      return { id: `plugin:${info.id}:${item.id}`, label: item.label, icon: <Icon />, plugin: { id: info.id, name: info.manifest.name, page: item.page } };
+  // The pages with a label of plugin API 2 (gasho-plugin.json `wasm.contributes`): a plugin's web part's items go while
+  // they show, as its pages are drawn from trees.
+  const trees = useHubSidebarItems();
+  const drawn = new Set(trees.map((t) => t.info.id));
+  const web = parts.flatMap(({ info, def }) =>
+    drawn.has(info.id)
+      ? []
+      : (def.sidebar ?? []).map((item): SidebarEntry => {
+          const Icon = item.icon;
+          return { id: `plugin:${info.id}:${item.id}`, label: item.label, icon: <Icon />, plugin: { id: info.id, name: info.manifest.name, page: item.page } };
+        }),
+  );
+  const fromTrees = trees.map(
+    ({ info, view }): SidebarEntry => ({
+      id: `plugin:${info.id}:${view.id}`,
+      label: view.label ?? view.id,
+      icon: view.icon ? <TreeIcon name={view.icon} className="shrink-0" /> : <Puzzle />,
+      plugin: { id: info.id, name: info.manifest.name, page: { id: view.id } },
     }),
   );
+  const plugins = [...web, ...fromTrees];
   return [
     { id: "home", label: "ホーム", icon: <Home /> },
     ...plugins,

@@ -194,8 +194,9 @@ test("when the plugin's views changed on every screen (refresh), its open views 
   expect(sentOf(hub, "plugin.view.render")).toHaveLength(1);
   await hub.say({ type: "plugin.view.refresh", plugin: "words", machine: "m1" });
   await waitFor(() => expect(sentOf(hub, "plugin.view.render")).toHaveLength(2));
+  // Without a machine, the hub part's views changed (4rtofl/Gasho.Web#386): not the daemon part's.
   await hub.say({ type: "plugin.view.refresh", plugin: "words" });
-  await waitFor(() => expect(sentOf(hub, "plugin.view.render")).toHaveLength(3));
+  expect(sentOf(hub, "plugin.view.render")).toHaveLength(2);
 });
 
 test("what a view's handler asks of the screen is done in order: a URL opened, a session opened", async () => {
