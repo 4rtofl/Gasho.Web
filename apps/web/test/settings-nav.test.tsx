@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import type { PluginInfo, ServerInfo } from "@gasho/protocol";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
-import { setSettingsQuery } from "@/lib/settings-categories";
+import { CATEGORY_WORDS, setSettingsQuery } from "@/lib/settings-categories";
 import { connectHub, machine, session } from "./hub";
 
 const server = (extra: Partial<ServerInfo> = {}): ServerInfo => ({
@@ -118,6 +118,35 @@ test("「設定を探す」 leaves the categories whose name, value or settings 
   expect(within(sidebar()).queryByRole("button", { name: /^表示/ })).toBeNull();
   await user.type(search, " zzz");
   expect(screen.getByText("当てはまる設定はありません。")).toBeTruthy();
+});
+
+test("「設定を探す」 finds nothing by the names of the Beta features' switch and the release channels, which are gone", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/settings";
+  render(<App />);
+  await connectHub({ server: server(), machines: [withCodex] });
+  const search = screen.getByRole("searchbox", { name: "設定を探す" });
+
+  for (const word of ["Beta", "Beta を有効にする", "Stable", "チャネル"]) {
+    await user.clear(search);
+    await user.type(search, word);
+    expect(screen.getByText("当てはまる設定はありません。")).toBeTruthy();
+  }
+  for (const words of Object.values(CATEGORY_WORDS)) expect(words).not.toMatch(/Beta|Stable|チャネル/i);
+});
+
+test("「設定を探す」 still finds 「バージョン」 by バージョン, 更新 and the names of the programs", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/settings";
+  render(<App />);
+  await connectHub({ server: server(), machines: [withCodex] });
+  const search = screen.getByRole("searchbox", { name: "設定を探す" });
+
+  for (const word of ["バージョン", "更新", "gasho-hub", "gasho-daemon", "gasho-web"]) {
+    await user.clear(search);
+    await user.type(search, word);
+    expect(row("バージョン")).toBeTruthy();
+  }
 });
 
 test("on a phone the categories are the first screen: a row opens its content, and 「設定」 goes back to them", async () => {
