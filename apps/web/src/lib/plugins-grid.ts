@@ -19,6 +19,7 @@ export const PERMISSION_NAMES: Record<PluginPermission, string> = {
   "worktree.remove": "worktree を削除する",
   "session.notification": "セッションの通知を受け取る",
   terminal: "ターミナルを開く",
+  process: "コマンドを動かす",
 };
 
 /** A plugin as its card shows it: installed (`info`), in the catalog (`catalog`), or both. */
@@ -32,6 +33,8 @@ export interface PluginEntry {
   genre?: string;
   /** What it asks Gasho to do: the installed version's, or else the catalog's. */
   permissions: PluginPermission[];
+  /** The commands its parts of plugin API 2 may run (the permission "process"), while the screen uses those parts. */
+  commands: string[];
   /** Whether it has a part that runs on the working servers. */
   daemon: boolean;
   info?: PluginInfo;
@@ -44,7 +47,7 @@ export interface PluginEntry {
  * Every plugin to show, by name: the installed ones and the catalog's. Those in `removed` are shown as not installed (to
  * be removed once 「元に戻す」 is no longer offered, or being removed).
  */
-export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | undefined, removed: ReadonlySet<string> = new Set()): PluginEntry[] {
+export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | undefined, removed: ReadonlySet<string> = new Set(), wasm = false): PluginEntry[] {
   const updates = updatesOf(infos, catalog);
   const installed = new Map(infos.filter((i) => !removed.has(i.id)).map((i) => [i.id, i]));
   const listed = new Map((catalog?.plugins ?? []).map((p) => [p.id, p]));
@@ -54,13 +57,17 @@ export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | unde
       const info = installed.get(id);
       const c = listed.get(id);
       const m = info?.manifest;
+      // With the Beta feature wasm-plugins, what its parts of plugin API 2 ask too.
+      const w = wasm ? (info ? m?.wasm : c?.wasm) : undefined;
+      const base = (info ? m?.permissions : c?.permissions) ?? [];
       return {
         id,
         name: m?.name ?? c?.name ?? id,
         description: m?.description ?? c?.description,
         version: m?.version ?? c?.version,
         genre: info ? genreOf(info, catalog) : c?.genre,
-        permissions: (info ? m?.permissions : c?.permissions) ?? [],
+        permissions: [...base, ...(w?.permissions ?? []).filter((p) => !base.includes(p))],
+        commands: w?.permissions?.includes("process") ? (w.commands ?? []) : [],
         daemon: info ? Boolean(m?.daemon) : Boolean(c?.daemon),
         info,
         catalog: c,

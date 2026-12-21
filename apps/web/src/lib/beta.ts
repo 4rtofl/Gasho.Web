@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "ctrl-enter-send", "antigravity-usage", "model-catalog"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "ctrl-enter-send", "antigravity-usage", "model-catalog", "wasm-plugins"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -111,6 +111,13 @@ export const ANTIGRAVITY_USAGE = "antigravity-usage";
  * list came: the five of /model's picker, and none but those is sent.
  */
 export const MODEL_CATALOG = "model-catalog";
+
+/**
+ * The views of plugins' daemon parts of plugin API 2 (WebAssembly components, 4rtofl/Gasho.Epic#1175), drawn from the
+ * trees gasho-hub carries (plugins/views.tsx), where gasho-daemon runs the component. Off: the plugins' web parts
+ * (web.js) draw those places, as before.
+ */
+export const WASM_PLUGINS = "wasm-plugins";
 
 /** Whether the sidebar shows 「Beta 機能」: on the Beta channel of a Gasho server that tells of them. */
 export const showsBeta = (beta: BetaInfo | undefined): boolean => beta?.channel === "beta";

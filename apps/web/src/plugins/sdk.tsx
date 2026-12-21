@@ -140,6 +140,20 @@ export function fits(spec: PluginSettingSpec, v: unknown): boolean {
   }
 }
 
+/**
+ * The values of a plugin's settings with scope "browser", this browser's own (defaults included): the settings of scope
+ * "app" that a view of plugin API 2 gets (WIT app-info.settings).
+ */
+export function browserSettings(info: PluginInfo): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, spec] of Object.entries(info.manifest.settings ?? {})) {
+    if (spec.scope !== "browser") continue;
+    const saved = readLocal(`${info.id}.${key}`);
+    out[key] = fits(spec, saved) ? saved : spec.default;
+  }
+  return out;
+}
+
 /** A setting of the plugin being drawn (gasho-plugin.json `settings`), and a function that changes it. */
 export function useSetting<T>(key: string): [T, (value: T) => Promise<void>] {
   const info = usePluginInfo();
