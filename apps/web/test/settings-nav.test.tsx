@@ -177,3 +177,27 @@ test("the plugins' settings are in 「プラグイン」: a plugin's detail on t
   await user.type(screen.getByRole("searchbox", { name: "設定を探す" }), "表示する");
   expect(within(sidebar()).getAllByRole("button", { name: /^(表示|通知|Claude Code|Codex|サイドバー|プラグイン|バージョン)/ })).toEqual([row("プラグイン")]);
 });
+
+test("a plugin whose settings are a part of its own, as Just Chat's, has its section in 「プラグイン」, and its detail opens it there", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  const chat: PluginInfo = {
+    id: "just-chat",
+    manifest: { id: "just-chat", name: "Just Chat", version: "1.2.2", api: "1.8", web: { js: "web.js" } },
+    dev: false,
+    enabled: true,
+    hash: "h1",
+    web: { js: "/test/settings-part-plugin.ts" },
+    values: {},
+    shared: {},
+  };
+  location.hash = "#/plugins";
+  render(<App />);
+  await connectHub({ server: server(), plugins: [chat] });
+
+  await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+  await user.click(screen.getByRole("button", { name: "Just Chat の詳細を開く" }));
+  await user.click(await screen.findByRole("button", { name: "このプラグインの設定を開く" }));
+  expect(location.hash).toBe("#/settings/p/just-chat");
+  expect(within(screen.getByRole("region", { name: "Just Chat" })).getByText("チャットを始めるときの既定")).toBeTruthy();
+});

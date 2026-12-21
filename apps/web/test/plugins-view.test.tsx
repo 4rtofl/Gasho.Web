@@ -202,6 +202,46 @@ describe("the grid of cards", () => {
     expect(sent(hub, "plugin.enable")).toMatchObject([{ plugin: "kanban", enabled: false }]);
   });
 
+  // The link goes to the plugin's section of the settings screen (4rtofl/Gasho.Epic#1194 B10): it shows where that
+  // screen has one, as usePluginsWithSettings decides, not only where its manifest has settings.
+  test("the detail links to the plugin's settings where the settings screen has its section: settings in its manifest, or a part of its own for them as Just Chat's", async () => {
+    const user = userEvent.setup();
+    const shown = { shown: { label: "表示する", scope: "server" as const, type: "boolean" as const, default: false } };
+    await connectHub({
+      plugins: [
+        installed("notes", "メモ", { settings: shown }),
+        installed("just-chat", "Just Chat", { web: { js: "web.js" } }, { hash: "h1", web: { js: "/test/settings-part-plugin.ts" } }),
+        installed("git", "Git", { settings: {} }),
+        installed("off", "Off", { settings: shown }, { enabled: false }),
+      ],
+    });
+    render(<PluginsView />);
+    await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+    const link = { name: "このプラグインの設定を開く" };
+    const detail = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: `${name} の詳細を開く` }));
+      return screen.getByRole("dialog", { name });
+    };
+    const close = (d: HTMLElement) => user.click(within(d).getByRole("button", { name: "閉じる" }));
+
+    // Just Chat's settings part is known once its web part has loaded.
+    let d = await detail("Just Chat");
+    expect(await within(d).findByRole("button", link)).toBeTruthy();
+    await close(d);
+    d = await detail("メモ");
+    expect(within(d).queryByRole("button", link)).not.toBeNull();
+    await close(d);
+    for (const name of ["Git", "Off"]) {
+      d = await detail(name);
+      expect(within(d).queryByRole("button", link)).toBeNull();
+      await close(d);
+    }
+
+    d = await detail("Just Chat");
+    await user.click(within(d).getByRole("button", link));
+    expect(location.hash).toBe("#/settings/p/just-chat");
+  });
+
   test("「外す」 waits while 「元に戻す」 is offered: pressed, the plugin is never removed; not pressed, it is removed once the time is up", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     try {
