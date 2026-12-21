@@ -14,7 +14,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { worktreeKey } from "@/lib/sessions";
 import { worktreeListContext } from "@/lib/worktree-groupings";
-import { PluginPageView } from "@/plugins/parts";
+import { PluginPageView, PluginSettingsSections } from "@/plugins/parts";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings, type WorktreeGroupings } from "@/plugins/worktree-groupings";
 import { connectHub, machine, session, type Hub } from "./hub";
 import { TreeBuilder, treeOf } from "./tree-build";
@@ -207,7 +207,9 @@ test("the hub part's session-categories are read again when it says they changed
 /** Uses the worktree groupings as the sidebar does, and hands them to the test. */
 function Groupings({ ctx, got }: { ctx: Parameters<typeof PluginWorktreeGroupingProbe>[0]["ctx"]; got: (g: WorktreeGroupings) => void }) {
   const g = useWorktreeGroupings();
-  useEffect(() => got(g));
+  useEffect(() => {
+    got(g);
+  });
   return <PluginWorktreeGroupingProbe ctx={ctx} off={false} />;
 }
 
@@ -313,6 +315,72 @@ test("a page of a plugin with no hub part is an item of the sidebar too", async 
   render(<App />);
   await connectHub({ beta: beta(true), plugins: [daemonPaged("pick")], machines: servers() });
   expect(await within(nav()).findByRole("button", { name: "使い方" })).toBeTruthy();
+});
+
+// ---- 5. the settings of scope hub ----
+
+/** A plugin with a setting of its own (scope server) and one of its hub part (wasm.settings, scope hub). */
+const withHubSettings = (extra: Partial<PluginInfo> = {}): PluginInfo => {
+  const base = rewind();
+  return {
+    ...base,
+    manifest: {
+      ...base.manifest,
+      settings: { title: { label: "見出し", scope: "server", type: "string", default: "" } },
+      wasm: {
+        ...base.manifest.wasm!,
+        settings: { rows: { label: "行の数", description: "一つの見出しに並べるセッションの数", scope: "hub", type: "number", default: 20, min: 1 } },
+        contributes: { ...base.manifest.wasm!.contributes, settings: [{ id: "more" }] },
+      },
+    },
+    values: { title: "", rows: 20 },
+    ...extra,
+  };
+};
+
+test("a setting of scope hub (wasm.settings) shows on the settings screen with the plugin's own, and is kept on the Gasho server", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ beta: beta(true), plugins: [withHubSettings()], machines: [m1()] });
+  render(<PluginSettingsSections />);
+  const section = screen.getByRole("region", { name: "Rewind" });
+  await user.click(within(section).getByRole("button", { name: "Rewind" }));
+  expect(within(section).getByRole("textbox", { name: "見出し" })).toBeTruthy();
+  const rows = within(section).getByRole("spinbutton", { name: "行の数" });
+  expect(rows).toHaveProperty("value", "20");
+  expect(within(section).getByText("一つの見出しに並べるセッションの数")).toBeTruthy();
+  expect(within(section).getByText("Gasho サーバーで共通の設定")).toBeTruthy();
+  await user.clear(rows);
+  await user.type(rows, "30{Enter}");
+  expect(hub.sent.filter((m) => m.type === "plugin.setting").at(-1)).toMatchObject({ type: "plugin.setting", plugin: "rewind", key: "rows", value: 30 });
+  await hub.answer({ ok: true });
+  // The Gasho server tells every screen the value kept.
+  await hub.say({ type: "plugins", plugins: [withHubSettings({ values: { title: "", rows: 30 } })] });
+  expect(within(section).getByRole("spinbutton", { name: "行の数" })).toHaveProperty("value", "30");
+});
+
+test("the settings view of the hub part is its tree, in the plugin's section of the settings screen", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ beta: beta(true), plugins: [withHubSettings()], machines: [m1()] });
+  render(<PluginSettingsSections />);
+  const section = screen.getByRole("region", { name: "Rewind" });
+  await user.click(within(section).getByRole("button", { name: "Rewind" }));
+  await waitFor(() => expect(rendered(hub, "settings")).toHaveLength(1));
+  const open = rendered(hub, "settings")[0]!;
+  expect(open.machine).toBeUndefined();
+  expect(open.view).toMatchObject({ slot: "settings", id: "more" });
+  await hub.say({ type: "plugin.view.tree", requestId: open.requestId, revision: 1, tree: textTree("hub の part の設定の木") });
+  expect(await within(section).findByText("hub の part の設定の木")).toBeTruthy();
+});
+
+test("with wasm-plugins off, the settings of wasm.settings do not show, and the plugin's own do", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({ beta: beta(false), plugins: [withHubSettings()], machines: [m1()] });
+  render(<PluginSettingsSections />);
+  const section = screen.getByRole("region", { name: "Rewind" });
+  await user.click(within(section).getByRole("button", { name: "Rewind" }));
+  expect(within(section).getByRole("textbox", { name: "見出し" })).toBeTruthy();
+  expect(within(section).queryByRole("spinbutton", { name: "行の数" })).toBeNull();
+  expect(sentOf(hub, "plugin.view.render")).toEqual([]);
 });
 
 // ---- 6. with wasm-plugins off, the web part, as before ----
