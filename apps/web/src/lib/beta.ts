@@ -14,7 +14,7 @@ import type { BetaFeature, BetaInfo, BetaMissing, BetaPart } from "@gasho/protoc
  * no such code: gasho-daemon reports and launches Qwen Code only while it is enabled, and the screen shows what it
  * reports.
  */
-export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "ctrl-enter-send", "antigravity-usage", "model-catalog", "wasm-plugins"];
+export const BETA_FEATURES: readonly string[] = ["sidebar-items", "unified-accounts", "prompt-tools", "worktree-remove-background", "session-tab-pin", "qwen-code", "senju", "reactions", "reply-data-table", "scheduled-messages", "session-account-switch", "tab-question-bubble", "chat-attachments", "ctrl-enter-send", "antigravity-usage", "model-catalog", "cvp-model-label", "wasm-plugins"];
 
 /**
  * The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
@@ -111,6 +111,14 @@ export const ANTIGRAVITY_USAGE = "antigravity-usage";
  * list came: the five of /model's picker, and none but those is sent.
  */
 export const MODEL_CATALOG = "model-catalog";
+
+/**
+ * 「CVP」 after the model's name of a session that the Cyber Verification Program is on for, when the model is Opus,
+ * Sonnet or Mythos (4rtofl/Gasho.Epic#1069, lib/cvp.ts): on the home screen's cards, the reply cards and the chat box's
+ * model picker; and the switch 「CVP が有効」
+ * in the 「…」 of an account of Claude Code (unified-accounts). Off: neither is shown.
+ */
+export const CVP_MODEL_LABEL = "cvp-model-label";
 
 /**
  * The views of plugins' daemon parts of plugin API 2 (WebAssembly components, 4rtofl/Gasho.Epic#1175), drawn from the

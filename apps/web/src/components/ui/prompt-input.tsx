@@ -73,6 +73,11 @@ export interface PromptModel {
    * feature model-catalog, 4rtofl/Gasho.Epic#1159).
    */
   more?: boolean;
+  /**
+   * Gasho: what is shown after the name, in the picker and in its list ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts; none where
+   * the name has it already), and what a pointer on the picker tells.
+   */
+  mark?: { text?: string; title?: string };
 }
 
 export interface PromptAttachment {
@@ -406,6 +411,7 @@ function ModelPicker({
   const selectedTop = Math.max(0, current?.more ? topRows.findIndex((r) => r.kind === "more") : topRows.findIndex((r) => r.kind === "model" && r.index === selected));
   const [active, setActive] = useState(selectedTop);
   const rowName = (r: ModelRow) => (r.kind === "model" ? (models[r.index]?.name ?? "") : r.kind === "more" ? "その他のモデル" : "戻る");
+  const mark = current?.mark;
 
   const show = () => {
     place();
@@ -473,8 +479,8 @@ function ModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${uid}-list`}
-        aria-label={`モデル：${current?.name}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
-        title={pending ? "送るときに切り替えます" : undefined}
+        aria-label={`モデル：${current?.name}${mark?.text ? ` ${mark.text}` : ""}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
+        title={pending ? "送るときに切り替えます" : mark?.title}
         onClick={() => (open ? hide(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -485,6 +491,7 @@ function ModelPicker({
         className={`relative inline-flex h-10 items-center gap-1.5 rounded-xl pl-3 pr-2 text-[13px] font-medium sm:h-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
       >
         <span className="max-w-[7rem] truncate sm:max-w-[9.5rem]">{current?.name}</span>
+        {mark?.text && <span className="-ml-0.5 shrink-0">{mark.text}</span>}
         <Ico d={P.chevron} className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} sw={2} />
         {pending && <span aria-hidden className="absolute top-1.5 right-1 size-1.5 rounded-full bg-amber-400" />}
       </button>
@@ -548,6 +555,7 @@ function ModelPicker({
                         )}
                       >
                         {rowName(r)}
+                        {m?.mark?.text && ` ${m.mark.text}`}
                       </span>
                       {m?.badge && (
                         <span className="rounded-full bg-black/[0.06] px-1.5 py-px text-[10.5px] font-medium text-neutral-500 dark:bg-white/[0.08]">
