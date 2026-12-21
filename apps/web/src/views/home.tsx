@@ -80,6 +80,7 @@ import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
+import { cvpModelName, useSessionCvp } from "@/lib/cvp";
 import { MAX_OPERATIONS, markRead, onConnected, requestTokenDays, useAppSelector } from "@/lib/store";
 import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
@@ -756,6 +757,9 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   const effort = EFFORTS.find((e) => e.id === s.effort)?.name;
   // Fast mode is switched with the button of tools (4rtofl/Gasho.Epic#780).
   const fast = s.fast;
+  // 「Opus 5.5 CVP」 (4rtofl/Gasho.Epic#1069).
+  const cvp = useSessionCvp(s);
+  const model = s.model ? cvpModelName(s.model.replace(/\s*\(default\)\s*$/i, ""), cvp) : undefined;
   const cost = formatCost(s.costUSD);
   // A div with the button that opens the session in it, and under it the session's grants of Senjus' screens, whose
   // buttons cannot be inside that button.
@@ -785,7 +789,7 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
         </div>
         {waiting && <p className="text-xs text-amber-400">{waitingText(s)}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-          {s.model && <Chip>{s.model.replace(/\s*\(default\)\s*$/i, "")}</Chip>}
+          {model && <Chip title={model.title}>{model.name}</Chip>}
           {effort && <Chip>{effort}</Chip>}
           {s.ultracode && <Chip className="bg-violet-500/15 text-violet-200">Ultracode</Chip>}
           {fast && <Chip className="bg-cyan-500/15 text-cyan-200">Fast</Chip>}
@@ -806,8 +810,12 @@ function SessionCard({ row: { machine, s }, now }: { row: Row; now: number }) {
   );
 }
 
-function Chip({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={cn("rounded-md bg-white/[0.06] px-1.5 py-0.5", className)}>{children}</span>;
+function Chip({ className, title, children }: { className?: string; title?: string; children: ReactNode }) {
+  return (
+    <span title={title} className={cn("rounded-md bg-white/[0.06] px-1.5 py-0.5", className)}>
+      {children}
+    </span>
+  );
 }
 
 /** The operations shown, by the event the Gasho server records for each, with their icons. */
