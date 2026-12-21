@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The sections and hooks of the settings that the settings screen (views/settings-nav, 4rtofl/Gasho.Epic#320) draws:
-// whether Ctrl+Enter sends from the chat box (the Beta feature ctrl-enter-send); the size of the conversation's text on
+// whether Ctrl+Enter sends from the chat box; the size of the conversation's text on
 // the session screen, with a sample of a conversation to see it by; the default agent, and each agent's default model
 // and effort level, which are the Gasho server's, the same for every browser; the kinds of notification the home shows;
 // and the versions of Gasho running now.
@@ -19,8 +19,10 @@ import { MorphingButton, type MorphingButtonStatus } from "@/components/ui/morph
 import { AGENT_NAME, OTHER_AGENTS, adjustsEffort, agentDefaultProblems, agentModelsOf, agentOffered, defaultEfforts, offersChoice } from "@/lib/agents";
 import { CHAT_TEXT_DEFAULT, CHAT_TEXT_MAX, CHAT_TEXT_MIN, useChatTextSize } from "@/lib/chat-text";
 import { useCtrlEnterSendSetting } from "@/lib/ctrl-enter-send";
+import { arrangeCatalog, catalogOfMachines } from "@/lib/model-catalog";
 import { NOTIFICATION_KINDS } from "@/lib/push";
 import { go } from "@/lib/route";
+import { catalogDescription } from "@/lib/session-models";
 import { OWN_BUILD, setAgentDefault, setDefaultAgent, setDefaultEffort, setDefaultModel, setHomeNotificationKinds, useAppState } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { versionRows, versionsText } from "@/lib/versions";
@@ -174,26 +176,47 @@ export function useDefaultAgent() {
   return { current, agents, pick, error };
 }
 
+/** A model to pick the default from. */
+export interface DefaultModelChoice {
+  id: SessionModel;
+  name: string;
+  description?: string;
+}
+
 /**
  * The model a new session of Claude Code starts with, and the models to pick it from: Fable only while some working
- * server may have it (`selected` is undefined while the saved one is Fable and none does). `shown`: the Gasho server
+ * server may have it (`selected` is undefined while the saved one is Fable and none does). With
+ * the list (4rtofl/Gasho.Epic#1159), the models some working server's default account is offered, arranged as the
+ * chat box's (`more`: those under 「その他のモデル」); Pro then has Fable as its list says. `shown`: the Gasho server
  * keeps it.
  */
 export function useDefaultModel() {
   const { machines, server } = useAppState();
   const [error, setError] = useState<string>();
   const current: SessionModel = server?.defaultModel ?? "default";
+  const catalog = catalogOfMachines(machines);
   // The setting is shared by all working servers, including ones whose plan is unknown.
   const offersFable = machines.length === 0 || machines.some((m) => m.claudeSubscriptionType !== "pro");
-  const hasPro = machines.some((m) => m.claudeSubscriptionType === "pro");
-  const models = MODELS.filter((m) => offersFable || m.id !== "fable");
-  const selected = models.find((m) => m.id === current);
+  const hasPro = !catalog && machines.some((m) => m.claudeSubscriptionType === "pro");
+  let models: DefaultModelChoice[] = MODELS.filter((m) => offersFable || m.id !== "fable");
+  let more: DefaultModelChoice[] = [];
+  if (catalog) {
+    const arranged = arrangeCatalog(catalog);
+    const choice = (m: (typeof catalog)[number]): DefaultModelChoice => ({
+      id: m.value,
+      name: m.value === "default" ? "既定" : m.displayName,
+      description: catalogDescription(m, catalog),
+    });
+    models = arranged.top.map(choice);
+    more = arranged.more.map(choice);
+  }
+  const selected = [...models, ...more].find((m) => m.id === current);
   const pick = async (model: SessionModel) => {
     setError(undefined);
     const r = await setDefaultModel(model);
     if (!r.ok) setError(r.error ?? "変えられませんでした。");
   };
-  return { shown: Boolean(server), current, models, selected, hasPro, pick, error };
+  return { shown: Boolean(server), current, models, more, selected, hasPro, pick, error };
 }
 
 /** The effort level a new session of Claude Code starts with (undefined: Claude Code's own). `shown`: the Gasho server keeps it. */

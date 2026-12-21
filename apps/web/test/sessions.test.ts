@@ -176,7 +176,7 @@ test("a chat (profile \"chat\") is in no list: no worktree, no tab, no outside s
   );
 });
 
-test("a Reaction's conversation (automationId) is in no list either, also while the Beta feature is off", () => {
+test("a Reaction's conversation (automationId) is in no list either", () => {
   const app = { path: "/src/app", repo: "/src/app", branch: "main" };
   const mac = machine("mac", [
     session("a", { cwd: "/src/app", worktree: app }),

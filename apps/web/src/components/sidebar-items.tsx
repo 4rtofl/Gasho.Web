@@ -3,20 +3,19 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The sidebar's items in the order set on the settings screen, and the plugins' items put away in 「その他のツール」
-// (4rtofl/Gasho.Epic#768, Beta feature sidebar-items): the items as the sidebar and the settings both know them, the
+// (4rtofl/Gasho.Epic#768): the items as the sidebar and the settings both know them, the
 // order the Gasho server keeps (with a change shown at once, before every browser gets it), the card 「サイドバーの項目」
 // of 設定 › サイドバー, and the dropdown of 「その他のツール」, which looks as EasyUI's panels (components/panel.tsx).
 import type { SidebarItem as PluginSidebarItem } from "@gasho/plugin-sdk";
 import type { CommandResult, SidebarItemsPrefs } from "@gasho/protocol";
 import { motion } from "framer-motion";
-import { Bot, ChevronDown, ChevronUp, Ellipsis, FlaskConical, GripVertical, Home, KeyRound, List, Puzzle, RotateCcw, Settings } from "lucide-react";
+import { Bot, ChevronDown, ChevronUp, Ellipsis, GripVertical, Home, KeyRound, List, Puzzle, RotateCcw, Settings } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { cloneElement, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE } from "@/components/panel";
 import { useReactionsShown } from "@/components/reactions-sidebar";
 import { SettingsSection } from "@/components/settings-section";
 import { Switch } from "@/components/ui/switch";
-import { SIDEBAR_ITEMS, showsBeta } from "@/lib/beta";
 import {
   DEFAULT_PREFS,
   arrangeItems,
@@ -28,7 +27,7 @@ import {
   withHidden,
 } from "@/lib/sidebar-items";
 import { useSortable } from "@/lib/sortable";
-import { getAppState, setSidebarItems, useAppSelector, useBetaFeature } from "@/lib/store";
+import { getAppState, setSidebarItems, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useHubSidebarItems } from "@/plugins/hub-views";
 import { usePluginRegistry } from "@/plugins/registry";
@@ -47,8 +46,8 @@ export interface SidebarEntry {
 }
 
 /**
- * The items, in their default order: ホーム, the plugins' items (in the plugins' order), 端末, プラグイン, 自動処理, and
- * Beta 機能 on the Beta channel. 「設定」 is not among them: it is always last. While the automations are Reactions
+ * The items, in their default order: ホーム, the plugins' items (in the plugins' order), 端末, プラグイン and 自動処理.
+ * 「設定」 is not among them: it is always last. While the automations are Reactions
  * (4rtofl/Gasho.Epic#823), 自動処理 is not among them either: the sidebar has the Reactions' AvatarStack in its place, and
  * the settings do not list it (its place in the saved order stays, for when they are not).
  */
@@ -63,7 +62,6 @@ const AUTOMATIONS = "automations";
 /** The items, 自動処理 also while the automations are Reactions: where the saved order keeps it. */
 function useAllSidebarEntries(): SidebarEntry[] {
   const { parts } = usePluginRegistry();
-  const betaShown = useAppSelector((s) => showsBeta(s.beta));
   // The pages with a label of plugin API 2 (gasho-plugin.json `wasm.contributes`): a plugin's web part's items go while
   // they show, as its pages are drawn from trees.
   const trees = useHubSidebarItems();
@@ -91,7 +89,6 @@ function useAllSidebarEntries(): SidebarEntry[] {
     { id: "devices", label: "端末", icon: <KeyRound /> },
     { id: "plugins", label: "プラグイン", icon: <Puzzle /> },
     { id: AUTOMATIONS, label: "自動処理", icon: <Bot /> },
-    ...(betaShown ? [{ id: "beta", label: "Beta 機能", icon: <FlaskConical /> }] : []),
   ];
 }
 
@@ -109,16 +106,12 @@ const subscribePending = (l: () => void) => {
 };
 
 /**
- * The order and the hidden items the sidebar follows: undefined while the Beta feature is off (then the sidebar is as it
- * was, and the settings have no card). The Gasho server sends none while they are the default (nobody has changed them,
- * or they went back to it: docs/sidebar-items.md of 4rtofl/Gasho.Hub), so none sent is the default: a Gasho server that
- * tells of the feature keeps them.
+ * The order and the hidden items the sidebar follows. The Gasho server sends none while they are the default (nobody
+ * has changed them, or they went back to it: docs/sidebar-items.md of 4rtofl/Gasho.Hub), so none sent is the default.
  */
-export function useSidebarItemsPrefs(): SidebarItemsPrefs | undefined {
-  const on = useBetaFeature(SIDEBAR_ITEMS);
+export function useSidebarItemsPrefs(): SidebarItemsPrefs {
   const saved = useAppSelector((s) => s.server?.sidebarItems, Object.is);
   const sent = useSyncExternalStore(subscribePending, () => pending);
-  if (!on) return undefined;
   if (sent && sent.base === saved) return sent.prefs;
   return saved ?? DEFAULT_PREFS;
 }
@@ -152,8 +145,7 @@ const RESET =
 
 /**
  * 設定 › サイドバー's card 「サイドバーの項目」: the items, dragged or moved with ↑↓ into another order, and a switch on each
- * plugin's item that puts it away in 「その他のツール」. Every change is sent at once. Not shown while the Beta feature is
- * off.
+ * plugin's item that puts it away in 「その他のツール」. Every change is sent at once.
  */
 export function SidebarItemsSection() {
   const entries = useSidebarEntries();
@@ -177,12 +169,11 @@ export function SidebarItemsSection() {
     onCommit: (next) => {
       const moved = movedItem(arranged, next);
       // 自動処理, not listed while the automations are Reactions, stays where it is.
-      if (prefs && moved) save({ order: moveItem(keptOrder(prefs.order, allIds), arranged, moved.id, moved.to).order, hidden: prefs.hidden });
+      if (moved) save({ order: moveItem(keptOrder(prefs.order, allIds), arranged, moved.id, moved.to).order, hidden: prefs.hidden });
     },
     label,
     describe: (id, order) => `${label(id)}を ${order.indexOf(id) + 1} 番目にしました`,
   });
-  if (!prefs) return null;
   const toggle = (id: string, show: boolean) => {
     save({ order: prefs.order, hidden: withHidden(prefs.hidden, id, !show) });
     setSaid(show ? `${label(id)}をサイドバーに出しました` : `${label(id)}を隠しました。「その他のツール」から開けます`);

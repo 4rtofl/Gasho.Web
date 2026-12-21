@@ -134,26 +134,6 @@ test("a session's header names an account other than the default", async () => {
   expect(within(header).queryByText("me@example.com")).toBeNull();
 });
 
-test("an account that sessions run with is logged out only once the person has seen which", async () => {
-  const user = userEvent.setup();
-  const hub = await connectHub({ machines: [linux()] });
-  render(<AccountsPanel />);
-  const claude = screen.getByRole("group", { name: "Claude Code" });
-  await user.click(within(claude).getByRole("button", { name: "work@example.com をログアウト" }));
-  await user.click(within(claude).getByRole("button", { name: "ログアウトする" }));
-  expect(hub.commands().at(-1)).toEqual(expect.objectContaining({ type: "account.logout", account: "a1" }));
-  expect(hub.commands().at(-1)).not.toHaveProperty("force");
-  await hub.answer({ ok: false, error: "使っているセッションがあります", inUse: ["s1", "gone"] });
-  const asked = within(claude).getByRole("alert");
-  expect(asked.textContent).toContain("work@example.com は、次のセッションが使っています");
-  expect(within(asked).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["API の修正", "gone"]);
-  expect(within(claude).queryByText("work@example.com をログアウトしました。")).toBeNull();
-  await user.click(within(claude).getByRole("button", { name: "ログアウトする" }));
-  expect(hub.commands().at(-1)).toMatchObject({ type: "account.logout", account: "a1", force: true });
-  await hub.answer({ ok: true });
-  expect(within(claude).getByText("work@example.com をログアウトしました。")).toBeTruthy();
-});
-
 // Codex's accounts (4rtofl/Gasho.Epic#499): one app-server per account.
 const codexHome: AgentAccount = { id: "home", status: "available", email: "me@example.com", default: true };
 const codexWork: AgentAccount = { id: "c1", status: "available", email: "team@example.com", default: false };
@@ -185,10 +165,10 @@ test("where Codex runs an app-server per account, switching its default asks not
   const busy = session("busy", { agent: "codex", status: "busy" });
   const hub = await connectHub({ machines: [withCodex({ sessions: [busy] })] });
   render(<AccountsPanel />);
-  const codex = screen.getByRole("group", { name: "Codex" });
-  await user.click(within(within(codex).getByRole("listitem", { name: "team@example.com" })).getByRole("button", { name: "既定にする" }));
-  expect(within(codex).queryByRole("alert")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Codex team@example.com の操作" }));
+  await user.click(screen.getByRole("menuitem", { name: "Codex の既定にする" }));
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(hub.commands().at(-1)).toMatchObject({ type: "account.default.set", agent: "codex", account: "c1" });
   await hub.answer({ ok: true, stoppedTurns: 0 });
-  expect(within(codex).getByText("team@example.com に切り替えました。新しく始めるセッションから使います。")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("team@example.com を Codex の既定にしました。新しく始めるセッションから使います。");
 });

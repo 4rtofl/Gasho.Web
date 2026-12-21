@@ -648,9 +648,9 @@ export interface RequestState<T> {
 export type CallResult<T> = { ok: true; data: T } | { ok: false; error: string; unknown?: true };
 
 /**
- * Moving between the plugin's pages and panels. In a page's own window (opened from the bar over the page, a Beta
- * feature of Gasho's screen), the page, its panels and its other params show in that window; anything else (a session,
- * a worktree's screen, another page) opens in Gasho's window.
+ * Moving between the plugin's pages and panels. In a page's own window (opened from the bar over the page), the page,
+ * its panels and its other params show in that window; anything else (a session, a worktree's screen, another page)
+ * opens in Gasho's window.
  */
 export interface Navigation {
   pageHref(id: string, params?: Params): string;
@@ -730,8 +730,8 @@ export interface LaunchSessionInput {
    * plugins send may rely on Claude Code's skills and slash commands. Plugin API 1.26: "antigravity" (Antigravity CLI)
    * too, on a working server whose MachineInfo.agents lists it with canLaunch; a screen older than 1.26 would start
    * Claude Code for it, so a plugin that asks for it says api 1.26 or later. `model` and `effort` are Claude Code's:
-   * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it. "qwen" (Qwen Code) is
-   * listed only while the Beta feature qwen-code is on (4rtofl/Gasho.Epic#793), and starts likewise with its defaults.
+   * gasho-daemon does not use them for Antigravity, which starts with Gasho's defaults for it. "qwen" (Qwen Code,
+   * 4rtofl/Gasho.Epic#793) starts likewise with its defaults.
    */
   agent?: AgentKind;
   /** Plugin API 1.23: the model to start with; the Gasho server's default model when absent ("default": Claude Code's own). */
@@ -938,9 +938,9 @@ export interface MessagePicks {
 }
 
 /**
- * A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). Where Gasho's Beta
- * feature "chat-attachments" is enabled and the session's agent takes files, people can attach some, and the box sends
- * them with the text: the plugin has nothing to do, and is not told of them.
+ * A chat box for a session (MessageInput, plugin API 1.23; needs the permission "session.input"). Where the session's
+ * agent takes files, people can attach some, and the box sends them with the text: the plugin has nothing to do, and is
+ * not told of them.
  */
 export interface MessageInputProps {
   /** The working server (machine id). */

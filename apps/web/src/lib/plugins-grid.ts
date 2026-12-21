@@ -47,7 +47,7 @@ export interface PluginEntry {
  * Every plugin to show, by name: the installed ones and the catalog's. Those in `removed` are shown as not installed (to
  * be removed once 「元に戻す」 is no longer offered, or being removed).
  */
-export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | undefined, removed: ReadonlySet<string> = new Set(), wasm = false): PluginEntry[] {
+export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | undefined, removed: ReadonlySet<string> = new Set()): PluginEntry[] {
   const updates = updatesOf(infos, catalog);
   const installed = new Map(infos.filter((i) => !removed.has(i.id)).map((i) => [i.id, i]));
   const listed = new Map((catalog?.plugins ?? []).map((p) => [p.id, p]));
@@ -57,8 +57,8 @@ export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | unde
       const info = installed.get(id);
       const c = listed.get(id);
       const m = info?.manifest;
-      // With the Beta feature wasm-plugins, what its parts of plugin API 2 ask too.
-      const w = wasm ? (info ? m?.wasm : c?.wasm) : undefined;
+      // What its parts of plugin API 2 ask too.
+      const w = info ? m?.wasm : c?.wasm;
       const base = (info ? m?.permissions : c?.permissions) ?? [];
       return {
         id,

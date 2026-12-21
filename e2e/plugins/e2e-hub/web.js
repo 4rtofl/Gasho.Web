@@ -4,7 +4,7 @@
 
 // The web part (plugin API 1) of a plugin that has a hub part too (plugin API 2), for
 // e2e/tests/plugin-hub-views.spec.ts: an item of the sidebar and its page, and the sidebar's sessions in one category,
-// which the screen leaves out while the hub part's trees draw those places (the Beta feature wasm-plugins).
+// which the screen leaves out while the hub part's trees draw those places.
 const { modules } = globalThis.__gasho;
 const React = modules.react;
 const sdk = modules["@gasho/plugin-sdk"];

@@ -15,7 +15,7 @@ export function FenceView({ language, code, open }: { language: string; code: st
   const env = useVisualEnv();
   if (language === VISUAL_LANG && env.enabled) {
     // A block still being written (not closed, or not known to be) shows as one being made until it can be read.
-    return <ReplyVisual code={code} pending={env.streaming && open !== false} animate={env.animate} dataTable={env.dataTable === true} />;
+    return <ReplyVisual code={code} pending={env.streaming && open !== false} animate={env.animate} />;
   }
   return <CodeBlock language={language} code={code} className="my-3" />;
 }

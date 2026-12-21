@@ -11,12 +11,13 @@
 // sidebar (P17, hideSessionTabs), the sessions' tabs and their "＋" are left out: the sidebar has them. Above the tabs,
 // the conversations open in the worktree outside Gasho, if any (see outside-sessions). At the right end, while a
 // session is open, the button that hides or shows its header (on a phone, it is in the top bar).
-// While the Beta feature session-tab-pin is enabled, the menu also pins a tab (as Chrome does): the pinned tabs come
+// The menu also pins a tab (as Chrome does, 4rtofl/Gasho.Epic#800): the pinned tabs come
 // first, with their status and agent only (the name shows on hover and in the menu), without their "×", and are dragged
 // among themselves only. gasho-daemon keeps which are pinned, for every screen; their order is this browser's, as the
 // others'. A tab pinned goes after the tabs pinned, and one unpinned before the others.
-// While the Beta feature tab-question-bubble is enabled, a session's tab, pinned or not, shows 「✋質問」 under it for a
-// while when the session comes to wait for an answer (see question-bubble), once the tab is in view.
+// A session's tab, pinned or not, shows 「✋質問」 under it for a
+// while when the session comes to wait for an answer (see question-bubble, 4rtofl/Gasho.Epic#958), once the tab is in
+// view.
 // The sessions a Reaction started (SessionInfo.reactionId, 4rtofl/Gasho.Epic#955) come after "＋", apart behind a line
 // (none when there are none), as short as the pinned tabs and also without their "×" (the menu's 削除 removes them),
 // before the plugins' tabs. They are dragged among themselves only, in the same order kept as the others. Short as the
@@ -45,8 +46,7 @@ import { beginWorktreeLaunch, endWorktreeLaunch, useSessionLauncher, useWorktree
 import { hidesSessionTabs } from "@/lib/session-list";
 import { sessionDot, unreadSessions, workRemovalStops, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
-import { SESSION_TAB_PIN, TAB_QUESTION_BUBBLE, UNIFIED_ACCOUNTS } from "@/lib/beta";
-import { useAppSelector, useBetaFeature } from "@/lib/store";
+import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useWheelScroll } from "@/lib/wheel-scroll";
 import { PluginWorktreeTabs } from "@/plugins/parts";
@@ -117,9 +117,6 @@ export function SessionTabs({
   onAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
-  const unifiedAccounts = useBetaFeature(UNIFIED_ACCOUNTS);
-  const pinTabs = useBetaFeature(SESSION_TAB_PIN);
-  const questionBubbles = useBetaFeature(TAB_QUESTION_BUBBLE);
   const { machine, sessions } = worktree;
   const active = useRef<HTMLDivElement>(null);
   // A mouse's wheel scrolls the tabs across, when more of them than fit (lib/wheel-scroll).
@@ -143,7 +140,7 @@ export function SessionTabs({
   const started = sessions.map((s) => s.sessionId);
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   const [savedOrder, saveOrder] = useSavedOrder(TAB_ORDER_KEY + worktree.id);
-  const isPinned = (id: string) => pinTabs && byId.get(id)?.pinned === true;
+  const isPinned = (id: string) => byId.get(id)?.pinned === true;
   const byReaction = (id: string) => byId.get(id)?.reactionId !== undefined;
   /** The three lists, left to right: the pinned tabs, the others, and the sessions a Reaction started (not pinned). */
   const lists = (ids: readonly string[]) => {
@@ -185,7 +182,7 @@ export function SessionTabs({
         session={s}
         onPick={onAction}
         // A session a Reaction started is not pinned from its menu; one pinned before is still unpinned.
-        onPin={pinTabs && (isPinned(id) || !byReaction(id)) ? (on) => pin(id, on) : undefined}
+        onPin={isPinned(id) || !byReaction(id) ? (on) => pin(id, on) : undefined}
       >
         {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
         <motion.div
@@ -216,7 +213,7 @@ export function SessionTabs({
             aria-current={open ? "page" : undefined}
             // A short tab shows no name: the button is still called by it.
             aria-label={short ? sessionLabel(s) : undefined}
-            title={account ? `${sessionLabel(s)}（${accountName(account, unifiedAccounts)}）` : sessionLabel(s)}
+            title={account ? `${sessionLabel(s)}（${accountName(account)}）` : sessionLabel(s)}
             className={cn("flex h-full min-w-0 items-center gap-2", short ? "px-2.5" : "pr-1 pl-2.5")}
           >
             <StatusDot {...sessionDot(machine, s, unread)} />
@@ -287,8 +284,7 @@ export function SessionTabs({
         {/* Outside the tabs, so it stays in view however far they scroll. */}
         {current && <SessionHeaderToggle className="mr-2 hidden md:grid" />}
       </div>
-      {questionBubbles &&
-        !hidden &&
+      {!hidden &&
         sessions.map((s) => <QuestionBubble key={s.sessionId} machine={machine.id} sessionId={s.sessionId} label={sessionLabel(s)} tabs={tabEls} row={row} />)}
     </>
   );

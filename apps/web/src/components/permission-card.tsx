@@ -8,7 +8,7 @@
 // them only with the answers, or the plan, so that "allow" alone would leave its dialog open.
 // A question that can no longer be answered from here (its hook timed out, or never reached gasho-daemon) is shown
 // with the way to answer it in the session's terminal instead; answered there, it leaves the list as the others do.
-// A question of a session's screen tools (one with `screen`, the Beta feature senju) has a card of its own too: which
+// A question of a session's screen tools (one with `screen`, Senju, 4rtofl/Gasho.Epic#782) has a card of its own too: which
 // Senju and what for, and the answers this once, for the rest of the session (or, while another session operates the
 // Senju, moving it to this one) and refusing it with words for the agent (ScreenCard).
 import { Check, ChevronRight, ClipboardList, ExternalLink, MessageCircleQuestion, MonitorSmartphone, PenLine, ShieldAlert, SquareTerminal } from "lucide-react";
@@ -18,9 +18,8 @@ import { CommandLine } from "@/components/command-line";
 import { MarkdownText } from "@/components/markdown";
 import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE, Panel, STOP } from "@/components/panel";
 import { AGENT_SPEAKER, sessionAgent } from "@/lib/agents";
-import { SENJU } from "@/lib/beta";
 import { LEVEL_TEXT, screenSessionName } from "@/lib/senju";
-import { sendCommand, useAppSelector, useBetaFeature } from "@/lib/store";
+import { sendCommand, useAppSelector } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
@@ -42,8 +41,6 @@ export function PermissionRequests({
   prefix?: string;
 }) {
   const requests = session.permissionRequests ?? [];
-  // Off, a question with `screen` (which gasho-daemon does not ask then) is shown as any other request.
-  const senju = useBetaFeature(SENJU);
   if (requests.length === 0) return null;
   const agent = sessionAgent(session);
   // Shrinks, and scrolls, when the cards and the chat box would be taller than the conversation's box (a phone on its
@@ -57,7 +54,7 @@ export function PermissionRequests({
           <TerminalAnswerCard key={r.id} session={session} request={r} reason={r.unanswerable} agent={agent} prefix={prefix} />
         ) : r.questions ? (
           <QuestionCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} questions={r.questions} agent={agent} {...own} />
-        ) : senju && r.screen ? (
+        ) : r.screen ? (
           <ScreenCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} screen={r.screen} agent={agent} {...own} />
         ) : r.plan !== undefined ? (
           <PlanCard key={r.id} machine={machine} sessionId={session.sessionId} request={r} plan={r.plan} {...own} />

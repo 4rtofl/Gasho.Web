@@ -16,8 +16,6 @@ test("routes survive a round trip through the URL, including a session's panel a
     { name: "settings", plugin: "github-review" },
     { name: "settings", category: "claude" },
     { name: "accounts" },
-    { name: "beta" },
-    { name: "beta", feature: "session-paging" },
     { name: "automations" },
     { name: "automations", runs: true },
     { name: "automations", machine: "m 1", id: "a/1" },
@@ -33,7 +31,9 @@ test("routes survive a round trip through the URL, including a session's panel a
   assert.deepEqual(parseHash("#/s/m/s/wiki"), { name: "home" });
   assert.deepEqual(parseHash("#/settings/p/Bad_ID"), { name: "home" });
   assert.deepEqual(parseHash("#/settings/Bad"), { name: "home" });
-  assert.deepEqual(parseHash("#/beta/Bad"), { name: "home" });
+  // The 「Beta 機能」 screen is gone (4rtofl/Gasho.Web#384): its old links go home.
+  assert.deepEqual(parseHash("#/beta"), { name: "home" });
+  assert.deepEqual(parseHash("#/beta/session-paging"), { name: "home" });
 });
 
 test("plugins' pages, panels and worktree screens keep their params in the query, sorted, and a bad plugin id goes home", () => {
@@ -106,7 +106,7 @@ test("the files panel keeps a folder's or a file's path in the URL, slashes and 
   assert.deepEqual(parseHash("#/s/m/s/file/src%2Fapp.ts"), { name: "session", machine: "m", sessionId: "s", panel: { kind: "file", path: "src/app.ts" } });
 });
 
-test("a panel opened or closed, a section scrolled to, or a Beta feature's detail stays on the page; another session or plugin page is another page", () => {
+test("a panel opened or closed, or a section scrolled to, stays on the page; another session or plugin page is another page", () => {
   const session: Route = { name: "session", machine: "m", sessionId: "s" };
   assert.equal(pageOf({ ...session, panel: { kind: "files", path: "src" } }), pageOf(session));
   // The Reactions screen keeps its list while another conversation, or the records, opens in it.
@@ -116,7 +116,6 @@ test("a panel opened or closed, a section scrolled to, or a Beta feature's detai
   assert.equal(pageOf({ ...page, panel: { id: "card", params: { n: "1" } } }), pageOf(page));
   assert.notEqual(pageOf({ ...page, params: { repo: "b" } }), pageOf(page));
   assert.equal(pageOf({ name: "devices", section: "updates" }), pageOf({ name: "devices" }));
-  assert.equal(pageOf({ name: "beta", feature: "session-paging" }), pageOf({ name: "beta" }));
   assert.notEqual(pageOf({ name: "settings" }), pageOf({ name: "plugins" }));
   assert.notEqual(pageOf({ name: "settings", category: "notify" }), pageOf({ name: "settings", category: "display" }));
 });

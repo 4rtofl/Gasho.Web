@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The views of plugins' hub parts of plugin API 2 (the Beta feature wasm-plugins, 4rtofl/Gasho.Epic#1176): where the
+// The views of plugins' hub parts of plugin API 2 (4rtofl/Gasho.Epic#1176): where the
 // Gasho server runs a plugin's hub part (PluginInfo.hub), the sidebar has the items of the pages with a label in
 // gasho-plugin.json `wasm.contributes`, the page is drawn from the tree the hub part answers plugin.view.render with,
 // what is pressed in it goes to the hub part (plugin.view.event without a machine), and the sidebar's sessions are in
@@ -11,12 +11,12 @@
 //
 // The test plays gasho-hub's part in these, and its hub part's (gasho-plugin-host's): the Go gasho-hub of the tests
 // has no gasho-plugin-host yet (4rtofl/Gasho.Hub#335, 4rtofl/Gasho.Daemon#345, which test that way themselves). So, on
-// the page's connection, it tells the page the feature is enabled and that the plugin e2e-hub (linked before the Gasho
+// the page's connection, it tells the page that the plugin e2e-hub (linked before the Gasho
 // server starts, with its web part) has a hub part the Gasho server runs, as gasho-hub tells of one; and answers the
 // page's plugin.view messages without a machine as gasho-hub would with the hub part's answers, the rest going to
 // gasho-hub. What it says is typed by the protocol, so that a change of the protocol's shape shows in the typecheck.
 import type { BrowserContext } from "@playwright/test";
-import type { BetaFeature, ClientToHub, HubToClient, PluginInfo, PluginNode, PluginTree } from "@gasho/protocol";
+import type { ClientToHub, HubToClient, PluginInfo, PluginNode, PluginTree } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { plugin, sidebar } from "./plugin-helpers.ts";
@@ -25,20 +25,6 @@ import { CLIENT_SOCKET } from "./screen.ts";
 const SESSION_A = "6a2f0c1e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
 const SESSION_B = "7b3e1d2f-4c5e-4f60-9b0c-1d2e3f4a5b6c";
 const PLUGIN = "e2e-hub";
-
-const wasmPlugins: BetaFeature = {
-  id: "wasm-plugins",
-  name: "wasm のプラグイン",
-  description: "",
-  epic: "4rtofl/Gasho.Epic#1175",
-  status: "trial",
-  default: true,
-  requires: {},
-  on: true,
-  chosen: false,
-  enabled: true,
-  missing: [],
-};
 
 /** The page of the hub part: how many times its button was pressed, and the button. */
 function page(pressed: number): PluginTree {
@@ -96,14 +82,8 @@ async function views(context: BrowserContext, d: FakeDaemon): Promise<Views> {
     server.onMessage((text) => {
       if (typeof text !== "string") return ws.send(text);
       const m = JSON.parse(text) as { type: string; plugins?: PluginInfo[] };
-      if (m.type !== "snapshot" && m.type !== "beta" && m.type !== "plugins") return ws.send(text);
-      ws.send(
-        JSON.stringify({
-          ...m,
-          ...(m.plugins ? { plugins: m.plugins.map(withHubPart) } : {}),
-          ...(m.type !== "plugins" ? { beta: { channel: "beta", features: [wasmPlugins], concluded: [] } } : {}),
-        }),
-      );
+      if (m.type !== "snapshot" && m.type !== "plugins") return ws.send(text);
+      ws.send(JSON.stringify({ ...m, ...(m.plugins ? { plugins: m.plugins.map(withHubPart) } : {}) }));
     });
     ws.onMessage((text) => {
       const m = typeof text === "string" ? (JSON.parse(text) as ClientToHub) : undefined;

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // A data-table block of a reply (4rtofl/Gasho.Epic#851): EasyUI's DataTable with no selection, a search box past 10
-// rows, 20 rows at a time, the 4 kinds of columns, and none of it while reply-data-table is Off.
+// rows, 20 rows at a time, and the 4 kinds of columns (a trial feature kept shown, 4rtofl/Gasho.Web#384).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -18,9 +18,9 @@ const sample = (name: string) => fixtures.find((f) => f.name === name)!.json;
 // The DataTable is loaded when a figure first uses it.
 const findTable = (name?: string) => screen.findByRole("table", name ? { name } : {}, { timeout: 10_000 });
 
-const draw = (code: string, dataTable = true) =>
+const draw = (code: string) =>
   render(
-    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false, dataTable }}>
+    <VisualEnv.Provider value={{ enabled: true, animate: false, streaming: false }}>
       <FenceView language="gasho-ui" code={code} />
     </VisualEnv.Provider>,
   );
@@ -62,10 +62,4 @@ test("10 rows or fewer: no search box, and no 「さらに表示」", async () =
   expect(screen.queryByRole("button", { name: /さらに/ })).toBeNull();
   // An empty cell is 「—」.
   expect(within(table).getAllByRole("row")[3].textContent).toContain("—");
-});
-
-test("Off: a data-table block is one that cannot be read", () => {
-  const { container } = draw(sample("ok:table-minimal"), false);
-  expect(container.querySelector("[data-reply-visual]")).toBeNull();
-  expect(container.querySelector("[data-reply-visual-error]")?.textContent).toContain("「data-table」という部品はありません");
 });

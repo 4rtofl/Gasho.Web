@@ -19,8 +19,6 @@ export const MAX_COLUMNS = 8;
 export const MAX_ROWS = 500;
 export const MAX_CELLS = 2000;
 
-/** The Beta feature of data-table (4rtofl/Gasho.Epic#851): Off, it is not a part a block can name. */
-export const REPLY_DATA_TABLE = "reply-data-table";
 
 /** How numbers are written. Without `style`, a plain number (with `unit` after it). */
 export interface FormatSpec {
@@ -190,17 +188,7 @@ export const COMPONENT_NAMES: Readonly<Record<VisualComponent, string>> = {
   "data-table": "Data Table",
 };
 
-/** Which of the Beta features of the parts are On (all Off when left out). */
-export interface VisualFeatures {
-  /** data-table (REPLY_DATA_TABLE). */
-  dataTable?: boolean;
-}
-
-/** The parts a block can name, with these features. */
-export const componentsFor = (features: VisualFeatures = {}): VisualComponent[] =>
-  (Object.keys(COMPONENT_NAMES) as VisualComponent[]).filter((c) => c !== "data-table" || features.dataTable === true);
-
-/** All the parts, whatever is On. */
+/** The parts a block can name: data-table among them (4rtofl/Gasho.Epic#851, kept on, 4rtofl/Gasho.Web#384). */
 export const COMPONENTS = Object.keys(COMPONENT_NAMES) as VisualComponent[];
 
 export const isComponent = (id: string): id is VisualComponent => Object.hasOwn(COMPONENT_NAMES, id);

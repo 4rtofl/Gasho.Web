@@ -68,6 +68,16 @@ export interface PromptModel {
   description?: string;
   /** Small pill, e.g. "Fast" or "Reasoning" */
   badge?: string;
+  /**
+   * Listed under 「その他のモデル」, the list's last item, which opens them in its place (as claude.ai does; the Beta
+   * feature model-catalog, 4rtofl/Gasho.Epic#1159).
+   */
+  more?: boolean;
+  /**
+   * Gasho: what is shown after the name, in the picker and in its list ("CVP": 「Opus 5.5 CVP」, lib/cvp.ts; none where
+   * the name has it already), and what a pointer on the picker tells.
+   */
+  mark?: { text?: string; title?: string };
 }
 
 export interface PromptAttachment {
@@ -284,6 +294,8 @@ const P = {
   plus: "M12 5v14M5 12h14",
   up: "M12 19V5M5.5 11.5 12 5l6.5 6.5",
   chevron: "m6 9 6 6 6-6",
+  chevronRight: "m9 6 6 6-6 6",
+  chevronLeft: "m15 6-6 6 6 6",
   check: "M5 12.5l4.5 4.5L19 7.5",
   x: "M6 6l12 12M18 6 6 18",
   file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8ZM14 3v5h5",
@@ -364,6 +376,12 @@ function useAnchoredList(maxWidth: number) {
 /*  Model picker                                                              */
 /* ========================================================================== */
 
+/**
+ * A row of the model list: a model (its index in `models`), 「その他のモデル」 that opens those marked `more`, or, in
+ * their list, 「戻る」.
+ */
+type ModelRow = { kind: "model"; index: number } | { kind: "more" } | { kind: "back" };
+
 function ModelPicker({
   models,
   value,
@@ -382,12 +400,23 @@ function ModelPicker({
   const { btnRef, listRef, wrapRef, open, setOpen, dropUp, pos, place } = useAnchoredList(320);
   const typed = useRef({ s: "", t: undefined as ReturnType<typeof setTimeout> | undefined });
   const selected = Math.max(0, models.findIndex((m) => m.id === value));
-  const [active, setActive] = useState(selected);
   const current = models[selected];
+  // Which list shows: the first models, or those under 「その他のモデル」.
+  const [inMore, setInMore] = useState(false);
+  const topRows: ModelRow[] = models.flatMap((m, index) => (m.more ? [] : [{ kind: "model" as const, index }]));
+  const moreRows: ModelRow[] = models.flatMap((m, index) => (m.more ? [{ kind: "model" as const, index }] : []));
+  if (moreRows.length > 0) topRows.push({ kind: "more" });
+  const rows = inMore ? [{ kind: "back" } as ModelRow, ...moreRows] : topRows;
+  // Where the model in use is in the first list: its row, or 「その他のモデル」.
+  const selectedTop = Math.max(0, current?.more ? topRows.findIndex((r) => r.kind === "more") : topRows.findIndex((r) => r.kind === "model" && r.index === selected));
+  const [active, setActive] = useState(selectedTop);
+  const rowName = (r: ModelRow) => (r.kind === "model" ? (models[r.index]?.name ?? "") : r.kind === "more" ? "その他のモデル" : "戻る");
+  const mark = current?.mark;
 
   const show = () => {
     place();
-    setActive(selected);
+    setInMore(false);
+    setActive(selectedTop);
     setOpen(true);
     requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }));
   };
@@ -395,20 +424,37 @@ function ModelPicker({
     setOpen(false);
     if (refocus) btnRef.current?.focus({ preventScroll: true });
   };
+  const openMore = () => {
+    setInMore(true);
+    const at = moreRows.findIndex((r) => r.kind === "model" && r.index === selected);
+    setActive(at >= 0 ? at + 1 : 1);
+    listRef.current?.focus({ preventScroll: true });
+  };
+  const back = () => {
+    setInMore(false);
+    setActive(Math.max(0, topRows.findIndex((r) => r.kind === "more")));
+    listRef.current?.focus({ preventScroll: true });
+  };
   const choose = (i: number) => {
-    onChange(models[i].id);
+    const r = rows[i];
+    if (!r) return;
+    if (r.kind === "more") return openMore();
+    if (r.kind === "back") return back();
+    onChange(models[r.index].id);
     hide();
   };
 
   useEffect(() => () => clearTimeout(typed.current.t), []);
 
   const onListKey = (e: ReactKeyboardEvent) => {
-    const n = models.length;
+    const n = rows.length;
     if (e.key === "ArrowDown") setActive((a) => (a + 1) % n);
     else if (e.key === "ArrowUp") setActive((a) => (a - 1 + n) % n);
     else if (e.key === "Home") setActive(0);
     else if (e.key === "End") setActive(n - 1);
     else if (e.key === "Enter" || e.key === " ") choose(active);
+    else if (e.key === "ArrowRight" && rows[active]?.kind === "more") openMore();
+    else if ((e.key === "ArrowLeft" || e.key === "Escape") && inMore) back();
     else if (e.key === "Escape") hide();
     else if (e.key === "Tab") hide(false);
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
@@ -416,7 +462,7 @@ function ModelPicker({
       clearTimeout(typed.current.t);
       typed.current.s += e.key.toLowerCase();
       typed.current.t = setTimeout(() => (typed.current.s = ""), 600);
-      const hit = models.findIndex((m) => m.name.toLowerCase().startsWith(typed.current.s));
+      const hit = rows.findIndex((r) => rowName(r).toLowerCase().startsWith(typed.current.s));
       if (hit >= 0) setActive(hit);
       return;
     } else return;
@@ -433,8 +479,8 @@ function ModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${uid}-list`}
-        aria-label={`モデル：${current?.name}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
-        title={pending ? "送るときに切り替えます" : undefined}
+        aria-label={`モデル：${current?.name}${mark?.text ? ` ${mark.text}` : ""}${pending ? "（送るときに切り替えます）" : "（選び直す）"}`}
+        title={pending ? "送るときに切り替えます" : mark?.title}
         onClick={() => (open ? hide(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -445,6 +491,7 @@ function ModelPicker({
         className={`relative inline-flex h-10 items-center gap-1.5 rounded-xl pl-3 pr-2 text-[13px] font-medium sm:h-9 ${softBtn} ${focusRing} disabled:pointer-events-none disabled:opacity-40`}
       >
         <span className="max-w-[7rem] truncate sm:max-w-[9.5rem]">{current?.name}</span>
+        {mark?.text && <span className="-ml-0.5 shrink-0">{mark.text}</span>}
         <Ico d={P.chevron} className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} sw={2} />
         {pending && <span aria-hidden className="absolute top-1.5 right-1 size-1.5 rounded-full bg-amber-400" />}
       </button>
@@ -458,8 +505,10 @@ function ModelPicker({
                 id={`${uid}-list`}
                 role="listbox"
                 tabIndex={-1}
-                aria-label="モデル"
-                aria-activedescendant={`${uid}-${active}`}
+                aria-label={inMore ? "その他のモデル" : "モデル"}
+                aria-activedescendant={`${uid}-${inMore ? "more" : "top"}-${active}`}
+                // ← and → open 「その他のモデル」 and go back from it: not the conversation's pages' (session-pages).
+                {...(moreRows.length > 0 ? { "aria-keyshortcuts": "ArrowLeft ArrowRight" } : {})}
                 onKeyDown={onListKey}
                 initial={{ opacity: 0, scale: reduce ? 1 : 0.96, y: reduce ? 0 : dropUp ? 6 : -6 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -476,33 +525,48 @@ function ModelPicker({
                 }}
                 className="z-[100] overflow-y-auto overscroll-contain rounded-2xl bg-white p-1.5 shadow-xl outline-none ring-1 ring-black/[0.08] dark:bg-popover dark:ring-white/[0.1]"
               >
-            {models.map((m, i) => {
-              const on = i === selected;
+            {rows.map((r, i) => {
+              const m = r.kind === "model" ? models[r.index] : undefined;
+              const on = r.kind === "model" && r.index === selected;
+              // 「その他のモデル」 says which of its models is in use.
+              const note = r.kind === "more" && current?.more ? current.name : m?.description;
               return (
                 <div
-                  key={m.id}
-                  id={`${uid}-${i}`}
+                  key={m ? m.id : r.kind}
+                  id={`${uid}-${inMore ? "more" : "top"}-${i}`}
                   role="option"
                   aria-selected={on}
+                  {...(r.kind === "more" ? { "aria-haspopup": "listbox" as const } : {})}
                   onPointerEnter={() => setActive(i)}
                   onClick={() => choose(i)}
                   className={cx(
-                    "flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-100",
+                    "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-100",
+                    r.kind === "back" ? "min-h-[40px]" : "min-h-[48px]",
                     i === active && "bg-black/[0.05] dark:bg-white/[0.07]",
                   )}
                 >
+                  {r.kind === "back" && <Ico d={P.chevronLeft} className="h-4 w-4 shrink-0 text-neutral-500" sw={2} />}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-[13.5px] font-medium text-neutral-900 dark:text-neutral-100">{m.name}</span>
-                      {m.badge && (
+                      <span
+                        className={cx(
+                          "truncate text-[13.5px] font-medium",
+                          r.kind === "back" ? "text-neutral-500" : "text-neutral-900 dark:text-neutral-100",
+                        )}
+                      >
+                        {rowName(r)}
+                        {m?.mark?.text && ` ${m.mark.text}`}
+                      </span>
+                      {m?.badge && (
                         <span className="rounded-full bg-black/[0.06] px-1.5 py-px text-[10.5px] font-medium text-neutral-500 dark:bg-white/[0.08]">
                           {m.badge}
                         </span>
                       )}
                     </span>
-                    {m.description && <span className="mt-0.5 block text-[12px] leading-snug text-neutral-500">{m.description}</span>}
+                    {note && <span className="mt-0.5 block text-[12px] leading-snug text-neutral-500">{note}</span>}
                   </span>
                   {on && <Ico d={P.check} className="h-4 w-4 shrink-0 text-neutral-900 dark:text-neutral-100" sw={2.2} />}
+                  {r.kind === "more" && <Ico d={P.chevronRight} className="h-4 w-4 shrink-0 text-neutral-500" sw={2} />}
                 </div>
               );
             })}

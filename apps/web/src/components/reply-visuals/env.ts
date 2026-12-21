@@ -40,11 +40,6 @@ export interface VisualEnvValue {
   animate: boolean;
   /** Whether the reply is still being written: a block that cannot be read yet shows as one being made. */
   streaming: boolean;
-  /**
-   * Whether data-table is a part (the Beta feature reply-data-table, 4rtofl/Gasho.Epic#851). Off, a data-table block
-   * is one that cannot be read.
-   */
-  dataTable?: boolean;
 }
 
 /** Off by default: the Markdown of files, plans and the user's messages shows gasho-ui blocks as code. */

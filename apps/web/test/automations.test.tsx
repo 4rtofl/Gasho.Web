@@ -53,10 +53,10 @@ const run = (extra: Partial<AutomationRun>): AutomationRun => ({
   ...extra,
 });
 
-test("the sidebar shows 「自動処理」, on Stable too", async () => {
+test("the sidebar shows 「自動処理」", async () => {
   location.hash = "#/";
   render(<App />);
-  await connectHub({ beta: { channel: "stable", features: [], concluded: [] } });
+  await connectHub();
   await userEvent.setup().click(screen.getByRole("button", { name: "自動処理" }));
   expect(location.hash).toBe("#/automations");
   expect(screen.getByRole("heading", { name: "自動処理", level: 1 })).toBeTruthy();

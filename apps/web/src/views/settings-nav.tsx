@@ -9,13 +9,12 @@
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
 // sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
 // each that folds, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
-import { Bell, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Settings, SquareTerminal, Type, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Settings, SquareTerminal, Type, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PushSettingsSection } from "@/components/push-settings";
-import { ReleaseChannelSection } from "@/components/release-channel-settings";
 import { EFFORTS } from "@/components/session-controls";
 import { CategoryScopes, ScopeChip, SettingsCard, type SettingsScope } from "@/components/settings-section";
 import { AnimatedTabs } from "@/components/ui/animated-tabs";
@@ -23,14 +22,13 @@ import { IOSSearchBar } from "@/components/ui/ios-search-bar";
 import { Sidebar, useSidebar, type SidebarSection } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { AGENT_NAME, adjustsEffort } from "@/lib/agents";
-import { CTRL_ENTER_SEND } from "@/lib/beta";
 import { useChatTextSize } from "@/lib/chat-text";
 import { useCtrlEnterSendSetting } from "@/lib/ctrl-enter-send";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useSubscriptionEndpoint } from "@/lib/push";
 import { go, useRoute, type Route } from "@/lib/route";
 import { CATEGORY_WORDS, matchesQuery, useSettingsQuery, type SettingsCategoryId } from "@/lib/settings-categories";
-import { OWN_BUILD, useAppState, useBetaFeature } from "@/lib/store";
+import { OWN_BUILD, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PluginSettingsSections, usePluginsWithSettings } from "@/plugins/parts";
 import {
@@ -70,9 +68,8 @@ const defaultsText = (agent: AgentKind, model: string | undefined, effort: strin
 
 /** The categories shown, in their order: those whose settings this Gasho server and its working servers have. */
 export function useSettingsCategories(): SettingsCategory[] {
-  const { server, push } = useAppState();
+  const { push } = useAppState();
   const [textSize] = useChatTextSize();
-  const ctrlEnterSend = useBetaFeature(CTRL_ENTER_SEND);
   const [ctrlEnterSendOn] = useCtrlEnterSendSetting();
   const endpoint = useSubscriptionEndpoint(push);
   const mine = endpoint ? push?.subscriptions.find((s) => s.endpoint === endpoint) : undefined;
@@ -82,8 +79,7 @@ export function useSettingsCategories(): SettingsCategory[] {
   const codex = useAgentDefaults("codex");
   const antigravity = useAgentDefaults("antigravity");
   const qwen = useAgentDefaults("qwen");
-  const headings = server?.headings;
-  // The order of the sidebar's items (Beta feature sidebar-items): its row says how many are shown and put away.
+  // The order of the sidebar's items (4rtofl/Gasho.Epic#768): its row says how many are shown and put away.
   const sidebarIds = useSidebarEntries().map((e) => e.id);
   const sidebarPrefs = useSidebarItemsPrefs();
   const sidebarHidden = sidebarLayout(sidebarIds, sidebarPrefs).hidden.length;
@@ -104,18 +100,14 @@ export function useSettingsCategories(): SettingsCategory[] {
         ]
       : [];
   return [
-    ...(ctrlEnterSend
-      ? [
-          {
-            id: "general" as const,
-            name: "一般",
-            icon: Settings,
-            tile: "bg-neutral-600",
-            value: `Ctrl+Enter で送信 ${ctrlEnterSendOn ? "オン" : "オフ"}`,
-            scope: "browser" as const,
-          },
-        ]
-      : []),
+    {
+      id: "general",
+      name: "一般",
+      icon: Settings,
+      tile: "bg-neutral-600",
+      value: `Ctrl+Enter で送信 ${ctrlEnterSendOn ? "オン" : "オフ"}`,
+      scope: "browser",
+    },
     { id: "display", name: "表示", icon: Type, tile: "bg-sky-600", value: `会話の文字 ${textSize}px`, scope: "browser" },
     { id: "notify", name: "通知", icon: Bell, tile: "bg-rose-600", value: mine ? `オン・${mine.kinds.length} 種類` : "オフ" },
     ...(model.shown
@@ -138,21 +130,15 @@ export function useSettingsCategories(): SettingsCategory[] {
     ...agentRow("codex", codex, Code2, "bg-emerald-700"),
     ...agentRow("antigravity", antigravity, Code2, "bg-indigo-600"),
     ...agentRow("qwen", qwen, Code2, "bg-violet-700"),
-    ...(headings || sidebarPrefs
-      ? [
-          {
-            id: "sidebar" as const,
-            name: "サイドバー",
-            icon: PanelLeft,
-            tile: "bg-violet-600",
-            value: sidebarPrefs
-              ? `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`
-              : `worktree の見出し ${headings!.length === 0 ? "なし" : `${headings!.length} 個`}`,
-            scope: "server" as const,
-            words: sidebarPrefs ? "サイドバーの項目 並べ替え 隠す その他のツール" : undefined,
-          },
-        ]
-      : []),
+    {
+      id: "sidebar" as const,
+      name: "サイドバー",
+      icon: PanelLeft,
+      tile: "bg-violet-600",
+      value: `項目 ${sidebarIds.length - sidebarHidden} 個・隠した ${sidebarHidden} 個`,
+      scope: "server" as const,
+      words: "サイドバーの項目 並べ替え 隠す その他のツール",
+    },
     ...(plugins.length > 0
       ? [
           {
@@ -328,12 +314,7 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
     case "plugins":
       return <PluginSettingsSections />;
     case "about":
-      return (
-        <>
-          <VersionsSection />
-          <ReleaseChannelSection />
-        </>
-      );
+      return <VersionsSection />;
   }
 }
 
@@ -466,10 +447,19 @@ function EffortTabs({
 function ClaudeDefaults() {
   const model = useDefaultModel();
   const effort = useDefaultEffort();
+  // A saved one that is not offered: Fable on Pro, or a model no working server's list has now.
+  const missing: ModelCard =
+    model.current === "fable"
+      ? { id: model.current, name: "Fable", description: "Pro プランでは使えません", disabled: true }
+      : { id: model.current, name: model.current, description: "どの working server の一覧にもありません", disabled: true };
   const cards: ModelCard[] = [
-    ...(model.selected ? [] : [{ id: model.current, name: "Fable", description: "Pro プランでは使えません", disabled: true }]),
+    ...(model.selected ? [] : [missing]),
     ...model.models.map((m) => ({ id: m.id, name: m.name, description: m.id === "default" ? CLAUDE_OWN : m.description })),
   ];
+  // 「その他のモデル」 (the Beta feature model-catalog) opens by itself while the saved one is among them.
+  const savedInMore = model.more.some((m) => m.id === model.current);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const showsMore = moreOpen || savedInMore;
   return (
     <>
       <DefaultAgentSwitch agent="claude" />
@@ -479,6 +469,28 @@ function ClaudeDefaults() {
         notes={model.error && <p className="text-xs text-red-400">{model.error}</p>}
       >
         <ModelCards label="Claude Code の既定のモデル" cards={cards} value={model.current} onPick={(id) => void model.pick(id as SessionModel)} />
+        {model.more.length > 0 && (
+          <>
+            <button
+              type="button"
+              aria-expanded={showsMore}
+              disabled={savedInMore}
+              onClick={() => setMoreOpen((o) => !o)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-white/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:bg-transparent"
+            >
+              その他のモデル
+              <ChevronDown aria-hidden className={cn("size-4 transition-transform duration-200", showsMore && "rotate-180")} />
+            </button>
+            {showsMore && (
+              <ModelCards
+                label="その他のモデル"
+                cards={model.more.map((m) => ({ id: m.id, name: m.name, description: m.description }))}
+                value={model.current}
+                onPick={(id) => void model.pick(id as SessionModel)}
+              />
+            )}
+          </>
+        )}
         {model.hasPro && (
           <p className="text-xs text-muted-foreground">Pro プランの working server では Fable を使えません。既定のモデルが Fable でも、Claude Code の既定のモデルで起動します。</p>
         )}
