@@ -7,10 +7,11 @@
 // are open.
 import { useSyncExternalStore } from "react";
 
-export type SettingsCategoryId = "display" | "notify" | "claude" | "codex" | "antigravity" | "qwen" | "sidebar" | "plugins" | "about";
+export type SettingsCategoryId = "general" | "display" | "notify" | "claude" | "codex" | "antigravity" | "qwen" | "sidebar" | "plugins" | "about";
 
 /** The names of the settings in each category, which it is found by besides its own name and what its row says. */
 export const CATEGORY_WORDS: Record<SettingsCategoryId, string> = {
+  general: "Ctrl+Enter で送信する Enter 改行 送信",
   display: "会話の文字の大きさ 見本",
   notify: "この端末に通知する Web Push ホームに出す通知 ベル 完了 確認待ち 入力待ち エラー",
   claude: "既定のエージェント モデル Effort Opus Fable Sonnet Haiku",

@@ -177,7 +177,7 @@ export interface PromptInputProps {
   disabled?: boolean;
   autoFocus?: boolean;
   /**
-   * true: Enter sends, Shift+Enter adds a line · false: Enter adds a line.
+   * true: Enter sends, Shift+Enter adds a line · false: Enter adds a line, which the hint then says too.
    * ⌘/Ctrl+Enter always sends. Default: true on desktop, false on touch devices
    */
   enterToSend?: boolean;
@@ -1393,6 +1393,12 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
     ) : (
       <>
         <Kbd>{modKey}</Kbd> <Kbd>↵</Kbd> {sendWord}
+        {enterToSend === false && (
+          <>
+            <span className="ml-2" />
+            <Kbd>↵</Kbd> で改行
+          </>
+        )}
       </>
     );
 
@@ -1715,7 +1721,7 @@ export const PromptInput = forwardRef<PromptInputHandle, PromptInputProps>(funct
       </div>
 
       <p id={`${uid}-hint`} className="sr-only">
-        {enter ? "Enter で送信、Shift＋Enter で改行。" : "Ctrl（⌘）＋Enter で送信。"}Esc で返答を止めます。
+        {enter ? "Enter で送信、Shift＋Enter で改行。" : enterToSend === false ? "Ctrl（⌘）＋Enter で送信、Enter で改行。" : "Ctrl（⌘）＋Enter で送信。"}Esc で返答を止めます。
       </p>
       {showCount ? (
         // EasyUI's preview: the hint (or an error) on the left, the character count on the right.

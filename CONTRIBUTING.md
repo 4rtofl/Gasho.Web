@@ -15,15 +15,16 @@ main のルールセットは、PR に次のチェックを求めます。すべ
 - `epic-approved`（下）
 - `go`
 - `install-worker`
-- `install.sh (darwin-arm64)`
 - `install.sh (linux-x64)`
 - `test`
 - `typecheck`（`reuse lint` も流す。下の「著作権とライセンスの表示」）
-- `update (darwin-arm64)`
+- `update (darwin-arm64)`（Mac の install.sh の確かめも、この job で、更新の確かめの前に流す。下）
 - `update (linux-x64)`
 - `web:build`
 
 `epic-approved` は、CI の job ではなく、Gasho.Epic の bot（Gasho Triage）が PR の head に付けるコミットのステータスです（[4rtofl/Gasho.Epic#894](https://github.com/4rtofl/Gasho.Epic/issues/894)）。承認の要る Epic（Epic の bot が、その Epic の PR に承認を求めるもの）の sub PR は、その Epic の PR が承認されるまで pending のままで、main に入りません。ほかの PR（承認の要らない Epic の sub PR、sub PR でない PR）には、`.github/workflows/sub-pr-auto-merge.yml` が呼ぶ sub PR の bot が、すぐ success を付けます。fork からの PR には付かないので、マージできません（fork からは PR を出さない決まりです）。判定と付け方は、[Gasho.Epic の README の「承認の要る Epic の sub PR」](https://github.com/4rtofl/Gasho.Epic/blob/main/README.md#承認の要る-epic-の-sub-prepic-approved)にあります。
+
+macOS のランナーは数が少なく、組織のすべてのリポジトリで取り合うので、Mac の確かめは `update (darwin-arm64)` の 1 つの job にまとめています。その中で、install.sh の確かめ（`scripts/check-install.sh`）を流し、`scripts/ci-darwin-reset.sh` で gasho-web の無い機械に戻してから、更新の確かめ（`scripts/check-update.sh`）を流します。この job は PR だけで動き、main への push では流しません（PR で確かめたものなので）。Linux の `install.sh (linux-x64)`・`update (linux-x64)` は、PR でも main への push でも流します。
 
 必須のチェックや、下の「手元で確かめる」のコマンドを変えたときは、このファイルを同じ PR で直します。[Gasho.Epic の CONTRIBUTING.md](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md) の必須のチェックの表も、同じ親の Issue の中で直します（[この決まりを変えるとき](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md#この決まりを変えるとき)）。
 
