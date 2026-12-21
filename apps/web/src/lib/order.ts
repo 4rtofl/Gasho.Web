@@ -93,6 +93,17 @@ export function arrangeTabs(ids: readonly string[], saved: readonly string[] | u
 }
 
 /**
+ * `ids` with `id` put back where it was in `before`: before the first of the ids that followed it there, or last when
+ * none of them is in `ids`. The others stay in the order of `ids`, however they moved since `before`.
+ */
+export function putBack(ids: readonly string[], id: string, before: readonly string[]): string[] {
+  const followed = new Set(before.slice(before.indexOf(id) + 1));
+  const rest = ids.filter((x) => x !== id);
+  const at = rest.findIndex((x) => followed.has(x));
+  return at < 0 ? [...rest, id] : [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+/**
  * What to save after the sessions shown were put in the order `ids`: that order, then the saved sessions not shown
  * now, at most MAX_SAVED in all. Those shown are all kept: one left out would come first next time (arrangeSessions).
  */

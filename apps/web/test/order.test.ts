@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeSessions, arrangeTabs, arrangeTiles, rememberSessions, reorderShown, sameOrder } from "../src/lib/order.ts";
+import { arrangeSessions, arrangeTabs, arrangeTiles, putBack, rememberSessions, reorderShown, sameOrder } from "../src/lib/order.ts";
 
 const TILES = ["busy", "waiting", "idle", "sent", "sessions", "notifications"];
 
@@ -44,6 +44,14 @@ test("the dragged order of a worktree's tabs stays; tabs of sessions started sin
   const byStart = ["s1", "s2", "s3", "new1", "new2"];
   assert.deepEqual(arrangeTabs(byStart, undefined), byStart);
   assert.deepEqual(arrangeTabs(byStart, ["s3", "gone", "s1", "s2", "s3"]), ["s3", "s1", "s2", "new1", "new2"]);
+});
+
+// 4rtofl/Gasho.Epic#801: a tab gasho-daemon refused to pin, while another was pinned.
+test("a tab put back goes before the tab that followed it, the others staying as they moved since", () => {
+  assert.deepEqual(putBack(["c", "b", "a", "d"], "c", ["a", "b", "c", "d"]), ["b", "a", "c", "d"]);
+  // The tab that followed it is gone: before the next one; none left, last.
+  assert.deepEqual(putBack(["b", "a", "d", "e"], "b", ["a", "b", "c", "d", "e"]), ["a", "b", "d", "e"]);
+  assert.deepEqual(putBack(["b", "a"], "b", ["a", "b", "c"]), ["a", "b"]);
 });
 
 test("saving the sessions' order keeps the saved sessions not shown now, after the shown ones", () => {

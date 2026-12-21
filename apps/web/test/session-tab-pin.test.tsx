@@ -44,9 +44,10 @@ const third = session("s3", { name: "三つめ", cwd: "/repo", startedAt: 3 });
 
 async function tabs(m: MachineInfo, enabled = true) {
   const hub = await connectHub({ beta: beta(enabled), machines: [m] });
-  const [worktree] = worktreesByLastUse([m]);
-  render(<SessionTabs worktree={worktree!} current="s1" onAction={() => {}} onAskTrust={() => {}} />);
-  return hub;
+  const view = (m: MachineInfo) => <SessionTabs worktree={worktreesByLastUse([m])[0]!} current="s1" onAction={() => {}} onAskTrust={() => {}} />;
+  const { rerender } = render(view(m));
+  /** Draws the tabs of `m` again, as when gasho-daemon sends its sessions changed. */
+  return Object.assign(hub, { show: (m: MachineInfo) => rerender(view(m)) });
 }
 /** The tabs' buttons that open a session, by their names, left to right. */
 const tabNames = () =>
@@ -105,6 +106,25 @@ test("a tab gasho-daemon refuses to pin goes back where it was", async () => {
   await hub.answer({ ok: false, error: "タブの固定は Beta 機能です。Beta 機能の画面で On にしてください。" });
   await waitFor(() => expect(tabNames()).toEqual(["指示", "最初", "三つめ"]));
   expect(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("refused", "/repo")}`)).toBeNull();
+});
+
+// 4rtofl/Gasho.Epic#801
+test("a tab gasho-daemon refuses to pin goes back alone: a tab unpinned while it waited stays before the others", async () => {
+  const user = userEvent.setup();
+  const hub = await tabs(mac("both", [first, second, third]));
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "最初" }) });
+  await user.click(screen.getByRole("menuitem", { name: "タブを固定" }));
+  const refused = hub.commands().at(-1);
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "指示" }) });
+  await user.click(screen.getByRole("menuitem", { name: "固定を解除" }));
+  hub.show(mac("both", [first, { ...second, pinned: false }, third]));
+  await hub.answer({ ok: true });
+  expect(tabNames()).toEqual(["指示", "最初", "三つめ"]);
+  const notice = renderHook(() => useNotice());
+  await hub.answer({ ok: false }, refused);
+  await waitFor(() => expect(notice.result.current).toBe("タブを固定できませんでした。"));
+  expect(JSON.parse(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("both", "/repo")}`) ?? "[]")).toEqual(["s2", "s1", "s3"]);
+  await waitFor(() => expect(tabNames()).toEqual(["指示", "最初", "三つめ"]));
 });
 
 test("while the Beta feature is off, a tab is not pinned and its menu does not pin it", async () => {
