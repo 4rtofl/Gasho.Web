@@ -19,6 +19,29 @@ export type SessionStatus = "busy" | "waiting" | "idle" | "unknown";
 /** What a background task is: a shell command, a monitor (a command whose output wakes Claude), a subagent, a workflow. */
 export type BackgroundTaskKind = "shell" | "monitor" | "agent" | "workflow";
 
+/**
+ * Where a session's state of the Cyber Verification Program comes from (4rtofl/Gasho.Epic#1069). account: the setting
+ * of its account (AgentAccount.cvp); refusal: the latest refusal of the API its transcript records with the program's
+ * state (Claude Code's stop_details.cyber_verification), which goes before the setting for this session only and never
+ * changes it. "refusal" and SessionCvp.tier are sent from 4rtofl/Gasho.Epic#1080 on: gasho-daemon sends only "account"
+ * for now, without a tier.
+ */
+export type CvpSource = "account" | "refusal";
+
+/** A session's state of the Cyber Verification Program (SessionInfo.cvp). */
+export interface SessionCvp {
+  /** Whether the program covers the session: the screens show "CVP" after the model's name. */
+  enabled: boolean;
+  /**
+   * The access it has (source "refusal" only, when the API told it and gasho-daemon knows it): "defense" (Defense
+   * Access), "red_team" (Red Team Access) or "specialized" (Specialized Access). The screens show their own words for
+   * it, never the value, and nothing for one they do not know. Sent from 4rtofl/Gasho.Epic#1080 on: gasho-daemon sends
+   * none for now.
+   */
+  tier?: string;
+  source: CvpSource;
+}
+
 /** What an agent waits for before it goes on by itself (SessionInfo.awaiting), as `gasho-daemon session wait` was told. */
 export interface SessionAwaiting {
   /** What the agent waits for (--for). */
@@ -188,6 +211,13 @@ export interface SessionInfo {
    * starts Claude Code with fastModePerSessionOptIn, so it starts off).
    */
   fast?: boolean;
+  /**
+   * Sessions of Claude Code: whether the Cyber Verification Program (CVP) is on for the session (4rtofl/Gasho.Epic#1069).
+   * Present when the session's account has it on (AgentAccount.cvp; sessions started from Gasho); absent otherwise, and
+   * from a gasho-daemon before it was added (canSetAccountCvp). The state read from a refusal of the API (source
+   * "refusal", with its tier) comes with 4rtofl/Gasho.Epic#1080.
+   */
+  cvp?: SessionCvp;
   /** A session of an agent that lists its models (AgentInfo.models): the effort level it uses, as the agent names it. */
   agentEffort?: string;
   /**
@@ -853,6 +883,12 @@ export interface AgentAccount {
    * no email nor plan, and it is never the default. Its URL and API key stay on the working server.
    */
   api?: { name: string; model: string };
+  /**
+   * An account of Claude Code (not an API connection): whether the person set it as one that the Cyber Verification
+   * Program (CVP) is on for (account.cvp.set, 4rtofl/Gasho.Epic#1069), from a gasho-daemon that keeps it
+   * (canSetAccountCvp). Its sessions are then CVP from their start (SessionInfo.cvp).
+   */
+  cvp?: boolean;
 }
 
 /** A login under way (account.login.start), until it is done, fails or is cancelled. */
@@ -987,6 +1023,11 @@ export interface MachineInfo {
   canPickAntigravityAccount?: boolean;
   /** Whether gasho-daemon adds an API connection sent from Gasho (account.api.add, 4rtofl/Gasho.Epic#777). Absent from an older one. */
   canAddApiAccount?: boolean;
+  /**
+   * Whether gasho-daemon keeps whether CVP is on for an account of Claude Code (account.cvp.set, AgentAccount.cvp,
+   * 4rtofl/Gasho.Epic#1069) and sends SessionInfo.cvp. Absent from an older one.
+   */
+  canSetAccountCvp?: boolean;
   /**
    * Whether gasho-daemon reads the usage limits of each saved account of Claude Code and Codex (usage.get's agent,
    * account, 4rtofl/Gasho.Epic#500). Absent from an older one: the Gasho server refuses
@@ -2396,12 +2437,19 @@ export type DaemonToHub =
       canPickAntigravityAccount?: boolean;
       /** Answers account.api.add. */
       canAddApiAccount?: boolean;
+      /** Answers account.cvp.set, and sends AgentAccount.cvp and SessionInfo.cvp. */
+      canSetAccountCvp?: boolean;
       /** Answers usage.get with agent and account. */
       canReadAccountUsage?: boolean;
       /** Answers usage.get with agent antigravity (while the Beta feature antigravity-usage is enabled). */
       canReadAntigravityUsage?: boolean;
       /** Whether Gasho can update it, and the update under way (sent again at each step). */
       update?: DaemonUpdateInfo;
+      /**
+       * The ids of the Beta features this gasho-daemon knows (4rtofl/Gasho.Epic#262; Gasho.Hub's docs/beta-features.md):
+       * `[]` when it knows none. Once it says them, the Gasho server sends it beta. Its version is hello's daemonVersion.
+       */
+      betaFeatures?: string[];
       /** Answers automation.set and automation.runs. */
       canAutomations?: boolean;
       /** Answers automation.create, automation.edit, automation.remove, automation.run and automation.chat. */
@@ -3145,6 +3193,12 @@ export type SessionCommand =
    * the next capabilities (accounts.claude).
    */
   | { type: "account.api.add"; name: string; url: string; model: string; contextTokens?: number; key: string }
+  /**
+   * Sets whether CVP is on for an account of Claude Code (canSetAccountCvp, 4rtofl/Gasho.Epic#1069), kept on the working
+   * server: sent with `agent: "claude"`; another agent's account, and an API connection, are refused. Answered as account.default.set: the next capabilities list the accounts
+   * again (AgentAccount.cvp). Its sessions running and those started from now on show it (SessionInfo.cvp).
+   */
+  | { type: "account.cvp.set"; agent: AgentKind; account: string; enabled: boolean }
   /**
    * Pauses an automation (`enabled: false`) or resumes it (canAutomations). Resumed, it starts on the events from then
    * on only (Automation.activeSince).
