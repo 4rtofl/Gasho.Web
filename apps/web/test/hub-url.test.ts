@@ -46,3 +46,38 @@ test("the staging of a pull request is there only when /web/config.json says so,
   assert.equal(stagingFromConfig({ staging: null }), undefined);
   assert.equal(stagingFromConfig(null), undefined);
 });
+
+let fresh = 0;
+/** Asks for /web/config.json twice, as a page just opened does: how many times it was fetched, and gasho-hub's origin. */
+async function configAsked(...answers: (() => Promise<Response>)[]): Promise<{ asked: number; hub: string }> {
+  // A module of its own: what it read is kept as long as the page.
+  const { hubOrigin, loadHubConfig } = (await import(`../src/lib/hub-url.ts?page=${++fresh}`)) as typeof import("../src/lib/hub-url.ts");
+  const { fetch, location } = globalThis;
+  let asked = 0;
+  globalThis.fetch = async () => answers[Math.min(asked++, answers.length - 1)]!();
+  globalThis.location = { origin: "http://page.test" } as Location;
+  try {
+    await loadHubConfig();
+    await loadHubConfig();
+    return { asked, hub: hubOrigin() };
+  } finally {
+    globalThis.fetch = fetch;
+    globalThis.location = location;
+  }
+}
+
+test("/web/config.json that could not be read is read again at the next try; one that names no gasho-hub is not", async () => {
+  const config = async () => Response.json({ hub: "http://host:7742", version: "0.1.0" });
+  const offline = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const cut = async () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError("network error")) }));
+  const read = { asked: 2, hub: "http://host:7742" };
+  assert.deepEqual(await configAsked(offline, config), read);
+  assert.deepEqual(await configAsked(async () => new Response("Bad Gateway", { status: 502 }), config), read);
+  assert.deepEqual(await configAsked(cut, config), read);
+  assert.deepEqual(await configAsked(config), { ...read, asked: 1 });
+  // gasho-hub serves the page itself: it answers with the page, or a 404.
+  assert.deepEqual(await configAsked(async () => new Response("<!doctype html>")), { asked: 1, hub: "http://page.test" });
+  assert.deepEqual(await configAsked(async () => new Response("not found", { status: 404 })), { asked: 1, hub: "http://page.test" });
+});

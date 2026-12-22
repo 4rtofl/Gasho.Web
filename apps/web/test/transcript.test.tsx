@@ -13,6 +13,7 @@ import { Transcript } from "@/components/transcript";
 import { clockTime } from "@/lib/format";
 import type { PendingMessage } from "@/lib/pending";
 import { getAppState, KEEP_HIDDEN_MS, loadTranscript, showTranscript, transcriptKey, useAppState, type TranscriptState } from "@/lib/store";
+import { SessionView } from "@/views/session";
 import { connectHub, machine, session } from "./hub";
 
 // Counted, to tell which rows were drawn again: react-markdown parses a text each time it is drawn, and each row of an
@@ -495,4 +496,26 @@ test("the page tells the Gasho server which conversations it shows, forgets one 
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a conversation whose page was on its way when the connection dropped is read again when it is opened again, also when another one was shown as the page connected", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1"), session("s2")])] });
+  const { rerender } = render(<SessionView machine="m1" sessionId="s1" />);
+  const asked = (sent: { type: string }[], sessionId: string) => sent.filter((m) => m.type === "transcript.get" && "sessionId" in m && m.sessionId === sessionId);
+  expect(asked(hub.sent, "s1")).toHaveLength(1);
+  expect(screen.getByText("読み込み中…")).toBeTruthy();
+  rerender(<SessionView machine="m1" sessionId="s2" />);
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s2", entries: [said("assistant", "二つめの会話")], start: 0, total: 1 });
+
+  hub.drop();
+  const sent = await hub.reopen();
+  // The one shown is read again, once; the other when it is opened.
+  expect(asked(sent, "s2")).toHaveLength(1);
+  expect(asked(sent, "s1")).toHaveLength(0);
+  rerender(<SessionView machine="m1" sessionId="s1" />);
+  expect(asked(sent, "s1")).toHaveLength(1);
+  expect(screen.getByText("読み込み中…")).toBeTruthy();
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries: [said("assistant", "一つめの会話")], start: 0, total: 1 });
+  expect(await screen.findByText("一つめの会話")).toBeTruthy();
+  expect(screen.queryByText("読み込み中…")).toBeNull();
 });

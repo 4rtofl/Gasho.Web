@@ -4,13 +4,33 @@
 
 // The page served by gasho-web, which names in /web/config.json the gasho-hub it reaches directly (lib/hub-url.ts),
 // and the band said when gasho-hub and the screen do not go together (lib/protocol-range.ts).
+import { act } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { hubOrigin } from "@/lib/hub-url";
-import { getAppState } from "@/lib/store";
+import { getAppState, start } from "@/lib/store";
 import { mediaUrl } from "@/lib/sent-files";
 import { connectHub } from "./hub";
 
 const ME = { id: "browser", kind: "browser", name: "test", createdAt: 0 };
+
+// The first of the file: /web/config.json, once read, is kept as long as the page.
+test("a page opened while the network is down reaches the gasho-hub that /web/config.json names once it is back", async () => {
+  vi.stubGlobal("fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  await act(() => start());
+  expect(getAppState().auth).toBe("unreachable");
+  // The next try, as the timer or the network that came back makes it.
+  const hub = await connectHub({}, async (input) => {
+    const url = String(input);
+    if (url === "/web/config.json") return Response.json({ hub: "http://hub.test:7742", version: "0.1.0" });
+    // gasho-web has no /api of its own.
+    if (url.startsWith("/api/")) return Response.json({ error: "this is gasho-web" }, { status: 404 });
+    return Response.json(ME);
+  });
+  expect(hub.url).toBe("ws://hub.test:7742/ws/client?operations=latest");
+  expect(getAppState()).toMatchObject({ auth: "registered", connected: true });
+});
 
 test("the page reaches the gasho-hub that /web/config.json names, with its cookie, and compares its protocol", async () => {
   const asked: { url: string; credentials?: RequestCredentials }[] = [];

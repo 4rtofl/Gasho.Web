@@ -322,6 +322,21 @@ test("a run let pass shows why, and the records open its post in the conversatio
   expect(screen.getAllByText("見送り").length).toBeGreaterThan(0);
 });
 
+test("the records on their way when the connection dropped are read again once it is back, and the error goes", async () => {
+  location.hash = "#/automations/runs";
+  render(<App />);
+  const hub = await connectHub({ machines: [mac([ciFix])] });
+  await vi.waitFor(() => expect(hub.commands().filter((c) => c.type === "automation.runs")).toHaveLength(1));
+  hub.drop();
+  const lost = "mac：Gasho サーバーとの接続が切れたので、結果が分かりません。";
+  expect(await screen.findByText(lost)).toBeTruthy();
+  const asked = (await hub.reopen()).filter((m) => m.type === "automation.runs");
+  expect(asked).toHaveLength(1);
+  await hub.answer({ ok: true, automationRuns: [run("r1", now)] }, asked[0]);
+  expect(screen.queryByText(lost)).toBeNull();
+  expect(screen.getByRole("button", { name: /CI の終了 #268 Reactions/ })).toBeTruthy();
+});
+
 test("the dialog makes a Reaction with an emoji, or the name's initials, and refuses a name taken", async () => {
   const user = userEvent.setup();
   location.hash = "#/automations";
