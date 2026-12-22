@@ -133,7 +133,8 @@ jobs:
   # them the runner is made a machine without gasho-web again (scripts/ci-darwin-reset.sh). Its name is the required
   # check's. Pull requests only: a push to main brings what its pull request checked already. Not on a draft either, but
   # once it is ready for review (4rtofl/Gasho.Epic#1435). GitHub counts a skipped job as passed, so on a draft the job has
-  # another name: under the required check's, the pull request would merge without macOS as soon as it is ready.
+  # another name: under the required check's, the pull request would merge without macOS as soon as it is ready. (GitHub
+  # does not evaluate the name of a skipped job: the checks show the expression itself, not the required check's name.)
   darwin:
     name: ${{ github.event.pull_request.draft && 'macOS (not on a draft)' || 'update (darwin-arm64)' }}
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
