@@ -385,3 +385,28 @@ test("with a Gasho server that runs no hub part, the web part's list of sessions
   expect(await within(nav()).findByText("すべて")).toBeTruthy();
   expect(sentOf(hub, "plugin.view.contributions")).toEqual([]);
 });
+
+test.each(["stopped", "failed"] as const)(
+  "while the Gasho server says the hub part is %s, the web part's sidebar items and list of sessions are used, and nothing is asked of the hub part",
+  async (state) => {
+    render(<App />);
+    const hub = await connectHub({ plugins: [rewind({ hub: { state, ...(state === "failed" ? { error: "hub.wasm が読めません" } : {}) } }, "/test/session-list-plugin.ts")], machines: [m1()] });
+    expect(await within(nav()).findByText("すべて")).toBeTruthy();
+    expect(within(nav()).queryByRole("button", { name: "一覧" })).toBeNull();
+    expect(screen.queryByText(/一覧を出せないので/)).toBeNull();
+    expect(sentOf(hub, "plugin.view.contributions")).toEqual([]);
+    expect(sentOf(hub, "plugin.view.render")).toEqual([]);
+  },
+);
+
+test("the hub part's session-categories with no session are an empty list, not a list that failed", async () => {
+  render(<App />);
+  const hub = await connectHub({ plugins: [rewind({}, "/test/session-list-plugin.ts")], machines: [machine("m1", [], { name: "Mac", canLaunch: true })] });
+  const asked = () => sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories");
+  await waitFor(() => expect(asked()).toHaveLength(1));
+  const t = new TreeBuilder();
+  t.add({ tag: "stack", val: { direction: "column", gap: "none", align: "stretch", spread: false, children: [] } });
+  await hub.say({ type: "plugin.view.tree", requestId: asked()[0]!.requestId, revision: 1, tree: t.tree() });
+  await waitFor(() => expect(screen.queryByText(/一覧を出せないので/)).toBeNull());
+  expect(within(nav()).queryByText("すべて")).toBeNull();
+});
