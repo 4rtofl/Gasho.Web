@@ -72,9 +72,9 @@ test("the chat box lists the models Claude Code does not put among the others, M
   const user = userEvent.setup();
   await user.click(modelButton());
   const list = screen.getByRole("listbox", { name: "モデル" });
-  expect(optionNames(list)).toEqual(["既定（Opus 5.5）", "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "Mythos 5.2", "その他のモデル"]);
-  // The session's model is marked.
-  expect(within(list).getByRole("option", { name: /^Opus 5\.5/ }).textContent).toContain("いま");
+  expect(optionNames(list)).toEqual(["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "Mythos 5.2", "その他のモデル"]);
+  // The session's model is checked.
+  expect(within(list).getByRole("option", { name: /^Opus 5\.5/ }).getAttribute("aria-selected")).toBe("true");
 });
 
 test("「その他のモデル」 opens the rest in Claude Code's order, 戻る goes back, and the one picked there is sent as its value", async () => {
@@ -196,7 +196,6 @@ test("a session of another account offers that account's models: no Mythos where
   const user = userEvent.setup();
   await user.click(modelButton());
   expect(optionNames(screen.getByRole("listbox", { name: "モデル" }))).toEqual([
-    "既定（Opus 5.5）",
     "Opus 5.5",
     "Fable 5.2",
     "Sonnet 5.5",
@@ -229,7 +228,7 @@ test("the chat box offers the five of /model's picker where no list came (an old
   const user = userEvent.setup();
   await user.click(modelButton());
   const list = screen.getByRole("listbox", { name: "モデル" });
-  expect(optionNames(list)).toEqual(["既定（Opus 5.5）", "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"]);
+  expect(optionNames(list)).toEqual(["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"]);
   expect(within(list).queryByRole("option", { name: /^その他のモデル/ })).toBeNull();
   await user.click(within(list).getByRole("option", { name: /^Sonnet/ }));
   expect(await sendText(user, hub, "いつもの形で")).toMatchObject({ model: "sonnet" });

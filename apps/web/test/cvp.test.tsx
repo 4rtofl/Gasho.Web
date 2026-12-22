@@ -133,14 +133,13 @@ test("the picker's default gets 「CVP」 by the model it stands for, inside: �
   expect(cvpModelOptions([{ id: "default", name: "既定（Sonnet 5.5）" }], undefined)[0]!.name).toBe("既定（Sonnet 5.5）");
 });
 
-test("the picker's list says 「CVP」 after Opus, Sonnet and the default that stands for Opus, not after Fable and Haiku; picking Fable drops it", async () => {
+test("the picker's list says 「CVP」 after Opus and Sonnet, before the default's badge, not after Fable and Haiku; picking Fable drops it", async () => {
   const user = userEvent.setup();
   await openSession(BY_ACCOUNT, { claudeSubscriptionType: "max", modelsAt: Date.now() });
   await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5 CVP（選び直す）" }));
   const options = within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option");
   const names = options.map((o) => o.textContent ?? "");
-  expect(names.find((t) => t.startsWith("既定"))).toContain("既定（Opus 5.5 CVP）");
-  expect(names.find((t) => t.startsWith("既定"))).not.toContain("） CVP");
+  expect(names[0]).toBe("Opus 5.5 CVP既定");
   expect(names.filter((t) => /^(Opus 5\.5|Sonnet 5\.5) CVP/.test(t))).toHaveLength(2);
   expect(names.find((t) => t.startsWith("Fable 5.2"))).not.toContain("CVP");
   expect(names.find((t) => t.startsWith("Haiku 5.5"))).not.toContain("CVP");

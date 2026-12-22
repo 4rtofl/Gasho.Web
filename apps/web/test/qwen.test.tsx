@@ -65,12 +65,7 @@ test("a session of Qwen Code offers thinking off among its effort levels, and se
   render(<SessionView machine="m" sessionId="a" onSessionAction={() => {}} onAskTrust={() => {}} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Effort：High" }));
-  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([
-    expect.stringMatching(/^思考なし/),
-    expect.stringMatching(/^Low/),
-    expect.stringMatching(/^High.*いま/),
-    expect.stringMatching(/^xHigh/),
-  ]);
+  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual(["思考なし", "Low", "High", "xHigh"]);
   await user.click(screen.getByRole("menuitemradio", { name: /^思考なし/ }));
   write("すぐ答えて");
   await user.click(screen.getByRole("button", { name: "送信" }));
