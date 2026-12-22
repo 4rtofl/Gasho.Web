@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClientToHub, PluginContribution, PluginInfo, PluginPartKind, PluginScreenAction, PluginTree, PluginUiEvent, PluginViewContext } from "@gasho/protocol";
 import { isDesktop } from "@/lib/media";
 import { showNotice } from "@/lib/notice";
-import { go } from "@/lib/route";
+import { go, parseHash } from "@/lib/route";
 import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { browserSettings, PluginScopeContext } from "./sdk";
@@ -85,10 +85,10 @@ export function useTreePlugins(place: DaemonPlace, machine: string): ReadonlySet
 }
 
 let seq = 0;
-const newId = (what: string) => `${what}${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+export const newId = (what: string) => `${what}${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Sends `msg` and waits for the answer of its requestId, of the type `answer`; undefined when none came in `ms`. */
-function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: ClientToHub & { requestId: string }, answer: T, ms: number) {
+export function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: ClientToHub & { requestId: string }, answer: T, ms: number) {
   type Answer = Extract<Parameters<Parameters<typeof onHubMessage>[0]>[0], { type: T }>;
   return new Promise<Answer | undefined>((resolve) => {
     const stop = onHubMessage((m) => {
@@ -109,8 +109,8 @@ function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: ClientToH
   });
 }
 
-/** Does on the screen what a view's handler asked, in order. */
-function doOnScreen(plugin: string, machine: string, sessionId: string | undefined, actions: PluginScreenAction[]): void {
+/** Does on the screen what a view's handler asked, in order. `machine`: the daemon part's; none for the hub part's. */
+export function doOnScreen(plugin: string, machine: string | undefined, sessionId: string | undefined, actions: PluginScreenAction[]): void {
   for (const a of actions) {
     switch (a.type) {
       case "open-page":
@@ -118,10 +118,12 @@ function doOnScreen(plugin: string, machine: string, sessionId: string | undefin
         break;
       case "open-panel":
       case "replace-panel":
-        if (sessionId) go({ name: "session", machine, sessionId, panel: { kind: "plugin", plugin, id: a.panel, params: a.params } }, { replace: a.type === "replace-panel" });
+        if (sessionId && machine) go({ name: "session", machine, sessionId, panel: { kind: "plugin", plugin, id: a.panel, params: a.params } }, { replace: a.type === "replace-panel" });
+        else if (!sessionId) openPagePanel(plugin, a.panel, a.params, a.type === "replace-panel");
         break;
       case "close-panel":
-        if (sessionId) go({ name: "session", machine, sessionId });
+        if (sessionId && machine) go({ name: "session", machine, sessionId });
+        else if (!sessionId) closePagePanel();
         break;
       case "open-session":
         go({ name: "session", machine: a.machine, sessionId: a.sessionId });
@@ -142,14 +144,30 @@ function doOnScreen(plugin: string, machine: string, sessionId: string | undefin
   }
 }
 
+/** The `machine` of a plugin.view.* message: the daemon part's working server; none for the hub part. */
+export const onMachine = (machine: string | undefined): { machine?: string } => (machine === undefined ? {} : { machine });
+
 /** Where a view shows, without what the screen adds (the app). */
 export type ViewWhere = Omit<PluginViewContext, "app">;
 
+/** Opens a panel of the plugin's page shown now (P19's route): beside it, or in its place on a phone. */
+function openPagePanel(plugin: string, panel: string, params: Record<string, string>, replace: boolean): void {
+  const r = parseHash(location.hash);
+  if (r.name !== "plugin" || r.plugin !== plugin) return;
+  go({ name: "plugin", plugin, page: r.page, params: r.params, panel: { id: panel, params } }, { replace: replace || r.panel !== undefined });
+}
+
+function closePagePanel(): void {
+  const r = parseHash(location.hash);
+  if (r.name === "plugin" && r.panel) go({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });
+}
+
 /**
- * A view of a plugin's daemon part, drawn from its tree. `quiet`: while it has no tree, and when it cannot be drawn,
- * nothing shows (places too small for a notice: the line under the chat box, the footer).
+ * A view of a plugin's daemon part on `machine`, or of its hub part when `machine` is left out, drawn from its tree.
+ * `quiet`: while it has no tree, and when it cannot be drawn, nothing shows (places too small for a notice: the line
+ * under the chat box, the footer).
  */
-export function DaemonViewPart({ info, machine, where, quiet = false }: { info: PluginInfo; machine: string; where: ViewWhere; quiet?: boolean }) {
+export function DaemonViewPart({ info, machine, where, quiet = false }: { info: PluginInfo; machine?: string; where: ViewWhere; quiet?: boolean }) {
   const plugin = info.id;
   const instance = useMemo(() => newId("v"), []);
   const [tree, setTree] = useState<PluginTree>();
@@ -161,7 +179,7 @@ export function DaemonViewPart({ info, machine, where, quiet = false }: { info: 
 
   const render = useCallback(async () => {
     const n = ++asked.current;
-    const r = await ask({ type: "plugin.view.render", requestId: newId("r"), plugin, machine, instance, view: view.current! }, "plugin.view.tree", TREE_MS);
+    const r = await ask({ type: "plugin.view.render", requestId: newId("r"), plugin, ...onMachine(machine), instance, view: view.current! }, "plugin.view.tree", TREE_MS);
     // An answer to an older render than the last one asked is left.
     if (n !== asked.current) return;
     if (!r) {
@@ -178,15 +196,16 @@ export function DaemonViewPart({ info, machine, where, quiet = false }: { info: 
     void render();
     const stopNotice = onHubMessage((m) => {
       if (m.type === "plugin.view.invalidate" && m.plugin === plugin && m.machine === machine && m.instance === instance) void render();
-      // What the plugin puts on the screen changed (as after an update of it): its open views are drawn anew too.
-      if (m.type === "plugin.view.refresh" && m.plugin === plugin && (m.machine === undefined || m.machine === machine)) void render();
+      // What the plugin puts on the screen changed (as after an update of it): its open views of that part are drawn
+      // anew too (without `machine`: the hub part's).
+      if (m.type === "plugin.view.refresh" && m.plugin === plugin && m.machine === machine) void render();
     });
     // gasho-hub forgets the views of a connection that closed: the render makes it again.
     const stopConnected = onConnected(() => void render());
     return () => {
       stopNotice();
       stopConnected();
-      sendToHub({ type: "plugin.view.close", plugin, machine, instance });
+      sendToHub({ type: "plugin.view.close", plugin, ...onMachine(machine), instance });
     };
   }, [render, plugin, machine, instance]);
 
@@ -194,7 +213,7 @@ export function DaemonViewPart({ info, machine, where, quiet = false }: { info: 
     async (event: PluginUiEvent) => {
       const sessionId = view.current?.sessionId;
       const r = await ask(
-        { type: "plugin.view.event", requestId: newId("e"), plugin, machine, instance, ...(sessionId ? { sessionId } : {}), event },
+        { type: "plugin.view.event", requestId: newId("e"), plugin, ...onMachine(machine), instance, ...(sessionId ? { sessionId } : {}), event },
         "plugin.view.result",
         EVENT_MS,
       );

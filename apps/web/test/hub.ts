@@ -170,7 +170,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> & { b
       if (!request || !("requestId" in request)) throw new Error("no request was sent");
       const { requestId } = request;
       if (SERVER_REQUESTS.has(request.type)) return say({ type: "server.result", requestId, result });
-      if (!("machine" in request)) return say({ type: "plugin.result", requestId, result });
+      if (!("machine" in request) || request.machine === undefined) return say({ type: "plugin.result", requestId, result });
       return say({ type: "command.result", requestId, machine: request.machine, result });
     },
   };

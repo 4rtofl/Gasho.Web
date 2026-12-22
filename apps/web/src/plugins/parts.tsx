@@ -45,8 +45,9 @@ import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { viewerShows } from "./definition";
 import { reportPluginError, usePluginRegistry, type PluginPart } from "./registry";
-import { PanelScopeContext, PluginScopeContext, readiness, SessionScopeContext, usePluginInfo, useSetting } from "./sdk";
+import { PanelScopeContext, PluginScopeContext, readiness, SessionScopeContext, Tile as TileFrame, usePluginInfo, useSettingOf } from "./sdk";
 import { TreeIcon } from "./tree/icons";
+import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews } from "./hub-views";
 import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useTreePlugins, type DaemonPlace, type DaemonView } from "./views";
 
 // ---- scope and error boundary ----
@@ -156,6 +157,20 @@ function unavailable(info: PluginInfo | undefined, part: PluginPart | undefined,
 }
 
 export function PluginPageView({ plugin, page, params }: { plugin: string; page: string; params: Params }) {
+  const tree = useHubView("page", plugin, page);
+  if (tree) {
+    return (
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 p-4 md:p-6">
+        <h1 className="text-xl font-semibold tracking-tight">{tree.view.label ?? tree.info.manifest.name}</h1>
+        <HubViewPart view={tree} slot="page" params={params} />
+      </div>
+    );
+  }
+  return <WebPageView plugin={plugin} page={page} params={params} />;
+}
+
+/** A page of a plugin's web part (web.js). */
+function WebPageView({ plugin, page, params }: { plugin: string; page: string; params: Params }) {
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
@@ -181,6 +196,18 @@ export function PluginPageView({ plugin, page, params }: { plugin: string; page:
 
 /** A panel of a plugin's page (route `panel`): beside the page on a computer (`docked`), in its place on a phone. */
 export function PluginPagePanelView({ plugin, panel, docked, onClose }: { plugin: string; panel: PagePanel; docked: boolean; onClose: () => void }) {
+  const tree = useHubView("pagePanel", plugin, panel.id);
+  if (tree) {
+    return (
+      <SidePanel title={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose} backLabel="戻る">
+        <HubViewPart view={tree} slot="page-panel" params={panel.params} />
+      </SidePanel>
+    );
+  }
+  return <WebPagePanelView plugin={plugin} panel={panel} docked={docked} onClose={onClose} />;
+}
+
+function WebPagePanelView({ plugin, panel, docked, onClose }: { plugin: string; panel: PagePanel; docked: boolean; onClose: () => void }) {
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
@@ -898,7 +925,22 @@ export interface PluginTile {
 /** The plugins' home tiles, for the bento grid of the home screen. */
 export function usePluginTiles(): PluginTile[] {
   const { parts } = usePluginRegistry();
-  return parts.flatMap((part) =>
+  const trees = useHubViews("homeTile");
+  const drawn = new Set(trees.map((t) => t.info.id));
+  const treeTiles = trees.map(
+    (t): PluginTile => ({
+      id: `${t.info.id}.${t.view.id}`,
+      name: t.view.label ?? t.info.manifest.name,
+      size: "small",
+      tall: false,
+      content: (
+        <TileFrame title={t.view.label ?? t.info.manifest.name} icon={t.view.icon ? <TreeIcon name={t.view.icon} /> : undefined}>
+          <HubViewPart view={t} slot="home-tile" params={{}} />
+        </TileFrame>
+      ),
+    }),
+  );
+  const webTiles = parts.filter((part) => !drawn.has(part.info.id)).flatMap((part) =>
     (part.def.homeTiles ?? []).map((t) => {
       const Tile = t.component;
       return {
@@ -915,6 +957,7 @@ export function usePluginTiles(): PluginTile[] {
       };
     }),
   );
+  return [...webTiles, ...treeTiles];
 }
 
 // ---- sidebar badges (P1) ----
@@ -974,9 +1017,26 @@ export function PluginBadgeProbes() {
 /** The enabled plugins that have settings (in their manifest, or a part of their own for them), by name. */
 export function usePluginsWithSettings(): PluginInfo[] {
   const { infos, parts } = usePluginRegistry();
+  const trees = useHubTreePlugins("settings");
   return infos
-    .filter((info) => info.enabled && (Object.keys(info.manifest.settings ?? {}).length > 0 || parts.find((p) => p.info.id === info.id)?.def.settings))
+    .filter(
+      (info) =>
+        info.enabled &&
+        (Object.keys(info.manifest.settings ?? {}).length > 0 ||
+          Object.keys(hubSettingsOf(info)).length > 0 ||
+          trees.has(info.id) ||
+          parts.find((p) => p.info.id === info.id)?.def.settings),
+    )
     .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"));
+}
+
+/**
+ * The settings of plugin API 2 of a plugin (gasho-plugin.json `wasm.settings`, scope "hub"), while the Gasho server runs
+ * its hub part, which reads them.
+ */
+function hubSettingsOf(info: PluginInfo): Record<string, PluginSettingSpec> {
+  if (!hubRuns(info)) return {};
+  return Object.fromEntries(Object.entries(info.manifest.wasm?.settings ?? {}).filter(([key, spec]) => spec.scope === "hub" && !Object.hasOwn(info.manifest.settings ?? {}, key)));
 }
 
 /** The settings of the enabled plugins, one section each, for the settings screen. */
@@ -1009,7 +1069,9 @@ const pluginSection = (plugin: string) => `plugin:${plugin}`;
 
 function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part: PluginPart | undefined; pending: boolean }) {
   const [open, setOpen] = useSettingsSectionOpen(pluginSection(info.id));
-  const Custom = part?.def.settings;
+  const trees = useHubViews("settings").filter((v) => v.info.id === info.id);
+  // The settings view of the hub part (or of the daemon part) takes the place of the web part's.
+  const Custom = trees.length > 0 ? undefined : part?.def.settings;
   return (
     <AccordionSection
       id={`plugin-settings-${info.id}`}
@@ -1022,10 +1084,13 @@ function PluginSettingsSection({ info, part, pending }: { info: PluginInfo; part
       bodyClassName="space-y-4"
     >
       <PluginScope id={info.id}>
-        {Object.entries(info.manifest.settings ?? {}).map(([key, spec]) => (
+        {[...Object.entries(info.manifest.settings ?? {}), ...Object.entries(hubSettingsOf(info))].map(([key, spec]) => (
           <SettingRow key={key} settingKey={key} spec={spec} />
         ))}
       </PluginScope>
+      {trees.map((t) => (
+        <HubViewPart key={t.view.id} view={t} slot="settings" params={{}} />
+      ))}
       {part && Custom && (
         <Part part={part}>
           <Custom />
@@ -1041,7 +1106,7 @@ function SettingRow({ settingKey, spec }: { settingKey: string; spec: PluginSett
   const info = usePluginInfo();
   const id = `plugin-setting-${info.id}-${settingKey}`;
   const [error, setError] = useState<string>();
-  const [value, setValue] = useSetting<unknown>(settingKey);
+  const [value, setValue] = useSettingOf<unknown>(settingKey, spec);
   const saved = { value, set: setValue };
   const [draft, setDraft] = useState<string>();
   // `typed`: the text saved. What was typed on while it was being saved stays (a draft of its own).
@@ -1102,7 +1167,9 @@ function SettingRow({ settingKey, spec }: { settingKey: string; spec: PluginSett
           {spec.label}
         </label>
         {spec.description && <p className="text-xs text-muted-foreground">{spec.description}</p>}
-        <p className="text-[11px] text-muted-foreground">{spec.scope === "browser" ? "このブラウザーだけの設定" : "すべてのブラウザーで共通の設定"}</p>
+        <p className="text-[11px] text-muted-foreground">
+          {spec.scope === "browser" ? "このブラウザーだけの設定" : spec.scope === "hub" ? "Gasho サーバーで共通の設定" : "すべてのブラウザーで共通の設定"}
+        </p>
         {error && <p className="text-xs text-red-400">{error}</p>}
       </div>
       {control}
