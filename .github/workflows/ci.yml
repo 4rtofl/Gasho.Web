@@ -9,6 +9,8 @@ name: CI
 
 on:
   pull_request:
+    # The default ones, and ready_for_review: the darwin job below runs once a pull request is no longer a draft.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -129,10 +131,12 @@ jobs:
   # On macOS, launchd of the runner runs the service: install.sh and the update, as the two jobs above check them on
   # Linux, one after the other in one job, as macOS runners are few and shared by every repository of the account. Between
   # them the runner is made a machine without gasho-web again (scripts/ci-darwin-reset.sh). Its name is the required
-  # check's. Pull requests only: a push to main brings what its pull request checked already.
+  # check's. Pull requests only: a push to main brings what its pull request checked already. Not on a draft either, but
+  # once it is ready for review (4rtofl/Gasho.Epic#1435). GitHub counts a skipped job as passed, so on a draft the job has
+  # another name: under the required check's, the pull request would merge without macOS as soon as it is ready.
   darwin:
-    name: update (darwin-arm64)
-    if: github.event_name == 'pull_request'
+    name: ${{ github.event.pull_request.draft && 'macOS (not on a draft)' || 'update (darwin-arm64)' }}
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: macos-15
     timeout-minutes: 40
     steps:
