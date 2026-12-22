@@ -82,13 +82,13 @@ export const catalogModel = (catalog: readonly CatalogModel[] | undefined, value
   value === undefined ? undefined : catalog?.find((m) => m.value === value);
 
 /**
- * The name of the model the default stands for: the name of another model of the list that runs on the same model ID
- * ("Opus 5.5"). None when no other does.
+ * The model the default stands for: another model of the list that runs on the same model ID ("Opus 5.5"). None when no
+ * other does.
  */
-export function defaultStandsFor(catalog: readonly CatalogModel[]): string | undefined {
+export function defaultStandsFor(catalog: readonly CatalogModel[]): CatalogModel | undefined {
   const own = catalog.find((m) => m.value === "default");
   if (!own?.resolvedModel) return undefined;
-  return catalog.find((m) => m.value !== "default" && m.resolvedModel === own.resolvedModel)?.displayName;
+  return catalog.find((m) => m.value !== "default" && m.resolvedModel === own.resolvedModel);
 }
 
 /**

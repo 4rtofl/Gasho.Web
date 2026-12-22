@@ -58,12 +58,68 @@ export function currentModel(
   return (/^(opus|fable|sonnet|haiku)\b/.exec(name)?.[1] as SessionModel | undefined) ?? KEEP_MODEL;
 }
 
+/** Claude Code's name for a session's model without its " (default)": "Sonnet 5.5". None while not known. */
+const withoutDefault = (label: string | undefined): string | undefined => label?.replace(/\s*\(default\)\s*$/i, "").trim() || undefined;
+
+/**
+ * How long after the working server read the picker the name of the model that the default stands for is taken: the
+ * default can move to another model, the other names hardly change.
+ */
+const DEFAULT_NAME_MAX_AGE_MS = 24 * 3600_000;
+
+/** The name the working server read for the default in /model's picker, while it is less than a day old. */
+function readDefaultName(machine: MachineInfo): string | undefined {
+  const fresh = machine.modelsAt !== undefined && Date.now() - machine.modelsAt < DEFAULT_NAME_MAX_AGE_MS;
+  return fresh ? machine.models?.find((m) => m.id === "default")?.name : undefined;
+}
+
+/** Which of the picker's models a session uses, and which one Claude Code's default stands for. */
+export interface ModelUse {
+  /** As currentModel tells it, a session on the default being on the model it stands for, where that is known. */
+  current: SessionModel | typeof KEEP_MODEL | undefined;
+  /** The option that wears 「既定」. Undefined while it is not known, or is not one of the picker's. */
+  standsFor: SessionModel | undefined;
+}
+
+/**
+ * What the pickers need to know of a session's model (4rtofl/Gasho.Epic#1444). The model the default stands for is told
+ * by the session's own name for it where it runs on it ("Opus 5.5 (default)"), the surest; else by the account's list
+ * (`catalog`), or while there is none, by the name read from /model's picker within a day.
+ */
+export function modelUse(machine: MachineInfo, label: string | undefined, catalog: readonly CatalogModel[] | undefined, canPickFable: boolean): ModelUse {
+  const reported = currentModel(machine, label, catalog);
+  const own = reported === "default" ? withoutDefault(label) : undefined;
+  let standsFor: SessionModel | undefined;
+  if (catalog && !own) standsFor = defaultStandsFor(catalog)?.value;
+  else {
+    const named = catalog?.map((m) => ({ id: m.value, name: m.displayName })) ?? machine.models ?? [];
+    const name = (own ?? readDefaultName(machine))?.toLowerCase();
+    standsFor = named.find((m) => m.id !== "default" && (canPickFable || m.id !== "fable") && m.name.toLowerCase() === name)?.id;
+  }
+  if (reported === "default") return { current: standsFor ?? "default", standsFor };
+  return { current: !canPickFable && reported === "fable" ? KEEP_MODEL : reported, standsFor };
+}
+
+/** What the option of the model the default stands for wears. */
+const DEFAULT_BADGE = "既定";
+
+/** The default's own option, for while the model it stands for has none: 「既定（Opus 6）」, or 「既定」 without a name. */
+const defaultName = (name: string | undefined): string => (name ? `既定（${name}）` : "既定");
+
+/** Puts what the session uses first, as KEEP_MODEL, when it is not among the options. */
+function withCurrent(options: PromptModel[], { current }: ModelUse, label: string | undefined, withDefault: boolean): PromptModel[] {
+  if (options.some((o) => o.id === current)) return options;
+  const name = withoutDefault(label);
+  // Where the default is offered, it is shown while the session's model is not known.
+  return name || !withDefault ? [{ id: KEEP_MODEL, name: name ?? "いまのモデル" }, ...options] : options;
+}
+
 /**
  * The picker's only option for a session of an API connection (AgentAccount.api): its model, which Claude Code's
  * models cannot replace. Picking it switches nothing.
  */
 export const apiModelOptions = (model: string): PromptModel[] => [
-  { id: KEEP_MODEL, name: model, description: "API 接続のモデル（切り替えられません）", badge: "いま" },
+  { id: KEEP_MODEL, name: model, description: "API 接続のモデル（切り替えられません）" },
 ];
 
 /**
@@ -71,35 +127,35 @@ export const apiModelOptions = (model: string): PromptModel[] => [
  * comes first when the list does not have it.
  */
 export function ownModelOptions(models: readonly AgentModel[], current: string | undefined): PromptModel[] {
-  const options: PromptModel[] = models.map((m) => ({ id: m.id, name: m.name, ...(m.id === current ? { badge: "いま" } : {}) }));
-  if (current && !models.some((m) => m.id === current)) {
-    options.unshift({ id: current, name: current, description: "このセッションがいま使っているモデル", badge: "いま" });
-  }
-  return options;
+  const options: PromptModel[] = models.map((m) => ({ id: m.id, name: m.name }));
+  return current && !models.some((m) => m.id === current) ? [{ id: current, name: current }, ...options] : options;
 }
 
 /**
- * The options of Claude Code's models where one is always picked (the SDK's MessageInput): those the working server
- * read from /model (MachineInfo.models; Opus, Fable, Sonnet and Haiku while it has none), never its default, and Fable
- * only where it can be picked. What the session uses comes first as KEEP_MODEL when it is not one of them (its default
- * among them, named by the model it stands for), and the one `picked` is always among them.
+ * The options of Claude Code's models without the account's list: those the working server read from /model
+ * (MachineInfo.models; Opus, Fable, Sonnet and Haiku while it has none), and Fable only where it can be picked. The one
+ * the default stands for wears 「既定」; while it is not known, the default has an option of its own `withDefault` (the
+ * session screen's), and none otherwise (the SDK's MessageInput, where one is always picked). What the session uses
+ * comes first as KEEP_MODEL when it is not one of them, and the one `picked` is always among them.
  */
 export function claudeModelOptions(
   machine: MachineInfo,
-  current: SessionModel | typeof KEEP_MODEL | undefined,
+  use: ModelUse,
   label: string | undefined,
   canPickFable: boolean,
+  withDefault: boolean,
   picked?: SessionModel,
 ): PromptModel[] {
   const named = new Map(machine.models?.map((m) => [m.id, m.name]));
-  const options: PromptModel[] = MODELS.filter(
-    (m) => m.id !== "default" && (canPickFable || m.id !== "fable") && (!machine.models || named.has(m.id) || m.id === picked),
-  ).map((m) => ({ id: m.id, name: named.get(m.id) ?? m.name, description: m.description, ...(m.id === current ? { badge: "いま" } : {}) }));
-  if (!options.some((o) => o.id === current)) {
-    const name = label?.replace(/\s*\(default\)\s*$/i, "").trim();
-    options.unshift({ id: KEEP_MODEL, name: name || "いまのモデル", description: "このセッションがいま使っているモデル", badge: "いま" });
-  }
-  return options;
+  const listed = (id: SessionModel) => {
+    if (id === "default") return withDefault && !use.standsFor;
+    return (canPickFable || id !== "fable") && (!machine.models || named.has(id) || id === picked);
+  };
+  const options = MODELS.filter((m) => listed(m.id)).map((m): PromptModel => {
+    if (m.id === "default") return { id: m.id, name: defaultName(use.current === "default" ? withoutDefault(label) : readDefaultName(machine)) };
+    return { id: m.id, name: named.get(m.id) ?? m.name, ...(m.id === use.standsFor ? { badge: DEFAULT_BADGE } : {}) };
+  });
+  return withCurrent(options, use, label, withDefault);
 }
 
 /**
@@ -113,8 +169,9 @@ export function sendableModel(catalog: readonly CatalogModel[] | undefined, pick
 }
 
 /**
- * What a model of the list is for, in Japanese where the list says what one of /model's aliases is for (Opus 4.8 is
- * "For complex work and everyday tasks", as Opus is); otherwise as Claude Code says it.
+ * What a model of the list is for (the settings say it; the chat boxes do not), in Japanese where the list says what one
+ * of /model's aliases is for (Opus 4.8 is "For complex work and everyday tasks", as Opus is); otherwise as Claude Code
+ * says it.
  */
 export function catalogDescription(m: CatalogModel, catalog: readonly CatalogModel[]): string | undefined {
   const own = MODELS.find((a) => a.id === m.value);
@@ -125,34 +182,17 @@ export function catalogDescription(m: CatalogModel, catalog: readonly CatalogMod
 
 /**
  * The picker's options from the account's list (the Beta feature model-catalog, lib/model-catalog.ts): the first ones,
- * then those under 「その他のモデル」 (`more`). `withDefault`: the default is offered, named by the model it stands for
- * (the session's own name for it first: "Sonnet 5.5 (default)"). What the session uses comes first as KEEP_MODEL when
- * it is not among them.
+ * then those under 「その他のモデル」 (`more`). The default is told, or has an option of its own (`withDefault`), as in
+ * claudeModelOptions. What the session uses comes first as KEEP_MODEL when it is not among them.
  */
-export function catalogOptions(
-  catalog: readonly CatalogModel[],
-  current: SessionModel | typeof KEEP_MODEL | undefined,
-  label: string | undefined,
-  withDefault: boolean,
-): PromptModel[] {
-  const { top, more } = arrangeCatalog(withDefault ? catalog : catalog.filter((m) => m.value !== "default"));
-  const ownDefault = current === "default" ? label?.replace(/\s*\(default\)\s*$/i, "").trim() : undefined;
-  const standsFor = ownDefault || defaultStandsFor(catalog);
-  const option = (m: CatalogModel, inMore: boolean): PromptModel => ({
+export function catalogOptions(catalog: readonly CatalogModel[], use: ModelUse, label: string | undefined, withDefault: boolean): PromptModel[] {
+  const { top, more } = arrangeCatalog(withDefault && !use.standsFor ? catalog : catalog.filter((m) => m.value !== "default"));
+  const option = (m: CatalogModel): PromptModel => ({
     id: m.value,
-    name: m.value === "default" ? (standsFor ? `既定（${standsFor}）` : "既定") : m.displayName,
-    description: catalogDescription(m, catalog),
-    ...(inMore ? { more: true } : {}),
-    ...(m.value === current ? { badge: "いま" } : {}),
+    name: m.value === "default" ? defaultName(use.current === "default" ? withoutDefault(label) : undefined) : m.displayName,
+    ...(m.value === use.standsFor ? { badge: DEFAULT_BADGE } : {}),
   });
-  const options = [...top.map((m) => option(m, false)), ...more.map((m) => option(m, true))];
-  if (!options.some((o) => o.id === current)) {
-    const name = label?.replace(/\s*\(default\)\s*$/i, "").trim();
-    if (name || !withDefault) {
-      options.unshift({ id: KEEP_MODEL, name: name || "いまのモデル", description: "このセッションがいま使っているモデル", badge: "いま" });
-    }
-  }
-  return options;
+  return withCurrent([...top.map(option), ...more.map((m) => ({ ...option(m), more: true }))], use, label, withDefault);
 }
 
 /**

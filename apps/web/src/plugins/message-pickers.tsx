@@ -20,9 +20,9 @@ import {
   catalogEfforts,
   catalogOptions,
   claudeModelOptions,
-  currentModel,
   inputFeatures,
   KEEP_MODEL,
+  modelUse,
   ownModelOptions,
   sendableModel,
   useModelCatalog,
@@ -76,8 +76,8 @@ export function useMessagePickers(
   // session screen's chat box offers them.
   const catalog = useModelCatalog(machine, session);
   const canPickFable = catalog !== undefined || agent !== "claude" || machine?.claudeSubscriptionType !== "pro";
-  const reported = machine && session ? currentModel(machine, session.model, catalog) : undefined;
-  const current = !canPickFable && reported === "fable" ? KEEP_MODEL : reported;
+  const use = machine && session ? modelUse(machine, session.model, catalog, canPickFable) : undefined;
+  const current = use?.current;
   const own = machine && session ? ownModels(machine, session) : undefined;
   const claude = !own && agent === "claude";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
@@ -114,7 +114,7 @@ export function useMessagePickers(
     [setPicks, onPicksChange],
   );
 
-  if (!on || !machine || !session) return undefined;
+  if (!on || !machine || !session || !use) return undefined;
   const features = inputFeatures(machine).filter((f) => canDo(machine, session, f));
   const offline = disabled;
 
@@ -164,8 +164,8 @@ export function useMessagePickers(
     ? apiModelOptions(api.model)
     : features.includes("model")
       ? catalog
-        ? catalogOptions(catalog, current, session.model, false)
-        : claudeModelOptions(machine, current, session.model, canPickFable, pickedModel)
+        ? catalogOptions(catalog, use, session.model, false)
+        : claudeModelOptions(machine, use, session.model, canPickFable, false, pickedModel)
       : [];
   const shownModel = api ? KEEP_MODEL : (pickedModel ?? (models.some((m) => m.id === current) ? current : KEEP_MODEL));
   const effort = pickedEffort ?? session.effort;
