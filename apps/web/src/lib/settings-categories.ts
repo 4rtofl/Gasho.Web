@@ -20,7 +20,7 @@ export const CATEGORY_WORDS: Record<SettingsCategoryId, string> = {
   qwen: "既定のエージェント モデル Effort 思考なし",
   sidebar: "worktree の見出し 手で決めた状態",
   plugins: "プラグインの設定",
-  about: "バージョン gasho-hub gasho-daemon gasho-web プラグインの API コピー Beta を有効にする Stable チャネル 更新",
+  about: "バージョン gasho-hub gasho-daemon gasho-web プラグインの API コピー 更新",
 };
 
 const fold = (text: string) => text.normalize("NFKC").toLowerCase();
