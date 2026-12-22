@@ -47,9 +47,10 @@ onHubMessage((m) => {
   setRuns(m.machine, { ...cur, runs: withRun(cur?.runs ?? [], m.run), loading: cur?.loading ?? false, read: cur?.read ?? false });
 });
 
-// Connected again to the Gasho server: what was told while the page was not is read again.
+// Connected again to the Gasho server: what was told while the page was not is read again, and what could not be read
+// (the connection dropped on the way) too.
 onConnected(() => {
-  for (const [machine, r] of Object.entries(runs)) if (r.read) void loadRuns(machine, true);
+  for (const [machine, r] of Object.entries(runs)) if (r.read || r.error !== undefined) void loadRuns(machine, true);
 });
 
 /** Reads a working server's records (again: `again`, once it connected again). */

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { RequestOptions, RequestState, RequestTarget } from "@gasho/plugin-sdk";
 import type { ClientToHub } from "@gasho/protocol";
-import { onConnected, onHubMessage, sendToHub } from "@/lib/store";
+import { getAppState, onConnected, onHubMessage, sendToHub } from "@/lib/store";
 import { type Entry, settle, wantsRead } from "./request-entry";
 
 /** A little longer than the Gasho server waits for the longest method (120 s). */
@@ -20,7 +20,7 @@ type PluginRequest = Extract<ClientToHub, { type: "plugin.request" }>;
 interface Waiting {
   msg: PluginRequest;
   resolve: (r: { result?: unknown; error?: string; unknown?: true }) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
   /** A read, asked again on a new connection; a write is not (it may have run). */
   again: boolean;
 }
@@ -39,6 +39,17 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+/** Ends a call without an answer in time, counted from now. */
+function startTimer(id: string, w: Waiting): void {
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => {
+    // Not connected: a read is asked again once connected, and its time counts from then.
+    if (w.again && !getAppState().connected) return;
+    waiting.delete(id);
+    w.resolve({ error: "応答がありませんでした。" });
+  }, CALL_MS);
+}
+
 onHubMessage((m) => {
   if (m.type !== "plugin.response") return;
   const w = waiting.get(m.requestId);
@@ -53,6 +64,7 @@ onConnected(() => {
   for (const [id, w] of waiting) {
     if (w.again) {
       sendToHub(w.msg);
+      startTimer(id, w);
       continue;
     }
     waiting.delete(id);
@@ -79,13 +91,12 @@ export function callPlugin(
       ...(t.params !== undefined ? { params: t.params } : {}),
       ...(t.summary ? { summary: t.summary } : {}),
     };
-    const timer = setTimeout(() => {
-      if (waiting.delete(requestId)) resolve({ error: "応答がありませんでした。" });
-    }, CALL_MS);
-    waiting.set(requestId, { msg, resolve, timer, again });
+    const w: Waiting = { msg, resolve, again };
+    waiting.set(requestId, w);
+    startTimer(requestId, w);
     if (!sendToHub(msg) && !again) {
       waiting.delete(requestId);
-      clearTimeout(timer);
+      clearTimeout(w.timer);
       resolve({ error: "Gasho サーバーにつながっていません。" });
     }
   });
