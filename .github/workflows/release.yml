@@ -27,8 +27,9 @@
 # A commit is published only when its macOS check passed (4rtofl/Gasho.Epic#1549; scripts/macos-check.ts). The plan job
 # reads the result of macos.yml, which runs on every push to main: when it failed, nothing is released; when it has not
 # ended, nothing is released now, and the next run looks again. When the commit has no result (its run was cancelled for
-# a newer push, or no runner took it), the macos job runs the same check here, without secrets, beside the native job, and
-# macos-record writes what it found on the commit, so that the next run does not check it again.
+# a newer push, or no runner took it), the macos job runs the same check here, without secrets, and the native job waits
+# for it: a build for a check that no runner takes is thrown away, and a macOS runner with it. macos-record writes what
+# the check found on the commit, so that the next run, if this one does not get to publish, only builds.
 #
 # Then the sdk-plan and sdk jobs publish the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of
 # its own (scripts/release-sdk.ts), from the same gitlink, while the Actions variable SDK_RELEASE is true
@@ -119,9 +120,10 @@ jobs:
           REF: ${{ needs.plan.outputs.ref }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Once the check of the commit passed: on main (the macos job is skipped), or in the macos job.
   native:
-    needs: plan
-    if: needs.plan.outputs.todo == 'true'
+    needs: [plan, macos]
+    if: ${{ !cancelled() && needs.plan.outputs.todo == 'true' && (needs.plan.outputs.macos == 'passed' || needs.macos.result == 'success') }}
     strategy:
       matrix:
         include:
