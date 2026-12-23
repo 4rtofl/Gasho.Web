@@ -934,8 +934,10 @@ function Ticks({
   const from = Math.max(0, turns.length - MAX_TICKS);
   const w = tickWidth(turns.length - from + queuedNext);
   const shown = turns.slice(from);
-  // The turn under the pointer can go away: that of an instruction that was not sent, or waits.
+  // The turn under the pointer can go away: that of an instruction that was not sent, or waits. Its place is forgotten,
+  // or the next turn there would show its own: the browser may not tell that the pointer left a tick already gone.
   const hovered = hover && turns[hover.i];
+  if (hover && !hovered) setHover(undefined);
   return (
     <div className="flex min-w-0 flex-1 items-center justify-end overflow-hidden" onMouseLeave={() => setHover(undefined)}>
       {from > 0 && (
