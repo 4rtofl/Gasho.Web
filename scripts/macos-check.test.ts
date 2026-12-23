@@ -50,12 +50,48 @@ test("the macOS check of a release is given no secret, and only reads", () => {
   assert.doesNotMatch(workflow("macos-check.yml"), /secrets|: write/);
 });
 
-test("a release builds and publishes only a commit whose check passed, on main or in the release", () => {
-  const release = workflow("release.yml");
-  assert.match(release, /todo: \$\{\{ steps\.plan\.outputs\.todo == 'true' && \(steps\.macos\.outputs\.macos == 'passed' \|\| steps\.macos\.outputs\.macos == 'none'\) \}\}/);
-  const publish = /^ {2}release:\n([\s\S]*?)^ {2}\S/m.exec(release)?.[1] ?? "";
-  assert.match(publish, /needs: \[plan, macos, native\]/);
-  assert.match(publish, /if: .*needs\.plan\.outputs\.todo == 'true' && .*\(needs\.plan\.outputs\.macos == 'passed' \|\| needs\.macos\.result == 'success'\)/);
+// The jobs of release.yml as GitHub goes through them: each runs when its `if` says so (their expressions read as
+// JavaScript), and one whose `if` calls no status function only when every job before it succeeded, not just those it
+// needs: a skipped macos job would skip the jobs after native too.
+type Ended = "success" | "failure" | "cancelled" | "skipped";
+
+/**
+ * How the jobs of a release end, when release.ts has something to release and macos-check.ts says `macos`: `ends` for
+ * the jobs that do not succeed once they run.
+ */
+function releaseJobs(macos: string, ends: Record<string, Ended> = {}): Record<string, Ended> {
+  const text = workflow("release.yml");
+  const section = (name: string) => new RegExp(`^ {2}${name}:\\n([\\s\\S]*?)(?=^ {2}\\S|$(?![\\s\\S]))`, "m").exec(text)?.[1] ?? assert.fail(`no job ${name}`);
+  const evaluate = (expr: string, scope: Record<string, unknown>): unknown =>
+    new Function(...Object.keys(scope), `return ${expr.replace(/^\$\{\{|\}\}$/g, "")}`)(...Object.values(scope));
+  const todo = /^ {6}todo: (.*)$/m.exec(section("plan"))?.[1] ?? assert.fail("the plan says no todo");
+  const outputs = { macos, todo: String(evaluate(todo, { steps: { plan: { outputs: { todo: "true" } }, macos: { outputs: { macos } } } })) };
+  const results: Record<string, Ended> = { plan: "success" };
+  const before: Record<string, string[]> = { plan: [] };
+  for (const name of ["macos", "native", "release", "sdk-plan"]) {
+    const job = section(name);
+    const needs = (/^ {4}needs: \[?(.*?)\]?$/m.exec(job)?.[1] ?? "").split(", ");
+    const expr = /^ {4}if: (.*)$/m.exec(job)?.[1] ?? "true";
+    const scope = { cancelled: () => false, vars: { SDK_RELEASE: "true" }, needs: Object.fromEntries(needs.map((n) => [n, { result: results[n] ?? assert.fail(`${name} needs ${n}`), outputs }])) };
+    const all = (before[name] = [...new Set(needs.flatMap((n) => [n, ...(before[n] ?? [])]))]);
+    const runs = Boolean(evaluate(expr, scope)) && (/cancelled\(\)/.test(expr) || all.every((n) => results[n] === "success"));
+    results[name] = runs ? (ends[name] ?? "success") : "skipped";
+  }
+  return results;
+}
+
+test("a release of a commit that passed on main builds and publishes it, without checking it again", () => {
+  assert.deepEqual(releaseJobs("passed"), { plan: "success", macos: "skipped", native: "success", release: "success", "sdk-plan": "success" });
+  assert.equal(releaseJobs("passed", { native: "cancelled" }).release, "skipped");
+});
+
+test("a release of a commit that failed, or whose check has not ended, makes no job of gasho-web", () => {
+  for (const macos of ["failed", "waiting"]) assert.deepEqual(releaseJobs(macos), { plan: "success", macos: "skipped", native: "skipped", release: "skipped", "sdk-plan": "success" });
+});
+
+test("a release of a commit without a result builds it only once its own check passed", () => {
+  assert.deepEqual(releaseJobs("none"), { plan: "success", macos: "success", native: "success", release: "success", "sdk-plan": "success" });
+  for (const macos of ["failure", "cancelled"] as const) assert.deepEqual(releaseJobs("none", { macos }), { plan: "success", macos, native: "skipped", release: "skipped", "sdk-plan": "success" });
 });
 
 test("the result of a run is its macOS job's, not the run's", () => {
@@ -143,4 +179,16 @@ test("a release writes what it found on the commit, and nothing when no runner t
   }
   const none = of("cancelled");
   assert.deepEqual([none.status, none.calls], [0, ""]);
+});
+
+test("once a release found the commit good, the next one only builds and publishes it", () => {
+  const recorded = /state=(\w+) .*context=(.+?) -f/.exec(step(["record", SHA], { "runs/5/jobs": jobs(job("completed", "success")) }).calls);
+  // The run of main was cancelled; the status is all there is.
+  const next = step(["commit", SHA], {
+    [RUNS]: { workflow_runs: [run(1, "completed")] },
+    "runs/1/jobs": jobs(),
+    [`commits/${SHA}/status`]: { statuses: [{ state: recorded?.[1], context: recorded?.[2] }] },
+  });
+  assert.equal(next.output, "macos=passed\n");
+  assert.deepEqual([releaseJobs("passed").macos, releaseJobs("passed").native], ["skipped", "success"]);
 });
