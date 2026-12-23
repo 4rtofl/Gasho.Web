@@ -28,6 +28,10 @@ interface Waiting {
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 const waiting = new Map<string, Waiting>();
+/** The reads on their way that reload() asked for meanwhile (keys of `entries`): made once more when they end. */
+const askedAgain = new Set<string>();
+/** The reads sent in the code that runs now, before anything else can happen (keys of `entries`). */
+const justSent = new Set<string>();
 let seq = 0;
 
 function emit(): void {
@@ -104,14 +108,25 @@ export function callPlugin(
 
 const keyOf = (plugin: string, t: RequestTarget): string => JSON.stringify([plugin, t.machine, t.sessionId ?? "", t.method, t.params ?? null]);
 
-function load(plugin: string, t: RequestTarget, key: string): void {
+/**
+ * Reads, unless the same read is on its way. `asked`: by reload(), which may follow a change that read does not have yet,
+ * so it is made once more when it ends. Not when it was only just sent: the parts of a screen that share a read all call
+ * reload() after one change.
+ */
+function load(plugin: string, t: RequestTarget, key: string, asked = false): void {
   const cur = entries.get(key);
-  if (cur?.loading) return;
+  if (cur?.loading) {
+    if (asked && !justSent.has(key)) askedAgain.add(key);
+    return;
+  }
   entries.set(key, { ...cur, loading: true, error: undefined });
+  justSent.add(key);
+  queueMicrotask(() => justSent.delete(key));
   emit();
   void callPlugin(plugin, t, true).then((r) => {
     entries.set(key, settle(entries.get(key), r, Date.now()));
-    emit();
+    if (askedAgain.delete(key)) load(plugin, t, key);
+    else emit();
   });
 }
 
@@ -140,7 +155,7 @@ export function useRequestFor<T>(plugin: string, target: RequestTarget | undefin
 
   const reload = useCallback(() => {
     const t = targetRef.current;
-    if (key && t) load(plugin, t, key);
+    if (key && t) load(plugin, t, key, true);
   }, [plugin, key]);
 
   return {
