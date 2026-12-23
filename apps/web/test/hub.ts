@@ -62,7 +62,7 @@ class FakeSocket {
 }
 
 /** What the Gasho server answers itself, with server.result. */
-const SERVER_REQUESTS = new Set<string>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "sidebarItems.set", "senju.policy.set"]);
+const SERVER_REQUESTS = new Set<string>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "sidebarItems.set", "senju.policy.set", "heading.add"]);
 
 /**
  * The trial features of the Beta features (4rtofl/Gasho.Epic#262) as a Gasho server older than 4rtofl/Gasho.Epic#1016
@@ -123,10 +123,11 @@ const standIn: typeof globalThis.fetch = async (input) =>
   new URL(String(input), location.href).pathname === "/api/devices" ? Response.json([]) : Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 });
 
 /**
- * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given).
+ * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given; null:
+ * nothing comes over the connection it opened).
  * `fetch` answers the page's HTTP requests in place of the stand-in's (standIn).
  */
-export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> & { beta?: unknown } = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
+export async function connectHub(snapshot: (Partial<Omit<Snapshot, "type">> & { beta?: unknown }) | null = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
   vi.stubGlobal("fetch", fetch ?? standIn);
   vi.stubGlobal("WebSocket", FakeSocket);
   await act(() => start());
@@ -143,7 +144,7 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> & { b
     });
   const commands = () =>
     socket.sent.filter((m): m is ClientToHub & SentCommand => "machine" in m && "requestId" in m && m.type !== "plugin.request" && !SERVER_REQUESTS.has(m.type));
-  await say({ type: "snapshot", machines: [], notifications: [], events: [], ...snapshot });
+  if (snapshot) await say({ type: "snapshot", machines: [], notifications: [], events: [], ...snapshot });
   return {
     url: socket.url,
     sent: socket.sent,
