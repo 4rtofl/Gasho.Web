@@ -4,50 +4,29 @@
 
 // The order the user put things in by dragging them: the tiles of the home screen, the sessions of the sidebar and the
 // tabs above a session.
-// Kept in this browser's localStorage, so a phone and a computer each keep their own; a private window or blocked
-// storage keeps it for this page view only. Without a saved order, the default order applies.
-import { useCallback, useSyncExternalStore } from "react";
+// Kept in this browser's localStorage (lib/stored), so a phone and a computer each keep their own; a private window or
+// blocked storage keeps it for this page view only. Without a saved order, the default order applies.
+import { useCallback } from "react";
+import { changeStored, useStored } from "./stored.ts";
 
 /** Saved orders keep at most this many ids (sessions that ended are dropped from the end). */
 const MAX_SAVED = 200;
 
-const listeners = new Set<() => void>();
-const values = new Map<string, string[] | undefined>();
+/** A saved order; undefined: none, so the default order. */
+type SavedOrder = string[] | undefined;
 
-function read(key: string): string[] | undefined {
-  if (values.has(key)) return values.get(key);
-  let value: string[] | undefined;
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Array.isArray(saved) && saved.every((id) => typeof id === "string")) value = saved;
-  } catch {
-    // storage unavailable or unreadable: the default order
-  }
-  values.set(key, value);
-  return value;
-}
+const parse = (saved: unknown): SavedOrder => (Array.isArray(saved) && saved.every((id) => typeof id === "string") ? saved : undefined);
 
-function write(key: string, ids: string[] | undefined): void {
-  values.set(key, ids);
-  try {
-    if (ids) localStorage.setItem(key, JSON.stringify(ids));
-    else localStorage.removeItem(key);
-  } catch {
-    // keep it for this page view only
-  }
-  for (const l of listeners) l();
-}
-
-/** The saved order (undefined: none), and a way to save another or to go back to the default (undefined). */
-export function useSavedOrder(key: string): [string[] | undefined, (ids: string[] | undefined) => void] {
-  const value = useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => read(key),
+/**
+ * The saved order (undefined: none), and a way to save another or to go back to the default (undefined). A function is
+ * given the order saved now, which another tab of this browser may have changed since this one was drawn.
+ */
+export function useSavedOrder(key: string): [SavedOrder, (next: SavedOrder | ((saved: SavedOrder) => SavedOrder)) => void] {
+  const save = useCallback(
+    (next: SavedOrder | ((saved: SavedOrder) => SavedOrder)) => changeStored(key, parse, typeof next === "function" ? next : () => next),
+    [key],
   );
-  return [value, useCallback((ids: string[] | undefined) => write(key, ids), [key])];
+  return [useStored(key, parse), save];
 }
 
 export function sameOrder(a: readonly string[], b: readonly string[]): boolean {
