@@ -9,9 +9,14 @@ import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MachineInfo, PluginInfo, TranscriptEntry } from "@gasho/protocol";
-import { beforeEach, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test } from "vitest";
 import { PluginPageView } from "@/plugins/parts";
 import { connectHub, machine, OLD_BETA_OFF, session } from "./hub";
+
+beforeAll(() => {
+  // The test DOM sends selectionchange as the selection is set, within CodeMirror's update (a browser sends it later).
+  document.addEventListener("selectionchange", (e) => e.stopImmediatePropagation(), true);
+});
 
 beforeEach(() => {
   location.hash = "";
@@ -141,6 +146,79 @@ test("MessageInput sends the files attached to it with the text, and gives them 
   expect(await screen.findByText("Antigravity のチャットに添付できるのは、画像だけです。")).toBeTruthy();
   expect((await screen.findByRole("list", { name: "添付ファイル" })).textContent).toContain("memo.txt");
   expect(editor().state.doc.toString()).toBe("これは何？");
+  // Known not to have been sent: it is in the box, not kept beside it.
+  expect(screen.queryByRole("button", { name: /^入力欄に戻す/ })).toBeNull();
+});
+
+// A message whose result never came (4rtofl/Gasho.Epic#1636), as in the session screen's chat box (e2e/tests/connection.spec.ts).
+const notice = () => screen.queryByText(/送れたか分かりません/);
+const putBack = () => screen.queryByRole("button", { name: /^入力欄に戻す/ });
+
+/** Opens the chat, sends 「これは何？」 with memo.txt, and closes the connection before the answer. */
+async function sendAndLose(id: string) {
+  const user = userEvent.setup();
+  const machines = [machine("m1", [chatOf(id)], takesFiles)];
+  const hub = await connectHub({ machines, plugins: [info()] });
+  const page = render(<PluginPageView plugin="notes" page="chat" params={{ session: id }} />);
+  await screen.findByRole("button", { name: "ファイルを添付" });
+  await hub.say({ type: "transcript.page", machine: "m1", sessionId: id, entries: [said("u1", "assistant", "どうぞ")], start: 0, total: 1 });
+  paste(new File(["a"], "memo.txt", { type: "text/plain" }));
+  write("これは何？");
+  await user.click(screen.getByRole("button", { name: "送信" }));
+  await waitFor(() => expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", sessionId: id }));
+  hub.drop();
+  return { user, hub, page, machines };
+}
+
+test("MessageInput keeps a message whose result never came, with its files, and says it may not have been sent", async () => {
+  const { user, page } = await sendAndLose("l1");
+  await waitFor(() => expect(notice()).toBeTruthy());
+  expect(putBack()?.textContent).toBe("入力欄に戻す");
+  // It may have been typed into the session: not in the box until asked.
+  expect(editor().state.doc.toString()).toBe("");
+  expect(screen.queryByRole("list", { name: "添付ファイル" })).toBeNull();
+
+  // Kept while another page shows.
+  page.unmount();
+  render(<PluginPageView plugin="notes" page="chat" params={{ session: "l1" }} />);
+  await waitFor(() => expect(putBack()).toBeTruthy());
+  await user.click(putBack()!);
+  expect(editor().state.doc.toString()).toBe("これは何？");
+  expect((await screen.findByRole("list", { name: "添付ファイル" })).textContent).toContain("memo.txt");
+});
+
+test("「入力欄に戻す」 of MessageInput puts the text after what was typed since, with its files, to be sent again", async () => {
+  const { user, hub, machines } = await sendAndLose("l2");
+  await waitFor(() => expect(putBack()).toBeTruthy());
+  const sent = await hub.reopen();
+  await hub.say({ type: "snapshot", machines, notifications: [], events: [], plugins: [info()] });
+  write("あ");
+  await user.click(putBack()!);
+  expect(editor().state.doc.toString()).toBe("あ\nこれは何？");
+  expect((await screen.findByRole("list", { name: "添付ファイル" })).textContent).toContain("memo.txt");
+  expect(putBack()).toBeNull();
+  expect(notice()).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "送信" }));
+  await waitFor(() =>
+    expect(sent.findLast((m) => m.type === "session.input")).toMatchObject({ text: "あ\nこれは何？", files: [{ name: "memo.txt", data: btoa("a") }], via: "notes" }),
+  );
+});
+
+test("a message of MessageInput whose result never came goes once the conversation read again shows it", async () => {
+  const { hub, machines } = await sendAndLose("l3");
+  await waitFor(() => expect(putBack()).toBeTruthy());
+  await hub.reopen();
+  await hub.say({ type: "snapshot", machines, notifications: [], events: [], plugins: [info()] });
+  const read = async (...entries: TranscriptEntry[]) =>
+    hub.say({ type: "transcript.page", machine: "m1", sessionId: "l3", entries: [said("u1", "assistant", "どうぞ"), ...entries], start: 0, total: 1 + entries.length });
+  // Another message that only holds its text is not it.
+  await read(said("u2", "user", "これは何？ と聞きました"));
+  expect(putBack()).toBeTruthy();
+  await read(said("u2", "user", "これは何？ と聞きました"), said("u3", "user", "これは何？\n\n@/home/me/gasho/attachments/l3/1700000000-1-memo.txt"));
+  await waitFor(() => expect(putBack()).toBeNull());
+  expect(notice()).toBeNull();
+  expect(editor().state.doc.toString()).toBe("");
 });
 
 test("MessageInput sends no more than 10MB of files at once, and says so", async () => {
