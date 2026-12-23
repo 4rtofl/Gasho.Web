@@ -32,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -157,6 +158,29 @@ func OnPath(dir, path string) bool {
 	return false
 }
 
+// bashLoginFiles are the files a login bash looks for, in its order. It reads the first one there, and none of the
+// others.
+var bashLoginFiles = []string{".bash_profile", ".bash_login", ".profile"}
+
+// bashLoginFile is the one of bashLoginFiles for the line: the one that has it already, else the one bash reads.
+// ~/.bash_profile is made only when none is there: beside the others, it would keep bash from reading them.
+func bashLoginFile(home string) string {
+	reads := ""
+	for _, name := range bashLoginFiles {
+		file := filepath.Join(home, name)
+		if data, _ := os.ReadFile(file); hasLine(string(data)) {
+			return file
+		}
+		if _, err := os.Stat(file); err == nil && reads == "" {
+			reads = file
+		}
+	}
+	if reads == "" {
+		return filepath.Join(home, bashLoginFiles[0])
+	}
+	return reads
+}
+
 // RCFor is the shell's file that puts ~/.local/bin on PATH, and the line for it: by the name of the login shell
 // ($SHELL).
 func RCFor(home, shell, zdotdir string, macos bool) (string, string) {
@@ -169,9 +193,9 @@ func RCFor(home, shell, zdotdir string, macos bool) (string, string) {
 		}
 		return filepath.Join(dir, ".zshrc"), export
 	case "bash":
-		// Terminal on macOS starts a login shell, which reads .bash_profile but not .bashrc.
+		// Terminal on macOS starts a login shell, which does not read .bashrc.
 		if macos {
-			return filepath.Join(home, ".bash_profile"), export
+			return bashLoginFile(home), export
 		}
 		return filepath.Join(home, ".bashrc"), export
 	case "fish":
@@ -183,15 +207,17 @@ func RCFor(home, shell, zdotdir string, macos bool) (string, string) {
 // RCMarks mark the line that `gasho-web install` (or gasho-hub's) adds, so that it is added once.
 var RCMarks = []string{"# added by gasho-web install", "# added by gasho-hub install"}
 
+func hasLine(text string) bool {
+	return slices.ContainsFunc(RCMarks, func(m string) bool { return strings.Contains(text, m) })
+}
+
 // AddLine adds line (with the first of RCMarks) at the end of file, unless it has one of them, and says whether it
 // added it.
 func AddLine(file, line string) (bool, error) {
 	data, _ := os.ReadFile(file)
 	text := string(data)
-	for _, m := range RCMarks {
-		if strings.Contains(text, m) {
-			return false, nil
-		}
+	if hasLine(text) {
+		return false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return false, err
