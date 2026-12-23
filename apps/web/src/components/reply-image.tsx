@@ -31,6 +31,9 @@ export function ReplyImage({ src, alt, fallback }: ReplyImageProps) {
 /** A picture from `url`; `fallback` once it fails to load. */
 function Picture({ url, alt, fallback }: { url: string; alt?: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>();
+  // Read again once the Gasho server is connected again: it may have failed only because the network was away.
+  const connected = useAppSelector((s) => s.connected);
+  useEffect(() => setFailed(undefined), [connected]);
   if (failed === url) return <>{fallback}</>;
   return <img src={url} alt={alt ?? ""} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(url)} className={IMG} />;
 }
@@ -51,23 +54,29 @@ function SessionImage({ src, alt, fallback }: { src: string; alt?: string; fallb
   return <Picture url={mediaUrl(machine, sessionId, at.abs)} alt={alt} fallback={fallback} />;
 }
 
-/** A picture in the session's folder, read as the files panel reads it (file.get). */
+/**
+ * A picture in the session's folder, read as the files panel reads it (file.get): again each time it comes on the page
+ * and once the page is connected again, as the agent may have made the file, or made it anew, since it was last read.
+ * What it showed before stays until the answer has come: the picture, or the link when there was none.
+ */
 function FolderImage({ machine, sessionId, rel, alt, fallback }: { machine: string; sessionId: string; rel: string; alt?: string; fallback: ReactNode }) {
   const key = fileKey(machine, sessionId, rel);
   const connected = useAppSelector((s) => s.connected);
   const f = useAppSelector((s) => s.files[key], (a, b) => a === b);
-  const asked = f !== undefined;
   useEffect(() => {
-    if (connected && !asked) loadFile(machine, sessionId, rel);
-  }, [connected, asked, machine, sessionId, rel]);
+    if (connected) loadFile(machine, sessionId, rel);
+  }, [connected, machine, sessionId, rel]);
   const file = f?.file;
   const url = file?.image
     ? `data:${file.image.mime};base64,${file.image.data}`
     : file?.text !== undefined && isSvgName(rel)
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(file.text)}`
       : undefined;
+  // The last answer had no picture: its link does not turn into the box below, and back, each time it is read again.
+  const [missing, setMissing] = useState(false);
+  if (f && !f.loading && missing !== !url) setMissing(!url);
   if (url) return <Picture url={url} alt={alt} fallback={fallback} />;
-  if (!f || f.loading) {
+  if (!missing && (!f || f.loading)) {
     // As large as a small picture while it is read, so that the text after it moves less when it comes.
     return <span role="img" aria-label={alt || "画像"} aria-busy="true" className="inline-block h-24 w-40 animate-pulse rounded-md bg-foreground/5 align-middle" />;
   }
