@@ -462,7 +462,8 @@ func (u *Updater) tryUpdate(ctx context.Context, version string, manifest releas
 }
 
 // Confirm ends this version's trial once it has been up for a while and answers: the record for going back, and the
-// versions no longer needed.
+// versions no longer needed. When the record cannot be written, the trial, which names the version before, stays with
+// that version, and the next start confirms this one.
 func (u *Updater) Confirm() {
 	u.mu.Lock()
 	trial, has := u.s.trial, u.s.hasTrial
@@ -473,7 +474,10 @@ func (u *Updater) Confirm() {
 	l := u.Layout()
 	record := object{{"from", trial.From}, {"to", u.o.Version}, {"at", u.o.Now()}}
 	if err := WriteJSON(l.UpdateFile, record); err != nil {
-		u.o.Log(fmt.Sprintf("could not write %s: %v", l.UpdateFile, err))
+		u.o.Log(fmt.Sprintf("could not write %s, so %s stays on trial until a later start: %v", l.UpdateFile, u.o.Version, err))
+		// Not a failure of this version: its next start does not go back, however this one ends.
+		StoppedOnTrial(l, u.o.Version)
+		return
 	}
 	// Not the trial of a version an update under way has just switched to.
 	if t, ok := ReadTrial(l.TrialFile); ok && t.To == u.o.Version {

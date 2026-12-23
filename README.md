@@ -81,10 +81,11 @@ curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
 - `gasho-web install` は、`~/.local/share/gasho/web/versions/<版>/`（`GASHO_WEB_HOME` で変えられる）に置き、`current` をその版へのリンクにし、`~/.local/bin/gasho-web` をリンクし、常駐の設定を書く。常駐の設定は `current/gasho-web start` を起動する
   - Linux：systemd のユーザーのサービス `~/.config/systemd/user/gasho-web.service`
   - Mac：launchd のエージェント `~/Library/LaunchAgents/local.gasho.web.plist`（ログは `~/Library/Logs/gasho-web.log`）
-- ポート（7740）をほかのもの（画面を返している今の gasho-hub など）が使っているときは、常駐の設定だけを書いて始めない。空いたら、出てきたコマンド（`systemctl --user start gasho-web` など）で始める
+- ポート（7740）をほかのもの（画面を返している今の gasho-hub など）が使っているときは、常駐の設定だけを書いて始めない。空いたら、出てきたコマンド（`systemctl --user start gasho-web` など）か、もう一度 install.sh を流して始める
+- 同じ版が入っているところで流すと、常駐が止まっていれば始める（ポートが使われていれば、上と同じ案内を出す）。動いている常駐は、設定のファイルが変わるときだけ起動し直す
 - 初めて入れるときに常駐を始められなければ（Linux で `systemctl --user` が systemd につながらないときなど）、`current` と常駐の設定を流す前の形に戻し、理由を出して 1 で終わる。原因を直してもう一度流すと、常駐が始まる
 - `gasho-web service install` は常駐の設定を書き直して起動し直す。`gasho-web service print` は常駐の設定を出す
-- 別の版が入っているところで流すと、更新と同じく試用で切り替え、確定するか前の版に戻るまで待つ（確定で 0、戻ったら 1、決まらないうちに待ちきれなければ 2）
+- 別の版が入っているところで流すと、更新と同じく試用で切り替え、確定するか前の版に戻るまで待つ（確定で 0、戻ったら 1、決まらないうちに待ちきれなければ 2）。切り替えの途中で終わったとき（Ctrl-C や SSH の切断など）は、もう一度流すと、切り替えからやり直す
 
 #### 更新
 
@@ -94,6 +95,7 @@ curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
 - `POST /web/update`（`application/json`、同じオリジンから）`{"version":"x.y.z"}`：その版へ更新する（入っている版なら取らずに戻す）。`{"ok":true}` か `{"ok":false,"error":"…"}`。gasho-hub の protocol が足りない版は、取る前に断る
 - 更新は、`<版>/manifest.json` を読み、tarball を取って SHA-256 と大きさを確かめ、`versions/<版>/` に置き、`version` を流して確かめてから `current` を切り替え、終了コード 75 で終わる（常駐の仕組みが新しい版を起動し直す）
 - 新しい版は試用（`trial.json`）で始まり、`GASHO_WEB_PROBATION_MS`（既定 60 秒）動いて答えたら確定する（`update.json`）。確定する前にもう一度起動されたら（落ちたら）、前の版に戻し、なぜかを `rollback.json` に残す（画面には `rolledBack`）。要らなくなった版は消す
+  - `update.json` を書けないとき（ディスクがいっぱいなど）は、確定しない。その版のまま動き、`trial.json` と前の版を残す。前の版に戻す理由にはせず、次に起動したときの試用で確定する。もう一度 install.sh を流しても、起動し直して確定をやり直す
 - 画面が開けないときは、`gasho-web service use <版>` で、シェルから同じく試用で切り替えられる
 
 リリースの manifest.json と latest.json の `hubProtocol` は、画面の `build.json` の `hubProtocol.min`（`apps/web/src/lib/protocol-range.ts`）を `pack.ts` が写したもの。

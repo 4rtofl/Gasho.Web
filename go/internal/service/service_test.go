@@ -5,6 +5,7 @@
 package service
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,7 +77,9 @@ func TestFilesAndCommandsOfEachSystem(t *testing.T) {
 		t.Error(f)
 	}
 	steps = ActivateCommands("/f.plist", 501, true)
-	if len(steps) != 3 || steps[0].Argv[2] != "gui/501/local.gasho.web" || steps[2].Argv[len(steps[2].Argv)-1] != "/f.plist" {
+	// Enabled before it is started: launchd starts no agent that is disabled.
+	if len(steps) != 4 || steps[0].Argv[2] != "gui/501/local.gasho.web" || strings.Join(steps[2].Argv, " ") != "launchctl enable gui/501/local.gasho.web" ||
+		steps[3].Argv[len(steps[3].Argv)-1] != "/f.plist" {
 		t.Errorf("%v", steps)
 	}
 	if ActivateCommands("/f", 501, false) != nil || strings.Join(RestartCommand(501), " ") != "launchctl kickstart -k gui/501/local.gasho.web" {
@@ -119,5 +122,30 @@ func TestTheServicesFileIsWrittenKeepingTheOldOne(t *testing.T) {
 	}
 	if old, _ := os.ReadFile(file + ".bak"); string(old) != "a" {
 		t.Errorf("bak: %q", old)
+	}
+}
+
+func TestWhetherTheServiceRunsIsAskedOfTheServiceManager(t *testing.T) {
+	defer func(g string) { goos = g }(goos)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	t.Setenv("TEST_ASKED", filepath.Join(bin, "asked"))
+	for _, c := range [][3]string{
+		{"linux", "systemctl", "--user is-active --quiet gasho-web"},
+		{"darwin", "launchctl", fmt.Sprintf("print gui/%d/local.gasho.web", os.Getuid())},
+	} {
+		goos = c[0]
+		for ends, want := range map[string]bool{"0": true, "3": false} {
+			script := "#!/bin/sh\necho \"$*\" >\"$TEST_ASKED\"\nexit " + ends + "\n"
+			if err := os.WriteFile(filepath.Join(bin, c[1]), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if got := Active(); got != want {
+				t.Errorf("%s ends with %s: %v", c[1], ends, got)
+			}
+			if asked, _ := os.ReadFile(filepath.Join(bin, "asked")); string(asked) != c[2]+"\n" {
+				t.Errorf("%s was asked %q", c[1], asked)
+			}
+		}
 	}
 }
