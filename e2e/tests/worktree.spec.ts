@@ -129,6 +129,36 @@ test("覚えているだけの worktree は「サイドバーから外す」で�
   await expect((await sidebar(page)).getByRole("button", { name: /^spike/ })).toHaveCount(0);
 });
 
+// 4rtofl/Gasho.Epic#1528
+test("タブを 2 つ開いているとき、片方で外した worktree はもう片方からも消え、新しい worktree が増えたあとに読み込み直しても出ない", async ({ page, context, hub }) => {
+  const spike = fakeSession({ sessionId: randomUUID(), cwd: "/work/tmp", worktree: { path: "/work/tmp", repo: "/work/tmp", branch: "spike" } });
+  const daemon = await hub.fakeDaemon({ name: "mac", sessions: [spike] });
+  const other = await context.newPage();
+  const row = async (p: Page, name: RegExp) => (await sidebar(p)).getByRole("button", { name });
+  for (const p of [page, other]) {
+    await openHome(p, 1);
+    await expect(p.getByText("1 台の working server・1 セッション")).toBeVisible();
+  }
+  daemon.setSessions([]);
+  for (const p of [page, other]) {
+    await expect(p.getByText("1 台の working server・0 セッション")).toBeVisible();
+    await expect(await row(p, /^spike/)).toBeVisible();
+  }
+
+  await pressInSidebar(page, /^spike/);
+  await page.getByRole("main").getByRole("button", { name: "サイドバーから外す" }).click();
+  await expectHome(page);
+  await expect(await row(other, /^spike/)).toHaveCount(0);
+
+  daemon.setSessions([fakeSession({ sessionId: randomUUID(), cwd: "/work/new", worktree: { path: "/work/new", repo: "/work/new", branch: "next" } })]);
+  for (const p of [page, other]) await expect(await row(p, /^next/)).toBeVisible();
+  for (const p of [page, other]) {
+    await p.reload();
+    await expect(await row(p, /^next/)).toBeVisible();
+    await expect(await row(p, /^spike/)).toHaveCount(0);
+  }
+});
+
 test.describe("プラグインがセッションのタブを隠すとき", () => {
   test.use({ hubOptions: { plugins: [CATEGORIES_PLUGIN] } });
 

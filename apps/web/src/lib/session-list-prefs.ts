@@ -9,46 +9,16 @@
 // and folding, one key per grouping; what was kept of a plugin's grouping that Gasho took in (lib/worktree-groupings,
 // takenIn) is read as Gasho's own one's. Of the worktrees nested under those they were started from (lib/worktree-nesting):
 // whether to nest them, and the parents folded. Of the sidebar's Reactions (4rtofl/Gasho.Epic#950): whether their
-// AvatarStack is folded. A private window or blocked storage keeps them for this page view only, as lib/order does.
+// AvatarStack is folded. A private window or blocked storage keeps them for this page view only (lib/stored).
 import { useCallback, useSyncExternalStore } from "react";
 import type { CategoryPrefs, RememberedList } from "./session-list.ts";
+import { changeStored, readStored, subscribeStored, useStored } from "./stored.ts";
 import { keptAsPlugin, takenIn, type GroupingChoice } from "./worktree-groupings.ts";
 
 const PREFS_PREFIX = "gasho.sessionList.";
 const REMEMBERED_KEY = "gasho.sessionList";
 const GROUPING_KEY = "gasho.worktreeGrouping";
 const GROUPING_PREFS_PREFIX = "gasho.worktreeGrouping.";
-
-const listeners = new Set<() => void>();
-const values = new Map<string, unknown>();
-
-function read(key: string, check: (v: unknown) => unknown): unknown {
-  if (values.has(key)) return values.get(key);
-  let value: unknown;
-  try {
-    value = check(JSON.parse(localStorage.getItem(key) ?? "null"));
-  } catch {
-    // storage unavailable or unreadable: none
-  }
-  values.set(key, value);
-  return value;
-}
-
-function write(key: string, value: unknown): void {
-  values.set(key, value);
-  try {
-    if (value === undefined) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // kept for this page view only
-  }
-  for (const l of listeners) l();
-}
-
-function subscribe(l: () => void): () => void {
-  listeners.add(l);
-  return () => listeners.delete(l);
-}
 
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -66,19 +36,18 @@ function checkPrefs(v: unknown): CategoryPrefs {
 
 const EMPTY: CategoryPrefs = {};
 
-/** The preferences saved under a key: what was saved, or none (also once they were all taken back). */
-const prefsOf = (key: string | undefined): CategoryPrefs => (key ? ((read(key, checkPrefs) as CategoryPrefs | undefined) ?? EMPTY) : EMPTY);
-
 type ChangePrefs = (change: (prefs: CategoryPrefs) => CategoryPrefs) => void;
 
 /** The preferences saved under a key (none for no key), and a way to change them. */
 function useCategoryPrefs(key: string | undefined): [CategoryPrefs, ChangePrefs] {
-  const prefs = useSyncExternalStore(subscribe, () => prefsOf(key));
+  const prefs = useSyncExternalStore(subscribeStored, () => (key ? readStored(key, checkPrefs) : EMPTY));
   const change = useCallback(
     (f: (prefs: CategoryPrefs) => CategoryPrefs) => {
       if (!key) return;
-      const next = f(prefsOf(key));
-      write(key, Object.keys(next).length > 0 ? next : undefined);
+      changeStored(key, checkPrefs, (now) => {
+        const next = f(now);
+        return Object.keys(next).length > 0 ? next : undefined;
+      });
     },
     [key],
   );
@@ -90,12 +59,15 @@ export function useSessionListPrefs(plugin: string | undefined): [CategoryPrefs,
   return useCategoryPrefs(plugin ? PREFS_PREFIX + plugin : undefined);
 }
 
+const moved = new Set<string>();
+
 /**
  * What was kept under the key `from` goes under `to`, unless something is kept there already: once, before `to` is
- * read first. Not told to the listeners: it is read as it was kept.
+ * read first. Not told to the parts that use it: it is read as it was kept.
  */
 function moveKept(from: string, to: string): void {
-  if (values.has(to)) return;
+  if (moved.has(to)) return;
+  moved.add(to);
   try {
     const kept = localStorage.getItem(from);
     if (kept === null || localStorage.getItem(to) !== null) return;
@@ -127,16 +99,14 @@ function checkChoice(v: unknown): GroupingChoice | undefined {
  * The grouping of the worktrees picked in this browser: "none" (分けない), Gasho's own or a plugin's, or undefined when
  * none was ever picked. A plugin's that Gasho took in is read as Gasho's own one.
  */
-export const groupingChoice = (): GroupingChoice | undefined => read(GROUPING_KEY, checkChoice) as GroupingChoice | undefined;
+export const groupingChoice = (): GroupingChoice | undefined => readStored(GROUPING_KEY, checkChoice);
 
-export function useGroupingChoice(): GroupingChoice | undefined {
-  return useSyncExternalStore(subscribe, groupingChoice);
-}
+export const useGroupingChoice = (): GroupingChoice | undefined => useStored(GROUPING_KEY, checkChoice);
 
 export function chooseGrouping(choice: GroupingChoice): void {
-  const now = groupingChoice();
-  if (now === choice || (typeof now === "object" && typeof choice === "object" && now.plugin === choice.plugin && now.grouping === choice.grouping)) return;
-  write(GROUPING_KEY, choice);
+  changeStored(GROUPING_KEY, checkChoice, (now) =>
+    typeof now === "object" && typeof choice === "object" && now.plugin === choice.plugin && now.grouping === choice.grouping ? now : choice,
+  );
 }
 
 function checkRemembered(v: unknown): RememberedList | undefined {
@@ -144,14 +114,10 @@ function checkRemembered(v: unknown): RememberedList | undefined {
 }
 
 /** The plugin whose list this browser showed last. */
-export function useRememberedList(): RememberedList | undefined {
-  return useSyncExternalStore(subscribe, () => read(REMEMBERED_KEY, checkRemembered) as RememberedList | undefined);
-}
+export const useRememberedList = (): RememberedList | undefined => useStored(REMEMBERED_KEY, checkRemembered);
 
 export function rememberList(list: RememberedList | undefined): void {
-  const now = read(REMEMBERED_KEY, checkRemembered) as RememberedList | undefined;
-  if (now?.plugin === list?.plugin && now?.hideTabs === list?.hideTabs) return;
-  write(REMEMBERED_KEY, list);
+  changeStored(REMEMBERED_KEY, checkRemembered, (now) => (now?.plugin === list?.plugin && now?.hideTabs === list?.hideTabs ? now : list));
 }
 
 /** Whether the worktrees are nested under those they were started from (lib/worktree-nesting), and the parents folded. */
@@ -173,36 +139,32 @@ function checkNesting(v: unknown): NestingPrefs {
   return { on: v.on !== false, folded: strings(v.folded) ? v.folded : [] };
 }
 
-const nestingNow = () => (read(NESTING_KEY, checkNesting) as NestingPrefs | undefined) ?? NESTING_DEFAULT;
-
 /** Whether this browser nests the sidebar's worktrees, and which parents it folded. */
-export function useNestingPrefs(): NestingPrefs {
-  return useSyncExternalStore(subscribe, nestingNow);
-}
+export const useNestingPrefs = (): NestingPrefs => useStored(NESTING_KEY, checkNesting);
 
 export function setNesting(on: boolean): void {
-  const now = nestingNow();
-  if (now.on !== on) write(NESTING_KEY, { ...now, on });
+  changeStored(NESTING_KEY, checkNesting, (now) => (now.on === on ? now : { ...now, on }));
 }
 
 export function foldParent(key: string, folded: boolean): void {
-  const now = nestingNow();
-  const rest = now.folded.filter((k) => k !== key);
-  write(NESTING_KEY, { ...now, folded: folded ? [...rest, key].slice(-MAX_FOLDED_PARENTS) : rest });
+  changeStored(NESTING_KEY, checkNesting, (now) => {
+    const rest = now.folded.filter((k) => k !== key);
+    return { ...now, folded: folded ? [...rest, key].slice(-MAX_FOLDED_PARENTS) : rest };
+  });
 }
 
 /** Whether the sidebar's Reactions are folded: their heading alone shows, without the AvatarStack (4rtofl/Gasho.Epic#950). */
 const REACTIONS_FOLDED_KEY = "gasho.sidebar.reactionsFolded";
 
+const checkFolded = (v: unknown): true | undefined => v === true || undefined;
+
 /** Whether this browser folded the sidebar's Reactions: what was kept, or not (also for what cannot be read). */
-export const reactionsFolded = (): boolean => read(REACTIONS_FOLDED_KEY, (v) => v === true || undefined) === true;
+export const reactionsFolded = (): boolean => readStored(REACTIONS_FOLDED_KEY, checkFolded) === true;
 
 /** Whether this browser folded the sidebar's Reactions, as it changes. */
-export function useReactionsFolded(): boolean {
-  return useSyncExternalStore(subscribe, reactionsFolded);
-}
+export const useReactionsFolded = (): boolean => useStored(REACTIONS_FOLDED_KEY, checkFolded) === true;
 
 /** Folds the sidebar's Reactions, or unfolds them (nothing is kept then). */
 export function foldReactions(folded: boolean): void {
-  if (reactionsFolded() !== folded) write(REACTIONS_FOLDED_KEY, folded || undefined);
+  changeStored(REACTIONS_FOLDED_KEY, checkFolded, () => folded || undefined);
 }

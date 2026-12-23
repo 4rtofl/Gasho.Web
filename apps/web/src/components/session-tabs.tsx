@@ -150,10 +150,14 @@ export function SessionTabs({
   };
   const arranged = arrangeTabs(started, savedOrder);
   const [pinnedIds, otherIds, reactionIds] = lists(arranged);
-  const commit = (ids: string[]) => saveOrder(sameOrder(ids, lists(started).flat()) ? undefined : rememberSessions(ids, savedOrder));
-  // The tabs as last drawn, for an answer that comes after the tabs changed again (see pin).
-  const latest = useRef({ arranged, lists, commit });
-  latest.current = { arranged, lists, commit };
+  const toSave = (ids: string[], saved: string[] | undefined) => (sameOrder(ids, lists(started).flat()) ? undefined : rememberSessions(ids, saved));
+  const commit = (ids: string[]) => saveOrder((saved) => toSave(ids, saved));
+  /** Puts the tab back among the tabs of its list, where it was in `before`; the others stay in the order saved now. */
+  const putTabBack = (id: string, before: readonly string[]) =>
+    saveOrder((saved) => toSave(lists(arrangeTabs(started, saved)).flatMap((list) => (list.includes(id) ? putBack(list, id, before) : list)), saved));
+  // As last drawn, for an answer that comes after the tabs changed again (see pin).
+  const latest = useRef(putTabBack);
+  latest.current = putTabBack;
   const label = (id: string) => {
     const s = byId.get(id);
     return s ? sessionLabel(s) : id;
@@ -168,13 +172,15 @@ export function SessionTabs({
     // started, the tab would still be pinned or not as before gasho-daemon tells otherwise. gasho-daemon sends the
     // sessions before it answers, so the order is saved first. If gasho-daemon refuses, only this tab goes back where it
     // was among the tabs of its list: the tabs pinned, unpinned or dragged while it waited stay as they are now.
-    const shown = lists(arranged).flat();
-    const [p, o, r] = lists(arranged.filter((x) => x !== id));
-    saveOrder(rememberSessions(!pinned && byReaction(id) ? [...p, ...o, id, ...r] : [...p, id, ...o, ...r], savedOrder));
+    let before: string[] = [];
+    saveOrder((saved) => {
+      const now = arrangeTabs(started, saved);
+      before = lists(now).flat();
+      const [p, o, r] = lists(now.filter((x) => x !== id));
+      return rememberSessions(!pinned && byReaction(id) ? [...p, ...o, id, ...r] : [...p, id, ...o, ...r], saved);
+    });
     void pinSession(machine.id, id, pinned).then((ok) => {
-      if (ok) return;
-      const now = latest.current;
-      now.commit(now.lists(now.arranged).flatMap((list) => (list.includes(id) ? putBack(list, id, shown) : list)));
+      if (!ok) latest.current(id, before);
     });
   };
   const tab = (id: string, list: Sortable) => {

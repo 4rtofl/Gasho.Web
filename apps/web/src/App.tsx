@@ -838,7 +838,7 @@ export function App() {
     sort: grouped
       ? undefined
       : {
-          onReorder: (ids) => setWorktreeOrder(rememberSessions(reorderShown(worktrees.map((w) => w.id), ids), worktreeOrder)),
+          onReorder: (ids) => setWorktreeOrder((saved) => rememberSessions(reorderShown(worktrees.map((w) => w.id), ids), saved)),
         },
     items: grouped ? [] : flatTree.roots.flatMap((k) => byId.get(k) ?? []).map(treeRow),
     groups: grouped ? worktreeGroups : undefined,
