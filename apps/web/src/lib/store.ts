@@ -36,7 +36,7 @@ import type {
   UsageAgent,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
-import { hasDrafts, moveDraft } from "./drafts";
+import { dropAnswers, hasDrafts, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageStaging, pageWebVersion } from "./hub-url.ts";
 import { usePageVisible } from "./media";
@@ -807,6 +807,18 @@ function moveDrafts(machines: MachineInfo[]): void {
   }
 }
 
+/**
+ * Forgets the answers being written to requests that no session waits on any more, or that only the terminal can answer
+ * now, also for a session not on screen: called once the lists are in.
+ */
+function dropGoneAnswers(): void {
+  dropAnswers((key, request) =>
+    state.machines.some((m) =>
+      m.sessions.some((s) => transcriptKey(m.id, s.sessionId) === key && (s.permissionRequests ?? []).some((r) => r.id === request && !r.unanswerable)),
+    ),
+  );
+}
+
 /** The working servers asked for again (machine.get) after a machine.sessions was missed, until they come. */
 const askedAgain = new Set<string>();
 
@@ -876,6 +888,7 @@ function handle(m: HubToClient): void {
         senju: m.senju,
         synced: true,
       });
+      dropGoneAnswers();
       // After the lists: a page that reloads itself does so once it knows what it is in.
       takeServer(m.server);
       break;
@@ -895,6 +908,7 @@ function handle(m: HubToClient): void {
       moveDrafts([machine]);
       forgetStarting(machine);
       update({ machines });
+      dropGoneAnswers();
       break;
     }
     case "machine.sessions": {
@@ -912,6 +926,7 @@ function handle(m: HubToClient): void {
       moveDrafts([after]);
       forgetStarting(after);
       update({ machines });
+      dropGoneAnswers();
       break;
     }
     case "machine.memory": {
@@ -960,6 +975,7 @@ function handle(m: HubToClient): void {
         dirs,
         files,
       });
+      dropGoneAnswers();
       break;
     }
     case "transcript.page": {

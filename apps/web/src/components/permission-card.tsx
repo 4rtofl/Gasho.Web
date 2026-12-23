@@ -18,8 +18,9 @@ import { CommandLine } from "@/components/command-line";
 import { MarkdownText } from "@/components/markdown";
 import { PANEL_COUNT, PANEL_HEAD, PANEL_ROW, PANEL_ROW_NOTE, PANEL_ROW_TITLE, PANEL_TILE, PANEL_TITLE, Panel, STOP } from "@/components/panel";
 import { AGENT_SPEAKER, sessionAgent } from "@/lib/agents";
+import { type AnswerDraft, type Choice, useAnswerDraft } from "@/lib/drafts";
 import { LEVEL_TEXT, screenSessionName } from "@/lib/senju";
-import { sendCommand, useAppSelector } from "@/lib/store";
+import { sendCommand, transcriptKey, useAppSelector } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 
@@ -214,12 +215,14 @@ const sendOnModEnter = (submit: () => void) => (e: KeyboardEvent<HTMLTextAreaEle
 /**
  * Sends an answer to a request. `sending`: which of the card's answers is on its way (its button says so). `sent`: one
  * was taken, and the card waits to leave (a question answered as a message leaves once its dialog has closed); it can
- * be answered again if it is still there after a while.
+ * be answered again if it is still there after a while. `draft` and `write`: what is written in the card, which outlives
+ * it (lib/drafts.ts).
  */
 function useAnswer(machine: MachineInfo, sessionId: string, permissionId: string) {
   const [sending, setSending] = useState<string>();
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
+  const [draft, write] = useAnswerDraft(transcriptKey(machine.id, sessionId), permissionId);
   useEffect(() => {
     if (!sent) return;
     const t = setTimeout(() => setSent(false), 15_000);
@@ -231,15 +234,17 @@ function useAnswer(machine: MachineInfo, sessionId: string, permissionId: string
     try {
       const res = await sendCommand(machine.id, { type: "permission.answer", sessionId, permissionId, ...answer });
       // Once answered, the request leaves the session's list and this card with it.
-      if (res.ok) setSent(true);
-      else setError(res.error ?? "答えられませんでした。");
+      if (res.ok) {
+        setSent(true);
+        write((a) => ({ ...a, sent: true }));
+      } else setError(res.error ?? "答えられませんでした。");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(undefined);
     }
   };
-  return { sending, sent, error, send, disabled: !machine.connected || sending !== undefined || sent };
+  return { sending, sent, error, send, draft, write, disabled: !machine.connected || sending !== undefined || sent };
 }
 
 interface CardProps {
@@ -334,10 +339,13 @@ function PermissionCard({ machine, sessionId, request: r, agent = "claude", keys
  * the grant to operate to this session.
  */
 function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", keys, prefix = "" }: CardProps & { screen: ScreenAsk }) {
-  const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
+  const { sending, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r.id);
   const machines = useAppSelector((s) => s.machines);
-  const [refusing, setRefusing] = useState(false);
-  const [reason, setReason] = useState("");
+  const refusing = draft.open === true;
+  const reason = draft.words ?? "";
+  // The field takes the focus as 断る opens it, not as the card is drawn again with it open (back on this session, or
+  // with 指示を書く, whose words go to the chat box).
+  const opened = useRef(false);
   const holder = screen.holder;
   const level = LEVEL_TEXT[screen.level] ?? screen.level;
   useCardKeys(keys, (key) => {
@@ -379,12 +387,15 @@ function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", 
         <div className="px-3 pt-2.5 pb-2.5">
           <textarea
             rows={2}
-            autoFocus
+            autoFocus={opened.current}
             value={reason}
             disabled={disabled}
             aria-label={`${speaker} に伝えること`}
             placeholder={`断る理由や、代わりにしてほしいことを ${speaker} に伝えます（書かなくても断れます）`}
-            onChange={(e) => setReason(e.currentTarget.value)}
+            onChange={(e) => {
+              const words = e.currentTarget.value;
+              write(() => ({ open: true, words }));
+            }}
             onKeyDown={sendOnModEnter(refuse)}
             className={FIELD}
           />
@@ -392,7 +403,7 @@ function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", 
             <button type="button" disabled={disabled} onClick={refuse} className={cn(BUTTON, "bg-red-500/15 text-red-300 hover:bg-red-500/25")}>
               {sending === "deny" ? "送信中…" : "断る"}
             </button>
-            <button type="button" disabled={disabled} onClick={() => setRefusing(false)} className={QUIET}>
+            <button type="button" disabled={disabled} onClick={() => write((a) => ({ ...a, open: false }))} className={QUIET}>
               戻る
             </button>
             {error && <span className="text-xs text-red-400">{error}</span>}
@@ -417,7 +428,10 @@ function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", 
           <button
             type="button"
             disabled={disabled}
-            onClick={() => setRefusing(true)}
+            onClick={() => {
+              opened.current = true;
+              write((a) => ({ ...a, open: true }));
+            }}
             title={`断ります。このセッションでは聞き直しません。添えた文は ${speaker} に伝わります`}
             className={cn(BUTTON, "text-red-400 hover:bg-red-500/10")}
           >
@@ -430,12 +444,7 @@ function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", 
   );
 }
 
-/** What is chosen for one question: options (their indexes), and whether the answer written below them is. */
-interface Choice {
-  picked: number[];
-  other: boolean;
-  text: string;
-}
+const NOT_CHOSEN: Choice = { picked: [], other: false, text: "" };
 
 /** The answer to send for a question; undefined while it has none. */
 function answerOf(c: Choice): QuestionAnswer | undefined {
@@ -446,7 +455,7 @@ function answerOf(c: Choice): QuestionAnswer | undefined {
 
 /** Claude's questions, each with its options and room to answer in one's own words, as in the terminal. Its look is that of the panel of the work running in the background (BackgroundTasks). */
 function QuestionCard({ machine, sessionId, request: r, questions, agent = "claude", keys, prefix = "" }: CardProps & { questions: AskedQuestion[] }) {
-  const { sending, sent, error, send, disabled } = useAnswer(machine, sessionId, r.id);
+  const { sending, sent, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r.id);
   useCardKeys(keys, (key) => {
     if (key !== "Escape") return false;
     if (!disabled) void send("stop", { decision: "deny" });
@@ -457,11 +466,12 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
   useEffect(() => {
     if (keys) options.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
   }, [keys]);
-  const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => ({ picked: [], other: false, text: "" })));
-  const answers = questions.map((_, i) => answerOf(choices[i] ?? { picked: [], other: false, text: "" }));
+  const choicesOf = (a: AnswerDraft) => questions.map((_, i) => a.choices?.[i] ?? NOT_CHOSEN);
+  const choices = choicesOf(draft);
+  const answers = choices.map(answerOf);
   const complete = answers.every((a) => a !== undefined);
   const answered = answers.filter((a) => a !== undefined).length;
-  const update = (i: number, change: (c: Choice) => Choice) => setChoices((cs) => cs.map((c, j) => (j === i ? change(c) : c)));
+  const update = (i: number, change: (c: Choice) => Choice) => write((a) => ({ choices: choicesOf(a).map((c, j) => (j === i ? change(c) : c)) }));
   const answer = () => {
     if (!disabled && complete) void send("answer", { decision: "allow", answers: answers.filter((a) => a !== undefined) });
   };
@@ -496,7 +506,7 @@ function QuestionCard({ machine, sessionId, request: r, questions, agent = "clau
           <QuestionField
             key={i}
             question={q}
-            choice={choices[i] ?? { picked: [], other: false, text: "" }}
+            choice={choices[i] ?? NOT_CHOSEN}
             onChange={(change) => update(i, change)}
             onSubmit={answer}
             disabled={disabled}
@@ -637,14 +647,16 @@ function QuestionField({
 
 /** A plan to approve, with the ways on that the terminal offers. */
 function PlanCard({ machine, sessionId, request: r, plan, keys, prefix = "" }: CardProps & { plan: string }) {
-  const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
-  const [revising, setRevising] = useState(false);
+  const { sending, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r.id);
+  const revising = draft.open === true;
+  const feedback = draft.words ?? "";
   useCardKeys(keys, (key) => {
     if (key !== "Escape" || revising) return false;
     if (!disabled) void send("stop", { decision: "deny" });
     return true;
   });
-  const [feedback, setFeedback] = useState("");
+  // As ScreenCard's.
+  const opened = useRef(false);
   // Back from the field, the button that opened it has the focus: the field and 戻る that had it are gone.
   const reviseButton = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
@@ -672,12 +684,15 @@ function PlanCard({ machine, sessionId, request: r, plan, keys, prefix = "" }: C
         <div className="px-3 pt-2.5 pb-2.5">
           <textarea
             rows={3}
-            autoFocus
+            autoFocus={opened.current}
             value={feedback}
             disabled={disabled}
             aria-label="計画の直してほしいところ"
             placeholder="直してほしいところを書いてください。Claude は計画を立て直します"
-            onChange={(e) => setFeedback(e.currentTarget.value)}
+            onChange={(e) => {
+              const words = e.currentTarget.value;
+              write(() => ({ open: true, words }));
+            }}
             onKeyDown={sendOnModEnter(revise)}
             className={FIELD}
           />
@@ -690,7 +705,7 @@ function PlanCard({ machine, sessionId, request: r, plan, keys, prefix = "" }: C
               disabled={disabled}
               onClick={() => {
                 back.current = true;
-                setRevising(false);
+                write((a) => ({ ...a, open: false }));
               }}
               className={QUIET}
             >
@@ -713,7 +728,16 @@ function PlanCard({ machine, sessionId, request: r, plan, keys, prefix = "" }: C
           >
             {sending === "default" ? "送信中…" : "はい、編集はその都度承認する"}
           </button>
-          <button ref={reviseButton} type="button" disabled={disabled} onClick={() => setRevising(true)} className={SECONDARY}>
+          <button
+            ref={reviseButton}
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              opened.current = true;
+              write((a) => ({ ...a, open: true }));
+            }}
+            className={SECONDARY}
+          >
             直してほしいところを伝える
           </button>
           <button
