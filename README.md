@@ -120,6 +120,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 - gitlink：`https://api.github.com/repos/4rtofl/Gasho.Epic/contents/Gasho.Web` の `.sha` から読む（`scripts/gitlink.ts`。環境変数 `GASHO_GITLINK_URL` に http(s) の URL か、40 桁の sha か `{"sha": "..."}` を書いたファイルの file: の URL を入れると、そこから読む）。読めなければ何も出さずに止まる
 - 変わったか・リリースに入れる PR は、前のタグから gitlink のコミットまでで見る。前のタグが gitlink のコミットの祖先でないとき（移行のときなど）と、gitlink のコミットが gitlink から出す前のもの（`scripts/gitlink.ts` が無い）のときは、何も出さずに成功で終わり、次の起動を待つ
+- 出すコミットの Mac の確かめ（`.github/workflows/macos.yml`）が通っているときだけ公開する（`scripts/macos-check.ts`。4rtofl/Gasho.Epic#1549）。落ちていれば何も出さない。まだ終わっていなければ、その回は何も出さず、次の起動で見直す。結果が無ければ（次の push に譲って取り消された、ランナーが付かなかった）、リリースの中で同じ確かめを流し、通ってから公開する。その結果はコミットのステータス `macOS (release)` に残し、次の起動で流し直さない
 - リリースの文に、gitlink を進めた Gasho.Epic の PR と、それが閉じる Issue を書く（GitHub から分かるときだけ）
 
 - 版：x.y は Gasho のアプリで揃える系列に従う。系列は 4rtofl/Gasho.Epic の `versions.json`（`{"series": "1.3", "issue": 6}`。issue はその系列にした Gasho.Epic の Issue）にあり、`https://raw.githubusercontent.com/4rtofl/Gasho.Epic/main/versions.json` から読む（環境変数 `GASHO_SERIES_URL` に URL かファイルのパスを入れると、そこから読む）
@@ -133,7 +134,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
-PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux と Mac の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）（Mac の 2 つは 1 つの job `update (darwin-arm64)` で続けて流し、Draft でない PR だけで流す）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。テストは 8 台のランナーに分けて流し（`playwright test --shard`）、各台の blob の報告を `e2e/merge.config.ts` で 1 つの HTML の報告と `results.json` にまとめて、artifact の `playwright-report` に上げる。gasho-daemon のビルドと Playwright のブラウザーのキャッシュは、main の run だけが保存する。
+PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。Mac の install.sh と更新の確かめは、PR では流さず、main への push と手での起動のときに `.github/workflows/macos.yml` が 1 つの job `update (darwin-arm64)` で続けて流す（[CONTRIBUTING.md](CONTRIBUTING.md) の「Mac の確かめ」）。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。テストは 8 台のランナーに分けて流し（`playwright test --shard`）、各台の blob の報告を `e2e/merge.config.ts` で 1 つの HTML の報告と `results.json` にまとめて、artifact の `playwright-report` に上げる。gasho-daemon のビルドと Playwright のブラウザーのキャッシュは、main の run だけが保存する。
 
 ### プラグインの SDK の公開
 

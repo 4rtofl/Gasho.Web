@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
+# install.sh and the update of gasho-web on macOS, where launchd of the runner runs the service: as ci.yml checks them on
+# Linux, one after the other in one job, as macOS runners are few. Between them the runner is made a machine without
+# gasho-web again (scripts/ci-darwin-reset.sh). Called by macos.yml (a push to main, a branch by hand) and by release.yml,
+# for a commit macos.yml has no result of. It runs the code of the dependencies (npm ci): it is given no secret, and a
+# token that only reads. scripts/macos-check.ts finds the job by its name.
+name: macOS check
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to check. The one of the run when it is not given.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  darwin:
+    name: update (darwin-arm64)
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+      - run: npm ci
+      - run: node scripts/native.ts darwin-arm64
+      # install.sh: the screen built as the release builds it (web-<version>), for check-release.ts.
+      - name: the screen of the release
+        run: GASHO_WEB_BUILD="web-$(node --input-type=module -e 'import { webVersion } from "./scripts/version.ts"; console.log(webVersion("."))')" npm run web:build
+      - run: node scripts/pack.ts
+      - run: node scripts/check-release.ts
+      - name: install.sh
+        run: sh scripts/check-install.sh dist/release
+      - name: a machine without gasho-web
+        run: sh scripts/ci-darwin-reset.sh
+      # The update: the screen built as web-check, as the Linux job of ci.yml builds it.
+      - name: the screen of the update
+        run: npm run web:build
+        env:
+          GASHO_WEB_BUILD: web-check
+      - run: node scripts/pack.ts
+      - name: the release and the next version
+        run: |
+          from=$(node -p 'JSON.parse(require("fs").readFileSync("dist/release/manifest.json", "utf8")).version')
+          to=$(node --input-type=module -e 'import { nextVersion } from "./scripts/next-release.ts"; console.log(nextVersion(process.argv[1]))' "$from")
+          mkdir -p dist/releases
+          cp -R dist/release "dist/releases/$from"
+          node scripts/next-release.ts "$to" --platform darwin-arm64
+          printf 'FROM=%s\nTO=%s\n' "$from" "$to" >>"$GITHUB_ENV"
+      - name: the update
+        run: sh scripts/check-update.sh dist/releases "$FROM" "$TO"

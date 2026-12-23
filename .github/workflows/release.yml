@@ -24,6 +24,12 @@
 # Both check out the commit the plan chose (ref: the gitlink's commit, or a tag whose release is not published yet),
 # write the version into it for the build (the source on main keeps an older one: the tag wins) and run its scripts.
 #
+# A commit is published only when its macOS check passed (4rtofl/Gasho.Epic#1549; scripts/macos-check.ts). The plan job
+# reads the result of macos.yml, which runs on every push to main: when it failed, nothing is released; when it has not
+# ended, nothing is released now, and the next run looks again. When the commit has no result (its run was cancelled for
+# a newer push, or no runner took it), the macos job runs the same check here, without secrets, beside the native job, and
+# macos-record writes what it found on the commit, so that the next run does not check it again.
+#
 # Then the sdk-plan and sdk jobs publish the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of
 # its own (scripts/release-sdk.ts), from the same gitlink, while the Actions variable SDK_RELEASE is true
 # (4rtofl/Gasho.Epic#98: it was published from 4rtofl/Gasho.Legacy until 1.33.0). They need @4rtofl/gasho-plugin-sdk to
@@ -47,11 +53,18 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read # the runs of macos.yml
+      contents: write # the releases, with the drafts
+      pull-requests: read
+      statuses: read # what an earlier release found
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       ref: ${{ steps.plan.outputs.ref }}
       release: ${{ steps.plan.outputs.release }}
-      todo: ${{ steps.plan.outputs.todo }}
+      # Something to release, whose macOS check did not fail and is not on its way.
+      todo: ${{ steps.plan.outputs.todo == 'true' && (steps.macos.outputs.macos == 'passed' || steps.macos.outputs.macos == 'none') }}
+      macos: ${{ steps.macos.outputs.macos }}
       pending: ${{ steps.plan.outputs.pending }}
     steps:
       # The scripts of main, with every tag; the gitlink's commit is on main (release.ts fetches it when it is not).
@@ -65,6 +78,45 @@ jobs:
       - id: plan
         run: node scripts/release.ts plan
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - id: macos
+        if: steps.plan.outputs.todo == 'true'
+        run: node scripts/macos-check.ts commit "$REF"
+        env:
+          REF: ${{ steps.plan.outputs.ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Only for a commit macos.yml has no result of. It runs the code of the dependencies: no secret, and a token that reads.
+  macos:
+    name: macOS
+    needs: plan
+    if: needs.plan.outputs.todo == 'true' && needs.plan.outputs.macos == 'none'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-check.yml
+    with:
+      ref: ${{ needs.plan.outputs.ref }}
+
+  macos-record:
+    needs: [plan, macos]
+    if: ${{ !cancelled() && needs.macos.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # the result of the macos job
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/macos-check.ts record "$REF"
+        env:
+          REF: ${{ needs.plan.outputs.ref }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   native:
@@ -103,8 +155,8 @@ jobs:
           retention-days: 7
 
   release:
-    needs: [plan, native]
-    if: ${{ !cancelled() && needs.plan.outputs.todo == 'true' && needs.native.result == 'success' }}
+    needs: [plan, macos, native]
+    if: ${{ !cancelled() && needs.plan.outputs.todo == 'true' && needs.native.result == 'success' && (needs.plan.outputs.macos == 'passed' || needs.macos.result == 'success') }}
     runs-on: ubuntu-latest
     env:
       PLAN: ${{ needs.plan.outputs.plan }}

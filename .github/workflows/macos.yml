@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
+# The macOS check (macos-check.yml: install.sh and the update) of every push to main, and of a branch by hand
+# (workflow_dispatch: gh workflow run macos.yml --ref <branch>). Pull requests do not run it: macOS runners are few and
+# shared by every repository of the account, and they waited for one for hours (4rtofl/Gasho.Epic#1549). It is a workflow
+# of its own, not a job of ci.yml skipped on pull requests, as GitHub counts a skipped job as passed.
+#
+# release.yml publishes a commit only when it passed here, or, when it has no result here, once the release has run the
+# same check (scripts/macos-check.ts).
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On each branch, one run (running, or waiting for a runner) and behind it the newest commit: a push takes the place of
+# the older one behind, and stops nothing else. The run in front is not cancelled while it waits for a runner either: the
+# next would wait from the end of the line again, and with pushes going on none would ever start.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS
+    uses: ./.github/workflows/macos-check.yml

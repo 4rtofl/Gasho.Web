@@ -5,10 +5,10 @@
 # SPDX-License-Identifier: MPL-2.0
 
 # Makes a macOS runner a machine without gasho-web again, between the checks of the update (darwin-arm64) job of CI
-# (.github/workflows/ci.yml), each of which wants one (scripts/check-install.sh, scripts/check-update.sh), as Gasho.Hub's
-# scripts/ci-darwin-reset.sh does: the service is stopped and taken out of launchd, and what was installed is removed.
-# Everything is in the runner's own home. CI only: it refuses to run anywhere but a GitHub Actions runner on macOS, as on
-# a machine of one's own it would take away its gasho-web.
+# (.github/workflows/macos-check.yml), each of which wants one (scripts/check-install.sh, scripts/check-update.sh), as
+# Gasho.Hub's scripts/ci-darwin-reset.sh does: the service is stopped and taken out of launchd, and what was installed is
+# removed. Everything is in the runner's own home. CI only: it refuses to run anywhere but a GitHub Actions runner on
+# macOS, as on a machine of one's own it would take away its gasho-web.
 set -eu
 
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "ci-darwin-reset.sh runs only on a GitHub Actions runner" >&2; exit 2; }
