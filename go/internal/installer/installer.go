@@ -10,7 +10,9 @@
 //   - another version: takes over from it as an update does: writes trial.json (from that version, to this one),
 //     switches `current`, has the service manager start this version, and waits until its trial ends: confirmed (0),
 //     gone back to the version before by itself (1), or still not settled (2)
-//   - this version: sets the service's file and the links right
+//   - this version: sets the service's file and the links right, and starts the service when it does not run, unless
+//     the port is in use; one that runs is left alone, or restarted when its file changed. A switch to this version
+//     that was cut off before this version started is done again, as above
 //   - nothing: switches `current` to it and starts the service, unless the port is in use (gasho-hub serves the screen
 //     on 7740 until it moves to 7742: the service is set up, and starts once the port is free); both are as they were
 //     when it cannot be started
@@ -302,6 +304,23 @@ func putBack(file string, old []byte, oldErr error) {
 	}
 }
 
+// unfinishedSwitch is the version that v, which `current` links to, was switched to from, when that switch is to be done
+// again: v is on trial, and it was not started since (an install was cut off; the version before may run still), or it
+// does not run (active) any more.
+func unfinishedSwitch(l install.Layout, v string, active bool) (from string, ok bool) {
+	t, onTrial := selfupdate.ReadTrial(l.TrialFile)
+	if !onTrial || t.To != v || (active && t.Starts > 0) || !install.Executable(install.BinaryIn(install.VersionDir(l, t.From))) {
+		return "", false
+	}
+	return t.From, true
+}
+
+// sayPortInUse says that the service is set up but not started, and how to start it.
+func sayPortInUse(cfg config.Config, file string, uid int) {
+	fmt.Printf("port %d is in use (the Gasho server that serves the screen now?): the service is set up but not started.\n", cfg.Port)
+	fmt.Printf("once the port is free, start it with: %s\n", service.StartLater(file, uid))
+}
+
 // Install is `install` (see the package's doc): run from what install.sh unpacked. It returns how it ends; an error
 // when the release cannot be put in place or checked, or the service cannot be set up (`current` and the service's file
 // are as they were then, so that the next install starts the service).
@@ -339,6 +358,15 @@ func Install(args []string, l install.Layout) (int, error) {
 	}
 	uid := service.UID()
 	code := 0
+	// Of the service of this version, when it is installed already: whether it runs, and may be started.
+	active, start := false, false
+	if before == v {
+		active = service.Active()
+		start = active || !service.PortInUse(cfg.Host, cfg.Port)
+		if from, ok := unfinishedSwitch(l, v, active); ok && start {
+			before = from
+		}
+	}
 	switch {
 	case before == v:
 		old, oldErr := os.ReadFile(file)
@@ -346,18 +374,32 @@ func Install(args []string, l install.Layout) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if changed {
-			if err := service.RunSteps(service.ActivateCommands(file, uid, true)); err != nil {
-				putBack(file, old, oldErr)
-				if oldErr == nil {
-					// It may have been stopped to be started again.
-					_ = service.RunSteps(service.ActivateCommands(file, uid, true))
-				}
-				return 0, fmt.Errorf("could not restart the service, so its file is as it was; run the install again once it can start: %v", err)
-			}
-			fmt.Printf("gasho-web %s was installed already; restarted it with the service's file written again\n", v)
-		} else {
+		if active && !changed {
 			fmt.Printf("gasho-web %s is installed already\n", v)
+			break
+		}
+		if err := service.RunSteps(service.ActivateCommands(file, uid, start)); err != nil {
+			if !changed {
+				return 0, fmt.Errorf("could not start the service; run the install again once it can start: %v", err)
+			}
+			putBack(file, old, oldErr)
+			if oldErr == nil {
+				// It may have been stopped to be started again.
+				_ = service.RunSteps(service.ActivateCommands(file, uid, start))
+			}
+			return 0, fmt.Errorf("could not restart the service, so its file is as it was; run the install again once it can start: %v", err)
+		}
+		switch {
+		case active:
+			fmt.Printf("gasho-web %s was installed already; restarted it with the service's file written again\n", v)
+		case start:
+			fmt.Printf("gasho-web %s was installed already, but did not run; started it\n", v)
+			if Answers(cfg, v, 15*time.Second) {
+				fmt.Printf("it answers on port %d\n", cfg.Port)
+			}
+		default:
+			fmt.Printf("gasho-web %s is installed already\n", v)
+			sayPortInUse(cfg, file, uid)
 		}
 	case before != "":
 		old, oldErr := os.ReadFile(file)
@@ -424,8 +466,7 @@ func Install(args []string, l install.Layout) (int, error) {
 				fmt.Printf("it answers on port %d\n", cfg.Port)
 			}
 		} else {
-			fmt.Printf("port %d is in use (the Gasho server that serves the screen now?): the service is set up but not started.\n", cfg.Port)
-			fmt.Printf("once the port is free, start it with: %s\n", service.StartLater(file, uid))
+			sayPortInUse(cfg, file, uid)
 		}
 	}
 	service.LingerHint()
