@@ -137,6 +137,18 @@ const overScreen = (t: EventTarget | null, screen: HTMLElement | null): boolean 
  */
 const takenBy = (t: EventTarget | null, key: string): boolean => t instanceof Element && t.closest(`[aria-keyshortcuts~="${key}"]`) !== null;
 
+/**
+ * A finger that starts at `t` can flip the page in `box`: not over the screen (an image opened large is drawn outside
+ * the box, and React tells the box its touches all the same), nor on what scrolls sideways itself, such as long code.
+ */
+const flipsFrom = (t: EventTarget, box: HTMLElement): boolean => {
+  if (!(t instanceof Element) || !box.contains(t)) return false;
+  for (let el: Element | null = t; el && el !== box; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) return false;
+  }
+  return true;
+};
+
 /** The list of the chat box's skills or emoji is open: Esc closes it first. */
 const suggestionsOpen = (): boolean => document.querySelector('[role="listbox"][aria-label="スキル"], [role="listbox"][aria-label="絵文字"]') !== null;
 
@@ -373,7 +385,8 @@ export function SessionPages({
   }, [key]);
 
   const keys = useMemo<CardKeys>(() => ({ escape: () => now.current.latest && Date.now() - moved.current >= MOVED_MS }), []);
-  // A finger that goes sideways on the page flips it.
+  // Where the one finger on the page started, to flip it as it goes sideways: none once there are two, or where it
+  // flips nothing (flipsFrom).
   const touch = useRef<{ x: number; y: number }>(undefined);
 
   if (asWhole) return <>{fallback}</>;
@@ -439,8 +452,15 @@ export function SessionPages({
         // scroll-pb: what is scrolled into view comes above the chat box, which is over the bottom of the box.
         className="@container/chat relative min-h-0 flex-1 scroll-pb-(--under-chat-box) overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]"
         onTouchStart={(e) => {
-          const t = e.touches[0];
+          const t = e.touches.length === 1 && flipsFrom(e.target, e.currentTarget) ? e.touches[0] : undefined;
           touch.current = t ? { x: t.clientX, y: t.clientY } : undefined;
+        }}
+        // A second finger outside the page (on the chat box) starts no touch here: the first one's moves tell of it.
+        onTouchMove={(e) => {
+          if (e.touches.length > 1) touch.current = undefined;
+        }}
+        onTouchCancel={() => {
+          touch.current = undefined;
         }}
         onTouchEnd={(e) => {
           const from = touch.current;
@@ -914,6 +934,8 @@ function Ticks({
   const from = Math.max(0, turns.length - MAX_TICKS);
   const w = tickWidth(turns.length - from + queuedNext);
   const shown = turns.slice(from);
+  // The turn under the pointer can go away: that of an instruction that was not sent, or waits.
+  const hovered = hover && turns[hover.i];
   return (
     <div className="flex min-w-0 flex-1 items-center justify-end overflow-hidden" onMouseLeave={() => setHover(undefined)}>
       {from > 0 && (
@@ -947,7 +969,7 @@ function Ticks({
           <span className="block h-[13px] rounded-[2px] border-[1.5px] border-dashed border-neutral-400" style={{ width: Math.min(7, Math.max(3, w - 4)) }} />
         </span>
       ))}
-      {hover && <TickPreview turn={turns[hover.i]!} n={hover.i + 1} state={states[hover.i]!} at={hover.at} />}
+      {hovered && <TickPreview turn={hovered} n={hover.i + 1} state={states[hover.i]!} at={hover.at} />}
     </div>
   );
 }
