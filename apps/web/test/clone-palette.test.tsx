@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CloneableRepo, CommandResult, MachineInfo } from "@gasho/protocol";
 import { useState } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { ClonePalette } from "@/components/clone-palette";
 import { connectHub, type Hub, machine } from "./hub";
 
@@ -113,6 +113,101 @@ test("a bare name narrows the list and says how to clone what is not in it", asy
   expect(screen.getByText("一致するリポジトリがありません。owner/name か URL を入れると、そのまま clone できます。")).toBeTruthy();
   await user.keyboard("{Enter}");
   expect(box().value).toBe("nothing");
+});
+
+/** The row picked. */
+const picked = () => screen.getByRole("option", { selected: true }).textContent;
+
+test("the repository picked with the keys stays picked when another working server's come in above it", async () => {
+  const user = userEvent.setup();
+  const linux = server("linux");
+  const mac = server("mac");
+  const hub = await connectHub({ machines: [linux, mac] });
+  render(<Palette />);
+  await answerList(hub, mac, { ok: true, cloneable: [repo("team/api"), repo("team/web"), repo("team/docs")] });
+  await user.keyboard("{ArrowDown}");
+  expect(picked()).toBe("team/web");
+
+  await answerList(hub, linux, { ok: true, cloneable: [repo("me/site"), repo("me/notes")] });
+  expect(options()).toEqual(["me/site", "me/notes", "team/api", "team/web", "team/docs"]);
+  expect(picked()).toBe("team/web");
+  await user.keyboard("{ArrowDown}");
+  expect(picked()).toBe("team/docs");
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(screen.getByTitle("team/web")).toBeTruthy();
+});
+
+test("the repository picked is scrolled into view when others come in above it", async () => {
+  const user = userEvent.setup();
+  const linux = server("linux");
+  const mac = server("mac");
+  const hub = await connectHub({ machines: [linux, mac] });
+  // happy-dom lays nothing out: rows of 48px, two of which fit.
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return 48 * screen.queryAllByRole("option").indexOf(this);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(48);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(96);
+  onTestFinished(() => void vi.restoreAllMocks());
+  render(<Palette />);
+  await answerList(hub, mac, { ok: true, cloneable: [repo("team/api"), repo("team/web")] });
+  await user.keyboard("{ArrowDown}");
+  const scroller = screen.getByRole("listbox").parentElement!;
+  expect(scroller.scrollTop).toBe(0);
+
+  await answerList(hub, linux, { ok: true, cloneable: [repo("me/a"), repo("me/b"), repo("me/c"), repo("me/d")] });
+  const row = option("team/web");
+  expect(row.offsetTop).toBe(240);
+  expect(scroller.scrollTop).toBeLessThanOrEqual(240);
+  expect(scroller.scrollTop + 96).toBeGreaterThanOrEqual(240 + 48);
+});
+
+test("the mouse picks the row it moves to, not one that comes under it while it rests", async () => {
+  const user = userEvent.setup();
+  const linux = server("linux");
+  const hub = await connectHub({ machines: [linux] });
+  render(<Palette />);
+  await answerList(hub, linux, { ok: true, cloneable: [repo("me/a"), repo("me/b"), repo("me/c")] });
+  fireEvent.mouseMove(screen.getByRole("listbox"), { screenX: 10, screenY: 90 });
+  await user.keyboard("{ArrowDown}");
+  // As Safari says it once the rows were scrolled: where the mouse was already.
+  fireEvent.mouseMove(option("me/c"), { screenX: 10, screenY: 90 });
+  expect(picked()).toBe("me/b");
+  fireEvent.mouseMove(option("me/c"), { screenX: 10, screenY: 91 });
+  expect(picked()).toBe("me/c");
+});
+
+test("the first repository is picked until one is chosen, also as more come in above it, and again once the box is typed in", async () => {
+  const user = userEvent.setup();
+  const linux = server("linux");
+  const mac = server("mac");
+  const hub = await connectHub({ machines: [linux, mac] });
+  render(<Palette />);
+  await answerList(hub, mac, { ok: true, cloneable: [repo("team/api"), repo("team/web")] });
+  expect(picked()).toBe("team/api");
+  await answerList(hub, linux, { ok: true, cloneable: [repo("me/site"), repo("me/web")] });
+  expect(picked()).toBe("me/site");
+
+  await user.keyboard("{ArrowUp}");
+  expect(picked()).toBe("team/web");
+  // It is still listed, below the first.
+  await user.type(box(), "web");
+  expect(options()).toEqual(["me/web", "team/web"]);
+  expect(picked()).toBe("me/web");
+});
+
+test("the repositories that could not be read, the connection lost on the way, are read once connected again", async () => {
+  const linux = server("linux");
+  const hub = await connectHub({ machines: [linux] });
+  render(<Palette />);
+  hub.drop();
+  expect((await screen.findByRole("alert")).textContent).toContain("候補を取れませんでした");
+
+  const asked = (await hub.reopen()).filter((m) => m.type === "repo.cloneable");
+  expect(asked).toMatchObject([{ machine: linux.id }]);
+  await hub.answer({ ok: true, cloneable: [repo("me/site")] }, asked[0]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(options()).toEqual(["me/site"]);
 });
 
 test("offers the folders holding registered repositories first, on each working server, and says why one cannot clone", async () => {

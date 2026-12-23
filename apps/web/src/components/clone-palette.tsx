@@ -10,7 +10,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Book, Check, ChevronRight, Folder, LoaderCircle, Search, Server, TriangleAlert, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MachineInfo } from "@gasho/protocol";
 import { DIALOG_OVERLAY } from "@/components/dialog-styles";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,7 +18,7 @@ import { canClone, cannotCloneWhy, type CloneEnd, cloneAndRegister, registerClon
 import { loadCloneable, matchingRepos, useCloneable } from "@/lib/cloneable";
 import { childPath, folderNameProblem, knownFolders, type PickedRepo, placeChoices, typedRepo } from "@/lib/folders";
 import { useFocusBack } from "@/lib/focus-back";
-import { useAppState } from "@/lib/store";
+import { onConnected, useAppState } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -167,29 +167,36 @@ function PaletteBody({
   const [step, setStep] = useState<Step>({ at: "repo" });
   const [query, setQuery] = useState("");
   const [name, setName] = useState("");
-  const [activeAt, setActive] = useState(0);
+  /** The key of the row picked with ↑↓ or the mouse, which others may come in above; none yet, or gone: the first row. */
+  const [pickedKey, setPickedKey] = useState<string>();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const byKeyboard = useRef(false);
+  const mouseAt = useRef<{ x: number; y: number }>(undefined);
   const cloneable = useCloneable(usableIds);
 
   const busy = step.at === "clone" || step.at === "register";
   useEffect(() => {
     onBusyChange(busy);
   }, [busy, onBusyChange]);
-  // The repositories are read from every working server that can clone, as the dialog opens and as one connects.
+  // The repositories are read from every working server that can clone, as the dialog opens, as one connects, and as the
+  // page connects again to the Gasho server (what was being read was lost with the connection).
   const usableKey = usableIds.join("\n");
   useEffect(() => {
-    for (const m of usableKey.split("\n").filter(Boolean)) loadCloneable(m);
+    const read = () => {
+      for (const m of usableKey.split("\n").filter(Boolean)) loadCloneable(m);
+    };
+    read();
+    return onConnected(read);
   }, [usableKey]);
 
   const inInput = step.at === "repo" || step.at === "place" || step.at === "name";
   const go = (next: Step, typed = "") => {
     setStep(next);
     setQuery(typed);
-    setActive(0);
+    setPickedKey(undefined);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   };
   const toRepo = (repo?: PickedRepo) => go({ at: "repo" }, repo?.label ?? "");
@@ -341,20 +348,22 @@ function PaletteBody({
 
   // ---- the highlight ----
   const actions = rows.filter((r): r is Extract<Row, { kind: "item" }> => r.kind === "item" && r.run !== undefined);
-  const active = Math.min(activeAt, Math.max(0, actions.length - 1));
-  const [hl, setHl] = useState<{ y: number; h: number } | null>(null);
+  const active = Math.max(0, actions.findIndex((r) => r.key === pickedKey));
+  const [hl, setHl] = useState<{ key: string; y: number; h: number } | null>(null);
   const activeKey = actions[active]?.key;
   useLayoutEffect(() => {
     const el = activeKey ? rowRefs.current.get(activeKey) : undefined;
     const scroller = scrollRef.current;
-    if (!el || !scroller) {
+    if (!activeKey || !el || !scroller) {
       setHl(null);
       return;
     }
     const y = el.offsetTop;
     const h = el.offsetHeight;
-    setHl((cur) => (cur?.y === y && cur.h === h ? cur : { y, h }));
-    if (byKeyboard.current) {
+    setHl((cur) => (cur?.key === activeKey && cur.y === y && cur.h === h ? cur : { key: activeKey, y, h }));
+    // Kept in view as the keys move to it, and as rows that come in above move it.
+    const moved = hl?.key === activeKey && hl.y !== y;
+    if (byKeyboard.current || moved) {
       byKeyboard.current = false;
       if (el.offsetTop < scroller.scrollTop) scroller.scrollTop = el.offsetTop - 4;
       else if (el.offsetTop + el.offsetHeight > scroller.scrollTop + scroller.clientHeight)
@@ -373,7 +382,7 @@ function PaletteBody({
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && n > 0) {
       e.preventDefault();
       byKeyboard.current = true;
-      setActive((active + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+      setPickedKey(actions[(active + (e.key === "ArrowDown" ? 1 : -1) + n) % n]?.key);
     } else if (e.key === "Enter") {
       e.preventDefault();
       actions[active]?.run?.();
@@ -386,6 +395,15 @@ function PaletteBody({
         toPlace(step.repo);
       }
     }
+  };
+
+  // The mouse picks the row it moves to. Safari says it moved also when it rests and the rows move under it.
+  const onMouseMove = (e: MouseEvent<HTMLElement>) => {
+    const was = mouseAt.current;
+    mouseAt.current = { x: e.screenX, y: e.screenY };
+    if (!was || (was.x === e.screenX && was.y === e.screenY)) return;
+    const on = actions.find((r) => rowRefs.current.get(r.key)?.contains(e.target as Node));
+    if (on && on.key !== activeKey) setPickedKey(on.key);
   };
 
   const placeholder =
@@ -433,7 +451,7 @@ function PaletteBody({
               if (step.at === "name") setName(e.target.value);
               else {
                 setQuery(e.target.value);
-                setActive(0);
+                setPickedKey(undefined);
                 if (scrollRef.current) scrollRef.current.scrollTop = 0;
               }
             }}
@@ -458,7 +476,7 @@ function PaletteBody({
         )}
       </div>
 
-      <div ref={scrollRef} className="h-[22.5rem] min-h-0 shrink overflow-y-auto overscroll-contain border-t border-border sm:h-[23.75rem]">
+      <div ref={scrollRef} onMouseMove={onMouseMove} className="h-[22.5rem] min-h-0 shrink overflow-y-auto overscroll-contain border-t border-border sm:h-[23.75rem]">
         <div
           id={id}
           ref={listRef}
@@ -501,10 +519,6 @@ function PaletteBody({
                     role="option"
                     aria-selected={on}
                     aria-disabled={r.run ? undefined : true}
-                    onMouseMove={() => {
-                      const i = actions.indexOf(r);
-                      if (i >= 0 && i !== active) setActive(i);
-                    }}
                     // The box keeps the focus, and with it the keys.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => r.run?.()}
