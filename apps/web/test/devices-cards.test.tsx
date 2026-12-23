@@ -154,7 +154,7 @@ test("a card says something only when something is to be done about it, and the 
 test("one 「すべて更新」 gave up waiting on is told of as not updated until it runs the version it was updated to", () => {
   const failure = "0.22.0 への更新が10分たっても終わらないので、待たずに次に進みました。";
   const now = Date.now();
-  const title = (part: Part) => summarize({ parts: [part], connected: true, latest, logins: [], dbFailing: false, now }).title;
+  const title = (part: Part) => summarize({ parts: [part], connected: true, synced: true, latest, logins: [], dbFailing: false, now }).title;
   const before = machinePart(linux(), { latest, now, to: "0.22.0", started: "0.22.0", failure });
   expect(markOf(before, false)).toEqual({ kind: "failed" });
   expect(title(before)).toBe("0.22.0 にできなかったものがあります");

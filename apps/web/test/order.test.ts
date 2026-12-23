@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangeSessions, arrangeTabs, arrangeTiles, putBack, rememberSessions, reorderShown, sameOrder } from "../src/lib/order.ts";
+import { arrangeSessions, arrangeTabs, arrangeTiles, putBack, rememberSessions, rememberTiles, reorderShown, sameOrder } from "../src/lib/order.ts";
 
 const TILES = ["busy", "waiting", "idle", "sent", "sessions", "notifications"];
 
@@ -32,6 +32,15 @@ test("a tile missing from the saved order goes after the tile it follows by defa
   ]);
   // The first tile, when missing, goes first.
   assert.deepEqual(arrangeTiles(["a", "b", "c"], ["c", "b"]), ["a", "c", "b"]);
+});
+
+// 4rtofl/Gasho.Epic#1633
+test("saving the tiles' order keeps the places of the saved ids that are no tiles now; the default order is saved only while there are some", () => {
+  assert.deepEqual(rememberTiles(["b", "a", "c"], ["a", "b", "c"], undefined), ["b", "a", "c"]);
+  assert.equal(rememberTiles(["a", "b", "c"], ["a", "b", "c"], ["b", "a", "c"]), undefined);
+  assert.deepEqual(rememberTiles(["a", "b", "c"], ["a", "b", "c"], ["p.x", "b", "p.y", "a", "c"]), ["p.x", "a", "p.y", "b", "c"]);
+  // "b" was added after the order was saved.
+  assert.deepEqual(rememberTiles(["c", "a", "b"], ["a", "b", "c"], ["p.x", "a", "c", "p.y"]), ["p.x", "c", "a", "b", "p.y"]);
 });
 
 test("the dragged order of the sessions stays; sessions started since come first, in the order of last use", () => {

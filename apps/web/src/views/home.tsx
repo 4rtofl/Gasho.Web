@@ -76,7 +76,7 @@ import { CHART_BLUE, StatCard, TILE, TILE_SHADOW } from "@/components/ui/stat-ca
 import { codexOffered, sessionAgent } from "@/lib/agents";
 import { updateTo } from "@/lib/daemon-update";
 import { branchLabel, formatCost, relativeTime, repoLabel, sessionLabel, waitingText } from "@/lib/format";
-import { arrangeTiles, sameOrder, useSavedOrder } from "@/lib/order";
+import { arrangeTiles, rememberTiles, useSavedOrder } from "@/lib/order";
 import { go } from "@/lib/route";
 import { notificationShown, shownSessions, shownStatus } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
@@ -163,6 +163,7 @@ const TILE_ORDER_KEY = "gasho.homeTiles";
  * the github plugin, which was then renamed git (the github id now names another plugin).
  */
 const MOVED_TILES: Record<string, string> = { github: "git.repos", "github.repos": "git.repos" };
+const withMovedTiles = (saved: readonly string[] | undefined) => saved?.map((id) => MOVED_TILES[id] ?? id);
 
 const NOTIFICATION_TYPE: Record<GashoNotification["kind"], NotificationItem["type"]> = {
   done: "success",
@@ -220,7 +221,7 @@ export function HomeView() {
   const tokens = useMemo(() => tokenTrend(rows, now), [rows, now]);
 
   const [stored, saveOrder] = useSavedOrder(TILE_ORDER_KEY);
-  const savedOrder = useMemo(() => stored?.map((id) => MOVED_TILES[id] ?? id), [stored]);
+  const savedOrder = useMemo(() => withMovedTiles(stored), [stored]);
   // The plugins' tiles join Gasho's: in the default order after the tile they name, and in a saved order as tiles
   // added later do (arrangeTiles).
   const pluginTiles = usePluginTiles();
@@ -232,8 +233,7 @@ export function HomeView() {
   const sort = useSortable({
     ids: tileIds,
     mode: "grid",
-    // Back in the default order, nothing is kept: a tile Gasho adds later then goes where it belongs.
-    onCommit: (ids) => saveOrder(sameOrder(ids, defaultIds) ? undefined : ids),
+    onCommit: (ids) => saveOrder((saved) => rememberTiles(ids, defaultIds, withMovedTiles(saved))),
     label: (id) => (isTile(id) ? TILE_NAMES[id] : (pluginById.get(id)?.name ?? id)),
   });
 

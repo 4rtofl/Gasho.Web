@@ -207,15 +207,17 @@ export function namesOf(parts: Part[]): string {
 
 /**
  * The sentence at the top, of everything at once, the first of these that holds: 「すべて更新」 runs; a part does not
- * answer after its restart; an update runs; the Gasho server cannot be reached; a part could not be updated; an agent
- * is not logged in; the Gasho server cannot write its database; the latest versions are being looked up; there are
- * updates; ones to install by a command; some were updated (by this tab, or on trial); and else whether all are the
- * latest.
+ * answer after its restart; an update runs; the Gasho server cannot be reached; it has not told anything yet; a part
+ * could not be updated; an agent is not logged in; the Gasho server cannot write its database; the latest versions are
+ * being looked up; there are updates; ones to install by a command; some were updated (by this tab, or on trial); and
+ * else whether all are the latest.
  */
 export function summarize(o: {
   parts: Part[];
   run?: RunState;
   connected: boolean;
+  /** The Gasho server's first snapshot came: before it, what is not known yet is not told as absent. */
+  synced: boolean;
   latest: LatestVersions | undefined;
   logins: LoginProblem[];
   dbFailing: boolean;
@@ -242,6 +244,7 @@ export function summarize(o: {
     return { ...idle, mark: "busy", title: `${u.version} に更新しています`, sub: `${updating.name}：${u.label}`, bar: u.done };
   }
   if (!o.connected) return { ...idle, mark: "off", title: "Gasho サーバーにつながっていません", sub: "つながり直すと、今の状態を出します" };
+  if (!o.synced) return { ...idle, mark: "busy", title: "読み込み中…" };
   const count = parts.filter((p) => p.to).length;
   const notUpdated = parts.filter((p) => p.notUpdated);
   if (notUpdated.length > 0) {
@@ -336,8 +339,11 @@ export function machineNotes(m: MachineInfo, o: { latest: LatestVersions | undef
   return notes;
 }
 
-/** What the Gasho server's card says, as machineNotes; and when it cannot write its database. */
-export function hubNotes(server: ServerInfo | undefined, o: { connected: boolean; now: number; lost: boolean; failure?: string }): CardNote[] {
+/**
+ * What the Gasho server's card says, as machineNotes; and when it cannot write its database. `synced`: its first
+ * snapshot came; only then is a Gasho server that tells nothing of itself an older one.
+ */
+export function hubNotes(server: ServerInfo | undefined, o: { connected: boolean; synced: boolean; now: number; lost: boolean; failure?: string }): CardNote[] {
   const u = server?.update;
   const notes: CardNote[] = [];
   if (o.lost) {
@@ -350,7 +356,7 @@ export function hubNotes(server: ServerInfo | undefined, o: { connected: boolean
   if (!o.connected) return notes;
   const busy = u?.progress && u.progress.step !== "trial";
   if (!server) {
-    notes.push({ tone: "muted", text: "このバージョンは Gasho から更新できません。一度このコマンドを実行すると、次から Gasho で更新できます。", command: HUB_INSTALL_COMMAND });
+    if (o.synced) notes.push({ tone: "muted", text: "このバージョンは Gasho から更新できません。一度このコマンドを実行すると、次から Gasho で更新できます。", command: HUB_INSTALL_COMMAND });
   } else if (!u?.canUpdate && !busy) {
     notes.push({ tone: "muted", text: u?.reason ?? "Gasho からは更新できません。", command: u?.command });
   }

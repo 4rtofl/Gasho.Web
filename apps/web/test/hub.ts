@@ -62,7 +62,7 @@ class FakeSocket {
 }
 
 /** What the Gasho server answers itself, with server.result. */
-const SERVER_REQUESTS = new Set<string>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "sidebarItems.set", "senju.policy.set"]);
+const SERVER_REQUESTS = new Set<string>(["hub.update", "defaultAgent.set", "defaultEffort.set", "agentDefault.set", "homeNotificationKinds.set", "worktree.name", "sidebarItems.set", "senju.policy.set", "heading.add"]);
 
 /**
  * The trial features of the Beta features (4rtofl/Gasho.Epic#262) as a Gasho server older than 4rtofl/Gasho.Epic#1016

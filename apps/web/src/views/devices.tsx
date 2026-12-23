@@ -149,6 +149,7 @@ export function DevicesView() {
     parts,
     run: all.progress && { id: all.progress.item.id, name: all.progress.item.name, index: all.progress.index, total: all.progress.total },
     connected,
+    synced,
     latest,
     logins: loginProblems(machines),
     dbFailing: connected && Boolean(server?.dbWriteFailed),
@@ -220,7 +221,7 @@ export function DevicesView() {
             sub={connected && server ? `gasho-hub ${server.version}` : "gasho-hub・バージョンは不明"}
             mark={markOf(hub, waiting(HUB_ITEM))}
             items={hubItems}
-            notes={hubNotes(server, { connected, now, lost: hub.lost === "restart", failure: all.failures[HUB_ITEM] })}
+            notes={hubNotes(server, { connected, synced, now, lost: hub.lost === "restart", failure: all.failures[HUB_ITEM] })}
           />
           {/* gasho-web, when it serves this page: it answers its own updates, so the card works without the Gasho server. */}
           {webRead?.kind === "info" && webState && (
@@ -287,6 +288,8 @@ export function DevicesView() {
         <SectionHeading title="Senju" />
         {!connected ? (
           <p className={NOTE_BOX}>Gasho サーバーにつながると出します。</p>
+        ) : !synced ? (
+          <p className={NOTE_BOX}>読み込み中…</p>
         ) : !senju || senju.length === 0 ? (
           <p className={NOTE_BOX}>Senju はまだありません</p>
         ) : (

@@ -14,6 +14,7 @@ import { useChoices, useFlag } from "@/lib/flag";
 import { useSavedOrder } from "@/lib/order";
 import { useDismissedOutside } from "@/lib/outside-dismissed";
 import { addPending, pendingOf, removePending, settlePending } from "@/lib/pending";
+import { openedNow, useOpened } from "@/lib/reaction-store";
 import { useRememberedParents, useRememberedWorktrees } from "@/lib/remembered-worktrees";
 import { withCategoryOrder, withFolded } from "@/lib/session-list";
 import { useGroupingChoice, useGroupingPrefs, useNestingPrefs, useReactionsFolded, useRememberedList, useSessionListPrefs } from "@/lib/session-list-prefs";
@@ -95,7 +96,7 @@ test("an order saved by dragging is the same everywhere it is read, and going ba
 });
 
 // 4rtofl/Gasho.Epic#1528
-test("what another tab saved shows here at once: the worktrees kept, the sidebar's lists, the orders and the banners closed", () => {
+test("what another tab saved shows here at once: the worktrees kept, the sidebar's lists, the orders, the banners closed and the Reactions read", () => {
   const worktree = { machine: "mac", path: "/src/app", label: "app", subfolders: false };
   const prefs = { categories: ["b", "a"], folded: ["a"] };
   const cases: { key: string; value: unknown; hook: () => unknown; none: unknown; shown?: unknown }[] = [
@@ -109,6 +110,7 @@ test("what another tab saved shows here at once: the worktrees kept, the sidebar
     { key: "gasho.sidebar.reactionsFolded", value: true, hook: useReactionsFolded, none: false },
     { key: "test.tabs", value: ["b", "a"], hook: () => useSavedOrder("test.tabs")[0], none: undefined },
     { key: "gasho.outsideSessions.dismissed", value: [{ worktree: "w", sessions: ["o1"] }], hook: () => useDismissedOutside("w")[0], none: [], shown: ["o1"] },
+    { key: "gasho.reactions.opened", value: { "m/a": 5 }, hook: useOpened, none: {} },
   ];
   const hooks = cases.map((c) => renderHook(c.hook));
   const shown = () => hooks.map((h) => h.result.current);
@@ -130,6 +132,17 @@ test("a category folded here keeps the order another tab dragged the categories 
   act(() => result.current[1]((p) => withFolded(p, "a", true)));
   expect(JSON.parse(localStorage.getItem("gasho.sessionList.folding") ?? "null")).toEqual({ categories: ["b", "a"], folded: ["a"] });
   expect(result.current[0]).toEqual({ categories: ["b", "a"], folded: ["a"] });
+});
+
+// 4rtofl/Gasho.Epic#1633
+test("a Reaction's conversation read here keeps read the one another tab read, also before this tab is told of it", () => {
+  const { result } = renderHook(() => useOpened());
+  act(() => openedNow("m/a", 1));
+  localStorage.setItem("gasho.reactions.opened", JSON.stringify({ "m/a": 1, "m/b": 2 }));
+  act(() => openedNow("m/c", 3));
+  const all = { "m/a": 1, "m/b": 2, "m/c": 3 };
+  expect(JSON.parse(localStorage.getItem("gasho.reactions.opened") ?? "null")).toEqual(all);
+  expect(result.current).toEqual(all);
 });
 
 test("where storage is blocked, an order dragged into and a category folded are kept for this page view", () => {
