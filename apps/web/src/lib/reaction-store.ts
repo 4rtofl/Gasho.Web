@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 import type { AutomationRun } from "@gasho/protocol";
 import { withRun, withSeen } from "./reactions.ts";
 import { onConnected, onHubMessage, sendCommand } from "./store.ts";
+import { changeStored, useStored } from "./stored.ts";
 
 /** The records read from each working server: as many as gasho-daemon gives at most. */
 const RUNS = 500;
@@ -85,47 +86,26 @@ export function resetRuns(): void {
 const OPENED = "gasho.reactions.opened";
 const LAST = "gasho.reactions.last";
 
-let opened: Record<string, number> | undefined;
 let last: string | null | undefined;
 
-function readOpened(): Record<string, number> {
-  if (opened) return opened;
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(OPENED) ?? "{}");
-    opened =
-      saved && typeof saved === "object" && !Array.isArray(saved)
-        ? Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => typeof e[1] === "number"))
-        : {};
-  } catch {
-    opened = {};
-  }
-  return opened;
-}
-
-function writeOpened(next: Record<string, number>): void {
-  if (next === opened) return;
-  opened = next;
-  try {
-    localStorage.setItem(OPENED, JSON.stringify(next));
-  } catch {
-    // kept for this page view only
-  }
-  notify();
-}
+const parseOpened = (saved: unknown): Record<string, number> =>
+  saved && typeof saved === "object" && !Array.isArray(saved)
+    ? Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => typeof e[1] === "number"))
+    : {};
 
 /** When the conversations were last opened in this browser, by reactionKey. */
 export function useOpened(): Record<string, number> {
-  return useSyncExternalStore(subscribe, readOpened);
+  return useStored(OPENED, parseOpened);
 }
 
 /** The Reactions seen for the first time are taken as read: what they posted before is not new. */
 export function seeReactions(keys: readonly string[], now = Date.now()): void {
-  writeOpened(withSeen(readOpened(), keys, now));
+  changeStored(OPENED, parseOpened, (opened) => withSeen(opened, keys, now));
 }
 
 /** The conversation `key` is open: what was posted in it up to now is read; it is the one opened last. */
 export function openedNow(key: string, now = Date.now()): void {
-  writeOpened({ ...readOpened(), [key]: now });
+  changeStored(OPENED, parseOpened, (opened) => ({ ...opened, [key]: now }));
   if (readLast() === key) return;
   last = key;
   try {
@@ -151,9 +131,8 @@ export function useLastOpened(): string | null {
   return useSyncExternalStore(subscribe, readLast);
 }
 
-/** Forgets what was read from localStorage (the tests). */
+/** Forgets the conversation opened last, as read from localStorage (the tests). */
 export function forgetReads(): void {
-  opened = undefined;
   last = undefined;
   notify();
 }
