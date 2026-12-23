@@ -18,15 +18,22 @@ main のルールセットは、PR に次のチェックを求めます。すべ
 - `install.sh (linux-x64)`
 - `test`
 - `typecheck`（`reuse lint` も流す。下の「著作権とライセンスの表示」）
-- `update (darwin-arm64)`（Mac の install.sh の確かめも、この job で、更新の確かめの前に流す。下）
 - `update (linux-x64)`
 - `web:build`
 
 `epic-approved` は、CI の job ではなく、Gasho.Epic の bot（Gasho Triage）が PR の head に付けるコミットのステータスです（[4rtofl/Gasho.Epic#894](https://github.com/4rtofl/Gasho.Epic/issues/894)）。承認の要る Epic（Epic の bot が、その Epic の PR に承認を求めるもの）の sub PR は、その Epic の PR が承認されるまで pending のままで、main に入りません。ほかの PR（承認の要らない Epic の sub PR、sub PR でない PR）には、`.github/workflows/sub-pr-auto-merge.yml` が呼ぶ sub PR の bot が、すぐ success を付けます。fork からの PR には付かないので、マージできません（fork からは PR を出さない決まりです）。判定と付け方は、[Gasho.Epic の README の「承認の要る Epic の sub PR」](https://github.com/4rtofl/Gasho.Epic/blob/main/README.md#承認の要る-epic-の-sub-prepic-approved)にあります。
 
-macOS のランナーは数が少なく、組織のすべてのリポジトリで取り合うので、Mac の確かめは `update (darwin-arm64)` の 1 つの job にまとめています。その中で、install.sh の確かめ（`scripts/check-install.sh`）を流し、`scripts/ci-darwin-reset.sh` で gasho-web の無い機械に戻してから、更新の確かめ（`scripts/check-update.sh`）を流します。この job は PR だけで動き、main への push では流しません（PR で確かめたものなので）。Draft の PR でも流さず、Draft を外すと、push し直さなくても流れます（[4rtofl/Gasho.Epic#1435](https://github.com/4rtofl/Gasho.Epic/issues/1435)）。Draft のあいだは `update (darwin-arm64)` のチェックが付かないので、Draft を外して、この job が通るまでマージされません。Linux の `install.sh (linux-x64)`・`update (linux-x64)` は、PR（Draft も）でも main への push でも流します。
+Linux の `install.sh (linux-x64)`・`update (linux-x64)` は、PR（Draft も）でも main への push でも流します。Mac の確かめは、必須のチェックではなく、PR では流しません（次の節）。
 
 必須のチェックや、下の「手元で確かめる」のコマンドを変えたときは、このファイルを同じ PR で直します。[Gasho.Epic の CONTRIBUTING.md](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md) の必須のチェックの表も、同じ親の Issue の中で直します（[この決まりを変えるとき](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md#この決まりを変えるとき)）。
+
+## Mac の確かめ
+
+macOS のランナーは数が少なく、組織のすべてのリポジトリで取り合うので、Mac の確かめは PR では流さず、main への push のたびに `.github/workflows/macos.yml` が流します（[4rtofl/Gasho.Epic#1549](https://github.com/4rtofl/Gasho.Epic/issues/1549)）。確かめるのは `update (darwin-arm64)` の 1 つの job です。その中で、install.sh の確かめ（`scripts/check-install.sh`）を流し、`scripts/ci-darwin-reset.sh` で gasho-web の無い機械に戻してから、更新の確かめ（`scripts/check-update.sh`）を流します。
+
+- Mac に関わる変更（install.sh、launchd、更新など）をした PR では、マージの前に、ブランチを選んで手で流します：`gh workflow run macos.yml -R 4rtofl/Gasho.Web --ref <ブランチ>`
+- main では、動いている run とランナーの空きを待っている run は、次の push が来ても止めません。その次に控えるのは最新のコミットの 1 つだけで、間のコミットの run は取り消されます
+- リリースは、出すコミットの Mac の確かめが通っているときだけ公開します。落ちていれば出さず、まだ終わっていなければ次の起動で見直し、結果が無ければリリースの中で同じ確かめを流します（`scripts/macos-check.ts`）。main で落ちたのが変更のせいでないとき（ネットワークなど）は、その run の job を流し直して通せば、次の起動で出ます
 
 ## 手元で確かめる
 
