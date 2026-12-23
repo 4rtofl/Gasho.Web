@@ -143,18 +143,26 @@ test("one finger sideways on the text, or on code no wider than the page, flips 
 test.each([
   ["could not be sent", { ok: false, error: "セッションが見つかりません" }],
   ["waits on the working server", { ok: true, queued: true }],
-])("with the pointer on the tick of an instruction that %s, its page goes away and the screen stays", async (_, result) => {
+])("with the pointer on the tick of an instruction that %s, its page goes away and the screen stays; the next one's tick, with the pointer elsewhere, tells nothing", async (_, result) => {
   const user = userEvent.setup();
   const hub = await open("見て", said("a2", "assistant", "見ました。"));
   const editor = EditorView.findFromDOM(screen.getByRole("textbox", { name: "メッセージ" }))!;
-  // What could not be sent is back in the box, also for the next test.
-  act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: "続けて" } }));
-  await user.click(screen.getByRole("button", { name: "送信" }));
+  const send = async () => {
+    // What could not be sent is back in the box, also for the next test.
+    act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: "続けて" } }));
+    await user.click(screen.getByRole("button", { name: "送信" }));
+  };
+  await send();
   await user.hover(screen.getByRole("button", { name: /^3 件目: / }));
   expect(screen.getByText("あなた: 続けて")).toBeTruthy();
 
   await hub.answer(result, hub.commands().findLast((c) => c.type === "session.input"));
   expect(screen.queryByText(/この画面を表示できません/)).toBeNull();
   expect(screen.getByText("2 / 2")).toBeTruthy();
+  expect(screen.queryByText("あなた: 続けて")).toBeNull();
+
+  // The browser tells the ticks nothing of a pointer that leaves one already gone.
+  await send();
+  expect(screen.getByText("3 / 3")).toBeTruthy();
   expect(screen.queryByText("あなた: 続けて")).toBeNull();
 });
