@@ -162,6 +162,21 @@ test("the repository picked is scrolled into view when others come in above it",
   expect(scroller.scrollTop + 96).toBeGreaterThanOrEqual(240 + 48);
 });
 
+test("the mouse picks the row it moves to, not one that comes under it while it rests", async () => {
+  const user = userEvent.setup();
+  const linux = server("linux");
+  const hub = await connectHub({ machines: [linux] });
+  render(<Palette />);
+  await answerList(hub, linux, { ok: true, cloneable: [repo("me/a"), repo("me/b"), repo("me/c")] });
+  fireEvent.mouseMove(screen.getByRole("listbox"), { screenX: 10, screenY: 90 });
+  await user.keyboard("{ArrowDown}");
+  // As Safari says it once the rows were scrolled: where the mouse was already.
+  fireEvent.mouseMove(option("me/c"), { screenX: 10, screenY: 90 });
+  expect(picked()).toBe("me/b");
+  fireEvent.mouseMove(option("me/c"), { screenX: 10, screenY: 91 });
+  expect(picked()).toBe("me/c");
+});
+
 test("the first repository is picked until one is chosen, also as more come in above it, and again once the box is typed in", async () => {
   const user = userEvent.setup();
   const linux = server("linux");
