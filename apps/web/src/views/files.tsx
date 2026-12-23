@@ -31,7 +31,7 @@ import { useFlag } from "@/lib/flag";
 import { basename, relativeTime } from "@/lib/format";
 import { isPreviewedImage } from "@/lib/image-preview/images";
 import { isDesktop } from "@/lib/media";
-import { go, hrefOf, type Route } from "@/lib/route";
+import { go, hrefOf, parseHash, type Route } from "@/lib/route";
 import { fileKey, loadDir, loadFile, saveFile, useAppState } from "@/lib/store";
 import { composing } from "@/lib/text-input";
 import { useNow } from "@/lib/use-now";
@@ -268,6 +268,16 @@ function NewFileForm({ machine, sessionId, dir, onCancel }: { machine: string; s
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // The folder the form shows for, none once it is gone. The form may stay while the folder at the same path of another
+  // session opens.
+  const folder = fileKey(machine, sessionId, dir);
+  const shownFor = useRef<string>(undefined);
+  useEffect(() => {
+    shownFor.current = folder;
+    return () => {
+      shownFor.current = undefined;
+    };
+  }, [folder]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -282,6 +292,8 @@ function NewFileForm({ machine, sessionId, dir, onCancel }: { machine: string; s
     const path = joinPath(dir, name);
     const r = await saveFile(machine, sessionId, path, "", { create: true });
     setBusy(false);
+    // Another page was opened meanwhile: it stays, and the file opens later as any other does.
+    if (shownFor.current !== folder) return;
     if (!r.ok) {
       setError(r.error ?? "作れませんでした。");
       return;
@@ -414,9 +426,11 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
     setError(undefined);
     const r = await saveFile(machine, sessionId, path, fromEditable(d.value, d), overwrite ? {} : { baseHash: d.baseHash });
     if (r.ok) {
-      // What was typed while it was being saved is still to be saved.
+      // What was typed while it was being saved is still to be saved. With nothing more to save, the editor of a file
+      // left meanwhile closes, as when it is left without changes.
       const later = getFileDraft(key);
-      if (later) setFileDraft(key, { ...later, original: d.value, baseHash: r.written?.hash });
+      const left = hrefOf(parseHash(location.hash)) !== hrefOf(fileRoute(machine, sessionId, path));
+      if (later) setFileDraft(key, left && later.value === d.value ? undefined : { ...later, original: d.value, baseHash: r.written?.hash });
       setConflict(false);
       setSavedAt(Date.now());
     } else {

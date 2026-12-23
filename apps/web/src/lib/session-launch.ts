@@ -66,14 +66,16 @@ export function resumeSession(machine: string, sessionId: string, account?: stri
 export const useSessionLauncher = () => launchSession;
 
 /**
- * A launch under way from a worktree's "＋" (useWorktreeLaunch), with the page it was begun on (pageOf): the session it
- * starts opens only while that page is shown. Once another page opens, the launch is dropped: its "＋" no longer spins,
- * and the session it starts does not open. When the page goes because the session open on it was removed
- * (leaveRemovedSession), the launch moves to the page shown in its place, and goes on there.
+ * A launch under way from a worktree's "＋" (useWorktreeLaunch) or from that of a heading of the sidebar (App's
+ * launchIn), with the page it was begun on (pageOf): the session it starts opens only while that page is shown. Once
+ * another page opens, the launch is dropped: the worktree's "＋" no longer spins, and the session it starts does not
+ * open. When the page goes because the session open on it, or its worktree, was removed (leaveRemovedSession), the
+ * launch moves to the page shown in its place, and goes on there.
  */
 interface WorktreeLaunch {
   id: number;
-  worktree: string;
+  /** The worktree whose "＋" spins (its id): absent for a heading's, which tells itself that it is under way. */
+  worktree?: string;
   page: string;
 }
 
@@ -98,8 +100,8 @@ function dropHidden(): void {
   if (worktreeLaunches.some((l) => l.page !== page)) setLaunches(worktreeLaunches.filter((l) => l.page === page));
 }
 
-/** Begins a launch in the worktree `worktree` (its id) from the page shown: its id, for endWorktreeLaunch. */
-export function beginWorktreeLaunch(worktree: string): number {
+/** Begins a launch from the page shown, from the "＋" of the worktree `worktree` (its id) if given: its id, for endWorktreeLaunch. */
+export function beginWorktreeLaunch(worktree?: string): number {
   if (lastLaunch === 0) window.addEventListener("hashchange", dropHidden);
   const id = ++lastLaunch;
   setLaunches([...worktreeLaunches, { id, worktree, page: pageShown() }]);
@@ -114,15 +116,15 @@ export function endWorktreeLaunch(id: number): boolean {
   return launch.page === pageShown();
 }
 
-/** Whether a launch in the worktree `worktree` (its id) is under way from the page shown. */
+/** Whether a launch from the "＋" of the worktree `worktree` (its id) is under way from the page shown. */
 export function useWorktreeLaunching(worktree: string): boolean {
   const page = pageOf(useRoute());
   return useSyncExternalStore(subscribeLaunches, () => worktreeLaunches).some((l) => l.worktree === worktree && l.page === page);
 }
 
 /**
- * Opens `to` in place of the page of the session just removed, as the history's current entry: the launches under way
- * from that page go on in `to`.
+ * Opens `to` in place of the page of the session or the worktree just removed, as the history's current entry: the
+ * launches under way from that page go on in `to`.
  */
 export function leaveRemovedSession(to: Route): void {
   const from = pageShown();

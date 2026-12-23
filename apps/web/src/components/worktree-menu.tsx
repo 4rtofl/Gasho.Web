@@ -20,7 +20,8 @@ import { useFocusBack } from "@/lib/focus-back";
 import { sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { forgetWorktree, rememberedWorktrees } from "@/lib/remembered-worktrees";
-import { go, parseHash } from "@/lib/route";
+import { parseHash } from "@/lib/route";
+import { leaveRemovedSession } from "@/lib/session-launch";
 import { MAX_SESSION_NAME, nameProblem } from "@/lib/session-names";
 import { sessionDotStatus, shownStatus, worktreeOrigin, worktreesByLastUse, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
 import { getAppState, sendCommand, setWorktreeName, useAppState } from "@/lib/store";
@@ -49,7 +50,7 @@ export async function removeWorktree(input: RemoveWorktreeInput, { via }: { via?
     return { ok: false, error: r.error ?? "削除できませんでした。", ...(r.changes ? { changes: r.changes } : {}), ...(r.ended?.length ? { sessions: r.ended } : {}) };
   }
   forgetWorktree(machine, path);
-  if (showsWorktree(parseHash(location.hash), machine, path, [...inside, ...(r.ended ?? [])])) go({ name: "home" }, { replace: true });
+  if (showsWorktree(parseHash(location.hash), machine, path, [...inside, ...(r.ended ?? [])])) leaveRemovedSession({ name: "home" });
   if (r.warning) showNotice(r.warning);
   return { ok: true, sessions: r.ended ?? [], ...(r.warning ? { warning: r.warning } : {}) };
 }
