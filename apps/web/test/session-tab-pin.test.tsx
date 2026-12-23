@@ -76,6 +76,23 @@ test("a tab unpinned goes before the others also in a browser that has not order
   expect(JSON.parse(localStorage.getItem(`gasho.sessionTabs:${worktreeKey("unpin", "/repo")}`) ?? "[]")).toEqual(["s2", "s1", "s3"]);
 });
 
+// 4rtofl/Gasho.Epic#1528
+test("a tab pinned leaves the others in the order another tab of this browser dragged them into, also when it is refused", async () => {
+  const user = userEvent.setup();
+  const key = `gasho.sessionTabs:${worktreeKey("other-tab", "/repo")}`;
+  const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
+  const hub = await tabs(mac("other-tab", [first, second, third, session("s4", { name: "四つめ", cwd: "/repo", startedAt: 4 })]));
+  // Saved there; this tab is not told of it yet.
+  localStorage.setItem(key, JSON.stringify(["s2", "s4", "s1", "s3"]));
+  await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "三つめ" }) });
+  await user.click(screen.getByRole("menuitem", { name: "タブを固定" }));
+  expect(saved()).toEqual(["s2", "s3", "s4", "s1"]);
+  // Dragged there again while gasho-daemon has not answered: only the tab refused goes back.
+  localStorage.setItem(key, JSON.stringify(["s2", "s3", "s1", "s4"]));
+  await hub.answer({ ok: false });
+  await waitFor(() => expect(saved()).toEqual(["s2", "s1", "s4", "s3"]));
+});
+
 // 4rtofl/Gasho.Web#370
 test("a tab gasho-daemon refuses to pin goes back where it was", async () => {
   const user = userEvent.setup();

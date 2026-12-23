@@ -12,7 +12,11 @@ import { hasDrafts, promptDraft, useDraftBox, usePicks, useUnsent } from "@/lib/
 import { getFileDraft, hasUnsavedFiles, setFileDraft } from "@/lib/file-drafts";
 import { useChoices, useFlag } from "@/lib/flag";
 import { useSavedOrder } from "@/lib/order";
+import { useDismissedOutside } from "@/lib/outside-dismissed";
 import { addPending, pendingOf, removePending, settlePending } from "@/lib/pending";
+import { useRememberedParents, useRememberedWorktrees } from "@/lib/remembered-worktrees";
+import { withCategoryOrder, withFolded } from "@/lib/session-list";
+import { useGroupingChoice, useGroupingPrefs, useNestingPrefs, useReactionsFolded, useRememberedList, useSessionListPrefs } from "@/lib/session-list-prefs";
 import { fileKey, transcriptKey } from "@/lib/store";
 import { PANEL_WIDTH_MAX, usePanelWidth, useSidebarWidth } from "@/lib/widths";
 import { connectHub, machine, session } from "./hub";
@@ -88,6 +92,60 @@ test("an order saved by dragging is the same everywhere it is read, and going ba
   act(() => b.result.current[1](undefined));
   expect(a.result.current[0]).toBeUndefined();
   expect(localStorage.getItem("test.order")).toBeNull();
+});
+
+// 4rtofl/Gasho.Epic#1528
+test("what another tab saved shows here at once: the worktrees kept, the sidebar's lists, the orders and the banners closed", () => {
+  const worktree = { machine: "mac", path: "/src/app", label: "app", subfolders: false };
+  const prefs = { categories: ["b", "a"], folded: ["a"] };
+  const cases: { key: string; value: unknown; hook: () => unknown; none: unknown; shown?: unknown }[] = [
+    { key: "gasho.worktrees", value: [worktree], hook: useRememberedWorktrees, none: [] },
+    { key: "gasho.worktreeParents", value: [["k", "/src"]], hook: useRememberedParents, none: new Map(), shown: new Map([["k", "/src"]]) },
+    { key: "gasho.sessionList.tabs", value: prefs, hook: () => useSessionListPrefs("tabs")[0], none: {} },
+    { key: "gasho.worktreeGrouping.p/tabs", value: prefs, hook: () => useGroupingPrefs("p/tabs")[0], none: {} },
+    { key: "gasho.worktreeGrouping", value: "none", hook: useGroupingChoice, none: undefined },
+    { key: "gasho.sessionList", value: { plugin: "p", hideTabs: true }, hook: useRememberedList, none: undefined },
+    { key: "gasho.worktreeNesting", value: { on: false, folded: ["k"] }, hook: useNestingPrefs, none: { on: true, folded: [] } },
+    { key: "gasho.sidebar.reactionsFolded", value: true, hook: useReactionsFolded, none: false },
+    { key: "test.tabs", value: ["b", "a"], hook: () => useSavedOrder("test.tabs")[0], none: undefined },
+    { key: "gasho.outsideSessions.dismissed", value: [{ worktree: "w", sessions: ["o1"] }], hook: () => useDismissedOutside("w")[0], none: [], shown: ["o1"] },
+  ];
+  const hooks = cases.map((c) => renderHook(c.hook));
+  const shown = () => hooks.map((h) => h.result.current);
+  expect(shown()).toEqual(cases.map((c) => c.none));
+  for (const c of cases) savedInAnotherTab(c.key, JSON.stringify(c.value));
+  expect(shown()).toEqual(cases.map((c) => c.shown ?? c.value));
+  // The storage was cleared in another tab: the event has no key.
+  act(() => {
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
+  });
+  expect(shown()).toEqual(cases.map((c) => c.none));
+});
+
+test("a category folded here keeps the order another tab dragged the categories into, also before this tab is told of it", () => {
+  const { result } = renderHook(() => useSessionListPrefs("folding"));
+  expect(result.current[0]).toEqual({});
+  localStorage.setItem("gasho.sessionList.folding", JSON.stringify(withCategoryOrder({}, ["b", "a"])));
+  act(() => result.current[1]((p) => withFolded(p, "a", true)));
+  expect(JSON.parse(localStorage.getItem("gasho.sessionList.folding") ?? "null")).toEqual({ categories: ["b", "a"], folded: ["a"] });
+  expect(result.current[0]).toEqual({ categories: ["b", "a"], folded: ["a"] });
+});
+
+test("where storage is blocked, an order dragged into and a category folded are kept for this page view", () => {
+  const blocked = () => {
+    throw new DOMException("blocked", "SecurityError");
+  };
+  vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+  const order = renderHook(() => useSavedOrder("test.blockedOrder"));
+  const prefs = renderHook(() => useSessionListPrefs("blocked"));
+  act(() => order.result.current[1](["b", "a"]));
+  act(() => prefs.result.current[1]((p) => withCategoryOrder(p, ["b", "a"])));
+  act(() => prefs.result.current[1]((p) => withFolded(p, "a", true)));
+  expect(order.result.current[0]).toEqual(["b", "a"]);
+  expect(prefs.result.current[0]).toEqual({ categories: ["b", "a"], folded: ["a"] });
+  // Drawn anew (its screen was left and opened again), it is still there.
+  expect(renderHook(() => useSavedOrder("test.blockedOrder")).result.current[0]).toEqual(["b", "a"]);
 });
 
 test("a width saved follows another tab and is kept within its range, and each width is kept apart", () => {

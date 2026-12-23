@@ -9,6 +9,7 @@
 // loads it afresh over a storage of its own. npm run test:coverage
 // counts only one of these loads of a file, so it shows the two modules less covered than they are.
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import type { RememberedWorktree } from "../src/lib/sessions.ts";
 
@@ -35,6 +36,15 @@ function storage(initial: Record<string, string> = {}, blocked = false) {
   Object.defineProperty(globalThis, "localStorage", { value: fake, configurable: true, writable: true });
   return { items, writes };
 }
+
+// A load has the modules it imports to itself too, as a tab has: they take the number of the load that imports them.
+registerHooks({
+  resolve(specifier, context, next) {
+    const resolved = next(specifier, context);
+    const load = specifier.startsWith(".") && context.parentURL ? new URL(context.parentURL).search : "";
+    return load ? { ...resolved, url: resolved.url + load } : resolved;
+  },
+});
 
 let loads = 0;
 async function fresh<T>(relative: string): Promise<T> {
@@ -105,6 +115,43 @@ test("where storage is blocked, the worktrees are kept for this page view", asyn
   rememberWorktrees([wt("b")]);
   const last = s.writes.at(-1)?.[1];
   assert.deepEqual((JSON.parse(last ?? "[]") as RememberedWorktree[]).map((r) => r.label), ["b", "a"]);
+});
+
+// Two tabs of one browser: the module loaded twice over the same storage (4rtofl/Gasho.Epic#1528).
+test("a worktree taken off in one tab does not come back when another tab keeps a new one, and each tab's parents stay", async () => {
+  const s = storage();
+  const one = await fresh<Worktrees>("../src/lib/remembered-worktrees.ts");
+  const two = await fresh<Worktrees>("../src/lib/remembered-worktrees.ts");
+  one.rememberWorktrees([wt("a"), wt("b")]);
+  one.rememberParents(new Map([["a", "/src"]]));
+  two.rememberWorktrees([wt("a"), wt("b")]);
+  two.rememberParents(new Map([["a", "/src"]]));
+  one.forgetWorktree("mac", "/src/a");
+  one.rememberParents(new Map([["b", "/src/b"]]));
+  two.rememberWorktrees([wt("b"), wt("c")]);
+  two.rememberParents(new Map([["c", "/src/c"]]));
+  assert.deepEqual(saved(s)?.map((r) => r.label), ["c", "b"]);
+  assert.deepEqual(one.rememberedWorktrees().map((r) => r.label), ["c", "b"]);
+  assert.deepEqual(JSON.parse(s.items.get("gasho.worktreeParents") ?? "null"), [["a", "/src"], ["b", "/src/b"], ["c", "/src/c"]]);
+});
+
+test("where storage is full, what was changed is kept for this page view", async () => {
+  const s = storage({ "gasho.worktrees": JSON.stringify([wt("a"), wt("b")]) });
+  const { rememberWorktrees, forgetWorktree, rememberedWorktrees } = await fresh<Worktrees>("../src/lib/remembered-worktrees.ts");
+  const { foldReactions, reactionsFolded } = await fresh<Prefs>("../src/lib/session-list-prefs.ts");
+  const { dismissOutside, dismissedOutside } = await fresh<Dismissed>("../src/lib/outside-dismissed.ts");
+  localStorage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  forgetWorktree("mac", "/src/a");
+  rememberWorktrees([wt("c")]);
+  foldReactions(true);
+  dismissOutside("mac\u001f/src/app", ["o1"]);
+  dismissOutside("mac\u001f/src/lib", ["o2"]);
+  assert.deepEqual(rememberedWorktrees().map((r) => r.label), ["c", "b"]);
+  assert.equal(reactionsFolded(), true);
+  assert.deepEqual([dismissedOutside("mac\u001f/src/app"), dismissedOutside("mac\u001f/src/lib")], [["o1"], ["o2"]]);
+  assert.deepEqual(saved(s)?.map((r) => r.label), ["a", "b"]);
 });
 
 test("the grouping picked is saved when it changes, not when the one saved (in an earlier page) is picked again", async () => {
@@ -252,4 +299,15 @@ test("a closed banner stays closed over the conversations open then, worktree by
   const last = await fresh<Dismissed>("../src/lib/outside-dismissed.ts");
   assert.deepEqual(last.dismissedOutside("mac\u001f/src/app"), ["o2", "o3"]);
   assert.deepEqual(last.dismissedOutside("mac\u001f/src/lib"), []);
+});
+
+test("a banner closed in one tab stays closed when another tab closes another worktree's", async () => {
+  storage();
+  const one = await fresh<Dismissed>("../src/lib/outside-dismissed.ts");
+  const two = await fresh<Dismissed>("../src/lib/outside-dismissed.ts");
+  assert.deepEqual(two.dismissedOutside("mac\u001f/src/app"), []);
+  one.dismissOutside("mac\u001f/src/app", ["o1"]);
+  two.dismissOutside("mac\u001f/src/lib", ["o2"]);
+  const next = await fresh<Dismissed>("../src/lib/outside-dismissed.ts");
+  assert.deepEqual([next.dismissedOutside("mac\u001f/src/app"), next.dismissedOutside("mac\u001f/src/lib")], [["o1"], ["o2"]]);
 });
