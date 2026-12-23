@@ -35,7 +35,7 @@ import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { motionTransitions } from "@/lib/motion-tokens";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { genreName } from "@/lib/plugin-genres";
-import { PERMISSION_NAMES, type PluginEntry, type PluginTab, canUpdate, filterEntries, monogram, pluginEntries, tabCounts } from "@/lib/plugins-grid";
+import { PERMISSION_NAMES, type PluginEntry, type PluginTab, canUpdate, filterEntries, monogram, placeOf, pluginEntries, tabCounts } from "@/lib/plugins-grid";
 import { go } from "@/lib/route";
 import { requestCatalog, sendPluginCommand, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -696,7 +696,7 @@ function PluginDetail({
         </div>
         <div className="px-3.5 py-2.5">
           <p className="mb-0.5 text-xs text-muted-foreground">動く場所</p>
-          <p>{e.daemon ? "画面と、すべての working server" : "画面の中だけ"}</p>
+          <p>{placeOf(e)}</p>
         </div>
         {info && e.daemon && <MachineStates info={info} machines={machines} />}
       </div>
