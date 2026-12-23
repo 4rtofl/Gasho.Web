@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/4rtofl/Gasho.Web/go/internal/install"
@@ -369,4 +371,112 @@ func TestTheLatestVersionIsTheLatestReleaseWhateverTheChannel(t *testing.T) {
 	if strings.Join(asked, " ") != "/latest.json" {
 		t.Errorf("asked %v", asked)
 	}
+}
+
+// answers is the releases without a network: in a synctest bubble, time does not go by while a connection is waited for.
+type answers func(*http.Request) (*http.Response, error)
+
+func (f answers) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func answer(code int, body string) *http.Response {
+	return &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func latestIs(v string) *http.Response {
+	return answer(200, fmt.Sprintf(`{"version":%q,"platforms":{}}`, v))
+}
+
+// asking is the Updater of 0.2.0 whose releases f answers.
+func asking(t *testing.T, f answers) *Updater {
+	t.Helper()
+	was := http.DefaultTransport
+	http.DefaultTransport = f
+	t.Cleanup(func() { http.DefaultTransport = was })
+	return updater(install.LayoutIn(t.TempDir()), "0.2.0", "http://releases.test", &exits{})
+}
+
+func TestALookUpOfTheLatestVersionThatFailedIsDoneAgainAfter30Seconds(t *testing.T) {
+	asked := 0
+	u := asking(t, func(*http.Request) (*http.Response, error) {
+		if asked++; asked == 1 {
+			return answer(503, ""), nil
+		}
+		return latestIs("0.3.0"), nil
+	})
+	synctest.Test(t, func(t *testing.T) {
+		if _, ok, why := u.Latest(t.Context()); ok || !strings.Contains(why, "HTTP 503") {
+			t.Errorf("down: %v %q", ok, why)
+		}
+		// The screen reads it every few seconds: not looked up each time.
+		time.Sleep(29 * time.Second)
+		if _, ok, why := u.Latest(t.Context()); ok || why == "" || asked != 1 {
+			t.Errorf("within 30 seconds: %v %q, asked %d times", ok, why, asked)
+		}
+		time.Sleep(time.Second)
+		if m, ok, why := u.Latest(t.Context()); !ok || m.Version != "0.3.0" || why != "" {
+			t.Errorf("up again: %v %v %q", m, ok, why)
+		}
+	})
+}
+
+func TestALookUpOfTheLatestVersionGoesOnWhenTheScreenThatAskedIsClosed(t *testing.T) {
+	u := asking(t, func(r *http.Request) (*http.Response, error) {
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-time.After(time.Second):
+			return latestIs("0.3.0"), nil
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		ctx, closeScreen := context.WithCancel(t.Context())
+		time.AfterFunc(500*time.Millisecond, closeScreen)
+		u.Latest(ctx)
+		if m, ok, why := u.Latest(t.Context()); !ok || m.Version != "0.3.0" || why != "" {
+			t.Errorf("another screen: %v %v %q", m, ok, why)
+		}
+	})
+}
+
+func TestTheLatestVersionFoundIsStillSaidWhenALaterLookUpFails(t *testing.T) {
+	asked := 0
+	u := asking(t, func(*http.Request) (*http.Response, error) {
+		switch asked++; asked {
+		case 1:
+			return latestIs("0.3.0"), nil
+		case 2:
+			return answer(503, ""), nil
+		default:
+			return latestIs("0.4.0"), nil
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		u.Latest(t.Context())
+		time.Sleep(5*time.Minute - time.Second)
+		if m, ok, why := u.Latest(t.Context()); !ok || m.Version != "0.3.0" || why != "" || asked != 1 {
+			t.Errorf("within 5 minutes: %v %v %q, asked %d times", m, ok, why, asked)
+		}
+		time.Sleep(time.Second)
+		if m, ok, why := u.Latest(t.Context()); !ok || m.Version != "0.3.0" || !strings.Contains(why, "HTTP 503") {
+			t.Errorf("down: %v %v %q", m, ok, why)
+		}
+		time.Sleep(30 * time.Second)
+		if m, ok, why := u.Latest(t.Context()); !ok || m.Version != "0.4.0" || why != "" {
+			t.Errorf("up again: %v %v %q", m, ok, why)
+		}
+	})
+}
+
+func TestALookUpOfTheLatestVersionEndsWhenTheReleasesDoNotAnswer(t *testing.T) {
+	u := asking(t, func(r *http.Request) (*http.Response, error) {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+	synctest.Test(t, func(t *testing.T) {
+		began := time.Now()
+		_, ok, why := u.Latest(t.Context())
+		if took := time.Since(began); ok || why == "" || took != 20*time.Second {
+			t.Errorf("%v %q after %v", ok, why, took)
+		}
+	})
 }
