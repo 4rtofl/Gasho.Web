@@ -24,12 +24,14 @@ import (
 const (
 	checkTimeout = 60 * time.Second
 	// manifestTimeout is how long a POST /web/update waits for the manifest of a version to download (to refuse one the
-	// Gasho server is too old for at once).
+	// Gasho server is too old for at once), and a GET for the latest release's.
 	manifestTimeout = 20 * time.Second
 	// exitDelay: after the switch, time for the answer to reach the browser before the process ends.
 	exitDelay = 500 * time.Millisecond
 	// latestFor is how long the latest release, as looked up, is said again without looking it up again.
 	latestFor = 5 * time.Minute
+	// latestFailedFor is latestFor when it could not be looked up: a machine just woken has no network for a moment.
+	latestFailedFor = 30 * time.Second
 )
 
 // ---- the protocol of gasho-hub a version needs ----
@@ -172,7 +174,8 @@ type state struct {
 	// trial is this version's trial, when it was started by an update as the service and is not confirmed yet.
 	trial    Trial
 	hasTrial bool
-	// latest is the latest release as last looked up (latestOK: there is one), and when.
+	// latest is the latest release as last found (latestOK: there is one); latestErr is why the last look-up failed (""
+	// when it did not), and latestAt when it was.
 	latest    release.Manifest
 	latestOK  bool
 	latestErr string
@@ -317,23 +320,31 @@ func (u *Updater) Info() map[string]any {
 }
 
 // Latest is the latest release (<releases>/latest.json), whatever the release channel gasho-hub may still say
-// (4rtofl/Gasho.Epic#1016): false when there is none yet, and why it could not be looked up. It is looked up again once
-// latestFor has gone by.
+// (4rtofl/Gasho.Epic#1016): false when there is none yet, and why it could not be looked up (with the one found before,
+// if any). It is looked up again once latestFor has gone by, or latestFailedFor when it could not be.
 func (u *Updater) Latest(ctx context.Context) (release.Manifest, bool, string) {
 	u.mu.Lock()
-	if !u.s.latestAt.IsZero() && time.Since(u.s.latestAt) < latestFor {
+	saidFor := latestFor
+	if u.s.latestErr != "" {
+		saidFor = latestFailedFor
+	}
+	if !u.s.latestAt.IsZero() && time.Since(u.s.latestAt) < saidFor {
 		defer u.mu.Unlock()
 		return u.s.latest, u.s.latestOK, u.s.latestErr
 	}
 	u.mu.Unlock()
+	// Not ended with the request: what is found is said to the other screens too.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), manifestTimeout)
+	defer cancel()
 	m, ok, err := release.Latest(ctx, u.o.Releases)
-	why := ""
-	if err != nil {
-		why = "gasho-web の最新の版を調べられませんでした：" + err.Error()
-	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.s.latest, u.s.latestOK, u.s.latestErr, u.s.latestAt = m, ok && err == nil, why, time.Now()
+	u.s.latestAt = time.Now()
+	if err != nil {
+		u.s.latestErr = "gasho-web の最新の版を調べられませんでした：" + err.Error()
+	} else {
+		u.s.latest, u.s.latestOK, u.s.latestErr = m, ok, ""
+	}
 	return u.s.latest, u.s.latestOK, u.s.latestErr
 }
 
