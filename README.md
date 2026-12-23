@@ -120,7 +120,7 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 - gitlink：`https://api.github.com/repos/4rtofl/Gasho.Epic/contents/Gasho.Web` の `.sha` から読む（`scripts/gitlink.ts`。環境変数 `GASHO_GITLINK_URL` に http(s) の URL か、40 桁の sha か `{"sha": "..."}` を書いたファイルの file: の URL を入れると、そこから読む）。読めなければ何も出さずに止まる
 - 変わったか・リリースに入れる PR は、前のタグから gitlink のコミットまでで見る。前のタグが gitlink のコミットの祖先でないとき（移行のときなど）と、gitlink のコミットが gitlink から出す前のもの（`scripts/gitlink.ts` が無い）のときは、何も出さずに成功で終わり、次の起動を待つ
-- 出すコミットの Mac の確かめ（`.github/workflows/macos.yml`）が通っているときだけ公開する（`scripts/macos-check.ts`。4rtofl/Gasho.Epic#1549）。落ちていれば何も出さない。まだ終わっていなければ、その回は何も出さず、次の起動で見直す。結果が無ければ（次の push に譲って取り消された、ランナーが付かなかった）、リリースの中で同じ確かめを流し、通ってから公開する。その結果はコミットのステータス `macOS (release)` に残し、次の起動で流し直さない
+- 出すコミットの Mac の確かめ（`.github/workflows/macos.yml`）が通っているときだけ公開する（`scripts/macos-check.ts`。4rtofl/Gasho.Epic#1549）。落ちていれば何も出さない。まだ終わっていなければ、その回は何も出さず、次の起動で見直す。結果が無ければ（次の push に譲って取り消された、ランナーが付かなかった）、リリースの中で同じ確かめを流し、通ってからビルドして公開する。その結果はコミットのステータス `macOS (release)` に残し、次の起動で流し直さない
 - リリースの文に、gitlink を進めた Gasho.Epic の PR と、それが閉じる Issue を書く（GitHub から分かるときだけ）
 
 - 版：x.y は Gasho のアプリで揃える系列に従う。系列は 4rtofl/Gasho.Epic の `versions.json`（`{"series": "1.3", "issue": 6}`。issue はその系列にした Gasho.Epic の Issue）にあり、`https://raw.githubusercontent.com/4rtofl/Gasho.Epic/main/versions.json` から読む（環境変数 `GASHO_SERIES_URL` に URL かファイルのパスを入れると、そこから読む）
