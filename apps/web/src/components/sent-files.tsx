@@ -225,10 +225,10 @@ function Viewer({
   const [actual, setActual] = useState(false);
   const [failed, setFailed] = useState(false);
   const file = files[index];
-  useEffect(() => {
-    setActual(false);
-    setFailed(false);
-  }, [index]);
+  useEffect(() => setActual(false), [index]);
+  // Read again once the Gasho server is connected again: it may have failed only because the server was away.
+  const connected = useAppSelector((s) => s.connected);
+  useEffect(() => setFailed(false), [index, connected]);
   // It has no Dialog.Trigger, which Radix would give the focus back to: the picture it was opened from gets it.
   const back = useFocusBack();
   if (!file) return null;

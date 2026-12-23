@@ -5,13 +5,13 @@
 // The images of the agent's Markdown in the conversation (4rtofl/Gasho.Epic#576): pictures on the web and on the
 // working server, in a card of the pages and out of one (a plugin's conversation); a link to them when they cannot be read.
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { TranscriptEntry } from "@gasho/protocol";
+import type { ClientToHub, TranscriptEntry } from "@gasho/protocol";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Transcript } from "@/components/transcript";
 import { localImage } from "@/lib/reply-images";
 import type { TranscriptState } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
-import { openPages, pagesSession } from "./pages";
+import { appendEntries, openPages, pagesSession } from "./pages";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -171,4 +171,130 @@ test("opened while the session's working server is offline, nothing is read from
   expect(hub.sent.filter((m) => m.type === "file.get")).toEqual([]);
   for (const alt of ["構成図", "文字の画像", "送った"]) expect(screen.getByText(`画像：${alt}`)).toBeTruthy();
   expect(screen.queryAllByRole("img").map((img) => img.getAttribute("alt"))).toEqual(["ウェブ"]);
+});
+
+// A picture is read each time it comes on the page, and once the page is connected again (4rtofl/Gasho.Epic#1530): the
+// agent makes a file of the same name again.
+const said = (uuid: string, text: string): TranscriptEntry => ({ uuid, role: "assistant", blocks: [{ type: "text", text }] });
+const asks = (uuid: string): TranscriptEntry => ({ uuid, role: "user", blocks: [{ type: "text", text: "グラフを描いて" }] });
+const CHART = "![グラフ](chart.png)";
+/** What file.get answers for chart.png: the picture `data`, or why it could not be read. */
+const chart = (data: string) =>
+  ({ type: "file", machine: "m1", sessionId: "s1", path: "chart.png", file: { path: "chart.png", size: 3, mtime: 0, image: { mime: "image/png", data }, writable: true } }) as const;
+const noChart = { type: "file", machine: "m1", sessionId: "s1", path: "chart.png", error: "ファイルがありません。" } as const;
+/** How many times chart.png was asked for among the messages `sent`. */
+const askedForChart = (sent: readonly ClientToHub[]) => sent.filter((m) => m.type === "file.get" && m.path === "chart.png").length;
+/** What the pictures of chart.png on the page show: null for one still being read for the first time. */
+const charts = () => screen.queryAllByRole("img", { name: "グラフ" }).map((img) => img.getAttribute("src"));
+const OLD = "data:image/png;base64,OLD";
+const NEW = "data:image/png;base64,NEW";
+
+/** As open, on `first`; `add` brings more of the conversation. */
+async function openChart(cards: boolean, first: TranscriptEntry[]) {
+  if (cards) {
+    const hub = await openPages(first, { session: { cwd: "/repo" } });
+    return { hub, add: (more: TranscriptEntry[]) => appendEntries(hub, first, more) };
+  }
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
+  const view = (shown: TranscriptEntry[]) => <Transcript state={{ entries: shown, start: 0, total: shown.length, loading: false }} onLoadOlder={() => {}} source={source} />;
+  const { rerender } = render(view(first));
+  return { hub, add: async (more: TranscriptEntry[]) => rerender(view([...first, ...more])) };
+}
+
+for (const cards of [false, true]) {
+  const where = cards ? "in a card" : "in a plugin's conversation";
+  // The pages show the latest reply's; a plugin's conversation, both replies'.
+  const pictures = cards ? 1 : 2;
+
+  test(`${where}, a picture made again under the same name is read again for the next reply; until it has come, the one before shows`, async () => {
+    const { hub, add } = await openChart(cards, [asks("u1"), said("a1", CHART)]);
+    await hub.say(chart("OLD"));
+    expect(charts()).toEqual([OLD]);
+
+    await add([asks("u2"), said("a2", CHART)]);
+    expect(askedForChart(hub.sent)).toBe(2);
+    expect(charts()).toEqual(Array(pictures).fill(OLD));
+    await hub.say(chart("NEW"));
+    expect(charts()).toEqual(Array(pictures).fill(NEW));
+  });
+
+  test(`${where}, a picture that was not there for a reply shows in the next one, made meanwhile`, async () => {
+    const { hub, add } = await openChart(cards, [asks("u1"), said("a1", CHART)]);
+    await hub.say(noChart);
+    expect(screen.getByText("画像：グラフ")).toBeTruthy();
+
+    await add([asks("u2"), said("a2", CHART)]);
+    expect(askedForChart(hub.sent)).toBe(2);
+    await hub.say(chart("NEW"));
+    expect(charts()).toEqual(Array(pictures).fill(NEW));
+    expect(screen.queryByText("画像：グラフ")).toBeNull();
+  });
+}
+
+test("in a card, a picture is read again when another answer of the same turn takes the place of the one before", async () => {
+  const { hub, add } = await openChart(true, [asks("u1"), said("a1", CHART)]);
+  await hub.say(chart("OLD"));
+  await add([said("a2", CHART)]);
+  expect(askedForChart(hub.sent)).toBe(2);
+  await hub.say(chart("NEW"));
+  expect(charts()).toEqual([NEW]);
+});
+
+test("a picture that cannot be read again stays as it was read before", async () => {
+  const { hub, add } = await openChart(false, [asks("u1"), said("a1", CHART)]);
+  await hub.say(chart("OLD"));
+  await add([asks("u2"), said("a2", CHART)]);
+  expect(askedForChart(hub.sent)).toBe(2);
+  await hub.say(noChart);
+  expect(charts()).toEqual([OLD, OLD]);
+});
+
+test("a picture twice in a reply is read once, and not again as text is added to the reply", async () => {
+  const twice = `${CHART}\n\n${CHART}`;
+  const { hub, add } = await openChart(false, [asks("u1"), said("a1", twice)]);
+  expect(askedForChart(hub.sent)).toBe(1);
+  await hub.say(chart("OLD"));
+  expect(charts()).toEqual([OLD, OLD]);
+
+  await add([said("a2", "続きの文")]);
+  expect(screen.getByText("続きの文")).toBeTruthy();
+  expect(askedForChart(hub.sent)).toBe(1);
+  hub.drop();
+  expect(askedForChart(await hub.reopen())).toBe(1);
+  expect(charts()).toEqual([OLD, OLD]);
+});
+
+test("the text of a reply growing under a picture does not read it again", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1", { cwd: "/repo" })])] });
+  const view = (text: string) => <Transcript state={{ entries: [asks("u1"), said("a1", text)], start: 0, total: 2, loading: false }} onLoadOlder={() => {}} source={source} />;
+  const { rerender } = render(view(CHART));
+  await hub.say(chart("OLD"));
+  rerender(view(`${CHART}\n\n続きの文`));
+  expect(screen.getByText("続きの文")).toBeTruthy();
+  expect(askedForChart(hub.sent)).toBe(1);
+});
+
+test("a picture that was not there stays a link while it is read again once connected, and shows when it has come", async () => {
+  const { hub } = await openChart(false, [asks("u1"), said("a1", CHART)]);
+  await hub.say(noChart);
+  hub.drop();
+  expect(askedForChart(await hub.reopen())).toBe(1);
+  expect(screen.getByText("画像：グラフ")).toBeTruthy();
+  expect(charts()).toEqual([]);
+  await hub.say(chart("NEW"));
+  expect(charts()).toEqual([NEW]);
+});
+
+test("a picture outside the session's folder, or on the web, that failed to load while the page was away is loaded again once connected", async () => {
+  const { hub } = await openChart(false, [asks("u1"), said("a1", "![送った](/tmp/c.png)\n\n![ウェブ](https://example.com/a.png)")]);
+  hub.drop();
+  for (const alt of ["送った", "ウェブ"]) {
+    fireEvent.error(screen.getByRole("img", { name: alt }));
+    expect(screen.getByText(`画像：${alt}`)).toBeTruthy();
+  }
+  await hub.reopen();
+  for (const alt of ["送った", "ウェブ"]) {
+    expect(screen.getByRole("img", { name: alt })).toBeTruthy();
+    expect(screen.queryByText(`画像：${alt}`)).toBeNull();
+  }
 });

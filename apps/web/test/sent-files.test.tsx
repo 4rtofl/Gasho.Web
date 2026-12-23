@@ -134,3 +134,20 @@ test("an image that could not be read while the Gasho server was away is read ag
   await waitFor(() => expect(screen.getByRole("img", { name: "shot.png" })).toBeTruthy());
   expect(screen.queryByText(/表示できません/)).toBeNull();
 });
+
+test("an image open in the viewer that could not be read while the Gasho server was away is read again once it is connected again, at the size it was shown", async () => {
+  const user = userEvent.setup();
+  const hub = await connectHub({});
+  show({ files: [shot] });
+  await user.click(screen.getByRole("button", { name: "shot.png" }));
+  const viewer = screen.getByRole("dialog", { name: "shot.png" });
+  // Pressed, it is at its own size.
+  await user.click(within(viewer).getByRole("img", { name: "shot.png" }));
+  expect(within(viewer).getByRole("img", { name: "shot.png" }).className).toContain("cursor-zoom-out");
+  hub.drop();
+  fireEvent.error(within(viewer).getByRole("img", { name: "shot.png" }));
+  expect(within(viewer).getByText(/表示できません/)).toBeTruthy();
+  await hub.reopen();
+  expect(within(viewer).getByRole("img", { name: "shot.png" }).className).toContain("cursor-zoom-out");
+  expect(within(viewer).queryByText(/表示できません/)).toBeNull();
+});

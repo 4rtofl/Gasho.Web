@@ -769,7 +769,8 @@ function PageAnswers({ parts, first, source }: { parts: PageParts; first?: (text
         </div>
       ))}
       {parts.answer && (
-        <div className="space-y-2 text-sm">
+        // Another answer that takes its place is drawn anew, so that the pictures it shows are read again (ReplyImage).
+        <div key={parts.answer.uuid} className="space-y-2 text-sm">
           <AnswerText entry={parts.answer} first={first} />
         </div>
       )}
