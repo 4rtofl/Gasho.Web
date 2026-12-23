@@ -5,14 +5,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ClientToHub, FileContent, PluginInfo, TranscriptEntry } from "@gasho/protocol";
+import { useEffect, useState } from "react";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { MarkdownText } from "@/components/markdown";
 import { Transcript } from "@/components/transcript";
 import { answerSelection, answerText } from "@/lib/answer-selection";
 import { PluginAnswerSelection, PluginConversationEnd, PluginHeaderItems, PluginPageView, PluginPanelView, PluginSettingsSections } from "@/plugins/parts";
-import { useRequestFor } from "@/plugins/requests";
+import { callPlugin, useRequestFor } from "@/plugins/requests";
 import { FilePanel } from "@/views/files";
-import { connectHub, machine, session } from "./hub";
+import { connectHub, type Hub, machine, session } from "./hub";
 
 beforeEach(() => {
   location.hash = "";
@@ -196,6 +197,129 @@ test("a plugin's read that gets no answer while connected ends after 130 seconds
   expect(screen.getByText("読み込み中")).toBeTruthy();
   await act(() => vi.advanceTimersByTimeAsync(1));
   expect(screen.getByText("応答がありませんでした。")).toBeTruthy();
+});
+
+/** A part that lists labels, and reads them again after each one it takes off. */
+function Labels({ method, refreshSeconds }: { method: string; refreshSeconds?: number }) {
+  const { data, error, loading, reload } = useRequestFor<string[]>("notes", { machine: "m1", method }, { refreshSeconds });
+  return (
+    <>
+      <p>{data ? `ラベル：${data.join("、")}` : "ラベルはまだ"}</p>
+      <p>{loading ? "読み込み中" : (error ?? "読みました")}</p>
+      <button type="button" onClick={() => void callPlugin("notes", { machine: "m1", method: "remove" }).then(reload)}>
+        外す
+      </button>
+    </>
+  );
+}
+const calls = (hub: Hub, method: string) => reads(hub.sent).filter((m) => m.method === method);
+const respond = (hub: Hub, method: string, r: { result?: unknown; error?: string }) => hub.say({ type: "plugin.response", requestId: calls(hub, method).at(-1)!.requestId, ...r });
+/** Takes a label off: the daemon part has done it once this returns, and the part has called reload(). */
+async function takeOff(hub: Hub): Promise<void> {
+  await userEvent.click(screen.getByRole("button", { name: "外す" }));
+  await respond(hub, "remove", { result: null });
+}
+
+test("a reload() called while a plugin's read is on its way reads once more when it ends, and the last answer stays", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  render(<Labels method="labels" />);
+  await respond(hub, "labels", { result: ["a", "b", "c"] });
+  expect(calls(hub, "labels")).toHaveLength(1);
+
+  await takeOff(hub);
+  expect(calls(hub, "labels")).toHaveLength(2);
+  // The second one is taken off after that read was sent, which still has it.
+  await takeOff(hub);
+  expect(calls(hub, "labels")).toHaveLength(2);
+  expect(screen.getByText("ラベル：a、b、c")).toBeTruthy();
+  await respond(hub, "labels", { result: ["b", "c"] });
+  expect(calls(hub, "labels")).toHaveLength(3);
+  expect(screen.getByText("ラベル：b、c")).toBeTruthy();
+  expect(screen.getByText("読み込み中")).toBeTruthy();
+
+  await respond(hub, "labels", { result: ["c"] });
+  expect(screen.getByText("ラベル：c")).toBeTruthy();
+  expect(screen.getByText("読みました")).toBeTruthy();
+  expect(calls(hub, "labels")).toHaveLength(3);
+});
+
+test("a plugin's read is made again once, however many times reload() was called while it was on its way", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  render(<Labels method="labels-thrice" />);
+  await takeOff(hub);
+  await takeOff(hub);
+  await takeOff(hub);
+  expect(calls(hub, "labels-thrice")).toHaveLength(1);
+  await respond(hub, "labels-thrice", { result: ["a"] });
+  expect(calls(hub, "labels-thrice")).toHaveLength(2);
+  await respond(hub, "labels-thrice", { result: [] });
+  expect(calls(hub, "labels-thrice")).toHaveLength(2);
+});
+
+test("a plugin's read at its interval is left out while one is on its way, and not made up for", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  render(<Labels method="labels-interval" refreshSeconds={60} />);
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(calls(hub, "labels-interval")).toHaveLength(1);
+  await respond(hub, "labels-interval", { result: ["a"] });
+  expect(calls(hub, "labels-interval")).toHaveLength(1);
+  // The next one is made as ever.
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(calls(hub, "labels-interval")).toHaveLength(2);
+});
+
+test("a reload() called while a plugin's read is on its way is made also when that read fails", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  render(<Labels method="labels-failed" />);
+  await takeOff(hub);
+  await respond(hub, "labels-failed", { error: "gh: timeout" });
+  expect(calls(hub, "labels-failed")).toHaveLength(2);
+  await respond(hub, "labels-failed", { result: ["b"] });
+  expect(screen.getByText("ラベル：b")).toBeTruthy();
+  expect(screen.getByText("読みました")).toBeTruthy();
+});
+
+/** A part that reads again whenever `revision` grows, as the parts of one screen do after a change made on it. */
+function AfterChange({ revision }: { revision: number }) {
+  const { reload } = useRequestFor<string[]>("notes", { machine: "m1", method: "shared" });
+  useEffect(() => {
+    if (revision > 0) reload();
+  }, [revision, reload]);
+  return null;
+}
+function TwoAfterChange() {
+  const [revision, setRevision] = useState(0);
+  return (
+    <>
+      <AfterChange revision={revision} />
+      <AfterChange revision={revision} />
+      <button type="button" onClick={() => setRevision(revision + 1)}>
+        変える
+      </button>
+    </>
+  );
+}
+
+test("parts that share a plugin's read and call reload() at the same moment read once, and once more when they call it again on its way", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  render(<TwoAfterChange />);
+  await respond(hub, "shared", { result: ["a"] });
+  expect(calls(hub, "shared")).toHaveLength(1);
+
+  await userEvent.click(screen.getByRole("button", { name: "変える" }));
+  expect(calls(hub, "shared")).toHaveLength(2);
+  await respond(hub, "shared", { result: ["b"] });
+  expect(calls(hub, "shared")).toHaveLength(2);
+
+  await userEvent.click(screen.getByRole("button", { name: "変える" }));
+  await userEvent.click(screen.getByRole("button", { name: "変える" }));
+  expect(calls(hub, "shared")).toHaveLength(3);
+  await respond(hub, "shared", { result: ["c"] });
+  expect(calls(hub, "shared")).toHaveLength(4);
+  await respond(hub, "shared", { result: ["d"] });
+  expect(calls(hub, "shared")).toHaveLength(4);
 });
 
 test("a plugin switches the session's effort level with what it sends, and hears what was not switched (API 1.12)", async () => {
