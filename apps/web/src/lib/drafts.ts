@@ -5,7 +5,9 @@
 // What the chat box of each session holds, kept while Gasho is open: going to another screen and back (another
 // session, the home screen, or a panel on a phone) finds the box as it was left. That is the text being written, the
 // files attached, the texts sent before (↑ recalls them), the model, effort, ultracode and fast mode picked to switch
-// when sending, and the messages sent whose result never came. Kept in memory only: reloading the page starts afresh.
+// when sending, and the messages sent whose result never came. The answers being written in the cards above it
+// (components/permission-card.tsx) are kept with it, until their requests are gone. Kept in memory only: reloading the
+// page starts afresh.
 import { useCallback, useEffect, useSyncExternalStore, type RefObject } from "react";
 import type { EffortLevel, SessionModel } from "@gasho/protocol";
 import { createPromptDraft, type PromptDraftStore } from "@/components/ui/prompt-input";
@@ -37,10 +39,30 @@ export interface Unsent {
   sent: SentAs;
 }
 
+/** What is chosen for one of Claude's questions: options (their indexes), and whether the answer written below them is. */
+export interface Choice {
+  picked: number[];
+  other: boolean;
+  text: string;
+}
+
+/** What is written in the card of a request a session waits on, to answer it. */
+export interface AnswerDraft {
+  /** Claude's questions: one for each. */
+  choices?: Choice[];
+  /** A plan, or a question of a screen tool: whether the field for words to the agent is open, and those words. */
+  open?: boolean;
+  words?: string;
+  /** An answer was taken, and nothing was written since: the card may still show it for a while. */
+  sent?: boolean;
+}
+
 interface Draft {
   prompt: PromptDraftStore;
   picks: Picks;
   unsent: Unsent[];
+  /** By the request's id. */
+  answers: Readonly<Record<string, AnswerDraft>>;
   listeners: Set<() => void>;
   /** The chat box on screen (see useDraftBox). */
   box?: HTMLElement;
@@ -54,21 +76,28 @@ const drafts = new Map<string, Draft>();
 function draftOf(key: string): Draft {
   let d = drafts.get(key);
   if (!d) {
-    d = { prompt: createPromptDraft(), picks: {}, unsent: [], listeners: new Set() };
+    d = { prompt: createPromptDraft(), picks: {}, unsent: [], answers: {}, listeners: new Set() };
     drafts.set(key, d);
   }
   return d;
 }
 
+/** Whether an answer holds something not sent. */
+function isWritten(a: AnswerDraft): boolean {
+  if (a.sent) return false;
+  return Boolean(a.words?.trim()) || (a.choices ?? []).some((c) => c.picked.length > 0 || c.text.trim() !== "");
+}
+
 /**
  * Whether some session's chat box holds something not sent: text or files, or a message whose result never came (what
- * was sent before and what is picked are kept elsewhere too, or cheap to pick again). Reloading the page would lose it
- * (lib/server-update.ts).
+ * was sent before and what is picked are kept elsewhere too, or cheap to pick again); or a card, an answer not sent.
+ * Reloading the page would lose it (lib/server-update.ts).
  */
 export function hasDrafts(): boolean {
   for (const d of drafts.values()) {
     const v = d.prompt.get();
     if (v.text.trim() !== "" || v.attachments.length > 0 || d.unsent.length > 0) return true;
+    if (Object.values(d.answers).some(isWritten)) return true;
   }
   return false;
 }
@@ -112,7 +141,7 @@ export function promptDraft(key: string): PromptDraftStore {
 }
 
 /** One of what a session's chat box holds, and how to change it, kept up to date in a component. */
-function useDraftPart<K extends "picks" | "unsent">(key: string, part: K): [Draft[K], (change: (v: Draft[K]) => Draft[K]) => void] {
+function useDraftPart<K extends "picks" | "unsent" | "answers">(key: string, part: K): [Draft[K], (change: (v: Draft[K]) => Draft[K]) => void] {
   const d = draftOf(key);
   const subscribe = useCallback(
     (l: () => void) => {
@@ -148,4 +177,27 @@ export function usePicks(key: string): [Picks, (change: (p: Picks) => Picks) => 
  */
 export function useUnsent(key: string): [Unsent[], (change: (u: Unsent[]) => Unsent[]) => void] {
   return useDraftPart(key, "unsent");
+}
+
+const NO_ANSWER: AnswerDraft = {};
+
+/** What is written in the card of a session's request, and how to change it. */
+export function useAnswerDraft(key: string, request: string): [AnswerDraft, (change: (a: AnswerDraft) => AnswerDraft) => void] {
+  const [answers, update] = useDraftPart(key, "answers");
+  const change = useCallback(
+    (f: (a: AnswerDraft) => AnswerDraft) => update((all) => ({ ...all, [request]: f(all[request] ?? NO_ANSWER) })),
+    [update, request],
+  );
+  return [answers[request] ?? NO_ANSWER, change];
+}
+
+/** Forgets what is written for the requests that `waits` says their session (its key) no longer waits on. */
+export function dropAnswers(waits: (key: string, request: string) => boolean): void {
+  for (const [key, d] of drafts) {
+    const all = Object.entries(d.answers);
+    const kept = all.filter(([request]) => waits(key, request));
+    if (kept.length === all.length) continue;
+    d.answers = Object.fromEntries(kept);
+    for (const l of d.listeners) l();
+  }
 }

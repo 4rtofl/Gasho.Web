@@ -67,7 +67,7 @@ test("a question of a screen tool says the Senju and the level, and is answered 
 
   // Operating, and with the keys: 3 refuses without words.
   const keys = { escape: () => true };
-  const s = session("s1", { status: "waiting", permissionRequests: [ask({ screen: { device: "d1", deviceName: "DELL-PC", level: "operate" } })] });
+  const s = session("s1", { status: "waiting", permissionRequests: [ask({ id: "perm-2", screen: { device: "d1", deviceName: "DELL-PC", level: "operate" } })] });
   render(<PermissionRequests machine={machine("m1", [s])} session={s} keys={keys} />);
   expect(screen.getByText("DELL-PC の画面を操作する")).toBeTruthy();
   await user.keyboard("3");
