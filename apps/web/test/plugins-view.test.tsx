@@ -188,6 +188,83 @@ describe("the grid of cards", () => {
     expect(sent(hub, "plugin.enable")).toMatchObject([{ plugin: "kanban", enabled: false }]);
   });
 
+  // Where a plugin runs, its hub part included (4rtofl/Gasho.Epic#1546): the detail's 「動く場所」.
+  describe("where a plugin runs", () => {
+    const hubPart = { api: "2.0", hub: "hub.wasm" };
+    const place = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+      await user.click(screen.getByRole("button", { name: `${name} の詳細を開く` }));
+      const detail = screen.getByRole("dialog", { name });
+      const text = within(detail).getByText("動く場所").nextElementSibling?.textContent;
+      await user.click(within(detail).getByRole("button", { name: "閉じる" }));
+      return text;
+    };
+
+    test("a plugin with a hub part, once added from the catalog, says it runs on the Gasho server", async () => {
+      const user = userEvent.setup();
+      const hub = await connectHub({ plugins: [], machines: [machine("m1")] });
+      render(<PluginsView />);
+      await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("session-list-rewind", "Session List Rewind", { wasm: { api: "2.0" } })] } });
+      await user.click(within(card("Session List Rewind")).getByRole("button", { name: "入れる" }));
+      expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "session-list-rewind" }]);
+      await hub.say({ type: "plugins", plugins: [installed("session-list-rewind", "Session List Rewind", { wasm: hubPart }, { hub: { state: "running" } })] });
+      await hub.answer({ ok: true });
+      expect(await place(user, "Session List Rewind")).toBe("画面と、Gasho サーバー");
+    });
+
+    test("an installed plugin's place is that of the parts its manifest has, whatever the catalog tells", async () => {
+      const user = userEvent.setup();
+      const daemon = { js: "daemon.js" };
+      const hub = await connectHub({
+        plugins: [
+          installed("none", "None"),
+          installed("daemon", "Daemon", { daemon }),
+          installed("component", "Component", { wasm: { api: "2.0", daemon: "daemon.wasm" } }),
+          installed("hub", "Hub", { wasm: hubPart }),
+          installed("both", "Both", { daemon, wasm: hubPart }),
+          installed("components", "Components", { wasm: { ...hubPart, daemon: "daemon.wasm" } }),
+          installed("app", "App", { wasm: { api: "2.0", app: "app.wasm" } }),
+        ],
+        machines: [machine("m1")],
+      });
+      render(<PluginsView />);
+      await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("app", "App", { wasm: { api: "2.0" } })] } });
+      await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+      expect(await place(user, "None")).toBe("画面の中だけ");
+      expect(await place(user, "Daemon")).toBe("画面と、すべての working server");
+      expect(await place(user, "Component")).toBe("画面と、すべての working server");
+      expect(await place(user, "Hub")).toBe("画面と、Gasho サーバー");
+      expect(await place(user, "Both")).toBe("画面と、Gasho サーバーと、すべての working server");
+      expect(await place(user, "Components")).toBe("画面と、Gasho サーバーと、すべての working server");
+      expect(await place(user, "App")).toBe("画面の中だけ");
+    });
+
+    test("a plugin whose only part on the working servers is daemon.wasm shows how it stands on each, as one with daemon.js does", async () => {
+      const user = userEvent.setup();
+      await connectHub({
+        plugins: [installed("component", "Component", { wasm: { api: "2.0", daemon: "daemon.wasm" } }, { daemon: { m1: { state: "running", wasm: true } } })],
+        machines: [machine("m1", [], { name: "mac" })],
+      });
+      render(<PluginsView />);
+      await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
+      await user.click(screen.getByRole("button", { name: "Component の詳細を開く" }));
+      expect(within(screen.getByRole("dialog", { name: "Component" })).getByRole("list", { name: "working server ごとの状態" }).textContent).toBe("mac動いている");
+    });
+
+    test("a plugin only in the catalog, which does not tell which parts of plugin API 2 it has, is not said to run in the screen alone", async () => {
+      const user = userEvent.setup();
+      const hub = await connectHub({ plugins: [], machines: [machine("m1")] });
+      render(<PluginsView />);
+      const wasm = { api: "2.0" };
+      await hub.say({
+        type: "plugin.catalog",
+        catalog: { ...catalog, plugins: [listed("none", "None"), listed("daemon", "Daemon", { daemon: true, wasm }), listed("unknown", "Unknown", { wasm })] },
+      });
+      expect(await place(user, "None")).toBe("画面の中だけ");
+      expect(await place(user, "Daemon")).toBe("画面と、すべての working server");
+      expect(await place(user, "Unknown")).toBe("画面のほかでも動くことがあります");
+    });
+  });
+
   // The link goes to the plugin's section of the settings screen (4rtofl/Gasho.Epic#1194 B10): it shows where that
   // screen has one, as usePluginsWithSettings decides, not only where its manifest has settings.
   test("the detail links to the plugin's settings where the settings screen has its section: settings in its manifest, or a part of its own for them as Just Chat's", async () => {
