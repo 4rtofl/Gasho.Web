@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
@@ -234,4 +234,63 @@ test("a session started with 「＋」 does not open once another tab was picked
   await hub.answer({ ok: true, sessionId: "s9" }, launch);
   expect(location.hash).toBe("#/s/pick-other/s2");
   expect(plus().disabled).toBe(false);
+});
+
+// A launch from the "＋" of a heading of the sidebar (4rtofl/Gasho.Epic#1529), in the repository's own worktree: another
+// session picked meanwhile is not left for it either.
+const inWorktree = (id: string, name: string, path: string, branch: string) =>
+  session(id, { name, cwd: path, worktree: { path, repo: "/w/app", branch }, lastActivityAt: 1, startedAt: 1 });
+const headingPlus = () => within(screen.getByRole("navigation", { name: "メニュー" })).getByRole<HTMLButtonElement>("button", { name: /で新しいセッションを起動/ });
+
+/** Gasho's screen on the session 最初 of the working server `id`, after the "＋" of its repository's heading was pressed. */
+async function launchFromHeading(id: string) {
+  const user = userEvent.setup();
+  location.hash = `#/s/${id}/s1`;
+  const sessions = [inWorktree("s1", "最初", "/w/app", "main"), inWorktree("s2", "次", "/w/app-b", "feat/b")];
+  const hub = await connectHub({ machines: [launcher(id, sessions)] });
+  render(<App />);
+  await screen.findByRole("navigation", { name: "メニュー" });
+  await user.click(headingPlus());
+  const launch = hub.commands().findLast((c) => c.type === "session.launch");
+  if (!launch) throw new Error("the heading's 「＋」 sent no launch");
+  /** Opens the session 次 from the sidebar. */
+  const pickOther = async () => {
+    await user.click(within(screen.getByRole("navigation", { name: "メニュー" })).getByRole("button", { name: /feat\/b/ }));
+    expect(location.hash).toBe(`#/s/${id}/s2`);
+  };
+  return { hub, launch, pickOther };
+}
+
+test("a session started with a heading's 「＋」 does not open once another session was picked meanwhile", async () => {
+  const { hub, launch, pickOther } = await launchFromHeading("heading-pick");
+  await pickOther();
+  await hub.answer({ ok: true, sessionId: "s9" }, launch);
+  expect(location.hash).toBe("#/s/heading-pick/s2");
+  // Another one can be started.
+  await waitFor(() => expect(headingPlus().querySelector(".animate-spin")).toBeNull());
+});
+
+test("a launch from a heading's 「＋」 that fails once another session was picked says why at the top of the screen, with no dialog", async () => {
+  const { hub, launch, pickOther } = await launchFromHeading("heading-fail");
+  await pickOther();
+  await hub.answer({ ok: false, error: "claude が見つかりません。" }, launch);
+  expect(location.hash).toBe("#/s/heading-fail/s2");
+  expect(screen.getByText("「main」の新しいセッション：claude が見つかりません。")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a session started with a heading's 「＋」 opens while the page it was started from is shown", async () => {
+  const { hub, launch } = await launchFromHeading("heading-stay");
+  // Only the "＋" pressed tells that it is under way, not the one after the tabs of the same worktree.
+  expect(headingPlus().querySelector(".animate-spin")).toBeTruthy();
+  expect(plus().disabled).toBe(false);
+  await hub.answer({ ok: true, sessionId: "s9" }, launch);
+  expect(location.hash).toBe("#/s/heading-stay/s9");
+});
+
+test("a launch from a heading's 「＋」 that fails while its page is shown opens the dialog, which says why", async () => {
+  const { hub, launch } = await launchFromHeading("heading-stay-fail");
+  await hub.answer({ ok: false, error: "claude が見つかりません。" }, launch);
+  expect(location.hash).toBe("#/s/heading-stay-fail/s1");
+  expect(await within(await screen.findByRole("dialog")).findByText("claude が見つかりません。")).toBeTruthy();
 });
