@@ -69,8 +69,8 @@ export const useSessionLauncher = () => launchSession;
  * A launch under way from a worktree's "＋" (useWorktreeLaunch) or from that of a heading of the sidebar (App's
  * launchIn), with the page it was begun on (pageOf): the session it starts opens only while that page is shown. Once
  * another page opens, the launch is dropped: the worktree's "＋" no longer spins, and the session it starts does not
- * open. When the page goes because the session open on it was removed (leaveRemovedSession), the launch moves to the
- * page shown in its place, and goes on there.
+ * open. When the page goes because the session open on it, or its worktree, was removed (leaveRemovedSession), the
+ * launch moves to the page shown in its place, and goes on there.
  */
 interface WorktreeLaunch {
   id: number;
@@ -123,8 +123,8 @@ export function useWorktreeLaunching(worktree: string): boolean {
 }
 
 /**
- * Opens `to` in place of the page of the session just removed, as the history's current entry: the launches under way
- * from that page go on in `to`.
+ * Opens `to` in place of the page of the session or the worktree just removed, as the history's current entry: the
+ * launches under way from that page go on in `to`.
  */
 export function leaveRemovedSession(to: Route): void {
   const from = pageShown();

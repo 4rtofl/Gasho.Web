@@ -543,10 +543,12 @@ export function App() {
     const shown = endWorktreeLaunch(id);
     setLaunchingIn(undefined);
     if (r.ok && r.sessionId) {
-      if (!shown) return;
+      const started: Route = { name: "session", machine: w.machine.id, sessionId: r.sessionId };
+      // The page of a worktree without sessions goes to the one started there by itself, before the answer (WorktreeView).
+      if (!shown && pageOf(parseHash(location.hash)) !== pageOf(started)) return;
       setMobileOpen(false);
       if (r.warning) showNotice(r.warning);
-      go({ name: "session", machine: w.machine.id, sessionId: r.sessionId });
+      if (shown) go(started);
       return;
     }
     const why = r.error ?? "起動できませんでした。";
