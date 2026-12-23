@@ -8,13 +8,17 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorView } from "@codemirror/view";
-import type { SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
+import type { HubToClient, PermissionRequestInfo, SessionInfo, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
+import { hasDrafts, promptDraft } from "@/lib/drafts";
 import { clockTime } from "@/lib/format";
 import { pendingOf, removePending } from "@/lib/pending";
 import { transcriptKey } from "@/lib/store";
 import { connectHub, machine, session } from "./hub";
+
+// The page's build (vite.config.ts gives it), for another one served to make the page out of date.
+vi.hoisted(() => vi.stubGlobal("__GASHO_WEB_BUILD__", "own"));
 
 // Motion reduced: the stop button of a session at work turns without end, and the test DOM rejects an animation cancelled
 // as the screen goes away.
@@ -28,9 +32,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  // What one test sent would be the next one's newest page.
+  // What one test sent would be the next one's newest page, and what it left in the box would hold back a reload.
   const key = transcriptKey("m1", "s1");
   for (const p of pendingOf(key)) removePending(key, p.id);
+  promptDraft(key).set({ text: "", attachments: [], history: [] });
+  sessionStorage.clear();
 });
 
 const said = (uuid: string, role: TranscriptEntry["role"], text: string): TranscriptEntry => ({ uuid, role, blocks: [{ type: "text", text }] });
@@ -264,6 +270,8 @@ test("an instruction not sent takes its page away and is back in the box; one th
   expect(screen.getByText("3 / 3")).toBeTruthy();
   expect(screen.getByText("送った指示 1 件")).toBeTruthy();
   expect(screen.getByText("送っています…")).toBeTruthy();
+  // Without its result, it would stay for the tests after this one as a message that may not have come.
+  await hub.answer({ ok: true }, input(hub));
 });
 
 test("a question takes Esc with its option focused: it stops without answering", async () => {
@@ -276,6 +284,151 @@ test("a question takes Esc with its option focused: it stops without answering",
   await act(() => new Promise((r) => setTimeout(r, 550)));
   await user.keyboard("{Escape}");
   expect(hub.commands().at(-1)).toMatchObject({ type: "permission.answer", permissionId: "q-1", decision: "deny" });
+});
+
+const question = (extra: Partial<PermissionRequestInfo> = {}): PermissionRequestInfo => ({
+  id: "ask-1",
+  toolName: "AskUserQuestion",
+  input: "{}",
+  at: 0,
+  questions: [
+    { question: "どちらで進めますか？", header: "進め方", options: [{ label: "A 案" }, { label: "B 案" }] },
+    { question: "どれを足しますか？", header: "追加", multiSelect: true, options: [{ label: "テスト" }, { label: "文書" }] },
+  ],
+  ...extra,
+});
+const plan = question({ toolName: "ExitPlanMode", questions: undefined, plan: "テストを足す" });
+const screenAsk = question({ toolName: "mcp__gasho__screenshot", questions: undefined, screen: { device: "d1", deviceName: "DELL-PC", level: "view" } });
+
+/** The working server with "s1" and "s2", each waiting on what is given (nothing: it works on). */
+const asked = (one?: PermissionRequestInfo, two?: PermissionRequestInfo) =>
+  machine(
+    "m1",
+    [one, two].map((r, i) => session(`s${i + 1}`, { name: `作業 ${i + 1}`, ...(r ? { status: "waiting", permissionRequests: [r] } : { status: "busy" }) })),
+    { sessionsSeq: 1 },
+  );
+
+/** Opens "s1" waiting on `r`, beside "s2" waiting on a request of the same id. */
+async function openAsking(r: PermissionRequestInfo) {
+  const hub = await open();
+  await hub.say({ type: "machine", machine: asked(r, r) });
+  return hub;
+}
+
+function goTo(sessionId: string) {
+  act(() => {
+    location.hash = `#/s/m1/${sessionId}`;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
+
+const ownWords = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "進め方：自分の言葉で答える" });
+const checkbox = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+
+/** Answers both of the questions, one in words, without sending them. */
+async function writeAnswer(user: ReturnType<typeof userEvent.setup>, words: string) {
+  await user.type(ownWords(), words);
+  await user.click(checkbox("文書"));
+}
+
+test("an answer being written is as it was left after another session was open, and is not in that session's question", async () => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+
+  goTo("s2");
+  expect(screen.getByText("0 / 2 問に答えました")).toBeTruthy();
+  expect(ownWords().value).toBe("");
+  await user.type(ownWords(), "D 案");
+
+  goTo("s1");
+  expect(screen.getByText("2 / 2 問に答えました")).toBeTruthy();
+  expect(ownWords().value).toBe("C 案");
+  expect(checkbox("文書").checked).toBe(true);
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  expect(hub.commands().at(-1)).toMatchObject({ type: "permission.answer", sessionId: "s1", decision: "allow", answers: [{ picked: [], text: "C 案" }, { picked: [1] }] });
+
+  goTo("s2");
+  expect(ownWords().value).toBe("D 案");
+});
+
+test("with 指示を書く, the answer being written stays in the card", async () => {
+  const user = userEvent.setup();
+  await openAsking(question());
+  await writeAnswer(user, "C 案");
+  await user.click(screen.getByRole("button", { name: "指示を書く" }));
+  expect(screen.getByRole("textbox", { name: "メッセージ" })).toBeTruthy();
+  expect(ownWords().value).toBe("C 案");
+  expect(checkbox("文書").checked).toBe(true);
+});
+
+test("while an answer is being written, a new build shows the band instead of reloading the page; once it is sent, the page reloads", async () => {
+  const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  const serve = (web: string) => hub.say({ type: "server", server: { version: "1.0.0", web, update: { canUpdate: false } } });
+  const band = () => screen.queryByText(/Gasho が新しいバージョンになりました/);
+  await writeAnswer(user, "C 案");
+  act(() => (document.activeElement as HTMLElement).blur());
+  await serve("next");
+  expect(reload).not.toHaveBeenCalled();
+  expect(band()).toBeTruthy();
+
+  // Not taken: it is still to be sent.
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  await hub.answer({ ok: false, error: "答えられませんでした。" });
+  await serve("next");
+  expect(reload).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  await hub.answer({ ok: true });
+  await serve("next");
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { card: "a plan", request: plan, opens: "直してほしいところを伝える", field: "計画の直してほしいところ" },
+  { card: "a question of a screen tool", request: screenAsk, opens: "断る", field: "Claude に伝えること" },
+])("the words being written in the card of $card are kept too, and do not take the focus from the box", async ({ request, opens, field }) => {
+  const user = userEvent.setup();
+  await openAsking(request);
+  const words = () => screen.queryByRole<HTMLTextAreaElement>("textbox", { name: field });
+  await user.click(screen.getByRole("button", { name: opens }));
+  expect(document.activeElement).toBe(words());
+  await user.type(words()!, "先にテストを書く");
+  expect(hasDrafts()).toBe(true);
+
+  goTo("s2");
+  expect(words()).toBeNull();
+  goTo("s1");
+  expect(words()?.value).toBe("先にテストを書く");
+
+  await user.click(screen.getByRole("button", { name: "指示を書く" }));
+  expect(words()?.value).toBe("先にテストを書く");
+  expect(document.activeElement).not.toBe(words());
+});
+
+const gone: { how: string; says: HubToClient }[] = [
+  { how: "is answered elsewhere", says: { type: "machine.sessions", machine: "m1", seq: 2, ids: ["s1", "s2"], sessions: asked().sessions.slice(0, 1) } },
+  { how: "can be answered in the terminal only", says: { type: "machine", machine: asked(question({ unanswerable: "expired" })) } },
+  { how: "goes with its session", says: { type: "machine", machine: machine("m1", [session("s2")]) } },
+  { how: "goes with its working server", says: { type: "machine.removed", id: "m1" } },
+];
+test.each(gone)("an answer being written is forgotten once its question $how, also while another session is open", async ({ says }) => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+  goTo("s2");
+  // The working server is away for a moment: its questions are still there.
+  await hub.say({ type: "machine", machine: { ...asked(question(), question()), connected: false } });
+  expect(hasDrafts()).toBe(true);
+
+  await hub.say(says);
+  expect(hasDrafts()).toBe(false);
+  await hub.say({ type: "machine", machine: asked(question(), question()) });
+  goTo("s1");
+  expect(ownWords().value).toBe("");
+  expect(screen.getByText("0 / 2 問に答えました")).toBeTruthy();
 });
 
 test("on an earlier page, Esc closes the palette opened over it and the page stays", async () => {
