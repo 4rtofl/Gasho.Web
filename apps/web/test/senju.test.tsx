@@ -79,12 +79,12 @@ test("while another session operates the Senju, the question offers to move it h
   const user = userEvent.setup();
   const other = session("s2", { name: "GPUI の確かめ" });
   const hub = await connectHub({ machines: [machine("m1", [other], { name: "devbox" })] });
-  showAsk(ask({ always: undefined, screen: { device: "d1", deviceName: "DELL-PC", level: "operate", holder: { machine: "m1", sessionId: "s2" } } }));
+  showAsk(ask({ id: "perm-2", always: undefined, screen: { device: "d1", deviceName: "DELL-PC", level: "operate", holder: { machine: "m1", sessionId: "s2" } } }));
   const card = screen.getByLabelText("画面の許可");
   expect(within(card).queryByRole("button", { name: "今回だけ" })).toBeNull();
   expect(within(card).getByText(/今は「GPUI の確かめ（devbox）」が操作しています/)).toBeTruthy();
   await user.click(within(card).getByRole("button", { name: "このセッションに移す" }));
-  expect(hub.commands().at(-1)).toMatchObject({ permissionId: "perm-1", decision: "always" });
+  expect(hub.commands().at(-1)).toMatchObject({ permissionId: "perm-2", decision: "always" });
 });
 
 test("a Gasho server that tells senju Off (an older one, on Stable) does not turn the question of a screen tool into a plain permission request", async () => {
