@@ -109,6 +109,8 @@ export interface Hub {
    * one the Gasho server answers itself (server.result). The last one sent, unless one is given.
    */
   answer(result: CommandResult, request?: ClientToHub): Promise<void>;
+  /** How many connections the page has made. */
+  connections(): number;
   /** Closes the page's connection, as a network that lost it. */
   drop(): void;
   /**
@@ -123,10 +125,11 @@ const standIn: typeof globalThis.fetch = async (input) =>
   new URL(String(input), location.href).pathname === "/api/devices" ? Response.json([]) : Response.json({ id: "browser", kind: "browser", name: "test", createdAt: 0 });
 
 /**
- * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given).
+ * Registers this browser with the stand-in, connects to it, and has it send `snapshot` (no machines unless given; null:
+ * nothing comes over the connection it opened).
  * `fetch` answers the page's HTTP requests in place of the stand-in's (standIn).
  */
-export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> & { beta?: unknown } = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
+export async function connectHub(snapshot: (Partial<Omit<Snapshot, "type">> & { beta?: unknown }) | null = {}, fetch?: typeof globalThis.fetch): Promise<Hub> {
   vi.stubGlobal("fetch", fetch ?? standIn);
   vi.stubGlobal("WebSocket", FakeSocket);
   await act(() => start());
@@ -143,12 +146,13 @@ export async function connectHub(snapshot: Partial<Omit<Snapshot, "type">> & { b
     });
   const commands = () =>
     socket.sent.filter((m): m is ClientToHub & SentCommand => "machine" in m && "requestId" in m && m.type !== "plugin.request" && !SERVER_REQUESTS.has(m.type));
-  await say({ type: "snapshot", machines: [], notifications: [], events: [], ...snapshot });
+  if (snapshot) await say({ type: "snapshot", machines: [], notifications: [], events: [], ...snapshot });
   return {
     url: socket.url,
     sent: socket.sent,
     commands,
     say,
+    connections: () => sockets.length,
     drop: () => act(() => socket.close()),
     async reopen() {
       const next = await vi.waitFor(
