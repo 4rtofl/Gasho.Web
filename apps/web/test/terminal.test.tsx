@@ -15,7 +15,10 @@ import { connectHub, machine, session, type Hub } from "./hub";
 
 const views = vi.hoisted(() => [] as { written: [string, boolean][]; type: (data: string) => void; disposed: boolean; cursorPrefix: string }[]);
 
-vi.mock("@/plugins/terminal-view", () => ({
+/** Whether terminal-view.ts cannot be loaded, as while the network is down. */
+const loads = vi.hoisted(() => ({ fail: false }));
+
+vi.mock("@/plugins/terminal-view", () => (loads.fail ? Promise.reject(new Error("offline")) : {
   createTerminalView: () => {
     let typed: (data: string) => void = () => {};
     const v = { written: [] as [string, boolean][], type: (d: string) => typed(d), disposed: false, cursorPrefix: "\x1b[" };
@@ -72,6 +75,27 @@ async function opened(hub: Hub) {
   await hub.say({ type: "terminal.opened", requestId: open.requestId, machine: "m1", terminal: "T1" });
   return open;
 }
+
+// The first of the file: terminal-view.ts, once loaded, is kept as long as the page.
+test("a terminal that could not be loaded says so, and one opened after that is loaded again", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  loads.fail = true;
+  render(panel);
+  const failed = /^ターミナルを読み込めませんでした：/;
+  expect(await screen.findByText(failed)).toBeTruthy();
+  expect(sentOf(hub, "terminal.open")).toEqual([]);
+
+  loads.fail = false;
+  render(panel);
+  await opened(hub);
+  expect(sentOf(hub, "terminal.open")).toHaveLength(1);
+  // The panel left open since: its terminal opens in place of the error once its working server is back.
+  expect(screen.getAllByText(failed)).toHaveLength(1);
+  await hub.say({ type: "machine", machine: { ...m1, connected: false } });
+  await hub.say({ type: "machine", machine: m1 });
+  await waitFor(() => expect(sentOf(hub, "terminal.open")).toHaveLength(3));
+  expect(screen.queryByText(failed)).toBeNull();
+});
 
 test("the terminal opens the session's at its size, draws what it writes, and sends the keys typed", async () => {
   const hub = await connectHub({ machines: [m1], plugins: [info()] });

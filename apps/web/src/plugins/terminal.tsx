@@ -9,6 +9,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import type { TerminalProps } from "@gasho/plugin-sdk";
 import type { MachineInfo } from "@gasho/protocol";
+import { importAgain } from "@/lib/import-again";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useAppState } from "@/lib/store";
 import { TERMINAL_KEYS, withCtrl, type TerminalKey } from "@/lib/terminal-keys";
@@ -46,7 +47,16 @@ export function statusText(s: TerminalStatus): string | undefined {
 }
 
 let loading: Promise<typeof import("./terminal-view")> | undefined;
-const loadView = () => (loading ??= import("./terminal-view"));
+/** How many times loading it failed. */
+let failures = 0;
+const importView = () => import("./terminal-view");
+const loadView = () =>
+  (loading ??= (failures === 0 ? importView() : importAgain("terminal-view", failures, importView)).catch((e: unknown) => {
+    // Loaded again for the next terminal, instead of failing from now on.
+    loading = undefined;
+    failures++;
+    throw e;
+  }));
 
 export function Terminal({ machine, sessionId, className, keys = "auto", onExit }: TerminalProps) {
   const info = usePluginInfo();
@@ -122,6 +132,7 @@ export function Terminal({ machine, sessionId, className, keys = "auto", onExit 
       view.current?.dispose();
       view.current = undefined;
       setStatus({ kind: "opening" });
+      setLoadError(undefined);
     };
     // desktop: only the font size and the focus at the start; a change of the window's width does not open it again.
   }, [problem, plugin, machine, sessionId]);

@@ -90,6 +90,26 @@ test.describe("ターミナル", () => {
   test.skip(!relaysTerminals(), "端末を中継する gasho-hub（1.6.0 から。GASHO_E2E_HUB_BIN）が要る");
   test.use({ hubOptions: { plugins: [plugin("e2e-terminal")] } });
 
+  for (const [what, files] of [["JS と CSS", /\/assets\/terminal-view-/], ["JS", /\/assets\/terminal-view-[^/]+\.js/]] as const) {
+    test(`回線が切れてターミナルの ${what} を読み込めなくても、戻ってからパネルを開き直すと、見た目も揃って開く`, async ({ page, hub }) => {
+      const d = await machine(hub);
+      fakeShell(d);
+      let down = true;
+      await page.route(files, (route) => (down ? route.abort("internetdisconnected") : route.continue()));
+      await page.goto(panelUrl(d));
+      await expect(page.getByText(/^ターミナルを読み込めませんでした：/)).toBeVisible();
+
+      down = false;
+      const show = (url: string) => page.evaluate(`location.hash = ${JSON.stringify(url.slice(1))}`);
+      await show(panelUrl(d).replace(/\/p\/.*/, ""));
+      await expect(page.locator("[data-gasho-terminal]")).toHaveCount(0);
+      await show(panelUrl(d));
+      await expect(rows(page)).toContainText("$");
+      // xterm.css is there too: without it, the box that takes the keys shows.
+      await expect(page.locator("[data-gasho-terminal] .xterm-helper-textarea")).toHaveCSS("opacity", "0");
+    });
+  }
+
   test("2 つのブラウザーで同じフォルダーのターミナルを開くと同じ画面が見え、どちらからも打てる。読み込み直すと画面が戻り、「終了」で両方が終わる", async ({ page, hub, browser }) => {
     const d = await machine(hub);
     const shell = fakeShell(d);

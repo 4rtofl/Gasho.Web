@@ -2,14 +2,15 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { FileContent, PluginInfo, TranscriptEntry } from "@gasho/protocol";
-import { beforeEach, expect, test, vi } from "vitest";
+import type { ClientToHub, FileContent, PluginInfo, TranscriptEntry } from "@gasho/protocol";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { MarkdownText } from "@/components/markdown";
 import { Transcript } from "@/components/transcript";
 import { answerSelection, answerText } from "@/lib/answer-selection";
 import { PluginAnswerSelection, PluginConversationEnd, PluginHeaderItems, PluginPageView, PluginPanelView, PluginSettingsSections } from "@/plugins/parts";
+import { useRequestFor } from "@/plugins/requests";
 import { FilePanel } from "@/views/files";
 import { connectHub, machine, session } from "./hub";
 
@@ -152,8 +153,49 @@ test("a plugin hears that a method it called may have run when the connection cl
   expect(hub.sent.at(-1)).toMatchObject({ type: "plugin.request", plugin: "notes", machine: "m1", method: "save" });
   hub.drop();
   // The call ends once connected again: the Gasho server forgot it with the connection.
-  await hub.reopen();
+  const sent = await hub.reopen();
   expect(await screen.findByText("分からない：Gasho サーバーとの接続が切れたので、結果が分かりません。")).toBeTruthy();
+  // It may have run: it is not asked again.
+  expect(sent.filter((m) => m.type === "plugin.request")).toEqual([]);
+});
+
+/** A part that reads with useRequest. */
+function Read({ method }: { method: string }) {
+  const { data, error, loading } = useRequestFor<string[]>("notes", { machine: "m1", method });
+  return <p>{loading ? "読み込み中" : (error ?? (data ?? []).join("、"))}</p>;
+}
+const reads = (sent: ClientToHub[]) => sent.filter((m) => m.type === "plugin.request");
+
+test("a plugin's read on its way when the connection dropped is asked again once connected, however long that took", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  render(<Read method="list" />);
+  expect(reads(hub.sent)).toHaveLength(1);
+  hub.drop();
+  await act(() => vi.advanceTimersByTimeAsync(131_000));
+  expect(screen.getByText("読み込み中")).toBeTruthy();
+
+  act(() => void window.dispatchEvent(new Event("online")));
+  const asked = reads(await hub.reopen());
+  expect(asked).toEqual(reads(hub.sent));
+  // Its time counts from when it was asked again.
+  await act(() => vi.advanceTimersByTimeAsync(129_000));
+  expect(screen.getByText("読み込み中")).toBeTruthy();
+  await hub.say({ type: "plugin.response", requestId: asked[0]!.requestId, result: ["洗う", "干す"] });
+  expect(screen.getByText("洗う、干す")).toBeTruthy();
+});
+
+test("a plugin's read that gets no answer while connected ends after 130 seconds", async () => {
+  const hub = await connectHub({ machines: [m1], plugins: [info()] });
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  render(<Read method="slow" />);
+  expect(reads(hub.sent)).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(129_999));
+  expect(screen.getByText("読み込み中")).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByText("応答がありませんでした。")).toBeTruthy();
 });
 
 test("a plugin switches the session's effort level with what it sends, and hears what was not switched (API 1.12)", async () => {

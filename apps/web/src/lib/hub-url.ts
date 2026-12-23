@@ -69,7 +69,7 @@ export function crossOrigin(url: string, pageHref: string): boolean {
   return new URL(url, pageHref).origin !== new URL(pageHref).origin;
 }
 
-/** The gasho-hub this page reaches (its origin), when gasho-web named one; set once by loadHubConfig. */
+/** The gasho-hub this page reaches (its origin), when gasho-web named one; set by loadHubConfig. */
 let hub: string | undefined;
 /** The version of gasho-web that served this page, as its /web/config.json said. */
 let webVersion: string | undefined;
@@ -78,21 +78,30 @@ let staging: Staging | undefined;
 let loading: Promise<void> | undefined;
 
 /**
- * Reads /web/config.json once per page (every later call waits for that one). A page whose config cannot be read
- * reaches gasho-hub where it came from: gasho-web, which serves the page, always serves its config beside it.
+ * Reads /web/config.json once per page (every later call waits for that one). When it could not be read (the network, or
+ * a proxy before gasho-web that does not reach it), the next call reads it again: gasho-hub is not where the page came
+ * from when gasho-web served it.
  */
 export function loadHubConfig(): Promise<void> {
   loading ??= (async () => {
+    let text: string;
     try {
       const res = await fetch("/web/config.json", { cache: "no-store", credentials: "same-origin" });
+      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
       if (!res.ok) return;
-      const data: unknown = JSON.parse(await res.text());
+      text = await res.text();
+    } catch {
+      loading = undefined;
+      return;
+    }
+    try {
+      const data: unknown = JSON.parse(text);
       hub = hubFromConfig(data);
       const v = hub ? (data as { version?: unknown }).version : undefined;
       if (typeof v === "string" && v) webVersion = v;
       staging = stagingFromConfig(data);
     } catch {
-      // not there (gasho-hub answers with the page), or not read: gasho-hub is where the page came from
+      // not there (gasho-hub answers with the page): gasho-hub is where the page came from
     }
   })();
   return loading;

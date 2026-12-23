@@ -474,6 +474,10 @@ function connect(): void {
       const [machine, sessionId] = key.split("\u0000");
       if (machine && sessionId && state.transcripts[key]) requestPage(machine, sessionId, undefined);
     }
+    // The page of one no longer on screen was lost with the connection: it is asked for when it is shown again.
+    for (const [key, t] of Object.entries(state.transcripts)) {
+      if (t.loading && !shown.has(key)) setTranscript(key, { ...t, loading: false });
+    }
     // Requests sent just before the connection dropped are lost; ask again.
     for (const [key, g] of Object.entries(state.graphs)) {
       const [machine, sessionId, repo] = key.split("\u0000");
