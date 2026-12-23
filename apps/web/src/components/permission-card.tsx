@@ -218,11 +218,11 @@ const sendOnModEnter = (submit: () => void) => (e: KeyboardEvent<HTMLTextAreaEle
  * be answered again if it is still there after a while. `draft` and `write`: what is written in the card, which outlives
  * it (lib/drafts.ts).
  */
-function useAnswer(machine: MachineInfo, sessionId: string, permissionId: string) {
+function useAnswer(machine: MachineInfo, sessionId: string, request: PermissionRequestInfo) {
   const [sending, setSending] = useState<string>();
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
-  const [draft, write] = useAnswerDraft(transcriptKey(machine.id, sessionId), permissionId);
+  const [draft, write] = useAnswerDraft(transcriptKey(machine.id, sessionId), request);
   useEffect(() => {
     if (!sent) return;
     const t = setTimeout(() => setSent(false), 15_000);
@@ -231,17 +231,19 @@ function useAnswer(machine: MachineInfo, sessionId: string, permissionId: string
   const send = async (which: string, answer: Answer) => {
     setSending(which);
     setError(undefined);
+    write((a) => ({ ...a, sending: true }));
+    let taken = false;
     try {
-      const res = await sendCommand(machine.id, { type: "permission.answer", sessionId, permissionId, ...answer });
+      const res = await sendCommand(machine.id, { type: "permission.answer", sessionId, permissionId: request.id, ...answer });
+      taken = res.ok;
       // Once answered, the request leaves the session's list and this card with it.
-      if (res.ok) {
-        setSent(true);
-        write((a) => ({ ...a, sent: true }));
-      } else setError(res.error ?? "答えられませんでした。");
+      if (res.ok) setSent(true);
+      else setError(res.error ?? "答えられませんでした。");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(undefined);
+      write((a) => ({ ...a, sending: false, ...(taken ? { sent: true } : {}) }));
     }
   };
   return { sending, sent, error, send, draft, write, disabled: !machine.connected || sending !== undefined || sent };
@@ -257,7 +259,7 @@ interface CardProps {
 }
 
 function PermissionCard({ machine, sessionId, request: r, agent = "claude", keys, prefix = "" }: CardProps) {
-  const { sending, error, send, disabled } = useAnswer(machine, sessionId, r.id);
+  const { sending, error, send, disabled } = useAnswer(machine, sessionId, r);
   // A question or a plan from a gasho-daemon that cannot pass the answer on: "allow" would spend the request.
   const unanswerable = r.toolName === "AskUserQuestion" || r.toolName === "ExitPlanMode";
   useCardKeys(keys, (key) => {
@@ -339,7 +341,7 @@ function PermissionCard({ machine, sessionId, request: r, agent = "claude", keys
  * the grant to operate to this session.
  */
 function ScreenCard({ machine, sessionId, request: r, screen, agent = "claude", keys, prefix = "" }: CardProps & { screen: ScreenAsk }) {
-  const { sending, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r.id);
+  const { sending, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r);
   const machines = useAppSelector((s) => s.machines);
   const refusing = draft.open === true;
   const reason = draft.words ?? "";
@@ -455,7 +457,7 @@ function answerOf(c: Choice): QuestionAnswer | undefined {
 
 /** Claude's questions, each with its options and room to answer in one's own words, as in the terminal. Its look is that of the panel of the work running in the background (BackgroundTasks). */
 function QuestionCard({ machine, sessionId, request: r, questions, agent = "claude", keys, prefix = "" }: CardProps & { questions: AskedQuestion[] }) {
-  const { sending, sent, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r.id);
+  const { sending, sent, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r);
   useCardKeys(keys, (key) => {
     if (key !== "Escape") return false;
     if (!disabled) void send("stop", { decision: "deny" });
@@ -647,7 +649,7 @@ function QuestionField({
 
 /** A plan to approve, with the ways on that the terminal offers. */
 function PlanCard({ machine, sessionId, request: r, plan, keys, prefix = "" }: CardProps & { plan: string }) {
-  const { sending, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r.id);
+  const { sending, error, send, disabled, draft, write } = useAnswer(machine, sessionId, r);
   const revising = draft.open === true;
   const feedback = draft.words ?? "";
   useCardKeys(keys, (key) => {

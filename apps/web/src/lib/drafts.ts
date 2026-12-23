@@ -9,7 +9,7 @@
 // (components/permission-card.tsx) are kept with it, until their requests are gone. Kept in memory only: reloading the
 // page starts afresh.
 import { useCallback, useEffect, useSyncExternalStore, type RefObject } from "react";
-import type { EffortLevel, SessionModel } from "@gasho/protocol";
+import type { EffortLevel, PermissionRequestInfo, SessionModel } from "@gasho/protocol";
 import { createPromptDraft, type PromptDraftStore } from "@/components/ui/prompt-input";
 import { caretIn, putCaret } from "./markdown-editor";
 import type { SentAs } from "./pending";
@@ -53,8 +53,15 @@ export interface AnswerDraft {
   /** A plan, or a question of a screen tool: whether the field for words to the agent is open, and those words. */
   open?: boolean;
   words?: string;
+  /** An answer is on its way: its result has not come. */
+  sending?: boolean;
   /** An answer was taken, and nothing was written since: the card may still show it for a while. */
   sent?: boolean;
+}
+
+/** An answer as it is kept: with what it answers (askedIn), as the same questions can come under another id. */
+interface KeptAnswer extends AnswerDraft {
+  asked?: string;
 }
 
 interface Draft {
@@ -62,7 +69,9 @@ interface Draft {
   picks: Picks;
   unsent: Unsent[];
   /** By the request's id. */
-  answers: Readonly<Record<string, AnswerDraft>>;
+  answers: Readonly<Record<string, KeptAnswer>>;
+  /** Its working server does not list the session now (see keepAnswers): it ended, or it is to come back. */
+  unlisted?: boolean;
   listeners: Set<() => void>;
   /** The chat box on screen (see useDraftBox). */
   box?: HTMLElement;
@@ -91,13 +100,14 @@ function isWritten(a: AnswerDraft): boolean {
 /**
  * Whether some session's chat box holds something not sent: text or files, or a message whose result never came (what
  * was sent before and what is picked are kept elsewhere too, or cheap to pick again); or a card, an answer not sent.
- * Reloading the page would lose it (lib/server-update.ts).
+ * Reloading the page would lose it (lib/server-update.ts). The answers of a session that is not listed do not count: one
+ * that ended would hold back the reload for ever.
  */
 export function hasDrafts(): boolean {
   for (const d of drafts.values()) {
     const v = d.prompt.get();
     if (v.text.trim() !== "" || v.attachments.length > 0 || d.unsent.length > 0) return true;
-    if (Object.values(d.answers).some(isWritten)) return true;
+    if (!d.unlisted && Object.values(d.answers).some(isWritten)) return true;
   }
   return false;
 }
@@ -181,23 +191,44 @@ export function useUnsent(key: string): [Unsent[], (change: (u: Unsent[]) => Uns
 
 const NO_ANSWER: AnswerDraft = {};
 
-/** What is written in the card of a session's request, and how to change it. */
-export function useAnswerDraft(key: string, request: string): [AnswerDraft, (change: (a: AnswerDraft) => AnswerDraft) => void] {
-  const [answers, update] = useDraftPart(key, "answers");
-  const change = useCallback(
-    (f: (a: AnswerDraft) => AnswerDraft) => update((all) => ({ ...all, [request]: f(all[request] ?? NO_ANSWER) })),
-    [update, request],
-  );
-  return [answers[request] ?? NO_ANSWER, change];
+/** Claude's questions in a request, to tell whether another one asks the same. */
+function askedIn(r: PermissionRequestInfo): string | undefined {
+  return r.questions && JSON.stringify(r.questions.map((q) => [q.question, q.header, q.multiSelect === true, q.options.map((o) => [o.label, o.description, o.preview])]));
 }
 
-/** Forgets what is written for the requests that `waits` says their session (its key) no longer waits on. */
-export function dropAnswers(waits: (key: string, request: string) => boolean): void {
+/** What is written in the card of a session's request, and how to change it. */
+export function useAnswerDraft(key: string, request: PermissionRequestInfo): [AnswerDraft, (change: (a: AnswerDraft) => AnswerDraft) => void] {
+  const [answers, update] = useDraftPart(key, "answers");
+  const change = useCallback(
+    (f: (a: AnswerDraft) => AnswerDraft) => update((all) => ({ ...all, [request.id]: { ...f(all[request.id] ?? NO_ANSWER), asked: askedIn(request) } })),
+    [update, request],
+  );
+  return [answers[request.id] ?? NO_ANSWER, change];
+}
+
+/**
+ * Keeps the answers being written to the requests that `requestsOf` gives for their session (its key), and forgets the
+ * others. Once gasho-daemon has started again, it shows a question it held under another id: an answer not sent goes on
+ * to the request that asks the same. It does so too for a moment when an answer is taken, before it says so: an answer on
+ * its way stays where it is until then. While a session is not listed (undefined), its answers wait for it to come back.
+ */
+export function keepAnswers(requestsOf: (key: string) => readonly PermissionRequestInfo[] | undefined): void {
   for (const [key, d] of drafts) {
     const all = Object.entries(d.answers);
-    const kept = all.filter(([request]) => waits(key, request));
-    if (kept.length === all.length) continue;
-    d.answers = Object.fromEntries(kept);
+    if (all.length === 0) continue;
+    const requests = requestsOf(key);
+    d.unlisted = requests === undefined;
+    if (!requests) continue;
+    const kept: Record<string, KeptAnswer> = {};
+    let changed = false;
+    for (const [id, a] of all) {
+      const asksTheSame = (r: PermissionRequestInfo) => !a.sent && a.asked !== undefined && !(r.id in d.answers) && askedIn(r) === a.asked;
+      const to = a.sending ? id : (requests.find((r) => r.id === id) ?? requests.find(asksTheSame))?.id;
+      if (to !== undefined) kept[to] = a;
+      if (to !== id) changed = true;
+    }
+    if (!changed) continue;
+    d.answers = kept;
     for (const l of d.listeners) l();
   }
 }

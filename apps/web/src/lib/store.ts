@@ -36,7 +36,7 @@ import type {
   UsageAgent,
 } from "@gasho/protocol";
 import { fetchMe } from "./api";
-import { dropAnswers, hasDrafts, moveDraft } from "./drafts";
+import { hasDrafts, keepAnswers, moveDraft } from "./drafts";
 import { hasUnsavedFiles, moveFileDrafts } from "./file-drafts";
 import { hubUrl, hubWebSocketUrl, loadHubConfig, pageStaging, pageWebVersion } from "./hub-url.ts";
 import { usePageVisible } from "./media";
@@ -300,7 +300,8 @@ function retryNow(): void {
   if (document.visibilityState !== "visible" || state.paused) return;
   // A connection that seems open may be dead: the phone dropped it while the app was in the background.
   if (!retry) {
-    checkAlive();
+    if (socket && listWait && Date.now() - listWait.since >= LIST_RETRY_MS) dropped(socket);
+    else checkAlive();
     return;
   }
   const { run } = retry;
@@ -357,6 +358,33 @@ function heard(): void {
   pongTimer = undefined;
 }
 
+/**
+ * How long an open connection may go without its first list (the snapshot, before which it is not pinged): one that has
+ * waited LIST_RETRY_MS is made again when the page comes back on screen or the network does, and any after
+ * LIST_TIMEOUT_MS. gasho-hub cuts a page that does not answer after a minute too, so a long list on a slow network has
+ * as long to come as before.
+ */
+const LIST_RETRY_MS = 10_000;
+const LIST_TIMEOUT_MS = 60_000;
+/** Since when the open connection waits for its first list, and what gives the connection up. */
+let listWait: { since: number; timer: ReturnType<typeof setTimeout> } | undefined;
+
+function waitForList(ws: WebSocket): void {
+  listWait = { since: Date.now(), timer: setTimeout(() => dropped(ws), LIST_TIMEOUT_MS) };
+}
+
+function listCame(): void {
+  if (listWait) clearTimeout(listWait.timer);
+  listWait = undefined;
+}
+
+/** Ends what watches over a connection, once it is given up or closed, or before a new one is made. */
+function endWatch(): void {
+  heartbeat = false;
+  heard();
+  listCame();
+}
+
 /** Gives up a connection that does not answer: it may take long to close, so a new one is made at once. */
 function dropped(ws: WebSocket): void {
   ws.onclose = null;
@@ -364,8 +392,7 @@ function dropped(ws: WebSocket): void {
   ws.close();
   if (socket !== ws) return;
   socket = undefined;
-  heartbeat = false;
-  heard();
+  endWatch();
   endWaits();
   update({ connected: false });
   if (pause()) return;
@@ -416,6 +443,7 @@ export function becomeUnregistered(): void {
   const ws = socket;
   socket = undefined;
   ws?.close();
+  endWatch();
   endWaits();
   for (const timer of hidden.values()) clearTimeout(timer);
   hidden.clear();
@@ -453,10 +481,10 @@ function connect(): void {
   const opening = setTimeout(() => {
     if (ws.readyState === WebSocket.CONNECTING) ws.close();
   }, OPEN_TIMEOUT_MS);
-  heartbeat = false;
-  heard();
+  endWatch();
   ws.onopen = () => {
     clearTimeout(opening);
+    waitForList(ws);
     backoff = 1000;
     update({ connected: true });
     // Each time: gasho-hub may have been updated (or gone back) while the page was away from it.
@@ -504,8 +532,7 @@ function connect(): void {
     clearTimeout(opening);
     if (socket !== ws) return; // replaced or closed on purpose
     socket = undefined;
-    heartbeat = false;
-    heard();
+    endWatch();
     endWaits();
     if (ev.code === CLOSE_UNAUTHORIZED) {
       becomeUnregistered();
@@ -812,15 +839,18 @@ function moveDrafts(machines: MachineInfo[]): void {
 }
 
 /**
- * Forgets the answers being written to requests that no session waits on any more, or that only the terminal can answer
- * now, also for a session not on screen: called once the lists are in.
+ * Forgets the answers being written to requests that their session does not wait on any more, or that only the terminal
+ * can answer now, also for a session not on screen: called once the lists are in. A session leaves the list of its
+ * working server for a moment while gasho-daemon, started again, reads its conversation: its answers are kept until it is
+ * back, unless the working server itself was removed.
  */
 function dropGoneAnswers(): void {
-  dropAnswers((key, request) =>
-    state.machines.some((m) =>
-      m.sessions.some((s) => transcriptKey(m.id, s.sessionId) === key && (s.permissionRequests ?? []).some((r) => r.id === request && !r.unanswerable)),
-    ),
-  );
+  keepAnswers((key) => {
+    const m = state.machines.find((m) => key.startsWith(transcriptKey(m.id, "")));
+    if (!m) return [];
+    const s = m.sessions.find((s) => transcriptKey(m.id, s.sessionId) === key);
+    return s && (s.permissionRequests ?? []).filter((r) => !r.unanswerable);
+  });
 }
 
 /** The working servers asked for again (machine.get) after a machine.sessions was missed, until they come. */
@@ -871,6 +901,7 @@ function handle(m: HubToClient): void {
       update({ push: m.push });
       break;
     case "snapshot": {
+      listCame();
       heartbeat = m.heartbeat === true;
       askedAgain.clear();
       const machines = m.machines.map(readableWorktrees);
