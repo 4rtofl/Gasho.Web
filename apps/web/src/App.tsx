@@ -64,7 +64,7 @@ import {
   type ListedSession,
 } from "@/lib/session-list";
 import { foldParent, foldReactions, setNesting, useGroupingPrefs, useNestingPrefs, useReactionsFolded, useSessionListPrefs } from "@/lib/session-list-prefs";
-import { useSessionLauncher } from "@/lib/session-launch";
+import { beginWorktreeLaunch, endWorktreeLaunch, useSessionLauncher } from "@/lib/session-launch";
 import { appleBrowser, shortcutKeys, useShortcuts } from "@/lib/shortcuts";
 import {
   movedSession,
@@ -532,20 +532,30 @@ export function App() {
   const folded = new Set(listPrefs.folded ?? []);
   // "＋" of a category: a session in its worktree's folder, at once (as the "＋" after a worktree's tabs). When it does
   // not start (Claude Code asks whether to trust the folder, say), "新しいセッション" opens for that folder and tells why.
+  // Once another page was opened meanwhile, neither opens: the top of the screen tells why it did not start.
   const defaultAgent = server?.defaultAgent;
   const marks = showsAgents(machines);
   const launchIn = async (w: SessionListWorktree, agent = launchAgentFor(w.machine, defaultAgent), account?: string) => {
     if (launchingIn) return;
     setLaunchingIn(w.key);
+    const id = beginWorktreeLaunch();
     const r = await launchSession(w.machine.id, { cwd: w.path, agent, account });
+    const shown = endWorktreeLaunch(id);
     setLaunchingIn(undefined);
     if (r.ok && r.sessionId) {
+      if (!shown) return;
       setMobileOpen(false);
       if (r.warning) showNotice(r.warning);
       go({ name: "session", machine: w.machine.id, sessionId: r.sessionId });
       return;
     }
-    openLaunch({ machine: w.machine.id, folder: w.path, agent, account, ...(r.needsTrust ? { trust: r.trustWarnings ?? [] } : { error: r.error ?? "起動できませんでした。" }) });
+    const why = r.error ?? "起動できませんでした。";
+    if (!shown) {
+      const worktree = byId.get(w.key);
+      showNotice(`「${worktree ? worktreeTitle(worktree) : w.path}」の新しいセッション：${why}`);
+      return;
+    }
+    openLaunch({ machine: w.machine.id, folder: w.path, agent, account, ...(r.needsTrust ? { trust: r.trustWarnings ?? [] } : { error: why }) });
   };
   // The "＋" of a category: it starts the default agent, and its menu picks another.
   const launchAction = (title: string, target: SessionListWorktree): SidebarAction => ({
