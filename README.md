@@ -82,6 +82,7 @@ curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
   - Linux：systemd のユーザーのサービス `~/.config/systemd/user/gasho-web.service`
   - Mac：launchd のエージェント `~/Library/LaunchAgents/local.gasho.web.plist`（ログは `~/Library/Logs/gasho-web.log`）
 - ポート（7740）をほかのもの（画面を返している今の gasho-hub など）が使っているときは、常駐の設定だけを書いて始めない。空いたら、出てきたコマンド（`systemctl --user start gasho-web` など）で始める
+- 初めて入れるときに常駐を始められなければ（Linux で `systemctl --user` が systemd につながらないときなど）、`current` と常駐の設定を流す前の形に戻し、理由を出して 1 で終わる。原因を直してもう一度流すと、常駐が始まる
 - `gasho-web service install` は常駐の設定を書き直して起動し直す。`gasho-web service print` は常駐の設定を出す
 - 別の版が入っているところで流すと、更新と同じく試用で切り替え、確定するか前の版に戻るまで待つ（確定で 0、戻ったら 1、決まらないうちに待ちきれなければ 2）
 
