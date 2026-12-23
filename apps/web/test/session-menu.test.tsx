@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { SessionActionDialog, SessionContextMenu, type SessionActionRequest } from "@/components/session-menu";
+import { removeWorktree } from "@/components/worktree-menu";
 import { connectHub, machine, session } from "./hub";
 
 beforeEach(() => {
@@ -242,12 +243,13 @@ const inWorktree = (id: string, name: string, path: string, branch: string) =>
   session(id, { name, cwd: path, worktree: { path, repo: "/w/app", branch }, lastActivityAt: 1, startedAt: 1 });
 const headingPlus = () => within(screen.getByRole("navigation", { name: "メニュー" })).getByRole<HTMLButtonElement>("button", { name: /で新しいセッションを起動/ });
 
-/** Gasho's screen on the session 最初 of the working server `id`, after the "＋" of its repository's heading was pressed. */
-async function launchFromHeading(id: string) {
+const inRepo = [inWorktree("s1", "最初", "/w/app", "main"), inWorktree("s2", "次", "/w/app-b", "feat/b")];
+
+/** Gasho's screen on `at` (the session 最初) of the working server `m`, after the "＋" of its repository's heading was pressed. */
+async function launchFromHeading(id: string, at = `#/s/${id}/s1`, m = launcher(id, inRepo)) {
   const user = userEvent.setup();
-  location.hash = `#/s/${id}/s1`;
-  const sessions = [inWorktree("s1", "最初", "/w/app", "main"), inWorktree("s2", "次", "/w/app-b", "feat/b")];
-  const hub = await connectHub({ machines: [launcher(id, sessions)] });
+  location.hash = at;
+  const hub = await connectHub({ machines: [m] });
   render(<App />);
   await screen.findByRole("navigation", { name: "メニュー" });
   await user.click(headingPlus());
@@ -293,4 +295,24 @@ test("a launch from a heading's 「＋」 that fails while its page is shown ope
   await hub.answer({ ok: false, error: "claude が見つかりません。" }, launch);
   expect(location.hash).toBe("#/s/heading-stay-fail/s1");
   expect(await within(await screen.findByRole("dialog")).findByText("claude が見つかりません。")).toBeTruthy();
+});
+
+// The page may also change with nobody opening another one: the launch goes on.
+test("a session started with a heading's 「＋」 on the page of its worktree, which goes to it by itself first, tells its warning", async () => {
+  const registered = (sessions: SessionInfo[]) => ({ ...launcher("heading-empty", sessions), repos: [{ path: "/w/app", worktrees: [{ path: "/w/app", branch: "main" }] }] });
+  const { hub, launch } = await launchFromHeading("heading-empty", "#/w/heading-empty/%2Fw%2Fapp", registered([]));
+  await hub.say({ type: "machine", machine: registered([inWorktree("s9", "新しい", "/w/app", "main")]) });
+  await waitFor(() => expect(location.hash).toBe("#/s/heading-empty/s9"));
+  await hub.answer({ ok: true, sessionId: "s9", warning: "MCP サーバーを使わない設定にしました。" }, launch);
+  expect(screen.getByText("MCP サーバーを使わない設定にしました。")).toBeTruthy();
+});
+
+test("a session started with a heading's 「＋」 opens once it has started, though the worktree shown was removed meanwhile", async () => {
+  const { hub, launch } = await launchFromHeading("heading-removed", "#/s/heading-removed/s2");
+  const removed = removeWorktree({ machine: "heading-removed", path: "/w/app-b" });
+  await hub.answer({ ok: true, ended: ["s2"] }, hub.commands().findLast((c) => c.type === "worktree.remove"));
+  await act(async () => void (await removed));
+  expect(location.hash).toBe("#/");
+  await hub.answer({ ok: true, sessionId: "s9" }, launch);
+  expect(location.hash).toBe("#/s/heading-removed/s9");
 });
