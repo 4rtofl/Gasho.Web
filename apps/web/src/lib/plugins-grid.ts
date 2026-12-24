@@ -41,10 +41,10 @@ export interface PluginEntry {
   permissions: PluginPermission[];
   /** The commands its parts of plugin API 2 may run (the permission "process"), while the screen uses those parts. */
   commands: string[];
-  /** Whether it has a part that runs on the working servers (daemon.js or daemon.wasm), as far as the catalog tells. */
+  /** Whether it has a part that runs on the working servers, as far as the catalog tells. */
   daemon: boolean;
-  /** Whether it has a part that runs on the Gasho server (hub.wasm). Undefined: the catalog does not tell. */
-  hub?: boolean;
+  /** Whether it has a part that runs on the Gasho server (hub.wasm), as far as the catalog tells. */
+  hub: boolean;
   info?: PluginInfo;
   catalog?: CatalogPlugin;
   /** The catalog's newer version of the installed one. */
@@ -77,8 +77,8 @@ export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | unde
         permissions: [...base, ...(w?.permissions ?? []).filter((p) => !base.includes(p))],
         commands: w?.permissions?.includes("process") ? (w.commands ?? []) : [],
         daemon: info ? Boolean(m?.daemon || m?.wasm?.daemon) : Boolean(c?.daemon),
-        // The catalog tells only that a plugin has parts of plugin API 2, not which.
-        hub: info ? Boolean(m?.wasm?.hub) : c?.wasm ? undefined : false,
+        // The catalog tells that a plugin has components, and whether one runs on the working servers: else it is there.
+        hub: info ? Boolean(m?.wasm?.hub) : Boolean(c?.wasm && !c.daemon),
         info,
         catalog: c,
         update: info ? updates.get(id) : undefined,
@@ -89,9 +89,8 @@ export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | unde
 
 /** Where a plugin runs, as its detail says it (in the same words as Gasho.GPUI's). */
 export function placeOf({ daemon, hub }: Pick<PluginEntry, "daemon" | "hub">): string {
-  if (daemon) return hub ? "画面と、Gasho サーバーと、すべての working server" : "画面と、すべての working server";
-  if (hub === undefined) return "画面のほかでも動くことがあります";
-  return hub ? "画面と、Gasho サーバー" : "画面の中だけ";
+  if (daemon) return hub ? "Gasho サーバーと、すべての working server" : "すべての working server";
+  return hub ? "Gasho サーバー" : "画面の中だけ";
 }
 
 /** Whether an entry has a newer version that this Gasho can run (as the sidebar's badge counts them). */

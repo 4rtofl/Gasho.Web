@@ -651,7 +651,8 @@ function PluginDetail({
   const hasSettings = usePluginsWithSettings().some((p) => p.id === e.id);
   // Of one that the Gasho server does not run, it leaves the parts and the permissions out.
   const told = !(info?.error && !info.hash);
-  const states = info && e.daemon && <MachineStates info={info} machines={machines} />;
+  // One of the old make cannot run, whatever a Gasho server from before says of its part there.
+  const states = info && e.daemon && (isAbsorbed(e.id) || !oldKind(info)) && <MachineStates info={info} machines={machines} />;
   const body = (
     <div className="flex flex-col gap-4 p-5">
       <div className="flex items-center gap-3.5">
@@ -865,7 +866,10 @@ function InstallDialog({
                   </>
                 )}
               </div>
-              <p>入れると、すぐに有効になります。プラグインは、Gasho の画面と同じ権限で動きます。</p>
+              <p>
+                入れると、すぐに有効になります。できるのは、上の操作と、セッションや worktree の一覧を読むこと、自分の画面を出すことだけです。
+                {commands.length > 0 && "コマンドは、working server を動かしている人の権限で動きます。"}
+              </p>
               {plugin.daemon && <p>working server で動く部分は、すべての working server で動かします（あとから登録したものでも）。</p>}
             </div>
           </Dialog.Description>
