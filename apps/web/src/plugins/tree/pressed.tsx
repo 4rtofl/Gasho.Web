@@ -18,7 +18,7 @@ import { Nodes, NodeView, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { MenuWindow, Opener, PopoverWindow, useMenu } from "./opened";
 import { Pressable, useDestination, usePress } from "./press";
-import { Failure, NONE, useLook, useScope, useSend, useTold } from "./scope";
+import { Failure, NONE, useBack, useLook, useScope, useSend, useTold } from "./scope";
 import { useShortcut } from "./shortcut";
 
 const Spinner = () => <LoaderCircle data-icon="loader-circle" aria-hidden className="size-3.5 shrink-0 animate-spin" />;
@@ -151,13 +151,16 @@ function PopoverPart({ node }: { node: TreeNode<"popover"> }) {
 
 function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
   const v = node.val;
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const { send, error } = useSend();
   const [selected, setSelected] = useLook(node, v.selected);
   const tell = useTold(async (id: string) => {
-    if (v.onChange === undefined) return;
+    if (v.onChange === undefined || offline) return;
     state.sentLook(node.id, id);
     await send({ action: v.onChange, ...keyOf(node), value: { tag: "text", val: id } });
+  });
+  useBack(() => {
+    if (selected !== v.selected) tell(selected);
   });
   const shown = v.tabs.find((t) => t.id === selected) ?? v.tabs[0];
   const base = useId();
@@ -222,13 +225,16 @@ function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
 
 function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
   const v = node.val;
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const { send, error } = useSend();
   const [open, setOpen] = useLook(node, v.open);
   const tell = useTold(async (is: boolean) => {
-    if (v.onToggle === undefined) return;
+    if (v.onToggle === undefined || offline) return;
     state.sentLook(node.id, is);
     await send({ action: v.onToggle, ...keyOf(node), value: { tag: "flag", val: is } });
+  });
+  useBack(() => {
+    if (open !== v.open) tell(open);
   });
   const inside = useId();
   const Chevron = open ? ChevronDown : ChevronRight;

@@ -124,6 +124,17 @@ export function useTold<T>(tell: (value: T) => Promise<unknown>): (value: T) => 
   }, []);
 }
 
+/** Calls `then` when the view may be told again, after it was offline: it knows nothing of what was done meanwhile. */
+export function useBack(then: () => void): void {
+  const { offline } = useScope();
+  const away = useRef(offline);
+  useEffect(() => {
+    const back = away.current && !offline;
+    away.current = offline;
+    if (back) then();
+  }, [offline]);
+}
+
 /** The value of a node that is the person's to change, as it shows (state.ts). */
 export function useInput<T extends string | boolean>(node: TreeNode): T {
   const { state } = useScope();

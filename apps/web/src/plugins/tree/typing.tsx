@@ -14,7 +14,7 @@ import { BUTTON_BASE, BUTTON_STYLE, FIELD, touchTyped } from "./looks";
 import { Nodes, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { Question } from "./press";
-import { Failure, useInput, useProblem, useScope, useSend, Within } from "./scope";
+import { Failure, useBack, useInput, useProblem, useScope, useSend, Within } from "./scope";
 import type { ViewState } from "./state";
 import { useTyped } from "./typed";
 
@@ -223,14 +223,11 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
     };
   }, [state, node.id, typed]);
   // The view that comes once the working server is back knows nothing of what was typed in the one before.
-  const away = useRef(offline);
-  useEffect(() => {
-    const back = away.current && !offline;
-    away.current = offline;
-    if (!back || text === v.value) return;
+  useBack(() => {
+    if (text === v.value) return;
     if (v.onEdit !== undefined && state.editing.has(node.id)) void tell(v.onEdit, { tag: "flag", val: true });
     if (v.onChange !== undefined) typed.type(text);
-  }, [offline]);
+  });
   useEffect(() => {
     if (!v.autofocus) return;
     const el = ref.current;

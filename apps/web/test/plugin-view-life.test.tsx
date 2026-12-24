@@ -247,6 +247,21 @@ test("12. while the working server is away, the last tree and what was typed sta
   await waitFor(() => expect(sentOf(hub, "plugin.view.event").slice(before)).toMatchObject([{ event: { action: "edit", value: { tag: "flag", val: true } } }]));
 });
 
+test("12. a tab picked while the working server is away is told once it is back, and its part comes", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  const tabs = (selected: string) => tree2((t) => t.add("tabs", { tabs: ["a", "b"].map((id) => ({ id, label: `札 ${id}`, ...(id === selected ? { child: t.text(`中身 ${id}`) } : {}) })), selected, onChange: "tab" }, "t"));
+  await open(hub, "session-panel", tabs("a"));
+  await screen.findByText("中身 a");
+  await hub.say({ type: "plugins", plugins: [offline(PANEL)] });
+  await userEvent.click(screen.getByRole("tab", { name: "札 b" }));
+  expect(sentOf(hub, "plugin.view.event")).toHaveLength(0);
+  await hub.say({ type: "plugins", plugins: [PANEL] });
+  await give(hub, await nth(() => rendersOf(hub, "session-panel"), 2), tabs("a"));
+  const told = await nth(() => sentOf(hub, "plugin.view.event"));
+  expect(told.event).toMatchObject({ action: "tab", key: "t", value: { tag: "text", val: "b" } });
+  expect(screen.getByRole("tab", { name: "札 b" }).getAttribute("aria-selected")).toBe("true");
+});
+
 test("12. a dialog does not stand over the screen while the working server is away, and is there again after", async () => {
   const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
   const asks = tree2((t) => t.column([t.text("木"), t.add("dialog", { title: "消しますか", onClose: "close" }, "ask")]));
@@ -257,6 +272,20 @@ test("12. a dialog does not stand over the screen while the working server is aw
   await hub.say({ type: "plugins", plugins: [PANEL] });
   await give(hub, await nth(() => rendersOf(hub, "session-panel"), 2), asks);
   expect(await screen.findByRole("dialog", { name: "消しますか" })).toBeTruthy();
+});
+
+test("12. of a page drawn on one working server of several, the one shown stays while it is away", async () => {
+  const both = (m1Wasm: boolean): PluginInfo => ({ ...daemonKit({ page: [{ id: "p", label: "ページ" }] }), daemon: { m1: m1Wasm ? { state: "running", wasm: true } : { state: "offline" }, m2: { state: "running", wasm: true } } });
+  location.hash = "#/p/kit/p";
+  render(<App />);
+  const hub = await connectHub({ plugins: [both(true)], machines: [machine("m1", [], { name: "Mac" }), machine("m2", [], { name: "Linux" })], server: serverOf() });
+  const first = await open(hub, "page", tree2((t) => t.text("Mac の木")));
+  expect(first.machine).toBe("m1");
+  await screen.findByText("Mac の木");
+  await hub.say({ type: "plugins", plugins: [both(false)] });
+  expect(screen.getByText("Mac の木")).toBeTruthy();
+  expect(screen.getByText(/オフライン/)).toBeTruthy();
+  expect(rendersOf(hub, "page")).toHaveLength(1);
 });
 
 test("12. a plugin whose daemon.js runs again after the connection was lost shows no tree of its component", async () => {
