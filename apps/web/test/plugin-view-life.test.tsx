@@ -10,7 +10,7 @@ import type { MachineInfo, PluginInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { connectHub, machine, session, type Hub } from "./hub";
-import { daemonKit, give, hubKit, nth, open, rendersOf, sentOf, serverOf } from "./plugin-kit";
+import { daemonKit, give, hubKit, nth, open, readsOf, rendersOf, sentOf, serverOf } from "./plugin-kit";
 import { submit, tree2 } from "./tree-build-2";
 
 let visibility: DocumentVisibilityState = "visible";
@@ -427,4 +427,59 @@ test("15. a draft goes to the new id with its session, also of a view that is no
   await hub.say({ type: "plugin.view.result", requestId });
   await waitFor(() => expect(screen.getByRole<HTMLInputElement>("textbox", { name: "コメント" }).value).toBe(""));
   expect(Object.keys(localStorage).filter((k) => k.startsWith("gasho.pluginDraft:"))).toEqual([]);
+});
+
+// ---- 20. what plugins put in Gasho's own lists, while the page is out of sight ----
+
+test.each(["2.2", "2.1"])("20. with a Gasho server of %s, a page out of sight does not ask for the lists again, and asks once when it is seen", async (wasmApi) => {
+  const kit = daemonKit({ sessionHeader: [{ id: "session-header" }] });
+  const hub = await start("#/s/m1/s1", [kit], serverOf(wasmApi));
+  const refresh = () => hub.say({ type: "plugin.view.refresh", plugin: "kit", machine: "m1" });
+  const reads = () => readsOf(hub, "session-header").length;
+  const button = (label: string) => tree2((t) => t.row([t.button(label, "a")]));
+  await give(hub, await nth(() => readsOf(hub, "session-header")), button("前"));
+  await screen.findByRole("button", { name: "前" });
+  vi.useFakeTimers();
+
+  // Out of sight for less than 10 seconds, it is as it was.
+  show("hidden");
+  await pass(9_900);
+  await refresh();
+  expect(reads()).toBe(2);
+  await give(hub, readsOf(hub, "session-header")[1]!, button("次"));
+
+  await pass(200);
+  for (let i = 0; i < 3; i++) await refresh();
+  // Its session changed, and its plugin started again.
+  await hub.say({ type: "machine", machine: m1({}, { status: "busy" }) });
+  await hub.say({ type: "plugins", plugins: [offline(kit, "stopped")] });
+  await hub.say({ type: "plugins", plugins: [kit] });
+  await pass(60_000);
+  expect(reads()).toBe(2);
+  expect(screen.getByRole("button", { name: "次" })).toBeTruthy();
+
+  show("visible");
+  await pass(1_000);
+  expect(reads()).toBe(3);
+  expect(readsOf(hub, "session-header")[2]!.app).not.toHaveProperty("visible");
+  await give(hub, readsOf(hub, "session-header")[2]!, button("新しい"));
+  expect(screen.getByRole("button", { name: "新しい" })).toBeTruthy();
+  await refresh();
+  expect(reads()).toBe(4);
+});
+
+test("20. the connection made again while the page is out of sight asks for no list either", async () => {
+  const hub = await start("#/s/m1/s1", [daemonKit({ sessionHeader: [{ id: "session-header" }] })]);
+  await give(hub, await nth(() => readsOf(hub, "session-header")), tree2((t) => t.row([t.button("前", "a")])));
+  vi.useFakeTimers();
+  show("hidden");
+  await pass(10_100);
+  vi.useRealTimers();
+  hub.drop();
+  const sent = await hub.reopen();
+  expect(readsOf({ sent }, "session-header")).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "前" })).toBeTruthy();
+  show("visible");
+  await nth(() => readsOf({ sent }, "session-header"));
+  expect(readsOf({ sent }, "session-header")).toHaveLength(1);
 });
