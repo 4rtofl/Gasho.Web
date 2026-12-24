@@ -4,11 +4,13 @@
 
 // What plugins put in the lists of Gasho's own (WIT ui.contributions): asked for by its place, with the session or the
 // worktree it is for, again when the plugin says that it changed (plugin.view.refresh), when what it is told changed,
-// and when the connection, or the working server, comes back. While the working server is away, the last one stays.
+// and when the connection, or the working server, comes back. While the working server is away, the last one stays; so
+// it does while the page is out of sight, which asks for none (a plugin may read from the network for each), and once
+// when it is seen again.
 import { useEffect, useMemo, useState } from "react";
 import type { PluginAnyTree, PluginInfo } from "@gasho/protocol";
 import { onConnected, onHubMessage } from "@/lib/store";
-import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
+import { appInfoOf, useAppInfoKey, usePageSeen, useRelays22 } from "./app-info";
 import { ask, newId, onMachine, Origin } from "./origin";
 import { TREE_MS, useComponentThere, useSessionKey } from "./views";
 
@@ -33,6 +35,7 @@ export function useContribution(info: PluginInfo, { place, machine, sessionId, w
   const app = useAppInfoKey(info);
   const session = useSessionKey(machine, sessionId);
   const there = useComponentThere(info, machine);
+  const seen = usePageSeen();
   const origin = useMemo(
     () => new Origin({ plugin, place, ...onMachine(machine), ...(sessionId !== undefined ? { sessionId } : {}), ...(worktree !== undefined ? { worktree } : {}) }),
     [plugin, place, machine, sessionId, worktree],
@@ -40,7 +43,7 @@ export function useContribution(info: PluginInfo, { place, machine, sessionId, w
   const [got, setGot] = useState<Contribution>({});
   useEffect(() => origin.show(), [origin]);
   useEffect(() => {
-    if (!there) return;
+    if (!there || !seen) return;
     let asked = 0;
     let live = true;
     const read = async () => {
@@ -61,6 +64,6 @@ export function useContribution(info: PluginInfo, { place, machine, sessionId, w
       stop();
       stopConnected();
     };
-  }, [origin, plugin, machine, there, app, full, session]);
+  }, [origin, plugin, machine, there, seen, app, full, session]);
   return { ...got, origin, offline: !there };
 }

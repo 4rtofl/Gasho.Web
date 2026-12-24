@@ -54,6 +54,9 @@ function onSeen(l: () => void): () => void {
   return () => void seenListeners.delete(l);
 }
 
+/** Whether the person can see the page, as the plugins are told: also with a Gasho server that does not tell them. */
+export const usePageSeen = (): boolean => useSyncExternalStore(onSeen, () => seen);
+
 // ---- what a plugin keeps on this device ----
 
 /** The most the names and texts of a plugin take together, in bytes of UTF-8. */
@@ -91,7 +94,7 @@ export function useAppInfoKey(info: PluginInfo): string {
   const narrow = !useMediaQuery(DESKTOP);
   const full = useRelays22();
   const settings = useSyncExternalStore(onBrowserSettings, () => JSON.stringify(browserSettings(info)));
-  const visible = useSyncExternalStore(onSeen, () => seen);
+  const visible = usePageSeen();
   const kept = useSyncExternalStore(
     subscribeStored,
     useCallback(() => readStored(keptName(info.id), parseKept), [info.id]),
