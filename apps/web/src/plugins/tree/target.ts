@@ -49,11 +49,15 @@ export function destinationOf(target: PluginTarget, host: TreeHost, route: Route
     current,
     open: () => go(r, { replace }),
   });
-  /** A panel of a session: another one open there gives it its place. */
+  /**
+   * A panel of a session: a step on from the one open there, so that back is that one; what is open already takes no
+   * step more. A button in the session's header switches the panel without a step, as those of the panels there do
+   * (parts.tsx PanelButton).
+   */
   const sessionPanel = (machine: string, sessionId: string, id: string, params: Pairs): Destination => {
     const here = route.name === "session" && route.machine === machine && route.sessionId === sessionId ? route.panel : undefined;
     const current = here?.kind === "plugin" && here.plugin === plugin && here.id === id && holds(here.params, params);
-    return to({ name: "session", machine, sessionId, panel: { kind: "plugin", plugin, id, params: paramsOf(params) } }, current, here !== undefined);
+    return to({ name: "session", machine, sessionId, panel: { kind: "plugin", plugin, id, params: paramsOf(params) } }, current, current || (here !== undefined && host.slot === "session-header"));
   };
   switch (target.tag) {
     case "page": {
