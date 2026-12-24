@@ -6,7 +6,7 @@
 // all of the card or the row that has them in place of a press (WIT parts-2.card.menu): it then opens with a click,
 // and not where a finger comes down, which may be the start of a swipe.
 import { DropdownMenu, Popover } from "radix-ui";
-import { Check, LoaderCircle } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { useMemo, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactElement, type Ref } from "react";
 import type { PluginMenuEntry, PluginMenuItem2, PluginPress } from "@gasho/protocol";
 import { MENU, MENU_ITEM } from "@/components/dialog-styles";
@@ -33,9 +33,13 @@ export interface OpenerLook {
   disabled: boolean;
 }
 
-/** The button of a menu, a popover or a picker. `fallback`: what it is called with neither a label nor a tooltip. */
+/**
+ * The button of a menu, a popover or a picker. `fallback`: what it is called with neither a label nor a tooltip. One with
+ * a label has a mark at its end, by which it is told from a button that does something at once (not in revision 1).
+ */
 export function Opener({ look, fallback, open, slow, ref, ...props }: { look: OpenerLook; fallback: string; open?: boolean; slow?: boolean; ref?: Ref<HTMLButtonElement> } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const { label, icon, style, tooltip } = look;
+  const { revision } = useScope();
   const alone = label === "";
   const says = look.disabled && tooltip !== undefined;
   // An icon this screen does not know: the words in its place.
@@ -53,6 +57,7 @@ export function Opener({ look, fallback, open, slow, ref, ...props }: { look: Op
     >
       {slow ? <LoaderCircle data-icon="loader-circle" aria-hidden className="size-3.5 shrink-0 animate-spin" /> : <TreeIcon name={icon ?? (alone ? "ellipsis" : undefined)} />}
       {words ?? label}
+      {!alone && revision >= 2 && <ChevronDown data-opens="" aria-hidden className="size-3.5 shrink-0 opacity-70" />}
     </button>
   );
 }
