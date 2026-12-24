@@ -8,7 +8,7 @@
 //
 // The test plays gasho-hub's part and that of the plugin's hub part, as plugin-hub-views.spec.ts does.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import type { ClientToHub, HubToClient, PluginInfo, PluginNode2, PluginPart2, PluginSplit, PluginTree2 } from "@gasho/protocol";
+import type { ClientToHub, HubToClient, PluginInfo, PluginNode2, PluginPart2, PluginSplit, PluginStack, PluginTree2 } from "@gasho/protocol";
 import { expect, test } from "./fixtures.ts";
 import { plugin } from "./plugin-helpers.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
@@ -26,6 +26,9 @@ class Nodes {
   }
   text(text: string): number {
     return this.add({ tag: "text", val: { text, style: "normal", tone: "neutral", selectable: false } });
+  }
+  button(label: string): number {
+    return this.add({ tag: "button", val: { label, style: "secondary", press: { tag: "action", val: "do" }, disabled: false, busy: false } });
   }
   column(children: number[], key?: string): number {
     return this.add({ tag: "stack", val: { direction: "column", gap: "small", align: "stretch", spread: false, children } }, key);
@@ -215,5 +218,81 @@ test.describe("部品の 2 つめの組の配置", () => {
     await expect(view.place.getByText("詳しく 1", { exact: true })).toBeInViewport();
     await view.draw(list);
     await expect(view.place.getByText("一覧 90", { exact: true })).toBeInViewport();
+  });
+
+  test("縦の stack の子は stack からはみ出さず、場所になる部品は align が何でも幅いっぱいになる", async ({ page, context }) => {
+    const LONG = "とても長い題の行".repeat(20);
+    const stack = (align: PluginStack["align"]) => (t: Nodes) => {
+      const wide = [
+        t.add({ tag: "rows", val: [t.add({ tag: "row", val: { title: LONG, wrap: false, trailing: [], selected: false, children: [], meta: [] } })] }),
+        t.add({ tag: "section", val: { title: "節", trailing: [], children: [t.text("短い")] } }),
+        t.add({ tag: "split", val: { main: t.text("主"), side: t.text("脇"), sideFirst: false, narrow: "side-below" } }),
+        t.add({ tag: "callout", val: { tone: "neutral", title: "知らせ", body: "短い", actions: [], children: [] } }),
+        t.add({ tag: "divider" }),
+        t.add({ tag: "markdown", val: { text: "短い", images: [], links: [] } }),
+      ];
+      const own = [t.add({ tag: "badge", val: { label: "印", tone: "neutral" } }), t.button("押す")];
+      const inner = t.add({ tag: "stack", val: { direction: "row", gap: "small", align: "center", spread: true, children: [t.text("左"), t.text("右")] } }, "inner");
+      t.add({ tag: "stack", val: { direction: "column", gap: "small", align, spread: false, children: [...wide, ...own, inner] } }, "outer");
+    };
+    await page.setViewportSize(NARROW);
+    const view = await open(page, context, tree(stack("start")));
+    const outer = view.place.locator('[data-part="stack"]').first();
+    for (const align of ["start", "center", "end"] as const) {
+      await view.draw(tree(stack(align)));
+      await expect(outer).toHaveCSS("align-items", align === "center" ? "center" : `flex-${align}`);
+      const whole = await box(outer);
+      expect(whole.x + whole.width).toBeLessThanOrEqual(NARROW.width);
+      for (const part of ["rows", "section", "split", "callout", "divider", "markdown"]) {
+        const b = await box(outer.locator(`> [data-part="${part}"]`));
+        expect(b.width, `${part} ${align}`).toBeCloseTo(whole.width, 0);
+      }
+      for (const part of ["badge", "button"]) expect((await box(outer.locator(`> [data-part="${part}"]`))).width, `${part} ${align}`).toBeLessThan(whole.width / 2);
+      const nested = await box(outer.locator('> [data-part="stack"]'));
+      if (align === "start") expect(nested.width).toBeCloseTo(whole.width, 0);
+      else expect(nested.width).toBeLessThan(whole.width / 2);
+    }
+  });
+
+  test("code の色の付いた行は、続いていても 1 行ずつ縦に並び、写すと元の文になる", async ({ page, context }) => {
+    await page.setViewportSize(WIDE);
+    const text = "はじめ\n消した\n\n足した\nおわり";
+    const view = await open(
+      page,
+      context,
+      tree((t) => t.add({ tag: "code", val: { text, fromEnd: false, tones: [[1, "danger"], [2, "danger"], [3, "success"], [4, "warning"]] } })),
+    );
+    const pre = view.place.locator('[data-part="code"] pre');
+    const lines = pre.locator("[data-tone]");
+    await expect(lines).toHaveCount(4);
+    const boxes = [];
+    for (const l of await lines.all()) boxes.push(await box(l));
+    for (const [i, b] of boxes.slice(1).entries()) {
+      expect(b.x).toBeCloseTo(boxes[i]!.x, 0);
+      expect(b.y).toBeCloseTo(boxes[i]!.y + boxes[i]!.height, 0);
+      expect(b.height).toBeCloseTo(boxes[0]!.height, 0);
+    }
+    expect((await box(pre)).height).toBeLessThan(boxes[0]!.height * 6.5);
+    const copied = await pre.evaluate((el) => {
+      const w = globalThis as unknown as { getSelection(): { selectAllChildren(e: unknown): void; toString(): string } };
+      w.getSelection().selectAllChildren(el);
+      return w.getSelection().toString();
+    });
+    expect(copied.trimEnd()).toBe(text);
+  });
+
+  test("table のセルは、文とボタンの中ほどが揃う", async ({ page, context }) => {
+    await page.setViewportSize(WIDE);
+    const view = await open(
+      page,
+      context,
+      tree((t) => t.add({ tag: "table", val: { columns: [{ label: "名前", numeric: false }, { label: "", numeric: false }], rows: [[t.text("セルの文"), t.button("消す")]] } })),
+    );
+    const middle = async (l: Locator) => {
+      const b = await box(l);
+      return b.y + b.height / 2;
+    };
+    const [text, button] = [view.place.getByText("セルの文"), view.place.getByRole("button", { name: "消す" })];
+    expect(Math.abs((await middle(text)) - (await middle(button)))).toBeLessThanOrEqual(2);
   });
 });
