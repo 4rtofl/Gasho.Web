@@ -128,8 +128,8 @@ function PickerWindow({
   const [activeValue, setActiveValue] = useState<string>();
   const search = useSend();
   const typed = useTyped(SEARCH_MS, async (text) => {
-    if ((await search.send({ action: v.onSearch!, ...keyOf(node), value: { tag: "text", val: text } })) !== undefined) setAnswered(text);
-  });
+    if ((await search.send({ action: v.onSearch!, ...keyOf(node), value: { tag: "text", val: text } })) === true) setAnswered(text);
+  }, "drop");
   const converting = useRef(false);
   const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);

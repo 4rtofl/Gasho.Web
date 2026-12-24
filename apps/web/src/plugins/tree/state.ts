@@ -12,9 +12,19 @@ import type { LinkedTree, TreeNode } from "./nodes";
 interface Kept {
   base: unknown;
   value: unknown;
-  /** Texts sent with on-change since: one may come back as the value while the person types on. */
-  sent?: string[];
+  /** Values sent with on-change (on-toggle) since: one may come back as the value while the person goes on. */
+  sent?: unknown[];
 }
+
+/** Whether `given` is only what was sent coming back: what the person made of the value since stays, over it. */
+function comesBack(kept: Kept, given: unknown): boolean {
+  const at = kept.sent?.lastIndexOf(given) ?? -1;
+  if (at < 0) return false;
+  kept.base = given;
+  kept.sent = kept.sent!.slice(at + 1);
+  return true;
+}
+const withSent = (kept: Kept, value: unknown) => [...(kept.sent ?? []).slice(-20), value];
 
 export interface Scrolled {
   top: number;
@@ -90,7 +100,7 @@ export class ViewState {
     for (const [id, kept] of [...this.looks]) {
       const node = tree.nodes.get(id);
       const given = node && lookOf(node);
-      if (given !== undefined && !Object.is(kept.base, given)) this.looks.delete(id);
+      if (given !== undefined && !Object.is(kept.base, given) && !comesBack(kept, given)) this.looks.delete(id);
     }
     for (const node of tree.nodes.values()) {
       if (!node.is("field") || !node.val.keepDraft || node.key === undefined || before?.nodes.has(node.id)) continue;
@@ -104,12 +114,7 @@ export class ViewState {
     const kept = this.inputs.get(node.id);
     const given = givenOf(node);
     if (!kept || Object.is(kept.base, given) || this.composing.has(node.id)) return;
-    const at = typeof given === "string" ? (kept.sent?.lastIndexOf(given) ?? -1) : -1;
-    if (at >= 0) {
-      kept.base = given;
-      kept.sent = kept.sent!.slice(at + 1);
-      return;
-    }
+    if (comesBack(kept, given)) return;
     this.inputs.delete(node.id);
     if (given === "") this.editing.delete(node.id);
     if (node.is("field") && node.val.keepDraft && node.key !== undefined) writeDraft(this.host, node.key, undefined);
@@ -173,7 +178,7 @@ export class ViewState {
   /** The field's on-change sends `text`. */
   sentText(node: TreeNode, text: string): void {
     const kept = this.inputs.get(node.id);
-    if (kept) kept.sent = [...(kept.sent ?? []).slice(-20), text];
+    if (kept) kept.sent = withSent(kept, text);
   }
 
   look<T>(id: string, base: T): T {
@@ -182,8 +187,16 @@ export class ViewState {
   }
 
   setLook<T>(id: string, base: T, value: T): void {
-    this.looks.set(id, { base, value });
+    const kept = this.looks.get(id);
+    if (kept && Object.is(kept.base, base)) kept.value = value;
+    else this.looks.set(id, { base, value });
     this.tell(id);
+  }
+
+  /** The node's on-change (on-toggle) sends how it looks now. */
+  sentLook(id: string, value: unknown): void {
+    const kept = this.looks.get(id);
+    if (kept) kept.sent = withSent(kept, value);
   }
 
   problem(id: string): string | undefined {

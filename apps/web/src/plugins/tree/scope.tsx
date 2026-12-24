@@ -4,7 +4,7 @@
 
 // What the parts of a view share: what the screen keeps of it (state.ts), how what the person did is sent, and the
 // popover they are in.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PluginEventValue, PluginUiEvent } from "@gasho/protocol";
 import type { TreeNode } from "./nodes";
 import type { ViewState } from "./state";
@@ -91,6 +91,31 @@ export function useSend(): Sending {
   );
   const isGoing = useCallback(() => going.current, []);
   return useMemo(() => ({ send, going: isGoing, busy, slow: busy && slow, error, setError }), [send, isGoing, busy, slow, error]);
+}
+
+/**
+ * Tells what the person made of a part that shows it already (the tab, whether it is open), one at a time: what they
+ * changed it to while one was on its way is told after it, only the last, unless it is the one just told.
+ */
+export function useTold<T>(tell: (value: T) => Promise<unknown>): (value: T) => void {
+  const latest = useRef(tell);
+  useLayoutEffect(() => {
+    latest.current = tell;
+  });
+  return useMemo(() => {
+    let going = false;
+    let last: T;
+    const send = async (value: T) => {
+      going = true;
+      await latest.current(value);
+      going = false;
+      if (!Object.is(last, value)) void send(last);
+    };
+    return (value: T) => {
+      last = value;
+      if (!going) void send(value);
+    };
+  }, []);
 }
 
 /** The value of a node that is the person's to change, as it shows (state.ts). */

@@ -15,8 +15,11 @@ export interface Typed {
   drop: () => void;
 }
 
-/** `tell` sends a text, and is done when it was handled. What still waits is told when the part goes. */
-export function useTyped(waitMs: number, tell: (text: string) => Promise<unknown>): Typed {
+/**
+ * `tell` sends a text, and is done when it was handled. What still waits when the part goes is told then, or forgotten
+ * (`atEnd`): what a closed search box waited to ask, nobody waits for.
+ */
+export function useTyped(waitMs: number, tell: (text: string) => Promise<unknown>, atEnd: "flush" | "drop" = "flush"): Typed {
   const latest = useRef(tell);
   useLayoutEffect(() => {
     latest.current = tell;
@@ -57,11 +60,12 @@ export function useTyped(waitMs: number, tell: (text: string) => Promise<unknown
   }, [waitMs]);
   // Before the view tells that it closed, which it does in an effect of its own (plugins/views.tsx).
   useLayoutEffect(() => {
-    window.addEventListener("pagehide", typed.flush);
+    const end = typed[atEnd];
+    window.addEventListener("pagehide", end);
     return () => {
-      window.removeEventListener("pagehide", typed.flush);
-      typed.flush();
+      window.removeEventListener("pagehide", end);
+      end();
     };
-  }, [typed]);
+  }, [typed, atEnd]);
   return typed;
 }

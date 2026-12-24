@@ -18,7 +18,7 @@ import { Nodes, NodeView, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { MenuWindow, Opener, PopoverWindow, useMenu } from "./opened";
 import { Pressable, useDestination, usePress } from "./press";
-import { Failure, NONE, useLook, useSend } from "./scope";
+import { Failure, NONE, useLook, useScope, useSend, useTold } from "./scope";
 import { useShortcut } from "./shortcut";
 
 const Spinner = () => <LoaderCircle data-icon="loader-circle" aria-hidden className="size-3.5 shrink-0 animate-spin" />;
@@ -150,8 +150,14 @@ function PopoverPart({ node }: { node: TreeNode<"popover"> }) {
 
 function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
   const v = node.val;
+  const { state } = useScope();
   const { send, error } = useSend();
   const [selected, setSelected] = useLook(node, v.selected);
+  const tell = useTold(async (id: string) => {
+    if (v.onChange === undefined) return;
+    state.sentLook(node.id, id);
+    await send({ action: v.onChange, ...keyOf(node), value: { tag: "text", val: id } });
+  });
   const shown = v.tabs.find((t) => t.id === selected) ?? v.tabs[0];
   const base = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -159,7 +165,7 @@ function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
   const pick = (id: string) => {
     if (id === shown?.id) return;
     setSelected(id);
-    if (v.onChange !== undefined) void send({ action: v.onChange, ...keyOf(node), value: { tag: "text", val: id } });
+    tell(id);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const at = v.tabs.findIndex((t) => t.id === shown?.id);
@@ -215,8 +221,14 @@ function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
 
 function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
   const v = node.val;
+  const { state } = useScope();
   const { send, error } = useSend();
   const [open, setOpen] = useLook(node, v.open);
+  const tell = useTold(async (is: boolean) => {
+    if (v.onToggle === undefined) return;
+    state.sentLook(node.id, is);
+    await send({ action: v.onToggle, ...keyOf(node), value: { tag: "flag", val: is } });
+  });
   const inside = useId();
   const Chevron = open ? ChevronDown : ChevronRight;
   const summary = (
@@ -226,7 +238,7 @@ function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
       aria-controls={open ? inside : undefined}
       onClick={() => {
         setOpen(!open);
-        if (v.onToggle !== undefined) void send({ action: v.onToggle, ...keyOf(node), value: { tag: "flag", val: !open } });
+        tell(!open);
       }}
       className={cn("inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground", v.trailing.length > 0 && "min-w-0 text-left")}
     >

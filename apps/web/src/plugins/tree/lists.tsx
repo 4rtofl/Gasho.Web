@@ -190,7 +190,7 @@ function spotAt(column: Column, element: Element, target: EventTarget | null, y:
 function BoardPart({ node }: { node: TreeNode<"board"> }) {
   const v = node.val;
   const { state } = useScope();
-  const { send, busy, error } = useSend();
+  const { send, going, busy, error } = useSend();
   const [over, setOver] = useState<Spot>();
   const [moving, setMoving] = useState<string>();
   const root = useRef<HTMLDivElement>(null);
@@ -205,13 +205,20 @@ function BoardPart({ node }: { node: TreeNode<"board"> }) {
       return Object.keys(next).length > 0 ? next : undefined;
     });
 
-  // A card moved with the keys keeps the focus in the column it went to.
-  const follow = useRef<string>(undefined);
+  // A card moved with the keys keeps the focus where it went: until it is there with it, or the person went elsewhere.
+  const follow = useRef<{ card: string; to: string; index: number }>(undefined);
   useLayoutEffect(() => {
-    const key = follow.current;
-    if (key === undefined || (document.activeElement !== document.body && document.activeElement !== null)) return;
+    const moved = follow.current;
+    if (!moved) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(moved.card)}"]`);
+    const at = document.activeElement;
+    if (at !== document.body && at !== null) {
+      // Drawn again before it moved: it may lose the focus yet, as long as the plugin is at it.
+      const there = v.columns.find((c) => c.id === moved.to)?.cards[moved.index]?.key === moved.card;
+      if (there || !going() || !el?.contains(at)) follow.current = undefined;
+      return;
+    }
     follow.current = undefined;
-    const el = root.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(key)}"]`);
     (el?.matches("[tabindex]") ? el : el?.querySelector<HTMLElement>("a, button"))?.focus();
   }, [node]);
 
@@ -233,7 +240,7 @@ function BoardPart({ node }: { node: TreeNode<"board"> }) {
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
     e.preventDefault();
     if (!spot || spot.index < 0 || (spot.to === from && spot.index >= from.cards.length)) return;
-    follow.current = card;
+    follow.current = { card, to: spot.to.id, index: spot.index };
     void move(card, from.id, spot.to.id, spot.index);
   };
   const spotOf = (column: Column, e: DragEvent, card: string) => spotAt(column, e.currentTarget, e.target, e.clientY, card);
