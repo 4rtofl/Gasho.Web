@@ -1,1 +1,18 @@
-{ "id": "worktree-status", "name": "Worktree Status", "version": "1.0.0", "api": "1.9", "web": { "js": "web.js" } }
+{
+  "id": "worktree-status",
+  "name": "Worktree Status",
+  "version": "1.0.0",
+  "api": "1.9",
+  "wasm": {
+    "api": "2.0",
+    "hub": "hub.wasm",
+    "contributes": {
+      "worktreeGroupings": [
+        {
+          "id": "manual",
+          "label": "手で決めた状態"
+        }
+      ]
+    }
+  }
+}

@@ -17,12 +17,14 @@ import {
   copyTestPlugin,
   type FakeAnswer,
   listedPlugin,
+  NEEDS_COMPONENTS,
   pluginsDir,
   releasePlugin,
+  takesComponents,
 } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { card, closeDetail, installedCard, installedPlugin, plugin, pluginStatus, showInstalled, sidebar } from "./plugin-helpers.ts";
-import { play, tree2 } from "./plugin-play.ts";
+import { OLD_MAKE, play, tree2 } from "./plugin-play.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
 
 const GENRES = [
@@ -110,6 +112,7 @@ test.describe("一覧の読み込み", () => {
 });
 
 test.describe("入れているもの", () => {
+  test.beforeEach(() => test.skip(!takesComponents(), NEEDS_COMPONENTS));
   test.use({
     hubOptions: {
       gh: catalogWith({
@@ -122,7 +125,8 @@ test.describe("入れているもの", () => {
     },
   });
 
-  test("カードと詳細に版・更新できる版・ジャンル・一覧にないこと・問題と注意・頼む操作・working server ごとの状態を出す", async ({ page, hub }) => {
+  test("カードと詳細に版・更新できる版・ジャンル・一覧にないこと・問題と注意・頼む操作・working server ごとの状態を出す", async ({ page, hub, context }) => {
+    await play(context, { "e2e-broken": OLD_MAKE });
     await page.goto("/#/plugins");
     await showInstalled(page);
     const installed = page.getByRole("tabpanel");
@@ -208,7 +212,7 @@ test.describe("入れているもの", () => {
       // Says nothing of plugins: a gasho-daemon from before them.
       await hub.fakeDaemon({ name: "m-old" });
       const failed = await hub.fakeDaemon({ name: "m-failed" });
-      pluginStatus(failed, [{ id: "e2e-daemon", state: "failed", error: "daemon.js の start が失敗しました" }]);
+      pluginStatus(failed, [{ id: "e2e-daemon", state: "failed", error: "start が失敗しました" }]);
       const offline = await hub.fakeDaemon({ name: "m-offline" });
       await offline.disconnect();
 
@@ -219,7 +223,7 @@ test.describe("入れているもの", () => {
       for (const [name, state] of Object.entries(expected)) {
         await expect(states.getByRole("listitem").filter({ hasText: name }).getByText(state, { exact: true })).toBeVisible();
       }
-      await expect(states.getByRole("listitem").filter({ hasText: "m-failed" }).getByText("daemon.js の start が失敗しました", { exact: true })).toBeVisible();
+      await expect(states.getByRole("listitem").filter({ hasText: "m-failed" }).getByText("start が失敗しました", { exact: true })).toBeVisible();
       await expect(detail.getByText("working server で動かせていません。", { exact: true })).toBeVisible();
       await closeDetail(page);
     });
@@ -258,6 +262,7 @@ async function removePlugin(page: Page, name: string, item: string): Promise<voi
 }
 
 test.describe("操作", () => {
+  test.beforeEach(() => test.skip(!takesComponents(), NEEDS_COMPONENTS));
   test("「更新」でカタログの版に入れ替え、詳細の「設定」で設定の画面に移り、有効と無効を切り替え、外す（「元に戻す」で外さない）", async ({ page, hub, context }) => {
     // Linked to a copy: should removing the plugin delete the linked folder too, it deletes the copy, not the checkout's files.
     const partsDir = await copyTestPlugin(hub, "e2e-parts");
@@ -352,6 +357,7 @@ test.describe("操作", () => {
 });
 
 test.describe("すべて更新", () => {
+  test.beforeEach(() => test.skip(!takesComponents(), NEEDS_COMPONENTS));
   test("更新できるプラグインを確かめてから 1 つずつ更新し、失敗したものはカードに理由を出して残りを続ける", async ({ page, hub }) => {
     await addPlugin(hub, plugin("e2e-daemon"));
     await addPlugin(hub, plugin("e2e-reload"));
@@ -426,6 +432,7 @@ test.describe("すべて更新", () => {
 });
 
 test.describe("探す", () => {
+  test.beforeEach(() => test.skip(!takesComponents(), NEEDS_COMPONENTS));
   // The first reading fails: no list has been read yet.
   test.use({ hubOptions: { gh: [{ args: READ_CATALOG, stderr: "HTTP 502: Bad Gateway\n", exitCode: 1 }] } });
 

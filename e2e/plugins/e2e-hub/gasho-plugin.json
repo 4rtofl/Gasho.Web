@@ -5,5 +5,8 @@
   "description": "E2E テストで、hub の part の view（プラグインの API 2）を木で描く",
   "genre": "devtools",
   "api": "1.12",
-  "web": { "js": "web.js" }
+  "wasm": {
+    "api": "2.0",
+    "hub": "hub.wasm"
+  }
 }

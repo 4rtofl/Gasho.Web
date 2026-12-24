@@ -6,13 +6,12 @@
 // Gasho server runs a plugin's hub part (PluginInfo.hub), the sidebar has the items of the pages with a label in
 // gasho-plugin.json `wasm.contributes`, the page is drawn from the tree the hub part answers plugin.view.render with,
 // what is pressed in it goes to the hub part (plugin.view.event without a machine), and the sidebar's sessions are in
-// the groups of the tree it answers plugin.view.contributions with, drawn as Gasho's own rows; the web part's item,
-// page and list are left out.
+// the groups of the tree it answers plugin.view.contributions with, drawn as Gasho's own rows.
 //
 // The test plays gasho-hub's part in these, and its hub part's (gasho-plugin-host's): the Go gasho-hub of the tests
 // has no gasho-plugin-host yet (4rtofl/Gasho.Hub#335, 4rtofl/Gasho.Daemon#345, which test that way themselves). So, on
 // the page's connection, it tells the page that the plugin e2e-hub (linked before the Gasho
-// server starts, with its web part) has a hub part the Gasho server runs, as gasho-hub tells of one; and answers the
+// server starts) has a hub part the Gasho server runs, as gasho-hub tells of one; and answers the
 // page's plugin.view messages without a machine as gasho-hub would with the hub part's answers, the rest going to
 // gasho-hub. What it says is typed by the protocol, so that a change of the protocol's shape shows in the typecheck.
 import type { BrowserContext } from "@playwright/test";
@@ -120,9 +119,6 @@ test.describe("プラグインの API 2 の hub の part の view", () => {
       await expect(nav.getByText("hub の見出し")).toBeVisible();
       await expect(nav.getByRole("button", { name: /作業 B/ })).toBeVisible();
       await expect(nav.getByRole("button", { name: /作業 A/ })).toBeVisible();
-      // The web part's item and list are not there.
-      await expect(nav.getByRole("button", { name: "web の一覧" })).toHaveCount(0);
-      await expect(nav.getByText("web のすべて")).toHaveCount(0);
       const asked = seen.sent.find((m) => m.type === "plugin.view.contributions");
       expect(asked).toMatchObject({ plugin: PLUGIN, place: "session-categories" });
       expect(asked && "machine" in asked).toBe(false);
@@ -135,7 +131,6 @@ test.describe("プラグインの API 2 の hub の part の view", () => {
       await expect(page).toHaveURL(/#\/p\/e2e-hub\/count$/);
       const view = page.locator(`[data-gasho-plugin="${PLUGIN}"][data-gasho-view="count"]`);
       await expect(view.getByText("押した回数は 0 回")).toBeVisible();
-      await expect(page.getByText("web のページ")).toHaveCount(0);
       const render = seen.sent.find((m) => m.type === "plugin.view.render");
       expect(render).toMatchObject({ plugin: PLUGIN, view: { slot: "page", id: "count" } });
       expect(render && "machine" in render).toBe(false);

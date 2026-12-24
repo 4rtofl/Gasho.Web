@@ -24,4 +24,4 @@ export { claudePluginDir, type GashoApp, gashoCli, gashoVersion, goHubFrom, inst
 export { runsWeb } from "./web.ts";
 export { WEB_SERVICE_VERSIONS, webServiceProblem } from "./web-service.ts";
 export { HUB_PACKAGE, hubInstallAnswer, type HubService, type HubServiceOptions, hubServiceProblem, hubServiceVersions } from "./hub-service.ts";
-export { addPlugin, catalogWith, copyTestPlugin, listedPlugin, type PluginRelease, pluginsDir, releasePlugin, TEST_PLUGINS, writePlugin } from "./plugins.ts";
+export { addPlugin, catalogWith, copyTestPlugin, listedPlugin, NEEDS_COMPONENTS, ofComponents, type PluginRelease, pluginsDir, releasePlugin, takesComponents, TEST_PLUGINS, writePlugin } from "./plugins.ts";

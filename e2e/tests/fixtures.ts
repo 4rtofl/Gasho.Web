@@ -8,7 +8,7 @@
 // The browser has picked 「分けない」 for the sidebar's worktrees (`grouping`), so that the tests of Gasho's list see it
 // ungrouped; a test of a grouping picks it, or none (null: never picked, Gasho's 「リポジトリごと」).
 import { test as base, expect as baseExpect, type Locator, type Page } from "@playwright/test";
-import { type GashoHub, startHub } from "../harness/index.ts";
+import { type GashoHub, NEEDS_COMPONENTS, ofComponents, startHub, takesComponents } from "../harness/index.ts";
 import type { HubOptions } from "../harness/hub.ts";
 
 /**
@@ -21,6 +21,7 @@ export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions; groupin
   hubOptions: [{}, { option: true }],
   grouping: ["none", { option: true }],
   hub: async ({ hubOptions }, use, testInfo) => {
+    testInfo.skip((hubOptions.plugins ?? []).some(ofComponents) && !takesComponents(), NEEDS_COMPONENTS);
     const hub = await startHub(hubOptions);
     await use(hub);
     if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach("gasho-logs", { body: hub.logs(), contentType: "text/plain" });

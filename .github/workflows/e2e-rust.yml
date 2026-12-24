@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MPL-2.0
 
 # The end-to-end tests against the Go Gasho server (gasho-hub 1.x of 4rtofl/Gasho.Hub) and the Rust gasho-daemon (of
-# 4rtofl/Gasho.Daemon), each built from its repository (gasho-hub from a commit of its main, after the one that merged
+# 4rtofl/Gasho.Daemon), each built from its repository (gasho-hub from a commit of its main, that of hub-v1.126.0,
+# after the one that merged 4rtofl/Gasho.Hub#338, which takes the plugins of components (e2e/plugins), and
 # 4rtofl/Gasho.Hub#248, which relays the Reactions (4rtofl/Gasho.Epic#823), as reactions.spec.ts needs; whose form of
 # updates the tests follow is that of 4rtofl/Gasho.Hub#121: docs/install.md and scripts/check-update.sh of it, the same
 # as of 1.2.0; which gives a file Claude sent that is neither an image nor a video, and any file asked to be saved (as
@@ -29,7 +30,7 @@ on:
     inputs:
       hub-ref:
         description: 4rtofl/Gasho.Hub のブランチ・タグ・コミット
-        default: 0b2632916d2b504b241f876bc06040a80202f7ee
+        default: abf268ddf562b5590fee099ac9068c244d780d17
       daemon-ref:
         description: 4rtofl/Gasho.Daemon のブランチ・タグ・コミット
         default: main
@@ -61,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ matrix.repo }}
-          ref: ${{ (matrix.app == 'hub' && (inputs.hub-ref || '0b2632916d2b504b241f876bc06040a80202f7ee')) || (matrix.app == 'daemon' && inputs.daemon-ref) || 'main' }}
+          ref: ${{ (matrix.app == 'hub' && (inputs.hub-ref || 'abf268ddf562b5590fee099ac9068c244d780d17')) || (matrix.app == 'daemon' && inputs.daemon-ref) || 'main' }}
           path: src
       - if: matrix.app == 'hub'
         uses: actions/setup-go@v5

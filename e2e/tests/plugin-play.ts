@@ -47,6 +47,9 @@ export interface Component {
   handle?: (event: PluginUiEvent) => Handled | Promise<Handled>;
 }
 
+/** In place of a component: a plugin of the old make, as a Gasho server from before gives one, with a web.js and no component. */
+export const OLD_MAKE = "old-make";
+
 /** The places the daemon part draws, which the page shows for a working server that runs it; the hub part has the others. */
 const DAEMON = ["sessionHeader", "sessionPanel", "conversationEnd", "replyCardEnd", "composerFooter", "sessionFooter", "worktreeTabs", "worktreeView", "answerSelection", "fileViewer", "attachmentViewer"];
 
@@ -54,10 +57,15 @@ const DAEMON = ["sessionHeader", "sessionPanel", "conversationEnd", "replyCardEn
  * Has the plugins of `components` (by id) run, with their daemon parts on the working servers `machines`, on every page
  * of the context opened from now on.
  */
-export async function play(context: BrowserContext, components: Record<string, Component>, machines: readonly string[] = []): Promise<void> {
+export async function play(context: BrowserContext, components: Record<string, Component | typeof OLD_MAKE>, machines: readonly string[] = []): Promise<void> {
   const told = (info: PluginInfo): PluginInfo => {
     const c = components[info.id];
     if (!c) return info;
+    if (c === OLD_MAKE) {
+      const { wasm: _, ...manifest } = info.manifest;
+      const files = `/plugins/${info.id}/${info.hash}`;
+      return Object.assign({ ...info, manifest: { ...manifest, web: { js: "web.js", css: "web.css" } } }, { web: { js: `${files}/web.js`, css: `${files}/web.css` } });
+    }
     const daemon = Object.keys(c.contributes).some((k) => DAEMON.includes(k));
     return {
       ...info,
@@ -83,7 +91,7 @@ export async function play(context: BrowserContext, components: Record<string, C
       const m = typeof said === "string" ? (JSON.parse(said) as ClientToHub) : undefined;
       if (m?.type !== "plugin.view.render" && m?.type !== "plugin.view.contributions" && m?.type !== "plugin.view.event" && m?.type !== "plugin.view.close") return server.send(said);
       const c = components[m.plugin];
-      if (!c || m.type === "plugin.view.close") return;
+      if (!c || c === OLD_MAKE || m.type === "plugin.view.close") return;
       const on = m.machine === undefined ? {} : { machine: m.machine };
       if (m.type === "plugin.view.event") {
         const done = (await c.handle?.(m.event)) ?? [];

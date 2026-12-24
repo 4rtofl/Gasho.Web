@@ -1,1 +1,22 @@
-{ "id": "better-worktree-list", "name": "Better WorktreeList", "version": "1.0.1", "api": "1.8", "web": { "js": "web.js" } }
+{
+  "id": "better-worktree-list",
+  "name": "Better WorktreeList",
+  "version": "1.0.1",
+  "api": "1.8",
+  "wasm": {
+    "api": "2.0",
+    "hub": "hub.wasm",
+    "contributes": {
+      "worktreeGroupings": [
+        {
+          "id": "repo",
+          "label": "リポジトリごと"
+        },
+        {
+          "id": "status",
+          "label": "作業中・待機中"
+        }
+      ]
+    }
+  }
+}

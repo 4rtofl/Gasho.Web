@@ -4,12 +4,12 @@
 
 // The views of plugins' daemon parts of plugin API 2 (4rtofl/Gasho.Epic#1175): where
 // gasho-daemon runs a plugin's component, the screen draws the bubble over the text selected in an answer from the tree
-// the component answers plugin.view.render with, in place of the web part's, sends what is pressed in it
+// the component answers plugin.view.render with, sends what is pressed in it
 // (plugin.view.event), and draws it anew when told the view changed (plugin.view.invalidate).
 //
 // The test plays both gasho-hub's part and gasho-daemon's in these: gasho-hub relays them only for a gasho-daemon that
 // runs components (4rtofl/Gasho.Hub#334), above the versions the tests run. So, on the page's connection, it tells the
-// page that the plugin e2e-wasm (linked before the Gasho server starts, with its web part) runs as a component on the
+// page that the plugin e2e-wasm (linked before the Gasho server starts) runs as a component on the
 // working server, as gasho-hub tells of one; and answers the page's plugin.view messages as gasho-daemon would, through gasho-hub, the rest going to gasho-hub.
 import type { BrowserContext } from "@playwright/test";
 import type { ClientToHub, HubToClient, PluginContribution, PluginInfo, PluginNode, PluginTree } from "@gasho/protocol";
@@ -107,11 +107,10 @@ test.describe("プラグインの API 2 の view", () => {
     await page.goto(`/#/s/${encodeURIComponent(d.machineId)}/${SESSION}`);
     await expect(page.locator("[data-answer]").getByText("はい、どうぞ。お使いください。")).toBeVisible();
 
-    await test.step("回答の文を選ぶと、daemon の part の木で吹き出しを描き、web.js の吹き出しは出さない", async () => {
+    await test.step("回答の文を選ぶと、daemon の part の木で吹き出しを描く", async () => {
       await page.evaluate(SELECT_DOUZO);
       const view = page.locator(`[data-gasho-plugin="${PLUGIN}"][data-gasho-view="meaning"]`);
       await expect(view.getByRole("button", { name: "意味を調べる" })).toBeVisible();
-      await expect(page.getByText("web の吹き出し")).toHaveCount(0);
       const render = seen.sent.find((m) => m.type === "plugin.view.render");
       expect(render).toMatchObject({
         plugin: PLUGIN,

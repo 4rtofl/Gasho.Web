@@ -5,6 +5,12 @@
   "description": "E2E テストで、daemon の部分の状態を出す",
   "genre": "integration",
   "api": "1.12",
-  "daemon": { "js": "daemon.js" },
-  "permissions": ["session.input", "session.launch"]
+  "permissions": [
+    "session.input",
+    "session.launch"
+  ],
+  "wasm": {
+    "api": "2.0",
+    "daemon": "daemon.wasm"
+  }
 }

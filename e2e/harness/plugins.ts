@@ -2,21 +2,60 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Plugins for the tests: a folder of a plugin's built files (gasho-plugin.json, web.js, …), put in the Gasho server's
+// Plugins for the tests: a folder of a plugin's built files (gasho-plugin.json, hub.wasm, …), put in the Gasho server's
 // plugins folder while it runs, as `gasho-hub plugin add` does (a link, or a copy), or released as GashoPlugins' Actions
 // do (a .tgz and its entry of the catalog, which the fake gh hands out). The Gasho server watches its plugins folder, so
 // what changes there reaches the open screens at once (hot reload).
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import fs from "node:fs";
 import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { CatalogPlugin, PluginManifest } from "@gasho/protocol";
 import { catalogAnswer, type FakeAnswer } from "./fakes.ts";
+import { gashoCli, runsGo } from "./gasho.ts";
 import type { GashoHub } from "./hub.ts";
-import { GASHO_DIR } from "./process.ts";
+import { GASHO_DIR, isolatedEnv } from "./process.ts";
 
-/** The plugins written for the tests (e2e/plugins/<id>/). */
+/**
+ * The plugins written for the tests (e2e/plugins/<id>/): themes, and plugins of components, whose .wasm files hold nothing.
+ * No component runs in the tests: what it would draw comes from the test (e2e/tests/plugin-play.ts).
+ */
 export const TEST_PLUGINS = path.join(GASHO_DIR, "e2e/plugins");
+
+/** Whether the plugin at `dir` is of components. */
+export function ofComponents(dir: string): boolean {
+  return "wasm" in (JSON.parse(fs.readFileSync(path.join(dir, "gasho-plugin.json"), "utf8")) as PluginManifest);
+}
+
+let taken: boolean | undefined;
+
+/** Why a test with a plugin of components is skipped. */
+export const NEEDS_COMPONENTS = "component のプラグインを受け付ける gasho-hub（4rtofl/Gasho.Hub#338 から。GASHO_E2E_HUB_BIN）が要る";
+
+/**
+ * Whether the Gasho server takes a plugin of components: `gasho-hub plugin add` tells, tried once. Its version does not:
+ * every build of 4rtofl/Gasho.Hub's source says the same one (goHubFrom).
+ */
+export function takesComponents(): boolean {
+  if (taken !== undefined) return taken;
+  if (!runsGo("hub")) return (taken = false);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ge2e-components-"));
+  try {
+    execFileSync(gashoCli("hub"), ["plugin", "add", path.join(TEST_PLUGINS, "e2e-hub")], {
+      env: isolatedEnv(home, { GASHO_HUB_ENV: "off", GASHO_DB: path.join(home, "hub.db"), GASHO_PLUGINS_DIR: path.join(home, "plugins") }),
+      stdio: "ignore",
+    });
+    taken = true;
+  } catch {
+    taken = false;
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  return taken;
+}
 
 /** The Gasho server's plugins folder (GASHO_PLUGINS_DIR, as startHub sets it). */
 export function pluginsDir(hub: GashoHub): string {
@@ -110,7 +149,7 @@ export async function releasePlugin(hub: GashoHub, dir: string, o: { genre?: str
     ...((o.genre ?? manifest.genre) ? { genre: o.genre ?? manifest.genre } : {}),
     api: manifest.api,
     ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
-    daemon: Boolean(manifest.daemon),
+    daemon: Boolean(manifest.wasm?.daemon),
     release,
     file,
     sha256: createHash("sha256").update(tgz).digest("hex"),
@@ -124,7 +163,7 @@ export async function releasePlugin(hub: GashoHub, dir: string, o: { genre?: str
 
 /**
  * An entry of the catalog that only shows on the plugins screen: there is no release behind it. Its plugin API is 1.0
- * unless it says otherwise, which every Gasho server runs: one of this screen's API (PLUGIN_API of the SDK) would be refused by a
+ * unless it says otherwise, which every Gasho server takes: the newest one this screen knows would be refused by a
  * Gasho server older than the screen, before it is downloaded.
  */
 export function listedPlugin(o: Partial<CatalogPlugin> & { id: string }): CatalogPlugin {

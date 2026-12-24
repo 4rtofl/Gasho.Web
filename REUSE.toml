@@ -4,6 +4,8 @@ version = 1
 [[annotations]]
 path = [
   "**/*.json",
+  # Components with nothing in them, for the tests: what a component begins with.
+  "e2e/plugins/*/*.wasm",
   "apps/web/public/manifest.webmanifest",
   # Copies of Gasho.Plugins' wit/parts.wit and wit/parts-2.wit, kept as they are there.
   "apps/web/test/fixtures/parts.wit",

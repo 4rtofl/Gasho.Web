@@ -1,1 +1,1 @@
-{ "id": "e2e-session-list", "name": "E2E 一覧", "version": "1.0.0", "api": "1.12", "web": { "js": "web.js" } }
+{ "id": "e2e-session-list", "name": "E2E 一覧", "version": "1.0.0", "api": "1.12", "wasm": { "api": "2.0", "hub": "hub.wasm" } }

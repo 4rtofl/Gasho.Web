@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // A plugin of the old make (4rtofl/Gasho.Epic#1702): one with a web.js, written for plugin API 1, and no view of a
-// component. The screen does not read its files; where the plugin's page, panel or screen was, and on the plugins
+// component, as a Gasho server from before gives it (OLD_MAKE). The screen does not read its files; where the plugin's page, panel or screen was, and on the plugins
 // screen, it says that the plugin needs an update, and offers it when the catalog has one.
 import { addPlugin, catalogWith, fakeSession, listedPlugin } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { closeDetail, installedCard, installedPlugin, plugin, sidebar } from "./plugin-helpers.ts";
-import { play, tree2 } from "./plugin-play.ts";
+import { OLD_MAKE, play, tree2 } from "./plugin-play.ts";
 
 const OLD = "このプラグインは古い作り（web.js）なので、動かせません。新しいバージョンに更新してください。";
 const SESSION = "0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d30";
@@ -30,8 +30,7 @@ test("web.js だけのプラグインは読みにいかず、プラグインの�
     name: "mac",
     sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業", worktree: { path: FOLDER, repo: FOLDER, branch: "main" } })],
   });
-  // e2e-parts has a web.js too, and the views of a component.
-  await play(context, { "e2e-parts": { contributes: { page: [{ id: "notes", label: "E2E メモ" }] }, tree: () => tree2((t) => t.text("component のページ")) } });
+  await play(context, { "e2e-broken": OLD_MAKE, "e2e-parts": { contributes: { page: [{ id: "notes", label: "E2E メモ" }] }, tree: () => tree2((t) => t.text("component のページ")) } });
 
   // A copy, as one installed from the catalog: one being developed (a link) is not updated.
   await addPlugin(hub, plugin("e2e-broken"));
@@ -63,7 +62,7 @@ test("web.js だけのプラグインは読みにいかず、プラグインの�
     }
   });
 
-  await test.step("ほかのプラグインの component の画面は出る。どちらの web.js も読みにいかない", async () => {
+  await test.step("ほかのプラグインの component の画面は出る。web.js は読みにいかない", async () => {
     await (await sidebar(page)).getByRole("button", { name: "E2E メモ" }).click();
     await expect(page.getByRole("main").getByText("component のページ")).toBeVisible();
     expect(read).toEqual([]);
