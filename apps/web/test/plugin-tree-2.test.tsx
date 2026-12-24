@@ -5,14 +5,15 @@
 // The parts of revision 2 (4rtofl/Gasho.Web#442): how they are laid out, what they show, what a press does, and the
 // lists and Gasho's own parts. The numbers in the names are those of the issue's 完了の条件. Those that choose, open and
 // type are in plugin-tree-2-input.test.tsx, and what stays across renders in plugin-tree-2-keep.test.tsx.
-import { act, createEvent, fireEvent, screen, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import type { PluginTree2 } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { UNKNOWN_PART } from "@/plugins/tree";
+import { TreeView, UNKNOWN_PART } from "@/plugins/tree";
 import { ICON_NAMES } from "@/plugins/tree/icon-names";
 import { action, draw2, HOST, later, plugin, tick } from "./draw-tree-2";
 import { connectHub, machine, session } from "./hub";
+import { treeOf } from "./tree-build";
 import { tree2 } from "./tree-build-2";
 
 // xterm.js does not draw in the test DOM.
@@ -701,6 +702,23 @@ test("15. a button with only an icon that is not known shows its tooltip in word
   draw2(tree2((t) => t.row([t.button("", "a", { icon: "no-such-icon", tooltip: "星を付ける" }), t.button("", "b", { icon: "star", tooltip: "お気に入り" })])));
   expect(screen.getByRole("button", { name: "星を付ける" }).textContent).toBe("星を付ける");
   expect(screen.getByRole("button", { name: "お気に入り" }).textContent).toBe("");
+});
+
+test("17. the icon dot is a filled circle half as large as the icon, and as it was in revision 1", () => {
+  const filled = (dot: Element) => {
+    const [, , size] = dot.getAttribute("viewBox")!.split(" ").map(Number);
+    const circle = dot.querySelector("circle")!;
+    return circle.getAttribute("fill") === "currentColor" && (circle.getAttribute("stroke") ?? dot.getAttribute("stroke") ?? "none") === "none" && Number(circle.getAttribute("r")) === size! / 4;
+  };
+  const dots = () => [...document.querySelectorAll('[data-icon="dot"]')];
+  const icon = { name: "dot", tone: "success" as const, label: "動いている" };
+  const first = draw2(tree2((t) => t.row([t.add("icon", icon), t.button("続ける", "go", { icon: "dot" })])));
+  expect(dots().map(filled)).toEqual([true, true]);
+  expect(screen.getByRole("img", { name: "動いている" }).querySelector("svg")!.getAttribute("class")).toContain("size-4");
+  first.unmount();
+
+  render(<TreeView tree={treeOf((t) => t.add({ tag: "button", val: { label: "続ける", action: "go", style: "secondary", icon: "dot", disabled: false } }))} onEvent={() => {}} />);
+  expect(dots().map(filled)).toEqual([false]);
 });
 
 // ---- 14. what failed ----

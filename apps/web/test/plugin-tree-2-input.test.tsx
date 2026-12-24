@@ -409,6 +409,23 @@ type FieldVal = Partial<PluginField2>;
 const form = (val: Partial<PluginForm2>, fields: FieldVal[] = [{ name: "q", label: "語" }]) =>
   tree2((t) => t.add("form", { submits: [submit("送る", "send")], ...val, children: fields.map((f) => t.add("field", f, f.name)) }, "f"));
 
+test("9. the buttons of a form of one field stay the form's own, and do not go to a field of a popover beside them", async () => {
+  const { sent } = draw2(
+    tree2((t) => {
+      const inside = t.add("field", { name: "more", label: "細かい条件" }, "more");
+      const popover = t.add("popover", { label: "条件", children: [inside] }, "pop");
+      t.add("form", { submits: [submit("探す", "find")], trailing: [popover], children: [t.add("field", { name: "q", label: "語" }, "q")] }, "f");
+    }),
+  );
+  type(field("語"), "猫");
+  await press("条件");
+  expect(field("細かい条件")).toBeTruthy();
+  expect(screen.getAllByText("探す")).toHaveLength(1);
+  await press("条件");
+  await press("探す");
+  expect(sent.at(-1)).toMatchObject({ action: "find", key: "f", value: { tag: "form", val: [["q", { tag: "text", val: "猫" }], ["more", { tag: "text", val: "" }]] } });
+});
+
 test("9. a form sends all its values with the action of the button pressed", async () => {
   const { sent } = draw2(
     tree2((t: Tree2) => {
