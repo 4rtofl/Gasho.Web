@@ -90,6 +90,19 @@ test("1. of one that the Gasho server refuses itself, its words show once", asyn
   expect(within(await screen.findByRole("dialog")).getAllByText(/古い作り/).map((e) => e.textContent)).toEqual([REFUSED]);
 });
 
+// ---- 10. its detail ----
+
+test.each([
+  ["that the Gasho server refuses, nothing is said of what its manifest leaves out", () => refused("old", "古い道具"), 0],
+  ["handed over by a Gasho server from before, both are said", old, 1],
+])("10. in the detail of one %s: what it asks of Gasho, and where it runs", async (_, make, said) => {
+  await start("#/plugins", [make()]);
+  await userEvent.click(screen.getByRole("tab", { name: /入れているもの/ }));
+  await userEvent.click(screen.getByRole("button", { name: "古い道具 の詳細を開く" }));
+  const detail = within(await screen.findByRole("dialog"));
+  for (const text of ["Gasho に頼む操作", "セッションや worktree を操作しません", "動く場所", "画面の中だけ"]) expect(detail.queryAllByText(text)).toHaveLength(said);
+});
+
 // ---- 2. its links ----
 
 test.each([
