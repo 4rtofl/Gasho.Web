@@ -328,3 +328,103 @@ test("12. a plugin whose daemon.js runs again after the connection was lost show
   await hub.say({ type: "plugins", plugins: [{ ...daemonKit({ sessionFooter: [{ id: "end" }] }), daemon: { m1: { state: "running" } } }] });
   await waitFor(() => expect(screen.queryByText("木")).toBeNull());
 });
+
+// ---- 15. a session that goes on under a new id (/clear) ----
+
+const S1 = "#/s/m1/s1/p/kit/list";
+/** m1 once s1 goes on as `id`. */
+const cleared = (id = "s1b", before = ["s1"]) => machine("m1", [session(id, { name: "作業", cwd: "/w/s1", worktree: { path: "/w/s1", repo: "/w/repo", branch: "b" }, previousSessionIds: before })], { name: "Mac" });
+const closes = (hub: Hub) => sentOf(hub, "plugin.view.close").map((m) => m.instance);
+const more = (t: Parameters<Parameters<typeof tree2>[0]>[0]) =>
+  t.column([
+    t.button("する", "do"),
+    t.add("disclosure", { summary: "くわしく", open: false, children: [t.text("中身")] } as never, "more"),
+    t.add("field", { name: "text", label: "コメント", keepDraft: true }, "comment"),
+  ]);
+
+test("15. after /clear, the open panel goes on as the same view, told of the new session, with what was typed", async () => {
+  const hub = await start(S1, [PANEL]);
+  const first = await open(hub, "session-panel", tree2(more));
+  await userEvent.type(await screen.findByRole("textbox", { name: "コメント" }), "書きかけ");
+  const field = screen.getByRole("textbox", { name: "コメント" });
+  await hub.say({ type: "machine", machine: cleared() });
+  const again = await nth(() => rendersOf(hub, "session-panel"), 2);
+  expect(again).toMatchObject({ instance: first.instance, view: { sessionId: "s1b", drafts: ["comment"] } });
+  expect(rendersOf(hub, "session-panel")).toHaveLength(2);
+  await waitFor(() => expect(location.hash).toBe("#/s/m1/s1b/p/kit/list"));
+  await give(hub, again, tree2(more));
+  expect(closes(hub)).not.toContain(first.instance);
+  expect(screen.getByRole("textbox", { name: "コメント" })).toBe(field);
+  expect((field as HTMLInputElement).value).toBe("書きかけ");
+  await userEvent.click(screen.getByRole("button", { name: "する" }));
+  expect(await nth(() => sentOf(hub, "plugin.view.event"))).toMatchObject({ instance: first.instance, sessionId: "s1b" });
+
+  await hub.say({ type: "machine", machine: cleared("s1c", ["s1", "s1b"]) });
+  expect(await nth(() => rendersOf(hub, "session-panel"), 3)).toMatchObject({ instance: first.instance, view: { sessionId: "s1c" } });
+});
+
+test("15. another session's panel is another view, also of one resumed from the same conversation", async () => {
+  const other = cleared();
+  const hub = await connected([...other.sessions, session("s1", { name: "前", cwd: "/w/s1" })]);
+  const first = await open(hub, "session-panel", tree2((t) => t.text("前の画面")));
+  await screen.findByText("前の画面");
+  location.hash = "#/s/m1/s1b/p/kit/list";
+  const second = await nth(() => rendersOf(hub, "session-panel"), 2);
+  expect(second.view.sessionId).toBe("s1b");
+  expect(second.instance).not.toBe(first.instance);
+  expect(closes(hub)).toContain(first.instance);
+  expect(screen.queryByText("前の画面")).toBeNull();
+});
+async function connected(sessions: MachineInfo["sessions"]): Promise<Hub> {
+  location.hash = S1;
+  render(<App />);
+  return connectHub({ plugins: [PANEL], machines: [machine("m1", sessions, { name: "Mac" })], server: serverOf() });
+}
+
+test("15. a view of the first parts is made anew for the new session, as for other params", async () => {
+  const hub = await start(S1, [PANEL]);
+  const first = await open(hub, "session-panel", { nodes: [{ part: { tag: "text", val: { text: "はじめの組", style: "body" } } }] } as never, 1);
+  await hub.say({ type: "machine", machine: cleared() });
+  const again = await nth(() => rendersOf(hub, "session-panel"), 2);
+  expect(again.view.sessionId).toBe("s1b");
+  expect(again.instance).not.toBe(first.instance);
+});
+
+test("15. what a plugin asks after /clear is done: the person is where they were, and so after what it opened itself", async () => {
+  const hub = await start(S1, [daemonKit({ sessionPanel: [{ id: "list", label: "PR" }, { id: "item" }] })]);
+  await open(hub, "session-panel", tree2(more));
+  await userEvent.click(await screen.findByRole("button", { name: "する" }));
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event"));
+  await hub.say({ type: "machine", machine: cleared() });
+  await waitFor(() => expect(location.hash).toBe("#/s/m1/s1b/p/kit/list"));
+  await hub.say({
+    type: "plugin.view.result",
+    requestId,
+    screen: [
+      { type: "open-panel", panel: "item", params: {} },
+      { type: "replace-panel", panel: "item", params: { n: "2" } },
+    ],
+  });
+  await waitFor(() => expect(location.hash).toBe("#/s/m1/s1b/p/kit/item?n=2"));
+});
+
+test("15. a draft goes to the new id with its session, also of a view that is not open, and is gone once it was sent from before", async () => {
+  const form = tree2((t) => t.add("form", { children: [t.add("field", { name: "text", label: "コメント", keepDraft: true }, "comment")], submits: [submit("送る", "send")] }, "f"));
+  const hub = await start(S1, [PANEL]);
+  await open(hub, "session-panel", form);
+  await userEvent.type(await screen.findByRole("textbox", { name: "コメント" }), "書きかけ");
+  await userEvent.click(screen.getByRole("button", { name: "送る" }));
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event"));
+  location.hash = "#/";
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull());
+  await hub.say({ type: "machine", machine: cleared() });
+
+  location.hash = "#/s/m1/s1b/p/kit/list";
+  const again = await nth(() => rendersOf(hub, "session-panel"), 2);
+  expect(again.view.drafts).toEqual(["comment"]);
+  await give(hub, again, form);
+  expect((await screen.findByRole<HTMLInputElement>("textbox", { name: "コメント" })).value).toBe("書きかけ");
+  await hub.say({ type: "plugin.view.result", requestId });
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("textbox", { name: "コメント" }).value).toBe(""));
+  expect(Object.keys(localStorage).filter((k) => k.startsWith("gasho.pluginDraft:"))).toEqual([]);
+});

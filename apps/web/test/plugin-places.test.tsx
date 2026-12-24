@@ -162,6 +162,49 @@ test("3. values of another shape in contributes count as not written: nothing of
   expect(await screen.findByText("7 件")).toBeTruthy();
 });
 
+// ---- 14. the button of a panel, by the session's agent ----
+
+const agentsKit = (api = "2.2") =>
+  daemonKit(
+    {
+      sessionPanel: [
+        { id: "a", label: "Claude だけ", agents: ["claude"] },
+        { id: "b", label: "Codex だけ", agents: ["codex"] },
+        { id: "c", label: "GitHub の Claude", agents: ["claude", "antigravity"], when: "github" },
+        { id: "d", label: "形違い 1", agents: "codex" },
+        { id: "e", label: "形違い 2", agents: ["codex", 5] },
+        { id: "f", label: "どれでも" },
+      ],
+    },
+    { api },
+  );
+const agentButtons = () =>
+  main()
+    .getAllByRole("button")
+    .map((b) => b.textContent ?? "")
+    .filter((t) => /だけ|GitHub の|形違い|どれでも/.test(t));
+const ALWAYS = ["形違い 1", "形違い 2", "どれでも"];
+
+test.each([
+  ["of no name, which is Claude Code's,", {}, ["Claude だけ", ...ALWAYS]],
+  ["of Claude Code on GitHub", { agent: "claude", github: GITHUB }, ["Claude だけ", "GitHub の Claude", ...ALWAYS]],
+  ["of Codex on GitHub", { agent: "codex", github: GITHUB }, ["Codex だけ", ...ALWAYS]],
+  ["of Antigravity on GitHub", { agent: "antigravity", github: GITHUB }, ["GitHub の Claude", ...ALWAYS]],
+] as const)("14. a session %s has the buttons of the panels for its agent", async (_, extra, shown) => {
+  await start(SESSION, [agentsKit()], [m1(extra)]);
+  await main().findByRole("button", { name: "どれでも" });
+  expect(agentButtons()).toEqual(shown);
+});
+
+test("14. a panel opened by its link shows for any agent, and before 2.2 the agents are not looked at", async () => {
+  const hub = await start(`${SESSION}/p/kit/b`, [agentsKit()]);
+  await open(hub, "session-panel", tree2((t) => t.text("パネルの中身")));
+  expect(await screen.findByText("パネルの中身")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Codex だけ" })).toBeNull();
+  await hub.say({ type: "plugins", plugins: [agentsKit("2.1")] });
+  expect(await screen.findByRole("button", { name: "Codex だけ" })).toBeTruthy();
+});
+
 // ---- 4. a full page ----
 
 test("4. a page with the layout full has no margins and no title of its own; another has both", async () => {
