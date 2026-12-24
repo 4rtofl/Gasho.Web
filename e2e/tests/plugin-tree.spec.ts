@@ -254,7 +254,7 @@ test.describe("部品の 2 つめの組の配置", () => {
     }
   });
 
-  test("選ばれた行と、乗せた行の色は、下のラベルと右のものも含む行の全体に付き、中の行に乗せても外の行には付かない", async ({ page, context }) => {
+  test("選ばれた行と、乗せた行の色は、下のラベルと右のものも含む行の全体に付き、中の行に乗せても外の行には付かない", async ({ page, context, isMobile }) => {
     await page.setViewportSize(WIDE);
     const row = (t: Nodes, title: string, more: { selected?: boolean; inside?: number[]; trailing?: number[] } = {}) =>
       t.add(
@@ -271,14 +271,22 @@ test.describe("部品の 2 つめの組の配置", () => {
     await expect(at("選んだ行")).not.toHaveCSS("background-color", clear);
     await expect(at("ほかの行")).toHaveCSS("background-color", clear);
     await page.screenshot({ path: test.info().outputPath("selected.png") });
-    // Over what is beside and under its title, too.
+    // Over what is beside and under its title, too, where its press reaches.
     for (const part of ["ほかの行の印", "右の字"]) {
       const b = await box(view.place.getByText(part, { exact: true }));
+      const pressed = await view.place.evaluate(
+        (el, [x, y]) => (el as unknown as { ownerDocument: { elementFromPoint(x: number, y: number): { closest(selector: string): { textContent: string | null } | null } | null } }).ownerDocument.elementFromPoint(x!, y!)?.closest("[data-overlay]")?.textContent,
+        [b.x + b.width / 2, b.y + b.height / 2],
+      );
+      expect(pressed).toBe("ほかの行");
+      // Nothing is pointed at with a finger.
+      if (isMobile) continue;
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       await expect(at("ほかの行")).not.toHaveCSS("background-color", clear);
       await page.mouse.move(0, 0);
       await expect(at("ほかの行")).toHaveCSS("background-color", clear);
     }
+    if (isMobile) return;
     await at("中の行").locator("[data-overlay]").hover();
     await expect(at("中の行")).not.toHaveCSS("background-color", clear);
     await expect(at("ほかの行")).toHaveCSS("background-color", clear);

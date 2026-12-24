@@ -378,12 +378,13 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     });
     await expect.poll(fromEnd).toBe(0);
     // Higher and lower again before the page is drawn: being higher moves it up, as nobody did. Told of the scroll
-    // before the new size, as Safari does.
+    // before the new size, as Safari does, and once more: by us, then by the browser itself.
     await list.evaluate((el) => {
       const height = el.clientHeight;
       el.style.maxHeight = `${height + 60}px`;
       void el.scrollTop;
       el.style.maxHeight = `${height - 60}px`;
+      el.dispatchEvent(new Event("scroll"));
       el.dispatchEvent(new Event("scroll"));
     });
     await expect.poll(fromEnd).toBe(0);
