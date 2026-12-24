@@ -288,4 +288,47 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     }
     expect(await steps()).toBe(length);
   });
+
+  test("下端に付いていくリストは、下の欄が出て枠が縮んでも下端のままで、上へ動かしたあとは動かない", async ({ page, context }) => {
+    // A list over a field, which the page shows only once the list was drawn.
+    await play(context, { page: [{ id: "wide", label: "広い", layout: "full" }] }, (_, params) => {
+      const { nodes } = lines("発言", Number(params.n ?? "60"), false);
+      const list = nodes.push({ part: { tag: "scroll", val: { followEnd: true, child: nodes.length - 1 } }, key: "list" }) - 1;
+      const under = nodes.push({ part: { tag: "field", val: { name: "text", kind: "multiline", label: "発言する", value: "", keepDraft: false, disabled: false, autofocus: false, lines: 3 } } as unknown as PluginPart2, key: "say" }) - 1;
+      nodes.push({ part: column(params.field ? [list, under] : [list]) });
+      return { nodes, fill: true };
+    });
+    const list = page.locator('[data-part="scroll"]');
+    const fromEnd = () => list.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+    await page.setViewportSize({ width: NARROW_WIDTH, height: 800 });
+    await page.goto(`/#/p/${PLUGIN}/wide`);
+    await expect(page.getByText("発言 60", { exact: true })).toBeInViewport();
+    const before = (await box(list)).height;
+    await page.goto(`/#/p/${PLUGIN}/wide?field=1`);
+    await expect(page.getByRole("textbox", { name: "発言する" })).toBeVisible();
+    expect((await box(list)).height).toBeLessThan(before);
+    await expect.poll(fromEnd).toBe(0);
+    // By the size of the window, and in the same frame as a scroll event not told yet.
+    for (const height of [500, 700, 420]) {
+      await page.setViewportSize({ width: NARROW_WIDTH, height });
+      await expect.poll(fromEnd).toBe(0);
+    }
+    await list.evaluate((el) => {
+      el.scrollTop -= 1;
+      el.scrollTop += 1;
+      el.style.maxHeight = `${el.clientHeight - 79}px`;
+    });
+    await expect.poll(fromEnd).toBe(0);
+    await page.goto(`/#/p/${PLUGIN}/wide?field=1&n=70`);
+    await expect(page.getByText("発言 70", { exact: true })).toBeInViewport();
+    await expect.poll(fromEnd).toBe(0);
+
+    await list.hover();
+    await page.mouse.wheel(0, -200);
+    await expect.poll(fromEnd).toBeGreaterThan(100);
+    const top = await list.evaluate((el) => el.scrollTop);
+    await list.evaluate((el) => void (el.style.maxHeight = `${el.clientHeight - 40}px`));
+    await page.waitForTimeout(200);
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(top);
+  });
 });

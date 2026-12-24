@@ -29,6 +29,8 @@ afterEach(() => {
   show("visible");
   vi.useRealTimers();
   vi.restoreAllMocks();
+  // They outlive the screen of a test, as they do a view.
+  act(() => document.querySelectorAll<HTMLElement>("[data-notice] [aria-label=閉じる]").forEach((b) => b.click()));
   delete (document as { visibilityState?: unknown }).visibilityState;
 });
 
@@ -482,4 +484,63 @@ test("20. the connection made again while the page is out of sight asks for no l
   show("visible");
   await nth(() => readsOf({ sent }, "session-header"));
   expect(readsOf({ sent }, "session-header")).toHaveLength(1);
+});
+
+// ---- 22. what failed after the part that was pressed is gone ----
+
+/** The comments of an issue: another one's are other parts. */
+const issue = (n: number) =>
+  tree2((t) =>
+    t.column([
+      t.add("form", { children: [t.add("field", { name: "text", label: `#${n} へのコメント` }, `comment ${n}`)], submits: [submit("送る", "send")] }, `form ${n}`),
+      t.add("disclosure", { summary: `#${n} のくわしく`, onToggle: "toggle", children: [t.text("中身")] }, `more ${n}`),
+    ]),
+  );
+const errors = () => screen.queryAllByRole("alert").filter((a) => a.textContent !== "");
+const NOT_SENT = "GitHub に送れませんでした。";
+/** Has the page of issue 1 send its form, or open its disclosure. */
+async function asked(name: "送る" | "#1 のくわしく") {
+  const hub = await start("#/p/kit/list?n=1", [PAGES]);
+  await open(hub, "page", issue(1));
+  await userEvent.click(await screen.findByRole("button", { name }));
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event"));
+  return { hub, fail: () => hub.say({ type: "plugin.view.result", requestId, error: NOT_SENT }) };
+}
+const goOn = {
+  "another issue in the view": async (hub: Hub) => {
+    location.hash = "#/p/kit/list?n=2";
+    await give(hub, await nth(() => rendersOf(hub, "page"), 2), issue(2));
+    await screen.findByRole("textbox", { name: "#2 へのコメント" });
+  },
+  "another screen": async () => {
+    location.hash = "#/settings";
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "#1 へのコメント" })).toBeNull());
+  },
+};
+const ways = Object.keys(goOn) as (keyof typeof goOn)[];
+
+test.each(ways)("22. what failed once the person went on to %s is told in a notice with the plugin's name", async (way) => {
+  const { hub, fail } = await asked("送る");
+  await goOn[way](hub);
+  await fail();
+  expect(errors()).toHaveLength(1);
+  expect(errors()[0]!.dataset.notice).toBe("error");
+  expect(errors()[0]!.textContent).toContain("道具");
+  expect(errors()[0]!.textContent).toContain(NOT_SENT);
+});
+
+test("22. what failed while its part shows is told beside it alone, also once the person goes on", async () => {
+  const { hub, fail } = await asked("送る");
+  await fail();
+  expect(errors().map((e) => e.textContent)).toEqual([NOT_SENT]);
+  expect(errors()[0]!.dataset.notice).toBeUndefined();
+  await goOn["another issue in the view"](hub);
+  expect(errors()).toEqual([]);
+});
+
+test.each(ways)("22. that the plugin did not hear what was opened is no matter once the person went on to %s", async (way) => {
+  const { hub, fail } = await asked("#1 のくわしく");
+  await goOn[way](hub);
+  await fail();
+  expect(errors()).toEqual([]);
 });

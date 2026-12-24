@@ -157,6 +157,55 @@ test("3. a scroll with follow-end stays at its end, unless the person scrolled a
   expect(el.scrollTop).toBe(50);
 });
 
+// 23 of 4rtofl/Gasho.Web#443.
+test("23. a scroll with follow-end stays at its end when its own height changes, unless the person scrolled away", async () => {
+  let [height, frame] = [500, 200];
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => frame);
+  // As a browser does: no further than the end.
+  let top = 0;
+  vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(() => top);
+  vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation((to) => void (top = Math.min(to, height - frame)));
+  const watched = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(readonly changed: () => void) {}
+      observe(el: Element) {
+        watched.set(el, this.changed);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const build = (n: number) => tree2((t) => t.add("scroll", { followEnd: true, child: t.text(`${n} 行`) }, "log"));
+    const { again } = draw2(build(1));
+    const el = partOf("scroll");
+    expect(el.scrollTop).toBe(300);
+    // The scroll event of the first time comes once the frame is lower already.
+    frame = 120;
+    fireEvent.scroll(el);
+    watched.get(el)?.();
+    expect(el.scrollTop).toBe(380);
+    fireEvent.scroll(el);
+    height = 700;
+    again(build(2));
+    await tick(20);
+    expect(el.scrollTop).toBe(580);
+
+    fireEvent.scroll(el);
+    el.scrollTop = 400;
+    fireEvent.scroll(el);
+    frame = 80;
+    fireEvent.scroll(el);
+    watched.get(el)?.();
+    expect(el.scrollTop).toBe(400);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 // ---- 4. what shows something ----
 
 test("4. a task pressed in markdown is told by its place, and shows as pressed at once", async () => {
