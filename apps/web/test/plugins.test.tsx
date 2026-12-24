@@ -48,9 +48,10 @@ const s1 = session("s1");
 const m1 = machine("m1", [s1]);
 
 test("a plugin's page is drawn once its web part has loaded, in an element of its own", async () => {
-  await connectHub({ machines: [m1], plugins: [info()] });
+  // Drawn before the plugin is known: its web part may have loaded by the time connectHub is done.
   render(<PluginPageView plugin="notes" page="list" params={{ tag: "todo" }} />);
   expect(screen.getByText("読み込み中…")).toBeTruthy();
+  await connectHub({ machines: [m1], plugins: [info()] });
   const page = await screen.findByText("ページ todo");
   expect(page.closest("[data-gasho-plugin]")?.getAttribute("data-gasho-plugin")).toBe("notes");
   expect(screen.getByRole("heading", { name: "メモの一覧" })).toBeTruthy();
