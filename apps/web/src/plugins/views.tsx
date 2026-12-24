@@ -94,7 +94,7 @@ export function whyStill(parts: readonly ({ state: PluginDaemonState; error?: st
   if (parts.some((p) => p?.state === "stopped")) return STARTING;
   const failed = parts.filter((p) => p?.state === "failed");
   if (failed.length > 0) return failed.find((p) => p?.error)?.error ?? "プラグインを動かせませんでした。";
-  if (parts.some((p) => p?.state === "old")) return "gasho-daemon が古いので、このプラグインを動かせません。";
+  if (parts.some((p) => p?.state === "old")) return "この working server の gasho-daemon は古いので、このプラグインを動かせません。gasho-daemon を更新してください。";
   if (parts.some((p) => p?.state === "offline")) return "working server がオフラインです。";
   return undefined;
 }
