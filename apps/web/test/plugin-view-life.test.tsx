@@ -300,10 +300,10 @@ test("12. loaded while the working server is away, a plugin of components alone 
   expect(rendersOf(hub, "session-panel")).toHaveLength(0);
 
   await hub.say({ type: "machine", machine: m1() });
-  for (const state of ["old", "stopped"] as const) {
-    await hub.say({ type: "plugins", plugins: [offline(kit, state)] });
-    expect(panel().getByText(/オフライン/)).toBeTruthy();
-  }
+  await hub.say({ type: "plugins", plugins: [offline(kit, "old")] });
+  expect(panel().getByText(/オフライン/)).toBeTruthy();
+  await hub.say({ type: "plugins", plugins: [offline(kit, "stopped")] });
+  expect(panel().getByText("起動しています…")).toBeTruthy();
   await hub.say({ type: "plugins", plugins: [kit] });
   await open(hub, "session-panel", tree2((t) => t.text("木")));
   expect(await panel().findByText("木")).toBeTruthy();

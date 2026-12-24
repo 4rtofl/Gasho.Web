@@ -420,16 +420,17 @@ test("16. the icon of the head is drawn as those of its tree", async () => {
 type DaemonState = NonNullable<PluginInfo["daemon"]>[string];
 const HUB_PLACES_17 = { page: [{ id: "list", label: "一覧" }], pagePanel: [{ id: "side", label: "くわしく" }] };
 const onHub = (hub?: PluginInfo["hub"]) => ({ ...hubKit(HUB_PLACES_17), hub }) as PluginInfo;
-const onDaemon = (contributes: Parameters<typeof daemonKit>[0]) => (d: DaemonState) => daemonKit(contributes, { daemon: { m1: d } });
+/** Another plugin for each test: that one ran on a working server is remembered. */
+const onDaemon = (id: string, contributes: Parameters<typeof daemonKit>[0]) => (d: DaemonState) => daemonKit(contributes, { id, daemon: { m1: d } });
 
 test.each([
   ["a page of the hub part", "#/p/kit/list", "page", onHub, { state: "running" }],
   ["a panel of a page", "#/p/kit/list/p/side", "page-panel", onHub, { state: "running" }],
-  ["a page of the daemon part", "#/p/kit/list", "page", onDaemon({ page: [{ id: "list", label: "一覧" }] }), { state: "running", wasm: true }],
-  ["a panel of a session", `${SESSION}/p/kit/side`, "session-panel", onDaemon({ sessionPanel: [{ id: "side", label: "くわしく" }] }), { state: "running", wasm: true }],
+  ["a page of the daemon part", "#/p/kit-page/list", "page", onDaemon("kit-page", { page: [{ id: "list", label: "一覧" }] }), { state: "running", wasm: true }],
+  ["a panel of a session", `${SESSION}/p/kit-panel/side`, "session-panel", onDaemon("kit-panel", { sessionPanel: [{ id: "side", label: "くわしく" }] }), { state: "running", wasm: true }],
 ] as const)("17. %s says that its part starts, or why it failed, and shows once it runs without being opened again", async (_, hash, slot, of, running) => {
   const hub = await start(hash, [of({ state: "stopped" })]);
-  const place = () => (slot === "page" ? main() : within(screen.getByRole("complementary", { name: "くわしく" })));
+  const place = () => (slot === "page" ? main() : within(screen.getByRole("region", { name: "くわしく" })));
   expect((await place().findAllByText("起動しています…")).length).toBe(1);
   expect(screen.queryByText("読み込めません。")).toBeNull();
   await hub.say({ type: "plugins", plugins: [of({ state: "failed", error: "hub.wasm を読めませんでした。" })] });
@@ -446,4 +447,20 @@ test.each([
 test("17. a page the plugin does not have says so, also while its part starts", async () => {
   await start("#/p/kit/none", [onHub({ state: "stopped" })]);
   expect(await main().findByText("このページはありません。")).toBeTruthy();
+});
+
+test("17. a panel opened while its part starts again says so, not that the working server is away", async () => {
+  const again = onDaemon("kit-again", { sessionPanel: [{ id: "side", label: "くわしく" }] });
+  const hub = await start(SESSION, [again({ state: "running", wasm: true })]);
+  await hub.say({ type: "plugins", plugins: [again({ state: "stopped" })] });
+  await userEvent.click(await screen.findByRole("button", { name: "くわしく" }));
+  expect(await screen.findByText("起動しています…")).toBeTruthy();
+  expect(screen.queryByText(/オフライン/)).toBeNull();
+  await hub.say({ type: "plugins", plugins: [again({ state: "running", wasm: true })] });
+  await open(hub, "session-panel", tree2((t) => t.text("出た中身")));
+  expect(await screen.findByText("出た中身")).toBeTruthy();
+  // What shows already stays, and says why it takes no press.
+  await hub.say({ type: "plugins", plugins: [again({ state: "stopped" })] });
+  expect(screen.getByText("出た中身")).toBeTruthy();
+  expect(screen.getByText("起動しています…")).toBeTruthy();
 });
