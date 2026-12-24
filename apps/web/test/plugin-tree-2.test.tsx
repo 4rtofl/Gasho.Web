@@ -35,7 +35,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  delete (HTMLElement.prototype as { scrollTop?: number }).scrollTop;
 });
+/** Has the one element that scrolls go no further than `end`, as in a browser. Not a spy: what is inherited is not put back. */
+function scrollsTo(end: () => number): void {
+  let top = 0;
+  Object.defineProperty(HTMLElement.prototype, "scrollTop", { configurable: true, get: () => top, set: (to: number) => void (top = Math.min(to, end())) });
+}
 
 const partOf = (tag: string) => document.querySelector(`[data-part="${tag}"]`) as HTMLElement;
 
@@ -137,6 +143,23 @@ test("3. in a view as high as its place, what scrolls takes the height that is l
   for (const tag of ["stack", "scroll", "terminal", "transcript", "board"]) expect(partOf(tag).className).not.toContain("flex-1");
 });
 
+test("23. a scroll with follow-end is left at its end no more once the person went up from it, however slowly", async () => {
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => 500);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 100);
+  scrollsTo(() => 400);
+  const build = (n: number) => tree2((t) => t.add("scroll", { followEnd: true, child: t.text(`${n} 行`) }, "log"));
+  const { again } = draw2(build(1));
+  const el = partOf("scroll");
+  expect(el.scrollTop).toBe(400);
+  for (let i = 0; i < 40; i++) {
+    el.scrollTop -= 1;
+    fireEvent.scroll(el);
+  }
+  again(build(2));
+  await tick(20);
+  expect(el.scrollTop).toBe(360);
+});
+
 test("3. a scroll with follow-end stays at its end, unless the person scrolled away", async () => {
   let height = 500;
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
@@ -162,10 +185,7 @@ test("23. a scroll with follow-end stays at its end when its own height changes,
   let [height, frame] = [500, 200];
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => frame);
-  // As a browser does: no further than the end.
-  let top = 0;
-  vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(() => top);
-  vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation((to) => void (top = Math.min(to, height - frame)));
+  scrollsTo(() => height - frame);
   const watched = new Map<Element, () => void>();
   vi.stubGlobal(
     "ResizeObserver",
