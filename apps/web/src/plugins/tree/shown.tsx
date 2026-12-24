@@ -130,7 +130,7 @@ function CodePart({ node }: { node: TreeNode<"code"> }) {
                 const end = i < shown.length - 1 ? "\n" : "";
                 if (tone === undefined || tone === "neutral") return line + end;
                 return (
-                  <span key={i} data-tone={tone} className={cn("-mx-3 inline-block min-w-[calc(100%+1.5rem)] px-3", TONE_SOFT[tone])}>
+                  <span key={i} data-tone={tone} className={cn("-mx-3 block w-max min-w-[calc(100%+1.5rem)] px-3", TONE_SOFT[tone])}>
                     {line + end}
                   </span>
                 );

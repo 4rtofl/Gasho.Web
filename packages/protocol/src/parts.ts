@@ -434,6 +434,7 @@ export interface PluginSplit {
   side: number;
   sideFirst: boolean;
   sideWidth?: number;
+  mainWidth?: number;
   narrow: "side-above" | "side-below" | "main-only" | "side-only";
 }
 
@@ -648,6 +649,7 @@ export interface PluginTabs2 {
 export interface PluginDisclosure2 {
   summary: string;
   icon?: PluginIcon;
+  image?: string;
   trailing: number[];
   open: boolean;
   onToggle?: string;
@@ -748,6 +750,8 @@ export interface PluginBoardColumn2 {
   title: string;
   icon?: PluginIcon;
   hint?: string;
+  count?: number;
+  width?: number;
   trailing: number[];
   cards: number[];
 }

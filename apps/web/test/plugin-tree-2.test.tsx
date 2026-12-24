@@ -87,6 +87,17 @@ test("3. a split shows its two parts side by side where there is room, the side 
 });
 
 test.each([
+  [500, 200, undefined, true],
+  [500, 200, 300, false],
+  [500, 200, 301, true],
+  [560, 200, undefined, false],
+])("3. a split %i px wide, with a side of %i and a main part of at least %s, is narrow: %s", (place, sideWidth, mainWidth, narrow) => {
+  width = place;
+  draw2(tree2((t) => t.add("split", { main: t.text("M"), side: t.text("S"), sideWidth, ...(mainWidth !== undefined ? { mainWidth } : {}), narrow: "main-only" })));
+  expect(partOf("split").dataset.narrow).toBe(narrow ? "main-only" : undefined);
+});
+
+test.each([
   ["side-above", "詳細本文"],
   ["side-below", "本文詳細"],
   ["main-only", "本文"],
@@ -707,4 +718,32 @@ test("14. what is on its way is not sent twice, and why it failed shows beside t
   expect(sent).toHaveLength(1);
   await answer.fail("開けませんでした。");
   expect(within(partOf("row")).getByRole("alert").textContent).toBe("開けませんでした。");
+});
+
+test("12. a column says the number the plugin gives, else that of its cards, and is as wide as it says until the person changes it", () => {
+  const board = (width?: number) =>
+    tree2((t) => {
+      const cards = [t.add("card", { children: [t.text("甲")] }, "a")];
+      const column = { id: "todo", title: "やること", trailing: [], cards };
+      t.add("board", { columns: [{ ...column, count: 12, ...(width !== undefined ? { width } : {}) }, { ...column, id: "none", title: "済んだ", cards: [], width: 5000 }] }, "sized");
+    });
+  const { again } = draw2(board(300));
+  const [todo, done] = [screen.getByRole("region", { name: "やること" }), screen.getByRole("region", { name: "済んだ" })];
+  const edge = screen.getByRole("separator", { name: "「やること」の幅" });
+  expect(within(todo).getByRole("heading").textContent).toBe("やること12");
+  expect(within(done).getByRole("heading").textContent).toBe("済んだ0");
+  expect(todo.style.width).toBe("300px");
+  expect(edge.getAttribute("aria-valuenow")).toBe("300");
+  // No wider than the person can make it.
+  expect(done.style.width).toBe("720px");
+
+  fireEvent.keyDown(edge, { key: "ArrowRight" });
+  expect(todo.style.width).toBe("316px");
+  again(board(400));
+  expect(todo.style.width).toBe("316px");
+  fireEvent.doubleClick(edge);
+  expect(todo.style.width).toBe("400px");
+  again(board());
+  expect(todo.style.width).toBe("");
+  expect(edge.getAttribute("aria-valuenow")).toBe("256");
 });

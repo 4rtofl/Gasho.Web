@@ -104,6 +104,7 @@ function RowPart({ node }: { node: TreeNode<"row"> }) {
 
 function TablePart({ node }: { node: TreeNode<"table"> }) {
   const { columns, rows } = node.val;
+  const { revision } = useScope();
   return (
     <div data-part="table" className="min-w-0 overflow-x-auto">
       <table className="w-full border-collapse text-sm">
@@ -120,7 +121,7 @@ function TablePart({ node }: { node: TreeNode<"table"> }) {
           {rows.map((cells, r) => (
             <tr key={cells[0]?.slot ?? r} className="border-b border-border/60 last:border-0">
               {cells.map((cell, i) => (
-                <td key={i} className={cn("px-2 py-1.5 align-top", columns[i]?.numeric ? "text-right tabular-nums" : "text-left")}>
+                <td key={i} className={cn("px-2 py-1.5", revision >= 2 ? "align-middle" : "align-top", columns[i]?.numeric ? "text-right tabular-nums" : "text-left")}>
                   <NodeView key={cell.slot} node={cell} />
                 </td>
               ))}
@@ -136,7 +137,7 @@ function TablePart({ node }: { node: TreeNode<"table"> }) {
 
 const CARD = "application/x-gasho-card";
 
-/** The width of a column, in pixels: its own, and the least and the most the person can make it. */
+/** The width of a column, in pixels: its own when the plugin gives none, and the least and the most it can have. */
 const WIDTH = { own: 256, least: 180, most: 720 };
 const STEP = 16;
 
@@ -326,7 +327,7 @@ function BoardPart({ node }: { node: TreeNode<"board"> }) {
 interface ColumnProps {
   id: string;
   column: Column;
-  /** What the person made it; undefined: its own. */
+  /** What the person made it; undefined: what the plugin gives, or the app's own. */
   width: number | undefined;
   setWidth: (width: number | undefined) => void;
   /** As high as the board, its cards scrolling in it. */
@@ -343,7 +344,7 @@ function BoardColumn({ id, column, width, setWidth, fills, over, children, ...dr
   const { ref, onScroll } = useScrolled(id);
   const dragging = useRef<{ x: number; width: number }>(undefined);
   const [dragWidth, setDragWidth] = useState<number>();
-  const shown = dragWidth ?? width;
+  const shown = dragWidth ?? width ?? (column.width !== undefined ? clampWidth(column.width) : undefined);
   const now = shown ?? WIDTH.own;
   const hintId = useId();
   const title = (
@@ -356,7 +357,7 @@ function BoardColumn({ id, column, width, setWidth, fills, over, children, ...dr
       ) : (
         column.title
       )}
-      <span className="tabular-nums">{column.cards.length}</span>
+      <span className="tabular-nums">{column.count ?? column.cards.length}</span>
     </h4>
   );
   const edge = {

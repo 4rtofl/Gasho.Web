@@ -26,6 +26,12 @@ export function useFills(node: TreeNode): string | undefined {
 // A field takes the width that the others leave, and what a select picks is said by what is beside it.
 const ROW_2 = "[&>[data-part=field]]:min-w-40 [&>[data-part=field]]:flex-1 [&>[data-part=select]>div>label]:sr-only";
 
+// Nothing in a column is wider than it. What is a place for others, or for a text, is as wide as it whatever the `align`;
+// a stack in it is so only at the start, where its `spread` needs the room.
+const COLUMN_2 =
+  "[&>*]:max-w-full [&>:is([data-part=section],[data-part=split],[data-part=scroll],[data-part=card],[data-part=divider],[data-part=markdown],[data-part=code],[data-part=diff],[data-part=progress],[data-part=empty],[data-part=callout],[data-part=tabs],[data-part=disclosure],[data-part=form],[data-part=field],[data-part=rows],[data-part=table],[data-part=board],[data-part=terminal],[data-part=transcript],[data-part=message-input])]:self-stretch";
+const COLUMN_2_START = "[&>[data-part=stack]]:self-stretch";
+
 function StackPart({ node }: { node: TreeNode<"stack"> }) {
   const v = node.val;
   const { revision } = useScope();
@@ -40,7 +46,7 @@ function StackPart({ node }: { node: TreeNode<"stack"> }) {
         ALIGN[v.align],
         v.spread && "justify-between",
         v.spread && !row && "h-full",
-        row && revision >= 2 && ROW_2,
+        revision >= 2 && (row ? ROW_2 : cn(COLUMN_2, v.align === "start" && COLUMN_2_START)),
         useFills(node),
       )}
     >
@@ -49,7 +55,7 @@ function StackPart({ node }: { node: TreeNode<"stack"> }) {
   );
 }
 
-/** The width of the side of a split when the plugin gives none, and the least its main part has beside it. */
+/** The width of the side of a split, and the least its main part has beside it, when the plugin gives none. */
 const SIDE = 288;
 const MAIN_LEAST = 352;
 
@@ -68,7 +74,7 @@ function SplitPart({ node }: { node: TreeNode<"split"> }) {
   }, []);
   const together = useContext(Together);
   const side = v.sideWidth ?? SIDE;
-  const narrow = width !== undefined && width > 0 && width < side + MAIN_LEAST;
+  const narrow = width !== undefined && width > 0 && width < side + (v.mainWidth ?? MAIN_LEAST);
   const fills = node.fills && !together;
   const both = !narrow || v.narrow === "side-above" || v.narrow === "side-below";
   const stacked = narrow && both;
