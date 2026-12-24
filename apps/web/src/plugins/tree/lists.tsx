@@ -104,6 +104,7 @@ function RowPart({ node }: { node: TreeNode<"row"> }) {
 
 function TablePart({ node }: { node: TreeNode<"table"> }) {
   const { columns, rows } = node.val;
+  const { revision } = useScope();
   return (
     <div data-part="table" className="min-w-0 overflow-x-auto">
       <table className="w-full border-collapse text-sm">
@@ -120,7 +121,7 @@ function TablePart({ node }: { node: TreeNode<"table"> }) {
           {rows.map((cells, r) => (
             <tr key={cells[0]?.slot ?? r} className="border-b border-border/60 last:border-0">
               {cells.map((cell, i) => (
-                <td key={i} className={cn("px-2 py-1.5 align-top", columns[i]?.numeric ? "text-right tabular-nums" : "text-left")}>
+                <td key={i} className={cn("px-2 py-1.5", revision >= 2 ? "align-middle" : "align-top", columns[i]?.numeric ? "text-right tabular-nums" : "text-left")}>
                   <NodeView key={cell.slot} node={cell} />
                 </td>
               ))}
