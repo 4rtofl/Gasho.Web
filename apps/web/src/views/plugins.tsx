@@ -649,6 +649,9 @@ function PluginDetail({
   const genre = genreName(catalog, e.genre);
   // The link goes to its section of the settings screen: shown where that screen has one.
   const hasSettings = usePluginsWithSettings().some((p) => p.id === e.id);
+  // Of one that the Gasho server does not run, it leaves the parts and the permissions out.
+  const told = !(info?.error && !info.hash);
+  const states = info && e.daemon && <MachineStates info={info} machines={machines} />;
   const body = (
     <div className="flex flex-col gap-4 p-5">
       <div className="flex items-center gap-3.5">
@@ -679,25 +682,31 @@ function PluginDetail({
         </div>
       )}
 
-      <div className="divide-y divide-border rounded-xl border border-border text-[13px]">
-        <div className="px-3.5 py-2.5">
-          <p className="mb-1 text-xs text-muted-foreground">Gasho に頼む操作</p>
-          {e.permissions.length > 0 ? (
-            <ul aria-label="Gasho に頼む操作">
-              {permissionList(e.permissions).map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">セッションや worktree を操作しません</p>
+      {(told || states) && (
+        <div className="divide-y divide-border rounded-xl border border-border text-[13px]">
+          {told && (
+            <>
+              <div className="px-3.5 py-2.5">
+                <p className="mb-1 text-xs text-muted-foreground">Gasho に頼む操作</p>
+                {e.permissions.length > 0 ? (
+                  <ul aria-label="Gasho に頼む操作">
+                    {permissionList(e.permissions).map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">セッションや worktree を操作しません</p>
+                )}
+              </div>
+              <div className="px-3.5 py-2.5">
+                <p className="mb-0.5 text-xs text-muted-foreground">動く場所</p>
+                <p>{placeOf(e)}</p>
+              </div>
+            </>
           )}
+          {states}
         </div>
-        <div className="px-3.5 py-2.5">
-          <p className="mb-0.5 text-xs text-muted-foreground">動く場所</p>
-          <p>{placeOf(e)}</p>
-        </div>
-        {info && e.daemon && <MachineStates info={info} machines={machines} />}
-      </div>
+      )}
 
       {info && hasSettings && (
         <button type="button" onClick={() => go({ name: "settings", plugin: e.id })} className="inline-flex items-center gap-1.5 self-start text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">

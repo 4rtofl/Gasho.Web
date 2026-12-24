@@ -209,8 +209,9 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
                 </Item>
               </>
             )}
-            {/* Keep the first flex line full-height even if only a plugin part fits on it. */}
-            <div className={cn("flex h-full min-w-0 flex-1 flex-wrap content-start items-center whitespace-nowrap before:h-full [&>*]:shrink-0", !phone && "justify-end")}>
+            {/* Keep the first flex line full-height even if only a plugin part fits on it. A plugin's tree is in a box
+                without a place of its own (plugins/views.tsx): what is in that is the item. */}
+            <div className={cn("flex h-full min-w-0 flex-1 flex-wrap content-start items-center whitespace-nowrap before:h-full [&>*]:shrink-0 [&>[data-gasho-plugin]>*]:shrink-0", !phone && "justify-end")}>
               <PluginSessionFooter machine={machine} session={session} />
               {context && (
                 <Item>
