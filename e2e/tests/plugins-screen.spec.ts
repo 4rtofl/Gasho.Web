@@ -507,7 +507,7 @@ test.describe("探す", () => {
       const dialog = page.getByRole("dialog", { name: "E2E daemon を入れますか？" });
       await expect(dialog.getByText("v1.0.0　E2E テストで、daemon の部分の状態を出す")).toBeVisible();
       await expect(dialog.getByRole("list", { name: "Gasho に頼む操作" }).getByRole("listitem")).toHaveText(["セッションに発言を送る", "セッションを起動する"]);
-      await expect(dialog.getByText("入れると、すぐに有効になります。できるのは、上の操作と、セッションや worktree の一覧を読むこと、自分の画面を出すことだけです。")).toBeVisible();
+      await expect(dialog.getByText("入れると、すぐに有効になります。コマンド・リポジトリのファイル・GitHub・セッションについて、できるのは上に挙げたことだけです。セッションと worktree の一覧は、どのプラグインも読めます。")).toBeVisible();
       await expect(dialog.getByText("working server で動く部分は、すべての working server で動かします（あとから登録したものでも）。")).toBeVisible();
       await dialog.getByRole("button", { name: "入れる", exact: true }).click();
       await expect(dialog).toBeHidden();

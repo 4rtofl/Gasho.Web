@@ -108,7 +108,7 @@ describe("the grid of cards", () => {
       .map((b) => b.getAttribute("aria-label")?.replace(/ の詳細を開く$/, ""))
       .sort();
   /** What a plugin may do, said before it is added: in the same words as Gasho.GPUI's. */
-  const MAY = "入れると、すぐに有効になります。できるのは、上の操作と、セッションや worktree の一覧を読むこと、自分の画面を出すことだけです。";
+  const MAY = "入れると、すぐに有効になります。コマンド・リポジトリのファイル・GitHub・セッションについて、できるのは上に挙げたことだけです。セッションと worktree の一覧は、どのプラグインも読めます。";
   const card = (name: string) => screen.getByRole("button", { name: `${name} の詳細を開く` }).closest("li") as HTMLElement;
   const sent = (hub: Hub, type: string) => hub.sent.filter((m) => m.type === type);
 
