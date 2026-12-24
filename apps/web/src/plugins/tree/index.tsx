@@ -19,6 +19,7 @@ import { backTo, parseHash } from "@/lib/route";
 import { cn } from "@/lib/utils";
 import type { TreeHost } from "./drafts";
 import { ToneIcon } from "./icons";
+import { EVEN } from "./looks";
 import { Nodes, NodeView, UNKNOWN_PART } from "./node";
 import { linkTree, type LinkedTree, type TreeNode } from "./nodes";
 import { forBrowser } from "./press";
@@ -86,7 +87,7 @@ export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, c
   if (!shows) return null;
   return (
     <Scope.Provider value={scope}>
-      <div ref={view} data-gasho-tree="" className={cn("min-w-0 text-sm text-foreground", fill && "flex h-full min-h-0 flex-col", className)}>
+      <div ref={view} data-gasho-tree="" className={cn("min-w-0 text-sm text-foreground", revision >= 2 && EVEN, fill && "flex h-full min-h-0 flex-col", className)}>
         {header && <ViewHead header={header} actions={tree.actions} state={state} />}
         {tree.root && <NodeView key={tree.root.slot} node={tree.root} />}
       </div>

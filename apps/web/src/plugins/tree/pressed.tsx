@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useGuard } from "./guard";
 import { knownIcon, ToneIcon, TreeIcon } from "./icons";
 import { useFills } from "./layout";
-import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE } from "./looks";
+import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE, EVEN } from "./looks";
 import { Nodes, NodeView, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { MenuWindow, Opener, PopoverWindow, useMenu } from "./opened";
@@ -318,7 +318,7 @@ function OpenDialog({ node }: { node: TreeNode<"dialog"> }) {
             e.preventDefault();
             if (e.type === "dismissableLayer.pointerDownOutside") close();
           }}
-          className={cn(DIALOG_PANEL, "flex flex-col gap-3 overflow-hidden", v.wide && "w-[min(64rem,calc(100vw-2rem))]")}
+          className={cn(DIALOG_PANEL, EVEN, "flex flex-col gap-3 overflow-hidden", v.wide && "w-[min(64rem,calc(100vw-2rem))]")}
         >
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="min-w-0 text-base font-semibold tracking-tight">{v.title}</Dialog.Title>

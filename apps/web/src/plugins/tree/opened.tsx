@@ -13,7 +13,7 @@ import { MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { knownIcon, TreeIcon } from "./icons";
-import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE, ICON_OPENER, TONE_TEXT, WINDOW } from "./looks";
+import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE, EVEN, ICON_OPENER, TONE_TEXT, WINDOW } from "./looks";
 import { Nodes } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { forBrowser, useDestination, usePresser, type Presser } from "./press";
@@ -240,7 +240,7 @@ export function PopoverWindow({
           aria-label={label || tooltip || "くわしく"}
           data-tree-window=""
           onEscapeKeyDown={keepOpenWhileComposing}
-          className={cn(WINDOW, "flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-24px)] flex-col gap-2 overflow-y-auto p-3")}
+          className={cn(WINDOW, EVEN, "flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-24px)] flex-col gap-2 overflow-y-auto p-3")}
         >
           <Within.Provider value={within}>
             <Nodes nodes={node.val.children} />

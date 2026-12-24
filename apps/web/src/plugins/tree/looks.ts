@@ -49,6 +49,11 @@ export const ALIGN: Record<string, string> = { start: "items-start", center: "it
 // As the buttons in the plugins' popups and panels (Word Meaning's, the SDK's PANEL_BUTTON).
 export const BUTTON_BASE =
   "inline-flex items-center gap-1.5 rounded-md text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+/**
+ * On what holds a tree of revision 2 (the view, a popover, a dialog): the buttons beside each other are as high as the
+ * one with a border, and a badge is as wide as its words, also in a column. Revision 1 stays as it was.
+ */
+export const EVEN = "[&_[data-part=button]>:is(a,button)]:min-h-[1.875rem] [&_:is([data-part=menu],[data-part=picker],[data-part=popover])>button]:min-h-[1.875rem] [&_[type=submit]]:min-h-[1.875rem] [&_[data-part=badge]]:w-fit";
 export const BUTTON_STYLE: Record<string, string> = {
   primary: "bg-primary px-2.5 py-1 text-primary-foreground hover:opacity-90",
   secondary: "border border-border px-2.5 py-1 hover:border-border-hover hover:bg-surface-raised",
