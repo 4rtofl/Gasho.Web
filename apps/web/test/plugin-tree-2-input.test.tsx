@@ -419,11 +419,11 @@ test("9. the buttons of a form of one field stay the form's own, and do not go t
   );
   type(field("語"), "猫");
   await press("条件");
-  expect(await screen.findByRole("textbox", { name: "細かい条件" })).toBeTruthy();
+  expect(field("細かい条件")).toBeTruthy();
   expect(screen.getAllByText("探す")).toHaveLength(1);
   await press("条件");
   await press("探す");
-  expect(sent.at(-1)).toMatchObject({ action: "find", key: "f", value: { tag: "form", val: [["q", { tag: "text", val: "猫" }]] } });
+  expect(sent.at(-1)).toMatchObject({ action: "find", key: "f", value: { tag: "form", val: [["q", { tag: "text", val: "猫" }], ["more", { tag: "text", val: "" }]] } });
 });
 
 test("9. a form sends all its values with the action of the button pressed", async () => {

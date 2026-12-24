@@ -4,7 +4,7 @@
 
 // The parts that are typed in: form and field.
 import { LoaderCircle } from "lucide-react";
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PluginField2, PluginFieldValue, PluginSubmit } from "@gasho/protocol";
 import { composing, typingIn } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,15 @@ import type { ViewState } from "./state";
 import { useTyped } from "./typed";
 
 // ---- form ----
+
+/** The buttons a form puts beside the frame of its only field, of one line: `field` is the id of that field. */
+const Beside = createContext<{ field: string; buttons: ReactNode } | undefined>(undefined);
+
+/** The only thing in a form, when it is a field of one line. */
+function onlyField(node: TreeNode<"form">): TreeNode<"field"> | undefined {
+  const [first, ...others] = node.val.children;
+  return first?.is("field") && first.val.kind !== "multiline" && others.length === 0 ? first : undefined;
+}
 
 type Control = TreeNode<"field"> | TreeNode<"select"> | TreeNode<"checkbox">;
 
@@ -131,6 +140,14 @@ function FormPart({ node }: { node: TreeNode<"form"> }) {
     </button>
   ));
   const alone = v.submits.length === 1 && v.trailing.length === 0;
+  const hasButtons = v.submits.length > 0 || v.trailing.length > 0;
+  const field = revision >= 2 && hasButtons ? onlyField(node) : undefined;
+  const all = (
+    <>
+      {buttons}
+      <Nodes nodes={v.trailing} />
+    </>
+  );
   return (
     <form
       data-part="form"
@@ -143,17 +160,13 @@ function FormPart({ node }: { node: TreeNode<"form"> }) {
         if (e.target === e.currentTarget) press(v.submits[0]);
       }}
     >
-      <Nodes nodes={v.children} />
-      {(v.submits.length > 0 || v.trailing.length > 0) && (
+      <Beside.Provider value={field && { field: field.id, buttons: all }}>
+        <Nodes nodes={v.children} />
+      </Beside.Provider>
+      {field && <Failure error={error} />}
+      {hasButtons && !field && (
         <div className="flex flex-col items-start">
-          {alone ? (
-            buttons
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {buttons}
-              <Nodes nodes={v.trailing} />
-            </div>
-          )}
+          {alone ? buttons : <div className="flex flex-wrap items-center gap-1.5">{all}</div>}
           <Failure error={error} />
         </div>
       )}
@@ -186,6 +199,11 @@ function cut(text: string, most: number | undefined): string {
   return /[\uD800-\uDBFF]$/.test(kept) ? kept.slice(0, -1) : kept;
 }
 
+/** A field of one line beside its form's buttons: as high as they are, and over them when it would be narrower than 160px. */
+const FRAME_BESIDE = "h-[2.125rem] min-w-0 grow basis-40";
+/** The buttons beside it, each as high as the field. */
+const BESIDE = "flex min-w-0 flex-wrap items-center gap-1.5 [&>button]:min-h-[2.125rem]! [&>[data-part]>:is(a,button)]:min-h-[2.125rem]!";
+
 /** Whether the browser makes a text box as high as its text by itself (field-sizing); the others are measured. */
 const sizesItself = () => typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content") === true;
 
@@ -199,6 +217,8 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
   const inputId = useId();
   const under = useUnder({ hint: v.hint, error: problem ?? v.error });
   const lines = v.kind === "multiline";
+  const around = useContext(Beside);
+  const beside = around?.field === node.id ? around.buttons : undefined;
   const grows = lines && revision >= 2;
 
   /** Tells the plugin; why it failed shows under the field, which keeps what was typed. */
@@ -269,14 +289,21 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
       state.composed(node.id);
     },
   };
-  const className = cn(FIELD, v.disabled && "opacity-50", under.error !== undefined && "border-red-500/60");
+  const className = cn(FIELD, beside !== undefined && FRAME_BESIDE, v.disabled && "opacity-50", under.error !== undefined && "border-red-500/60");
+  const line = !lines && <input {...common} type={INPUT_TYPE[v.kind] ?? "text"} {...(v.kind === "number" ? { min: v.min, max: v.max, step: "any" } : {})} className={className} />;
   return (
     <div data-part="field">
       <Labelled id={inputId} label={v.label}>
         {lines ? (
           <textarea {...common} rows={3} {...(grows ? { "data-grows": sizesItself() ? "content" : "measured" } : {})} className={cn(className, "resize-y", grows && "field-sizing-content min-h-[calc(3lh+0.875rem)] max-h-[60dvh]")} />
+        ) : revision >= 2 ? (
+          // Around every field of one line, so that it stays the same box, and keeps the focus, when buttons come or go.
+          <div className="flex min-w-0 flex-wrap items-start gap-1.5">
+            {line}
+            {beside !== undefined && <div className={BESIDE}>{beside}</div>}
+          </div>
         ) : (
-          <input {...common} type={INPUT_TYPE[v.kind] ?? "text"} {...(v.kind === "number" ? { min: v.min, max: v.max, step: "any" } : {})} className={className} />
+          line
         )}
         <Under under={under} />
       </Labelled>
