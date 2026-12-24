@@ -5,7 +5,7 @@
 // The catalog of GashoPlugins (docs/plugins.md, P10) as the plugins screen and the sidebar use it: which installed
 // plugins it has a newer version of, and which it no longer lists.
 import type { CatalogPlugin, PluginCatalog, PluginInfo } from "@gasho/protocol";
-import { apiSupported } from "@/plugins/registry";
+import { apiSupported } from "@/plugins/definition";
 
 /** Orders two plugin versions ("1.2.0", "1.2.0-beta.1"): negative when `a` is older than `b` (as the Gasho server does). */
 export function compareVersions(a: string, b: string): number {

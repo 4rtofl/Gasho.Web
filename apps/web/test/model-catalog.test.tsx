@@ -3,19 +3,21 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The models Claude Code offers each account (modelCatalog, 4rtofl/Gasho.Epic#1159) in
-// the session screen's chat box, the SDK's MessageInput and the settings' default model: Mythos 5.2 among the first,
+// the session screen's chat box, the `message-input` of a plugin's tree and the settings' default model: Mythos 5.2 among the first,
 // the others under 「その他のモデル」, the effort levels and fast mode of the model picked; and the five of /model's
 // picker while no list came.
 import { EditorView } from "@codemirror/view";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { InputFeature, MachineInfo, PluginInfo, ServerInfo, SessionInfo } from "@gasho/protocol";
+import type { InputFeature, MachineInfo, ServerInfo, SessionInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { PluginPageView } from "@/plugins/parts";
 import { SessionView } from "@/views/session";
 import { connectHub, machine, session } from "./hub";
 import { CATALOG } from "./model-catalog-fixture";
+import { hubKit, open } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 const FEATURES: InputFeature[] = ["model", "effort", "ultracode", "fast", "files"];
 const MODELS = [
@@ -235,26 +237,18 @@ test("the chat box offers the five of /model's picker where no list came (an old
   expect(await sendText(user, hub, "いつもの形で")).toMatchObject({ model: "sonnet" });
 });
 
-// The SDK's MessageInput (plugins/message-pickers.tsx).
+// The `message-input` of a plugin's tree (plugins/message-pickers.tsx).
 
-const info: PluginInfo = {
-  id: "notes",
-  manifest: { id: "notes", name: "メモ", version: "1.0.0", api: "1.30", web: { js: "web.js" }, permissions: ["session.launch", "session.input"] },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/sample-plugin.ts" },
-  values: {},
-  shared: {},
-};
+const notes = hubKit({ page: [{ id: "chat" }] }, { id: "notes" }, { permissions: ["session.input"] });
 
 test("a plugin's chat box offers the list without the default, with 「その他のモデル」, and sends the value picked", async () => {
   const chat = session(id, { cwd: `/data/chats/${id}`, profile: "chat", model: "Opus 5.5", effort: "high" });
   const hub = await connectHub({
     machines: [machine("m1", [chat], { profiles: ["chat"], features: FEATURES, models: MODELS, modelCatalog: CATALOG })],
-    plugins: [info],
+    plugins: [notes],
   });
-  render(<PluginPageView plugin="notes" page="chat" params={{ session: id, pickers: "1" }} />);
+  render(<PluginPageView plugin="notes" page="chat" params={{}} />);
+  await open(hub, "page", tree2((t) => t.add("message-input", { session: { machine: "m1", sessionId: id }, placeholder: "チャットに入力", pickers: true }, "box")));
   await screen.findByText("チャットに入力");
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5（選び直す）" }));

@@ -4,7 +4,7 @@
 
 // What the sidebar's lists take of the trees a plugin's hub part gives for them (WIT ui.contributions,
 // 4rtofl/Gasho.Web#386): its groups, in the order of the tree, each with the sessions (session-categories) or the
-// worktrees (worktree-groupings) in it, in the shape a web part's hook answers with (P17's categories, P18's), so that
+// worktrees (worktree-groupings) in it, in the shape of the categories (of P17, and of P18) that
 // the sidebar checks and draws them as Gasho's own rows (lib/session-list, lib/worktree-groupings). Pure, so that it can
 // be tested; plugins/hub-lists.tsx asks for the trees.
 import type { PluginAnyTree } from "@gasho/protocol";
@@ -73,7 +73,7 @@ interface ListWorktree {
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
 /**
- * The groups as P17's categories (the answer of a web part's useCategories). Under a session, as in the list of plugin
+ * The groups as P17's categories. Under a session, as in the list of plugin
  * API 1.x, the name of its worktree (its branch, or its folder's name) when the group's sessions are not all in one.
  */
 export function sessionCategoriesOf(groups: readonly TreeGroup[], worktreeOf: (machine: string, sessionId: string) => ListWorktree | undefined) {
@@ -92,7 +92,7 @@ export function sessionCategoriesOf(groups: readonly TreeGroup[], worktreeOf: (m
   });
 }
 
-/** The groups as P18's categories (the answer of a grouping's useCategories). */
+/** The groups as P18's categories. */
 export function worktreeCategoriesOf(groups: readonly TreeGroup[]) {
   return groups.map((g) => ({ id: g.id, title: g.title, worktrees: g.worktrees.map((w) => ({ key: worktreeKey(w.machine, w.path) })) }));
 }

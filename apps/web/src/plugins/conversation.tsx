@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The SDK's Transcript and MessageInput (plugin API 1.23): a session's conversation, drawn as the session screen draws
+// The `transcript` and `message-input` of a plugin's tree: a session's conversation, drawn as the session screen draws
 // it (components/transcript.tsx), and a chat box that sends messages to it. A plugin can show a session on a page of its
 // own with them, such as a chat that belongs to no folder (Just Chat, 4rtofl/Gasho.Epic#176), which the lists of
 // sessions leave out.
 import { useEffect, useMemo, useState } from "react";
-import type { CallResult, MessageInputProps, SendInput, SendInputResult, TranscriptProps } from "@gasho/plugin-sdk";
+import type { CallResult, SendInput, SendInputResult } from "@gasho/plugin-sdk";
 import type { InputFile, PluginInfo } from "@gasho/protocol";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { Transcript as TranscriptView } from "@/components/transcript";
@@ -27,9 +27,9 @@ import { usePluginInfo } from "./scope";
 const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。`;
 
 /**
- * Sends a message from a plugin to a session (useSendInput, MessageInput): it shows at the end of the conversation at
+ * Sends a message from a plugin to a session (MessageInput, or what a view asks for): it shows at the end of the conversation at
  * once (lib/pending), and the operations log says which plugin sent it (`via`). `files` are those attached in
- * MessageInput's box; a plugin's own call (SendInput) has none.
+ * MessageInput's box; what a view asks for has none.
  */
 export async function sendFromPlugin(info: PluginInfo, input: SendInput, files: readonly File[] = []): Promise<CallResult<SendInputResult>> {
   const { machine, sessionId, text, model, effort, ultracode, agentModel, agentEffort } = input;
@@ -85,7 +85,7 @@ function sessionProblem(machine: string, sessionId: string, known: { machine: bo
  * A session's conversation (Transcript). It reads the latest page when drawn (and when its working server connects),
  * older ones as the reader scrolls up, and what the session adds as it comes, as the session screen does.
  */
-export function Transcript({ machine, sessionId, footer, className }: TranscriptProps) {
+export function Transcript({ machine, sessionId, className }: { machine: string; sessionId: string; className?: string }) {
   usePluginInfo(); // only in a plugin's part
   const { m, s, t } = useAppSelector((st) => {
     const m = st.machines.find((x) => x.id === machine);
@@ -111,7 +111,6 @@ export function Transcript({ machine, sessionId, footer, className }: Transcript
         state={t}
         pending={pending}
         onLoadOlder={() => loadTranscript(machine, sessionId, true)}
-        footer={footer}
         source={source}
       />
     </div>
@@ -119,26 +118,29 @@ export function Transcript({ machine, sessionId, footer, className }: Transcript
 }
 
 /**
- * A chat box for a session (MessageInput; needs the permission "session.input"): a text, sent as useSendInput sends it,
+ * A chat box for a session (MessageInput; needs the permission "session.input"): a text, sent as sendFromPlugin sends it,
  * and files where the session takes them (4rtofl/Gasho.Epic#957). While the session works, its
  * send button stops it when the box is empty (and Esc does). What is typed is kept per session, as in the session
- * screen's chat box. With `pickers` (plugin API 1.30), the buttons of the model and the effort level
+ * screen's chat box. With `pickers`, the buttons of the model and the effort level
  * (plugins/message-pickers.tsx).
  */
 export function MessageInput({
   machine,
   sessionId,
   placeholder,
-  pickers,
-  model,
-  effort,
-  agentModel,
-  agentEffort,
-  onPicksChange,
+  pickers = false,
   onSent,
   className,
   autoFocus = false,
-}: MessageInputProps & { autoFocus?: boolean }) {
+}: {
+  machine: string;
+  sessionId: string;
+  placeholder?: string;
+  pickers?: boolean;
+  onSent?: (result: CallResult<SendInputResult>) => void;
+  className?: string;
+  autoFocus?: boolean;
+}) {
   const info = usePluginInfo();
   const enterToSend = useEnterToSend();
   const { m, s } = useAppSelector((st) => {
@@ -163,16 +165,7 @@ export function MessageInput({
   const takesFiles = m !== undefined && s !== undefined && inputFeatures(m).includes("files") && canDo(m, s, "files");
   const status = problem ?? (offline ? "working server がオフラインです。" : s?.pendingInputs ? `送信待ち ${s.pendingInputs} 件。作業が終わったら順に送ります。` : undefined);
 
-  const pickersOn = pickers === true;
-  const picked = useMessagePickers(
-    pickersOn,
-    key,
-    m,
-    s,
-    { model, effort, agentModel, agentEffort },
-    onPicksChange,
-    problem !== undefined || offline,
-  );
+  const picked = useMessagePickers(pickers, key, m, s, problem !== undefined || offline);
 
   const stop = async () => {
     const r = await sendCommand(machine, { type: "session.interrupt", sessionId }, 70_000);
@@ -188,10 +181,8 @@ export function MessageInput({
         enterToSend={enterToSend}
         onSend={async ({ text, files }) => {
           setSaid(undefined);
-          // With the buttons, what they picked and the session does not use yet; without, what the plugin gave.
-          const switchTo = picked
-            ? picked.switch
-            : { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(agentModel ? { agentModel } : {}), ...(agentEffort ? { agentEffort } : {}) };
+          // With the buttons, what they picked and the session does not use yet.
+          const switchTo = picked?.switch ?? {};
           const r = await sendFromPlugin(info, { machine, sessionId, text, ...switchTo }, files);
           if (!r.ok && !r.unknown) {
             setSaid({ text: r.error, error: true });

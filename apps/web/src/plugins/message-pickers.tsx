@@ -2,13 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The buttons of the model and the effort level in the SDK's MessageInput (`pickers`, plugin API 1.30,
+// The buttons of the model and the effort level in the `message-input` of a plugin's tree (`pickers`,
 // 4rtofl/Gasho.Epic#649): the same model picker as the session screen's chat box, and the effort
 // level on a slider (EffortSlider). What is picked is kept per session with the session screen's picks (lib/drafts),
 // and switched to when the next message is sent: Claude Code's `model` and `effort`, or the `agentModel` and
 // `agentEffort` of an agent that lists its own models (Codex, Antigravity).
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { MessagePicks } from "@gasho/plugin-sdk";
+import { useEffect, type ReactNode } from "react";
 import type { EffortLevel, MachineInfo, SessionInfo, SessionModel, SwitchField } from "@gasho/protocol";
 import { EFFORTS, EffortSlider, effortChoices } from "@/components/session-controls";
 import type { PromptModel } from "@/components/ui/prompt-input";
@@ -53,24 +52,16 @@ export interface MessagePickers {
 
 /**
  * The buttons of a MessageInput with `pickers` (undefined while they do not show: `on` is false, or the session is not
- * known). `initial`: what the plugin gave to start with, used until someone picks another in this box.
+ * known).
  */
 export function useMessagePickers(
   on: boolean,
   key: string,
   machine: MachineInfo | undefined,
   session: SessionInfo | undefined,
-  initial: MessagePicks,
-  onPicksChange: ((picks: MessagePicks) => void) | undefined,
   disabled: boolean,
 ): MessagePickers | undefined {
   const [picks, setPicks] = usePicks(key);
-  // The fields someone has picked in this box: the plugin's `initial` no longer stands in for them.
-  const [touched, setTouched] = useState<ReadonlySet<keyof MessagePicks>>(new Set());
-  useEffect(() => setTouched(new Set()), [key]);
-  const pick = <K extends keyof MessagePicks>(field: K): MessagePicks[K] =>
-    (picks[field] as MessagePicks[K]) ?? (touched.has(field) ? undefined : initial[field]);
-
   const agent = session ? sessionAgent(session) : "claude";
   // The models Claude Code offers the session's account (the Beta feature model-catalog, 4rtofl/Gasho.Epic#1159), as the
   // session screen's chat box offers them.
@@ -82,9 +73,9 @@ export function useMessagePickers(
   const claude = !own && agent === "claude";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = machine && session ? otherAccount(machine, session)?.api : undefined;
-  const pickedModel = ((m) => (api || m === "default" || (m === "fable" && !canPickFable) ? undefined : sendableModel(catalog, m)))(pick("model"));
-  const pickedEffort = pick("effort");
-  const next = own && session ? nextModel(own, session, { agentModel: pick("agentModel"), agentEffort: pick("agentEffort") }, adjustsEffort(agent)) : undefined;
+  const pickedModel = ((m) => (api || m === "default" || (m === "fable" && !canPickFable) ? undefined : sendableModel(catalog, m)))(picks.model);
+  const pickedEffort = picks.effort;
+  const next = own && session ? nextModel(own, session, { agentModel: picks.agentModel, agentEffort: picks.agentEffort }, adjustsEffort(agent)) : undefined;
 
   // Once the session runs with what was picked, the buttons follow the session again (as the session screen's do).
   const sModel = session?.model;
@@ -105,14 +96,7 @@ export function useMessagePickers(
     }
   }, [picks.agentEffort, sAgentEffort, setPicks]);
 
-  const change = useCallback(
-    (fields: Partial<Record<keyof MessagePicks, string | undefined>>, shown: MessagePicks) => {
-      setTouched((t) => new Set([...t, ...(Object.keys(fields) as (keyof MessagePicks)[])]));
-      setPicks((p) => ({ ...p, ...fields }) as typeof p);
-      onPicksChange?.(shown);
-    },
-    [setPicks, onPicksChange],
-  );
+  const change = (fields: Partial<typeof picks>) => setPicks((p) => ({ ...p, ...fields }));
 
   if (!on || !machine || !session) return undefined;
   const features = inputFeatures(machine).filter((f) => canDo(machine, session, f));
@@ -126,18 +110,10 @@ export function useMessagePickers(
     const sw = ownModelSwitch(next, session);
     const modelName = models.find((m) => m.id === next.model)?.name ?? next.model;
     const effortName = levels.find((e) => e.id === next.effort)?.name ?? next.effort;
-    const shown = (model: string | undefined, effort: string | undefined): MessagePicks => ({
-      ...(model !== undefined ? { agentModel: model } : {}),
-      ...(effort !== undefined ? { agentEffort: effort } : {}),
-    });
     return {
       models,
       model: next.model ?? "",
-      onModelChange: (id) => {
-        const model = id === session.model ? undefined : id;
-        const after = nextModel(own, session, { agentModel: id, agentEffort: pick("agentEffort") }, adjustsEffort(agent));
-        change({ agentModel: model }, shown(id, after.effort));
-      },
+      onModelChange: (id) => change({ agentModel: id === session.model ? undefined : id }),
       modelPending: sw.agentModel !== undefined,
       actions:
         features.includes("effort") && levels.length > 0 ? (
@@ -145,7 +121,7 @@ export function useMessagePickers(
             value={next.effort}
             current={session.agentEffort}
             levels={levels}
-            onChange={(level) => change({ agentEffort: level }, shown(next.model, level))}
+            onChange={(level) => change({ agentEffort: level })}
             disabled={offline}
           />
         ) : null,
@@ -154,7 +130,6 @@ export function useMessagePickers(
       unapplied: (fields, sent) => {
         if (fields.includes("model")) setPicks((p) => (p.agentModel === sent.agentModel ? { ...p, agentModel: undefined } : p));
         if (fields.includes("effort")) setPicks((p) => (p.agentEffort === sent.agentEffort ? { ...p, agentEffort: undefined } : p));
-        setTouched((t) => new Set([...t, "agentModel", "agentEffort"]));
       },
     };
   }
@@ -175,16 +150,11 @@ export function useMessagePickers(
   const effortTo = efforts?.length !== 0 && pickedEffort && pickedEffort !== session.effort ? pickedEffort : undefined;
   const modelName = models.find((m) => m.id === shownModel)?.name;
   const effortName = EFFORTS.find((e) => e.id === effort)?.name;
-  const shown = (m: SessionModel | undefined, e: EffortLevel | undefined): MessagePicks => ({
-    ...(m !== undefined ? { model: m } : {}),
-    ...(e !== undefined ? { effort: e } : {}),
-  });
   return {
     models,
     model: shownModel ?? KEEP_MODEL,
     onModelChange: (id) => {
-      const m = id === KEEP_MODEL || id === current ? undefined : (id as SessionModel);
-      change({ model: m }, shown(id === KEEP_MODEL ? undefined : (id as SessionModel), effort));
+      change({ model: id === KEEP_MODEL || id === current ? undefined : (id as SessionModel) });
     },
     modelPending: model !== undefined,
     actions: features.includes("effort") && efforts?.length !== 0 ? (
@@ -192,7 +162,7 @@ export function useMessagePickers(
         value={effort}
         current={session.effort}
         levels={efforts ? EFFORTS.filter((e) => efforts.includes(e.id)) : undefined}
-        onChange={(level) => change({ effort: level }, shown(shownModel === KEEP_MODEL ? undefined : (shownModel as SessionModel), level as EffortLevel))}
+        onChange={(level) => change({ effort: level as EffortLevel })}
         disabled={offline}
       />
     ) : null,
@@ -201,7 +171,6 @@ export function useMessagePickers(
     unapplied: (fields, sent) => {
       if (fields.includes("model")) setPicks((p) => (p.model === sent.model ? { ...p, model: undefined } : p));
       if (fields.includes("effort")) setPicks((p) => (p.effort === sent.effort ? { ...p, effort: undefined } : p));
-      setTouched((t) => new Set([...t, "model", "effort"]));
     },
   };
 }

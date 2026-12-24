@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The terminals plugins open (the SDK's Terminal, plugin API 1.22): a login shell in a session's folder, which
+// The terminals plugins open (plugins/terminal.tsx): a login shell in a session's folder, which
 // gasho-daemon runs with gasho-terminal-host and gasho-hub relays to this connection only. Each Terminal drawn is one
 // TerminalConnection: terminal.open when it is drawn, terminal.close when it goes away (the shell goes on), and open
 // again on each new connection to gasho-hub, which closes the terminals of the connection before. What the terminal

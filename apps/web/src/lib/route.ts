@@ -253,21 +253,6 @@ export function pageOf(r: Route): string {
   return hrefOf(r);
 }
 
-/** The panel or page a plugin's panel was opened from, so going back to it can use the browser's history. */
-let openedFrom: string | undefined;
-
-export function noteOpenedFrom(r: Route): void {
-  openedFrom = hrefOf(r);
-}
-
-/** Back to `r`: through the history when the current page was opened from it, otherwise by replacing this page. */
-export function backTo(r: Route): void {
-  if (openedFrom === hrefOf(r) && history.length > 1) {
-    openedFrom = undefined;
-    history.back();
-  } else go(r, { replace: true });
-}
-
 /**
  * What the history entry shown was come to from (an address), in the entry's own state, so that it goes with it as the
  * person goes back and forth; "" for one that nothing is known of (the first one). `of`: the entry's address, by which

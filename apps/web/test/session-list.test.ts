@@ -7,11 +7,9 @@ import { test } from "node:test";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import {
   arrangeCategories,
-  countChange,
   hasOrder,
   hidesSessionTabs,
   holdOrder,
-  MAX_CHANGES,
   movedKeys,
   normalizeCategories,
   OTHER_CATEGORY,
@@ -196,62 +194,33 @@ test("a folded category shows only the open session; the row after a removed one
   assert.equal(rowAfterRemoval(shown, key("d")), undefined);
 });
 
-const plugins = (extra: Partial<ListPlugins> = {}): ListPlugins => ({
-  known: true,
-  infos: [
-    { id: "rewind", name: "Session List Rewind", enabled: true, hash: "h2", web: { js: "web.js" } },
-    { id: "zz-other", name: "Other list", enabled: true, hash: "o1", web: { js: "web.js" } },
-  ],
-  parts: [],
-  errors: {},
-  ...extra,
-});
+const list: ListPlugins["list"] = { id: "rewind", name: "Session List Rewind", version: "h2", hideTabs: true };
 const listed = [cat("x", ["a"])];
 
-test("the sidebar shows the first plugin's list once its hook answered, and Gasho's otherwise", () => {
-  const parts = [
-    { id: "rewind", version: "h2", hasList: true, hideTabs: true },
-    { id: "zz-other", version: "o1", hasList: true, hideTabs: false },
-  ];
-  // Loaded, not answered yet: waiting (the tabs already hidden, not to come and go).
-  assert.deepEqual(sessionListMode(plugins({ parts }), undefined, undefined), { kind: "pending", plugin: "rewind", hideTabs: true });
+test("the sidebar shows the plugin's list once its hub part answered, and Gasho's otherwise", () => {
+  const known = { known: true, list };
+  // Not answered yet: waiting (the tabs already hidden, not to come and go).
+  assert.deepEqual(sessionListMode(known, undefined, undefined), { kind: "pending", plugin: "rewind", hideTabs: true });
   const mine = { plugin: "rewind", version: "h2", hideTabs: true, categories: listed, json: JSON.stringify(listed) };
-  assert.deepEqual(sessionListMode(plugins({ parts }), mine, undefined), { kind: "plugin", plugin: "rewind", hideTabs: true, categories: listed });
+  assert.deepEqual(sessionListMode(known, mine, undefined), { kind: "plugin", plugin: "rewind", hideTabs: true, categories: listed });
   // What an older version published does not count.
-  assert.equal(sessionListMode(plugins({ parts }), { ...mine, version: "h1" }, undefined).kind, "pending");
-  // Its hook threw: Gasho's list, naming the plugin; the plugin remembered is forgotten.
-  assert.deepEqual(sessionListMode(plugins({ parts }), { plugin: "rewind", version: "h2", failed: true }, undefined), {
+  assert.equal(sessionListMode(known, { ...mine, version: "h1" }, undefined).kind, "pending");
+  // None came: Gasho's list, naming the plugin; the plugin remembered is forgotten.
+  assert.deepEqual(sessionListMode(known, { plugin: "rewind", version: "h2", failed: true }, undefined), {
     kind: "gasho",
     failed: "Session List Rewind",
     forget: true,
   });
   // No plugin with a list.
-  assert.deepEqual(sessionListMode(plugins({ parts: [{ id: "rewind", version: "h2", hasList: false, hideTabs: false }] }), undefined, undefined), { kind: "gasho", forget: false });
-  assert.equal(hidesSessionTabs(sessionListMode(plugins({ parts }), mine, undefined)), true);
-  assert.equal(hidesSessionTabs(sessionListMode(plugins({ parts }), { ...mine, hideTabs: false }, undefined)), false);
+  assert.deepEqual(sessionListMode({ known: true }, undefined, undefined), { kind: "gasho", forget: false });
+  assert.equal(hidesSessionTabs(sessionListMode(known, mine, undefined)), true);
+  assert.equal(hidesSessionTabs(sessionListMode(known, { ...mine, hideTabs: false }, undefined)), false);
   assert.equal(hidesSessionTabs({ kind: "gasho", forget: false }), false);
 });
 
-test("a page opened after the plugin's list was shown waits for it while it loads, and only then", () => {
+test("a page opened after the plugin's list was shown waits for the list of plugins, and only then", () => {
   const remembered = { plugin: "rewind", hideTabs: true };
-  const pending = { kind: "pending", plugin: "rewind", hideTabs: true };
-  // Before the Gasho server's list of plugins, and while the plugin loads.
-  assert.deepEqual(sessionListMode(plugins({ known: false, infos: [] }), undefined, remembered), pending);
-  assert.deepEqual(sessionListMode(plugins(), undefined, remembered), pending);
-  // It could not be loaded, it is disabled or gone, or its version has no list: Gasho's list, and forget it.
-  const gasho = { kind: "gasho", forget: true };
-  assert.deepEqual(sessionListMode(plugins({ errors: { rewind: "読み込めませんでした：…" } }), undefined, remembered), gasho);
-  assert.deepEqual(sessionListMode(plugins({ infos: [{ id: "rewind", name: "R", enabled: false, hash: "h2", web: {} }] }), undefined, remembered), gasho);
-  assert.deepEqual(sessionListMode(plugins({ infos: [] }), undefined, remembered), gasho);
-  assert.deepEqual(sessionListMode(plugins({ parts: [{ id: "rewind", version: "h2", hasList: false, hideTabs: false }] }), undefined, remembered), gasho);
-});
-
-test("more than 20 changes of a hook's answer within a second are taken for a loop", () => {
-  let times: number[] = [];
-  let tooMany = false;
-  for (let i = 0; i < MAX_CHANGES; i++) ({ times, tooMany } = countChange(times, i * 10));
-  assert.equal(tooMany, false);
-  assert.equal(countChange(times, MAX_CHANGES * 10).tooMany, true);
-  // Spread over more than a second, as many are fine.
-  assert.equal(countChange(times, 1000 + 5).tooMany, false);
+  assert.deepEqual(sessionListMode({ known: false }, undefined, remembered), { kind: "pending", plugin: "rewind", hideTabs: true });
+  // It is disabled or gone, its hub part does not run, or its version has no list: Gasho's list, and forget it.
+  assert.deepEqual(sessionListMode({ known: true }, undefined, remembered), { kind: "gasho", forget: true });
 });

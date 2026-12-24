@@ -8,21 +8,23 @@
 // while it is the default (4rtofl/Gasho.Web#280): that is the default, with the card.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ClientToHub, PluginInfo, ServerInfo, SidebarItemsPrefs } from "@gasho/protocol";
+import type { ClientToHub, ServerInfo, SidebarItemsPrefs } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { connectHub, OLD_BETA_OFF } from "./hub";
+import { hubKit, open } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
-const kit: PluginInfo = {
-  id: "kit",
-  manifest: { id: "kit", name: "Kit", version: "1.0.0", api: "1.23", web: { js: "web.js" }, permissions: [] },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/sidebar-plugin.ts" },
-  values: {},
-  shared: {},
-};
+const kit = hubKit(
+  {
+    page: [
+      { id: "chat", label: "チャット" },
+      { id: "review", label: "レビュー" },
+    ],
+  },
+  {},
+  { name: "Kit" },
+);
 
 const server = (sidebarItems?: SidebarItemsPrefs): ServerInfo => ({ version: "1.60.0", update: { canUpdate: true }, headings: [], ...(sidebarItems ? { sidebarItems } : {}) });
 /** A Gasho server that tells no worktree headings and no order: nobody has changed them. */
@@ -50,10 +52,10 @@ afterEach(() => {
 test("the sidebar follows the order set, puts the hidden items away, and 「その他のツール」 opens them", async () => {
   const user = userEvent.setup();
   render(<App />);
-  await connectHub({ plugins: [kit], server: server({ order: ["devices", "home", "plugins", "automations"], hidden: ["plugin:kit:review", "plugin:gone:x"] }) });
+  const hub = await connectHub({ plugins: [kit], server: server({ order: ["devices", "home", "plugins", "automations"], hidden: ["plugin:kit:review", "plugin:gone:x"] }) });
   await within(nav()).findByRole("button", { name: "チャット" });
-  // The plugin's items, not in the order set, follow ホーム; the hidden one is out, its badge on 「その他のツール」.
-  await waitFor(() => expect(topItems()).toEqual(["端末", "ホーム", "チャット", "プラグイン", "自動処理", "その他のツール2", "設定"]));
+  // The plugin's items, not in the order set, follow ホーム; the hidden one is out.
+  await waitFor(() => expect(topItems()).toEqual(["端末", "ホーム", "チャット", "プラグイン", "自動処理", "その他のツール", "設定"]));
   const more = within(nav()).getByRole("button", { name: /^その他のツール/ });
   expect(more.getAttribute("aria-haspopup")).toBe("menu");
   expect(more.getAttribute("aria-expanded")).toBe("false");
@@ -61,13 +63,14 @@ test("the sidebar follows the order set, puts the hidden items away, and 「そ�
   await user.click(more);
   const menu = await screen.findByRole("menu", { name: "その他のツール" });
   expect(more.getAttribute("aria-expanded")).toBe("true");
-  expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["レビューKit プラグイン2", "サイドバーの項目を設定する"]);
+  expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["レビューKit プラグイン", "サイドバーの項目を設定する"]);
   // Nothing opened by opening the menu.
   expect(location.hash).toBe("#/");
 
   await user.click(within(menu).getByRole("menuitem", { name: /^レビュー/ }));
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   expect(location.hash).toBe("#/p/kit/review");
+  await open(hub, "page", tree2((t) => t.text("レビューのページ")));
   expect(await screen.findByText("レビューのページ")).toBeTruthy();
   // The page put away shows as 「その他のツール」 open.
   expect(within(nav()).getByRole("button", { name: /^その他のツール/ }).getAttribute("aria-current")).toBe("page");
@@ -105,13 +108,13 @@ test("the menu goes with ↓ and Enter, and ⌘K's pages still list the hidden i
 test("with no item hidden there is no 「その他のツール」, a Gasho server that tells sidebar-items Off (an older one, on Stable) does not put the sidebar back as before, and with no order sent it is in the default order", async () => {
   render(<App />);
   const hub = await connectHub({ plugins: [kit], server: server({ order: ["devices", "home", "plugin:kit:chat", "plugin:kit:review", "plugins", "automations"], hidden: [] }) });
-  await waitFor(() => expect(topItems()).toContain("レビュー2"));
-  expect(topItems()).toEqual(["端末", "ホーム", "チャット", "レビュー2", "プラグイン", "自動処理", "設定"]);
+  await waitFor(() => expect(topItems()).toContain("レビュー"));
+  expect(topItems()).toEqual(["端末", "ホーム", "チャット", "レビュー", "プラグイン", "自動処理", "設定"]);
   await hub.say({ type: "beta", beta: OLD_BETA_OFF });
   await hub.say({ type: "server", server: server({ order: ["devices", "home", "plugin:kit:chat", "plugin:kit:review", "plugins", "automations"], hidden: ["plugin:kit:chat"] }) });
-  await waitFor(() => expect(topItems()).toEqual(["端末", "ホーム", "レビュー2", "プラグイン", "自動処理", "その他のツール", "設定"]));
+  await waitFor(() => expect(topItems()).toEqual(["端末", "ホーム", "レビュー", "プラグイン", "自動処理", "その他のツール", "設定"]));
   await hub.say({ type: "server", server: server() });
-  await waitFor(() => expect(topItems()).toEqual(["ホーム", "チャット", "レビュー2", "端末", "プラグイン", "自動処理", "設定"]));
+  await waitFor(() => expect(topItems()).toEqual(["ホーム", "チャット", "レビュー", "端末", "プラグイン", "自動処理", "設定"]));
 });
 
 test("設定 › サイドバー's card moves an item with ↑↓, puts a plugin's item away, goes back to the default, and sends each change at once", async () => {
@@ -205,12 +208,12 @@ test("with no order sent, 設定 lists 「サイドバー」 with no worktree he
   expect(sent(hub.sent).at(-1)).toEqual({ order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations"], hidden: ["plugin:kit:chat"] });
   expect(within(nav()).getByRole("button", { name: /^サイドバー/ }).textContent).toContain("項目 5 個・隠した 1 個");
   await user.click(screen.getByRole("button", { name: "戻る" }));
-  await waitFor(() => expect(topItems()).toEqual(["ホーム", "端末", "レビュー2", "プラグイン", "自動処理", "その他のツール", "設定"]));
+  await waitFor(() => expect(topItems()).toEqual(["ホーム", "端末", "レビュー", "プラグイン", "自動処理", "その他のツール", "設定"]));
 
   await hub.answer({ ok: true });
   await hub.answer({ ok: true });
   await hub.say({ type: "server", server: { ...bare(), sidebarItems: { order: ["home", "plugin:kit:chat", "devices", "plugin:kit:review", "plugins", "automations"], hidden: ["plugin:kit:chat"] } } });
-  expect(topItems()).toEqual(["ホーム", "端末", "レビュー2", "プラグイン", "自動処理", "その他のツール", "設定"]);
+  expect(topItems()).toEqual(["ホーム", "端末", "レビュー", "プラグイン", "自動処理", "その他のツール", "設定"]);
 });
 
 test("after 「はじめの並びに戻す」 the Gasho server sends no order, and the card stays, in the default order", async () => {

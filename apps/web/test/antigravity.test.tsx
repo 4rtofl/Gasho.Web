@@ -422,7 +422,7 @@ test("with a Gasho server older than 1.27.2, it does not say agy is not found, b
   expect(agentLines("Ts")).toEqual([]);
 });
 
-test("session.launch names Antigravity, as it does Codex (from the screen and from a plugin's useLaunchSession alike)", () => {
+test("session.launch names Antigravity, as it does Codex", () => {
   expect(launchAgentField("antigravity")).toEqual({ agent: "antigravity" });
   expect(launchAgentField("codex")).toEqual({ agent: "codex" });
   expect(launchAgentField("claude")).toEqual({});

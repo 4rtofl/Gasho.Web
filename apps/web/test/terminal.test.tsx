@@ -2,16 +2,18 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The SDK's Terminal and useTerminalEnd (plugin API 1.22), in a plugin's panel, against the stand-in for gasho-hub.
+// The `terminal` of a plugin's tree, in the plugin's panel, against the stand-in for gasho-hub.
 // xterm.js does not draw in the test DOM: terminal-view.ts is replaced by a view that keeps what it was given.
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ClientToHub, PluginInfo } from "@gasho/protocol";
+import type { PluginManifest } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
 import { PluginPanelView } from "@/plugins/parts";
 import { inTerminal } from "@/lib/text-input";
 import { OLD_DAEMON } from "@/plugins/terminal";
 import { connectHub, machine, session, type Hub } from "./hub";
+import { daemonKit, give, nth, rendersOf, sentOf } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 const views = vi.hoisted(() => [] as { written: [string, boolean][]; type: (data: string) => void; disposed: boolean; cursorPrefix: string }[]);
 
@@ -48,20 +50,16 @@ beforeEach(() => {
   views.length = 0;
 });
 
-const info = (permissions: PluginInfo["manifest"]["permissions"] = ["terminal"]): PluginInfo => ({
-  id: "notes",
-  manifest: { id: "notes", name: "メモ", version: "1.0.0", api: "1.22", web: { js: "web.js" }, permissions },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/sample-plugin.ts" },
-  values: {},
-  shared: {},
-});
+const info = (permissions: PluginManifest["permissions"] = ["terminal"]) => daemonKit({ sessionPanel: [{ id: "shell" }] }, { id: "notes" }, { name: "メモ", permissions });
 const m1 = machine("m1", [session("s1")], { canTerminal: true });
-const panel = <PluginPanelView machine="m1" sessionId="s1" panel={{ kind: "plugin", plugin: "notes", id: "shell", params: {} }} docked onClose={() => {}} />;
-
-const sentOf = <K extends ClientToHub["type"]>(hub: Hub, type: K) => hub.sent.filter((m) => m.type === type) as Extract<ClientToHub, { type: K }>[];
+/** Opens the plugin's panel, whose tree is the terminal of s1. */
+async function openPanel(hub: Hub, onClose = () => {}) {
+  const before = rendersOf(hub, "session-panel").length;
+  const drawn = render(<PluginPanelView machine="m1" sessionId="s1" panel={{ kind: "plugin", plugin: "notes", id: "shell", params: {} }} docked onClose={onClose} />);
+  const asked = await nth(() => rendersOf(hub, "session-panel"), before + 1);
+  await give(hub, asked, tree2((t) => t.add("terminal", { session: { machine: "m1", sessionId: "s1" }, onExit: "exit" }, "shell")));
+  return drawn;
+}
 
 const asked = (hub: Hub) =>
   waitFor(() => {
@@ -80,13 +78,13 @@ async function opened(hub: Hub) {
 test("a terminal that could not be loaded says so, and one opened after that is loaded again", async () => {
   const hub = await connectHub({ machines: [m1], plugins: [info()] });
   loads.fail = true;
-  render(panel);
+  await openPanel(hub);
   const failed = /^ターミナルを読み込めませんでした：/;
   expect(await screen.findByText(failed)).toBeTruthy();
   expect(sentOf(hub, "terminal.open")).toEqual([]);
 
   loads.fail = false;
-  render(panel);
+  await openPanel(hub);
   await opened(hub);
   expect(sentOf(hub, "terminal.open")).toHaveLength(1);
   // The panel left open since: its terminal opens in place of the error once its working server is back.
@@ -99,7 +97,7 @@ test("a terminal that could not be loaded says so, and one opened after that is 
 
 test("the terminal opens the session's at its size, draws what it writes, and sends the keys typed", async () => {
   const hub = await connectHub({ machines: [m1], plugins: [info()] });
-  render(panel);
+  await openPanel(hub);
   const open = await opened(hub);
   expect(open).toEqual({ type: "terminal.open", requestId: open.requestId, plugin: "notes", machine: "m1", sessionId: "s1", cols: 100, rows: 30 });
   await hub.say({ type: "terminal.output", terminal: "T1", data: "\x1b[2J$ ", reset: true });
@@ -110,16 +108,13 @@ test("the terminal opens the session's at its size, draws what it writes, and se
   expect(screen.queryByRole("toolbar", { name: "ターミナルのキー" })).toBeNull();
 });
 
-test("「終了」 ends the shell; its exit shows, with 「開き直す」, and the panel closing detaches", async () => {
+test("the shell's exit shows, and is told to the plugin, with 「開き直す」, and the panel closing detaches", async () => {
   const hub = await connectHub({ machines: [m1], plugins: [info()] });
-  const { unmount } = render(panel);
+  const { unmount } = await openPanel(hub);
   await opened(hub);
-  await userEvent.click(await screen.findByRole("button", { name: "終了" }));
-  expect(sentOf(hub, "terminal.end")).toEqual([{ type: "terminal.end", terminal: "T1" }]);
-  await screen.findByText("終了しました");
   await hub.say({ type: "terminal.exit", terminal: "T1", code: 0 });
   expect(screen.getByText("シェルが終了しました（終了コード 0）。")).toBeTruthy();
-  expect(screen.getByText("終わった 0")).toBeTruthy();
+  expect(await nth(() => sentOf(hub, "plugin.view.event"))).toMatchObject({ event: { action: "exit", key: "shell" } });
   await userEvent.click(screen.getByRole("button", { name: "開き直す" }));
   expect(sentOf(hub, "terminal.open").length).toBe(2);
   await hub.say({ type: "terminal.opened", requestId: sentOf(hub, "terminal.open")[1]!.requestId, machine: "m1", terminal: "T2" });
@@ -128,18 +123,9 @@ test("「終了」 ends the shell; its exit shows, with 「開き直す」, and 
   expect(views.every((v) => v.disposed)).toBe(true);
 });
 
-test("「終了」 without an open terminal says so", async () => {
-  const hub = await connectHub({ machines: [m1], plugins: [info()] });
-  render(panel);
-  await waitFor(() => expect(sentOf(hub, "terminal.open").length).toBe(1));
-  await userEvent.click(await screen.findByRole("button", { name: "終了" }));
-  expect(await screen.findByText("このセッションのターミナルは開いていません。")).toBeTruthy();
-  expect(sentOf(hub, "terminal.end")).toEqual([]);
-});
-
 test("why the Gasho server did not open it shows", async () => {
   const hub = await connectHub({ machines: [m1], plugins: [info()] });
-  render(panel);
+  await openPanel(hub);
   const open = await asked(hub);
   await hub.say({ type: "terminal.opened", requestId: open.requestId, machine: "m1", error: "開けるターミナルは 8 つまでです。" });
   expect(screen.getByText("開けるターミナルは 8 つまでです。")).toBeTruthy();
@@ -148,12 +134,12 @@ test("why the Gasho server did not open it shows", async () => {
 
 test("without the permission \"terminal\", or with a gasho-daemon too old, it says so and opens nothing", async () => {
   const hub = await connectHub({ machines: [m1], plugins: [info([])] });
-  const { unmount } = render(panel);
+  const { unmount } = await openPanel(hub);
   expect(await screen.findByText("メモ には、ターミナルを開く権限がありません（gasho-plugin.json の permissions）。")).toBeTruthy();
   unmount();
   await hub.say({ type: "plugins", plugins: [info()] });
   await hub.say({ type: "machine", machine: { ...m1, canTerminal: undefined } });
-  render(panel);
+  await openPanel(hub);
   expect(await screen.findByText(OLD_DAEMON)).toBeTruthy();
   await hub.say({ type: "machine", machine: { ...m1, connected: false } });
   expect(screen.getByText("working server がオフラインです。")).toBeTruthy();
@@ -166,7 +152,7 @@ test("without the permission \"terminal\", or with a gasho-daemon too old, it sa
 test("on a phone, the row of keys sends Esc, Tab, the arrows (in the cursor mode of the terminal) and Ctrl with the next key", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
   const hub = await connectHub({ machines: [m1], plugins: [info()] });
-  render(panel);
+  await openPanel(hub);
   await opened(hub);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Esc" }));
@@ -187,9 +173,7 @@ test("on a phone, the row of keys sends Esc, Tab, the arrows (in the cursor mode
 test("keys pressed in the terminal stay its own: the panel does not close on its Esc", async () => {
   const onClose = vi.fn();
   const hub = await connectHub({ machines: [m1], plugins: [info()] });
-  const { container } = render(
-    <PluginPanelView machine="m1" sessionId="s1" panel={{ kind: "plugin", plugin: "notes", id: "shell", params: {} }} docked onClose={onClose} />,
-  );
+  const { container } = await openPanel(hub, onClose);
   await opened(hub);
   const host = container.querySelector("[data-gasho-terminal]")!;
   host.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

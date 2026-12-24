@@ -7,12 +7,14 @@
 // latest card (P24).
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PluginInfo, SessionInfo, TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
+import type { SessionInfo, TranscriptBlock, TranscriptEntry, TranscriptTurn } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { clockTime } from "@/lib/format";
 import { connectHub, machine, session } from "./hub";
+import { daemonKit, open } from "./plugin-kit";
 import { appendEntries, changeSession, openPages as openConversation, turnsOf } from "./pages";
+import { tree2 } from "./tree-build-2";
 
 beforeEach(() => {
   location.hash = "";
@@ -123,22 +125,14 @@ test("the answer before a Stop hook kept Claude going is in the card's body, not
 
 // ---- the plugins' place at the bottom of the latest card (P24) ----
 
-const plugin: PluginInfo = {
-  id: "notes",
-  manifest: { id: "notes", name: "メモ", version: "1.0.0", api: "1.29", web: { js: "web.js" }, permissions: [] },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/sample-plugin.ts" },
-  values: {},
-  shared: {},
-};
+const plugin = daemonKit({ replyCardEnd: [{ id: "next" }] });
 
 async function openWithPlugin(entries: TranscriptEntry[], turns?: TranscriptTurn[], agent?: SessionInfo["agent"]) {
   location.hash = "#/s/m1/s1";
   const hub = await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", ...(agent ? { agent } : {}) })])], plugins: [plugin] });
   render(<App />);
   await hub.say({ type: "transcript.page", machine: "m1", sessionId: "s1", entries, start: 0, total: entries.length, ...(turns ? { turns } : {}) });
+  await open(hub, "reply-card-end", tree2((t) => t.text("次の候補")));
   await screen.findAllByText(/次の候補/);
   return hub;
 }

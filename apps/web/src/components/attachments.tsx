@@ -124,7 +124,7 @@ function AttachmentDialog({
           </div>
           <Dialog.Description className="sr-only">添付したファイル</Dialog.Description>
           <div className="min-h-0 flex-1 overflow-auto px-2 pb-2 sm:px-4 sm:pb-4">
-            {viewer ? <PluginAttachmentView {...viewer} machine={machine} session={session} url={url} name={name} /> : <AttachedImage url={url} name={name} />}
+            {viewer ? <PluginAttachmentView viewer={viewer} machine={machine} session={session} url={url} name={name} /> : <AttachedImage url={url} name={name} />}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

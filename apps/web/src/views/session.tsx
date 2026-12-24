@@ -132,8 +132,7 @@ export const SessionView = memo(
  * The working server as the session's screen shows it, and the session's conversation: not taken again for what the
  * screen does not show (the memory of the working servers, the hooks' events, other conversations, and the sessions of
  * other worktrees, lib/sessions.ts sameForSession). A part under the screen that reads more of the working server than
- * that (other sessions' values) takes it from the store itself, as the footer's limits (SessionFooter) and the plugins'
- * parts (plugins/parts.tsx useLatestMachine) do: it is not to be added here.
+ * that (other sessions' values) takes it from the store itself, as the footer's limits (SessionFooter) do: it is not to be added here.
  */
 function useSessionScreen(machine: string, sessionId: string) {
   return useAppSelector(

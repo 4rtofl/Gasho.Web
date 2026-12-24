@@ -1828,7 +1828,7 @@ export type HubToSenju =
 // ---- plugins (docs/plugins.md) ----
 
 /**
- * What a plugin's web part may do besides reading and showing: send messages to sessions, start them, remove worktrees
+ * What a plugin may do besides reading and showing: send messages to sessions, start them, remove worktrees
  * with their sessions, open the terminal of a session's folder ("terminal", plugin API 1.22).
  */
 export type PluginPermission =
@@ -1893,7 +1893,10 @@ export interface PluginManifest {
   genre?: string;
   /** The version of the plugin API it is written for ("1.0"). */
   api: string;
-  /** Its files, relative to its folder. */
+  /**
+   * The files of plugin API 1, relative to its folder: nothing runs them any more. A plugin with one of them and no view
+   * in `wasm.contributes` is told as one of the old make.
+   */
   web?: { js: string; css?: string };
   daemon?: { js: string };
   methods?: Record<string, PluginMethodSpec>;
@@ -2076,8 +2079,6 @@ export interface PluginInfo {
   enabled: boolean;
   /** The version in use: the hash of its files. Absent while no version of it can be used. */
   hash?: string;
-  /** Where its web part is served (for that version). */
-  web?: { js: string; css?: string };
   /** The values of its settings that the Gasho server keeps (scope "server"), defaults included. */
   values: Record<string, unknown>;
   /** The JSON values its web part keeps on the Gasho server for every browser (useSharedState, plugin API 1.9), by key. */
@@ -2086,14 +2087,14 @@ export interface PluginInfo {
   error?: string;
   /**
    * Plugins with a daemon part: its state on each working server, by machine id. `wasm`: what runs there is its
-   * component (plugin API 2), whose views the screen draws from their trees; absent: daemon.js, with the web part.
+   * component (plugin API 2), whose views the screen draws from their trees; absent: daemon.js.
    */
   daemon?: Record<string, { state: PluginDaemonState; error?: string; wasm?: boolean }>;
   /**
    * Its hub part (plugin API 2, hub.wasm) as gasho-plugin-host runs it on the Gasho server: only while the Beta feature
    * wasm-plugins is enabled and the plugin has one that the Gasho server's gasho-plugin-host serves. The screen draws the
-   * views of the hub part only with it (plugin.view.* without `machine`); without it, as before (web.js, or the daemon
-   * part).
+   * views of the hub part only with it (plugin.view.* without `machine`); without it, only those
+   * of the daemon part.
    */
   hub?: { state: PluginDaemonState; error?: string };
   /** Its components (plugin API 2), for an app that runs a part itself (Gasho.GPUI, the app part). */
@@ -2165,7 +2166,7 @@ export interface PluginCatalog {
 /** A plugin whose daemon part gasho-daemon may have to run, as the Gasho server tells it. */
 export interface DaemonPluginEntry {
   id: string;
-  /** The version of daemon.js to run (its hash); gasho-daemon asks for the code it does not have (plugin.code.get). */
+  /** The version to run (the hash of the plugin's files). */
   hash: string;
   /** Whether to run it (it is enabled): on every working server alike. */
   run: boolean;
@@ -2212,17 +2213,6 @@ export interface DaemonPluginWasm {
  */
 export interface PluginComponentFetch {
   sha256: string;
-}
-
-/**
- * What a plugin's daemon part told the plugin's web parts about one working server (ctx.emit, useEvent; plugin API
- * 1.5): the last data of a topic.
- */
-export interface PluginEvent {
-  plugin: string;
-  machine: string;
-  topic: string;
-  data: unknown;
 }
 
 /** A plugin's daemon part, as gasho-daemon tells the Gasho server. */
@@ -2458,14 +2448,7 @@ export type DaemonToHub =
    * enabled for it.
    */
   | { type: "plugin.status"; api: string; wasmApi?: string; plugins: DaemonPluginStatus[] }
-  /** The code of a plugin's daemon part that gasho-daemon does not have yet. */
-  | { type: "plugin.code.get"; plugin: string; hash: string }
   | { type: "plugin.response"; requestId: string; result?: unknown; error?: string }
-  /**
-   * An event of a plugin's daemon part (ctx.emit): at most one per second for each topic, the last one when there were
-   * more. `retain`: the Gasho server keeps it for browsers that connect later.
-   */
-  | { type: "plugin.event"; plugin: string; topic: string; data?: unknown; retain?: boolean }
   /**
    * The tree plugin.view.render or plugin.view.contributions asked for, with the revision of its parts (1: interface
    * parts); or why there is none (for the person). The contributions of a place where the plugin adds nothing are a
@@ -2572,8 +2555,6 @@ export type HubToDaemon =
   | ({ requestId: string } & SessionCommand)
   /** The plugins with a daemon part: sent once connected, and whenever they change. */
   | { type: "plugins"; plugins: DaemonPluginEntry[] }
-  /** The code of a plugin's daemon part (daemon.js), as asked for; `error` when that version is gone. */
-  | { type: "plugin.code"; plugin: string; hash: string; code?: string; error?: string }
   /**
    * A call of a method of a plugin's daemon part, from a browser. `sessionId`: the session it is about, if any. `write`:
    * a write method (gasho-plugin.json), recorded in the operations log; only it may change GitHub (ctx.github.write).
@@ -2657,8 +2638,6 @@ export type HubToClient =
       plugins?: PluginInfo[];
       /** The catalog of plugins that can be added, as last read (absent from a Gasho server without plugins). */
       catalog?: PluginCatalog;
-      /** The events of plugins' daemon parts that the Gasho server keeps (retain), the last of each topic. */
-      pluginEvents?: PluginEvent[];
       /** The latest published versions (absent from a Gasho server that does not look them up). */
       latest?: LatestVersions;
       /** The Gasho server itself (absent from one older than updates from Gasho). */
@@ -2725,8 +2704,6 @@ export type HubToClient =
   | { type: "plugin.result"; requestId: string; result: CommandResult }
   /** The catalog of plugins, whenever it was read again or is being read. */
   | { type: "plugin.catalog"; catalog: PluginCatalog }
-  /** An event of a plugin's daemon part on a working server (useEvent), to every browser. */
-  | { type: "plugin.event"; event: PluginEvent }
   /** The answers to plugin.view.render and plugin.view.contributions (plugin.view.tree), and to plugin.view.event. */
   | { type: "plugin.view.tree"; requestId: string; revision?: number; tree?: PluginAnyTree; error?: string }
   | { type: "plugin.view.result"; requestId: string; screen?: PluginScreenAction[]; error?: string }

@@ -4,7 +4,7 @@
 
 // The views of plugins' daemon parts (plugin API 2.x, 4rtofl/Gasho.Web#385): where the screen shows them, how it asks
 // gasho-hub for their trees and sends what the person did, and what it shows where a plugin's daemon.js runs.
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ClientToHub, PluginInfo, PluginTree } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
@@ -20,7 +20,7 @@ beforeEach(() => {
 const s1 = session("s1");
 const m1 = machine("m1", [s1]);
 
-/** A plugin with a web part (1.x) and a daemon part of 2.x, whose views name the parts that draw them. */
+/** A plugin with a daemon part of 2.x, whose views name the parts that draw them. */
 const info = (extra: Partial<PluginInfo["manifest"]> = {}): PluginInfo => ({
   id: "words",
   manifest: {
@@ -28,7 +28,6 @@ const info = (extra: Partial<PluginInfo["manifest"]> = {}): PluginInfo => ({
     name: "語の意味",
     version: "1.1.0",
     api: "1.21",
-    web: { js: "web.js" },
     daemon: { js: "daemon.js" },
     wasm: {
       api: "2.0",
@@ -47,7 +46,6 @@ const info = (extra: Partial<PluginInfo["manifest"]> = {}): PluginInfo => ({
   dev: false,
   enabled: true,
   hash: "h1",
-  web: { js: "/test/sample-plugin.ts" },
   values: {},
   shared: {},
   daemon: { m1: { state: "running", wasm: true } },
@@ -77,8 +75,6 @@ test("a view whose parts are app then daemon is the daemon part's tree; a view o
   await hub.say({ type: "plugin.view.tree", requestId: open.requestId, revision: 1, tree: textTree("まとめの木") });
   const shown = await screen.findByText("まとめの木");
   expect(shown.closest("[data-gasho-plugin]")?.getAttribute("data-gasho-plugin")).toBe("words");
-  // The 1.x web part's parts of the same place are not drawn beside it.
-  expect(screen.queryByText("会話の終わり")).toBeNull();
 });
 
 test("a view by the text selected in an answer gets the text and the answer, and its buttons reach its handle", async () => {
@@ -209,19 +205,15 @@ test("what a view's handler asks of the screen is done in order: a URL opened, a
   }
 });
 
-test("on a working server whose gasho-daemon runs the plugin's daemon.js, the web part's parts are shown", async () => {
-  const plugin = info();
-  const hub = await connect({ ...plugin, daemon: { m1: { state: "running" } } });
-  render(<PluginConversationEnd machine={m1} session={s1} />);
-  expect(await screen.findByText("会話の終わり")).toBeTruthy();
-  expect(sentOf(hub, "plugin.view.render")).toHaveLength(0);
-});
+// ---- a plugin whose component does not run, or which this screen does not know ----
 
-// ---- 7. a plugin whose wasm is of an API this screen does not know shows its web.js parts ----
-
-test("a plugin whose wasm is of an API this screen does not know shows its web part's parts", async () => {
-  const hub = await connect(info({ wasm: { api: "3.0", daemon: "daemon.wasm", contributes: { conversationEnd: [{ id: "summary", parts: ["daemon"] }] } } }));
-  render(<PluginConversationEnd machine={m1} session={s1} />);
-  expect(await screen.findByText("会話の終わり")).toBeTruthy();
+test.each([
+  ["on a working server whose gasho-daemon runs the plugin's daemon.js", () => ({ ...info(), daemon: { m1: { state: "running" as const } } })],
+  ["whose wasm is of an API this screen does not know", () => info({ wasm: { api: "3.0", daemon: "daemon.wasm", contributes: { conversationEnd: [{ id: "summary", parts: ["daemon"] }] } } })],
+])("of a plugin %s, nothing shows and nothing is asked for", async (_, make) => {
+  const hub = await connect(make());
+  const { container } = render(<PluginConversationEnd machine={m1} session={s1} />);
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(container.textContent).toBe("");
   expect(sentOf(hub, "plugin.view.render")).toHaveLength(0);
 });

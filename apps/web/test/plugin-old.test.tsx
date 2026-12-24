@@ -135,10 +135,11 @@ test("8. one that Gasho took in is asked to be removed, as before, not to be upd
 // ---- 9. the settings of this device ----
 
 test("9. what was set on this device while the plugin had a web.js is told to its component", async () => {
-  localStorage.setItem("gasho.plugin.kit.dense", "true");
+  // A plugin of its own: what is read of this device is kept as long as the page.
+  localStorage.setItem("gasho.plugin.set.dense", "true");
   const settings: PluginManifest["settings"] = { dense: { label: "つめる", scope: "browser", type: "boolean", default: false } };
-  const hub = await start("#/p/kit/list", [old({ id: "kit", name: "道具", settings }, { id: "kit" })]);
+  const hub = await start("#/p/set/list", [old({ id: "set", name: "道具", settings }, { id: "set" })]);
   expect(rendersOf(hub, "page")).toHaveLength(0);
-  await hub.say({ type: "plugins", plugins: [hubKit({ page: [{ id: "list", label: "一覧" }] }, { hash: "h2" }, { version: "2.0.0", settings })] });
+  await hub.say({ type: "plugins", plugins: [hubKit({ page: [{ id: "list", label: "一覧" }] }, { id: "set", hash: "h2" }, { version: "2.0.0", settings })] });
   expect((await nth(() => rendersOf(hub, "page"))).view.app.settings).toEqual({ dense: true });
 });

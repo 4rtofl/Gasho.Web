@@ -5,8 +5,8 @@
 // The sidebar's sessions in a plugin's categories, in place of the list of worktrees (docs/plugins.md, P17): what the
 // plugin gets (sessionListContext), what of its answer is kept (normalizeCategories), the order the person dragged
 // things into put over the plugin's (arrangeCategories), and which list the sidebar shows meanwhile (sessionListMode).
-// Pure, so that it can be tested; plugins/session-list.tsx runs the plugin's hook, App draws the result. The checks of
-// the answer's text, the preferences and their changes, and the count of changes serve the worktrees' categories of
+// Pure, so that it can be tested; plugins/session-list.tsx asks the plugin, App draws the result. The checks of
+// the answer's text, and the preferences and their changes serve the worktrees' categories of
 // P18 too (lib/worktree-groupings).
 import type { SessionListContext, SessionListSession, SessionListWorktree } from "@gasho/plugin-sdk";
 import type { MachineInfo } from "@gasho/protocol";
@@ -245,7 +245,7 @@ export function rowAfterRemoval(shown: readonly ListedCategory[], key: string): 
   return undefined;
 }
 
-/** What the probe of the plugin's hook last published (plugins/session-list.tsx). */
+/** What the probe of the plugin's list last published (plugins/session-list.tsx). */
 export type PublishedList =
   | { plugin: string; version: string; hideTabs: boolean; categories: ListedCategory[]; json: string }
   | { plugin: string; version: string; failed: true };
@@ -256,22 +256,18 @@ export interface RememberedList {
   hideTabs: boolean;
 }
 
-/** What the plugins are, as the registry has them, for sessionListMode. */
+/** What the plugins are, for sessionListMode. */
 export interface ListPlugins {
   /** Whether the Gasho server's list of plugins came (the snapshot); before it, nothing is known. */
   known: boolean;
-  /** The installed plugins. */
-  infos: readonly { id: string; enabled: boolean; hash?: string; web?: unknown; name: string }[];
-  /** The loaded web parts, in the plugins' order: their version and whether they define a session list. */
-  parts: readonly { id: string; version: string; hasList: boolean; hideTabs: boolean }[];
-  /** Why a plugin's web part could not be loaded. */
-  errors: Readonly<Record<string, string>>;
+  /** The plugin whose list is used, and its version. */
+  list?: { id: string; name: string; version: string; hideTabs: boolean };
 }
 
 /**
  * Which list the sidebar shows: Gasho's worktrees (`gasho`, with the name of a plugin whose list failed), the plugin's
  * categories (`plugin`), or nothing yet while waiting for the plugin (`pending`): its list was the last one shown here,
- * and it is still loading, or its hook has not answered yet. `forget`: the plugin remembered is no longer to wait for.
+ * and the plugins are not known yet, or it has not answered yet. `forget`: the plugin remembered is no longer to wait for.
  */
 export type SessionListMode =
   | { kind: "gasho"; failed?: string; forget: boolean }
@@ -279,23 +275,16 @@ export type SessionListMode =
   | { kind: "plugin"; plugin: string; hideTabs: boolean; categories: ListedCategory[] };
 
 export function sessionListMode(plugins: ListPlugins, published: PublishedList | undefined, remembered: RememberedList | undefined): SessionListMode {
-  // The first loaded plugin with a list is the one used; another's hook is not called.
-  const part = plugins.parts.find((p) => p.hasList);
-  if (part) {
-    if (published?.plugin === part.id && published.version === part.version) {
-      if ("failed" in published) return { kind: "gasho", failed: plugins.infos.find((i) => i.id === part.id)?.name ?? part.id, forget: true };
-      return { kind: "plugin", plugin: part.id, hideTabs: published.hideTabs, categories: published.categories };
+  const { list } = plugins;
+  if (list) {
+    if (published?.plugin === list.id && published.version === list.version) {
+      if ("failed" in published) return { kind: "gasho", failed: list.name, forget: true };
+      return { kind: "plugin", plugin: list.id, hideTabs: published.hideTabs, categories: published.categories };
     }
-    return { kind: "pending", plugin: part.id, hideTabs: part.hideTabs };
+    return { kind: "pending", plugin: list.id, hideTabs: list.hideTabs };
   }
   if (remembered) {
     if (!plugins.known) return { kind: "pending", plugin: remembered.plugin, hideTabs: remembered.hideTabs };
-    const info = plugins.infos.find((i) => i.id === remembered.plugin);
-    const loaded = plugins.parts.some((p) => p.id === remembered.plugin);
-    // Enabled, with a web part, not loaded yet and not failed to load: it is loading (the registry gives up after 15 s).
-    if (info?.enabled && info.web && info.hash && !loaded && !plugins.errors[info.id]) {
-      return { kind: "pending", plugin: remembered.plugin, hideTabs: remembered.hideTabs };
-    }
     return { kind: "gasho", forget: true };
   }
   return { kind: "gasho", forget: false };
@@ -303,13 +292,3 @@ export function sessionListMode(plugins: ListPlugins, published: PublishedList |
 
 /** Whether the tabs above a session leave out its worktree's sessions and their "＋". */
 export const hidesSessionTabs = (mode: SessionListMode) => mode.kind !== "gasho" && mode.hideTabs;
-
-/** A hook's answer may change at most this many times in WINDOW_MS; more is taken for a loop (an answer made anew each time). */
-export const MAX_CHANGES = 20;
-const WINDOW_MS = 1000;
-
-/** The times of the changes within the window, with one more at `now`, and whether that is too many. */
-export function countChange(times: readonly number[], now: number): { times: number[]; tooMany: boolean } {
-  const kept = [...times.filter((t) => now - t < WINDOW_MS), now];
-  return { times: kept, tooMany: kept.length > MAX_CHANGES };
-}

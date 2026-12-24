@@ -382,7 +382,7 @@ test("terminal, transcript and message-input are Gasho's own parts for the sessi
       />
     </PluginScope>,
   );
-  // Without the permission "terminal", the terminal says so, as the SDK's does.
+  // Without the permission "terminal", the terminal says so.
   expect(await screen.findByText(/ターミナルを開く権限がありません/)).toBeTruthy();
   expect(document.querySelector('[data-part="transcript"]')).toBeTruthy();
   // Without the permission "session.input", the chat box says so.

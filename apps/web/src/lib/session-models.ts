@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// What the chat boxes (the session screen's, and the SDK's MessageInput) read of a session's model: which of Claude
+// What the chat boxes (the session screen's, and plugins/conversation.tsx's MessageInput) read of a session's model: which of Claude
 // Code's /model picker it uses, and what its working server can switch when a message is sent.
 import type { AgentModel, CatalogModel, EffortLevel, InputFeature, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { MODELS } from "@/components/session-controls";
@@ -79,7 +79,7 @@ export function ownModelOptions(models: readonly AgentModel[], current: string |
 }
 
 /**
- * The options of Claude Code's models where one is always picked (the SDK's MessageInput): those the working server
+ * The options of Claude Code's models where one is always picked (plugins/conversation.tsx's MessageInput): those the working server
  * read from /model (MachineInfo.models; Opus, Fable, Sonnet and Haiku while it has none), never its default, and Fable
  * only where it can be picked. What the session uses comes first as KEEP_MODEL when it is not one of them (its default
  * among them, named by the model it stands for), and the one `picked` is always among them.

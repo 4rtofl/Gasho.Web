@@ -9,7 +9,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FolderGit2, LoaderCircle, Plus } from "lucide-react";
-import type { MachineInfo, PlanLimits, PluginInfo, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, PlanLimits, SessionInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { AccountsButton } from "@/components/accounts";
@@ -27,6 +27,8 @@ import { groupHeadingKey } from "@/lib/sidebar-rows";
 import { PluginHeaderItems, PluginSessionFooter } from "@/plugins/parts";
 import { LaunchDialog } from "@/views/launch";
 import { connectHub, machine, session, type Hub } from "./hub";
+import { daemonKit, give, nth, open, rendersOf } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 // The module with the parts named counted (vi.mock's factories are run before the rest of the file).
 const { spied } = vi.hoisted(() => ({
@@ -64,17 +66,6 @@ const counted = {
 /** How many times each part was drawn since the counts were cleared, those drawn at all. */
 const drawnParts = () => Object.fromEntries(Object.entries(counted).flatMap(([name, f]) => (vi.mocked(f).mock.calls.length > 0 ? [[name, vi.mocked(f).mock.calls.length]] : [])));
 const clearCounts = () => Object.values(counted).forEach((f) => vi.mocked(f).mockClear());
-
-const busyCount: PluginInfo = {
-  id: "busy",
-  manifest: { id: "busy", name: "Busy", version: "1.0.0", api: "1.23", web: { js: "web.js" }, permissions: [] },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/busy-count-plugin.ts" },
-  values: {},
-  shared: {},
-};
 
 const tokens = (output: number) => ({ input: 10, output, cacheWrite: 0, cacheRead: 0 });
 /** A session in the worktree /w/<worktree> (of the repository /w/repo), by default its own. */
@@ -156,22 +147,20 @@ test("the footer's limits, reported by another session, show at once, and the to
   expect(footer().textContent).not.toContain("20%");
 });
 
-test("a plugin's part gets the latest working server on every change of a session, and the places without parts are not drawn again", async () => {
-  const ids = ["s1", "s2", "s3"];
-  const hub = await connectHub({ plugins: [busyCount], machines: [working([inWorktree("s1"), inWorktree("s2"), inWorktree("s3")])] });
+test("the view a plugin has in the footer gets its new tree, and neither the footer nor the header's places are drawn again for it", async () => {
+  const ids = ["s1", "s2"];
+  const kit = daemonKit({ sessionFooter: [{ id: "busy" }] });
+  const hub = await connectHub({ plugins: [kit], machines: [working([inWorktree("s1"), inWorktree("s2")])] });
   render(<App />);
+  await open(hub, "session-footer", tree2((t) => t.text("作業中 0")));
   expect(await within(await screen.findByTestId("session-footer")).findByText("作業中 0")).toBeTruthy();
   clearCounts();
 
-  // Another worktree's session starts working: the plugin's part, which reads it, shows it.
+  // Another worktree's session starts working, and the plugin says that its views changed.
   await changed(hub, [inWorktree("s2", { status: "busy" })], ids);
+  await hub.say({ type: "plugin.view.refresh", plugin: "kit", machine: "m1" });
+  await give(hub, await nth(() => rendersOf(hub, "session-footer"), 2), tree2((t) => t.text("作業中 1")));
   expect(within(footer()).getByText("作業中 1")).toBeTruthy();
-  await changed(hub, [inWorktree("s3", { status: "busy" })], ids);
-  expect(within(footer()).getByText("作業中 2")).toBeTruthy();
-  // Its place was drawn for it; the footer, its other side and the header's places, without parts, were not.
-  const sides = vi.mocked(PluginSessionFooter).mock.calls.map(([p]) => p.side);
-  expect(sides.length).toBeGreaterThan(0);
-  expect(new Set(sides)).toEqual(new Set(["left"]));
   expect(vi.mocked(SessionFooter)).not.toHaveBeenCalled();
   expect(vi.mocked(PluginHeaderItems)).not.toHaveBeenCalled();
 });

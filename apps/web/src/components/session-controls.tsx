@@ -5,8 +5,8 @@
 // Controls next to the model picker of the chat box (PromptInput's `actions`) of a session started from Gasho: the
 // effort level, the tools (ultracode and fast mode, 4rtofl/Gasho.Epic#780) and the button that shows or hides the list
 // of the work running in the background.
-// What is picked in the menus is switched (for this session only) when the next message is sent. The SDK's
-// MessageInput picks the effort level on a slider instead (EffortSlider).
+// What is picked in the menus is switched (for this session only) when the next message is sent. A
+// plugin's `message-input` picks the effort level on a slider instead (EffortSlider).
 import { Check, ChevronDown, Gauge, LoaderCircle, SlidersHorizontal, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { DropdownMenu, Popover, Slider } from "radix-ui";
 import { useId, useRef, useState, type PointerEvent } from "react";
@@ -271,7 +271,7 @@ export function ToolsPicker({ ultracode, fast, disabled }: { ultracode?: ToggleC
 }
 
 /**
- * The effort level, picked on a slider that opens over the button (the SDK's MessageInput, 4rtofl/Gasho.Epic#649):
+ * The effort level, picked on a slider that opens over the button (plugins/conversation.tsx's MessageInput, 4rtofl/Gasho.Epic#649):
  * `levels` lowest first, from left to right, with a short word of the one picked under them. The slider takes the
  * keyboard as a slider does (←→↑↓, Home, End) and a tap on a level's name.
  */

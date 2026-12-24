@@ -53,7 +53,7 @@ export function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * Whether a key goes to a terminal (the SDK's Terminal, marked data-gasho-terminal): there Ctrl with a letter is the
+ * Whether a key goes to a terminal (plugins/terminal.tsx, marked data-gasho-terminal): there Ctrl with a letter is the
  * shell's (Ctrl+B goes back a character, Ctrl+K cuts the line), not the screen's shortcut. ⌘ stays the screen's.
  */
 export const inTerminal = (target: EventTarget | null, e: { metaKey: boolean }) =>

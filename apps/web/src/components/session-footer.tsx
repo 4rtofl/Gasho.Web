@@ -209,10 +209,9 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
                 </Item>
               </>
             )}
-            <PluginSessionFooter machine={machine} session={session} side="left" />
             {/* Keep the first flex line full-height even if only a plugin part fits on it. */}
             <div className={cn("flex h-full min-w-0 flex-1 flex-wrap content-start items-center whitespace-nowrap before:h-full [&>*]:shrink-0", !phone && "justify-end")}>
-              <PluginSessionFooter machine={machine} session={session} side="right" />
+              <PluginSessionFooter machine={machine} session={session} />
               {context && (
                 <Item>
                   <Opener {...opener} label={`コンテキスト ${clampPercent(context.percent)}% 使用。${phone ? "" : "使用量の"}詳細を開く`}>

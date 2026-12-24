@@ -312,15 +312,6 @@ test("12. loaded while the working server is away, a plugin of components alone 
   expect(panel().queryByText(/オフライン/)).toBeNull();
 });
 
-test("12. loaded while the working server is away, a plugin with a web part too is drawn by that", async () => {
-  const kit = daemonKit({ sessionPanel: [{ id: "list", label: "木の PR" }] }, { id: "early-web", web: { js: "/test/sample-plugin.ts" } });
-  location.hash = "#/s/m1/s1";
-  render(<App />);
-  await connectHub({ plugins: [offline(kit)], machines: [m1({ connected: false })], server: serverOf() });
-  expect(await screen.findByRole("button", { name: "名前あり" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "木の PR" })).toBeNull();
-});
-
 test("12. a plugin whose daemon.js runs again after the connection was lost shows no tree of its component", async () => {
   const hub = await start("#/s/m1/s1", [daemonKit({ sessionFooter: [{ id: "end" }] })]);
   await open(hub, "session-footer", tree2((t) => t.text("木")));

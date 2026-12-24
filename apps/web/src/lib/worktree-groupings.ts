@@ -3,14 +3,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The sidebar's worktrees in a plugin's categories (docs/plugins.md, P18), or in those of one of Gasho's own groupings
-// (BUILTIN_GROUPINGS): the groupings offered in the menu of the list, Gasho's first (groupingOptions;
-// checkWorktreeGroupings refuses a web part whose groupings are not right), what the
-// picked one's hook gets (worktreeListContext), what of its answer is kept (normalizeWorktreeCategories), the order
+// (BUILTIN_GROUPINGS): the groupings offered in the menu of the list, Gasho's first (groupingOptions), what the
+// picked one works with (worktreeListContext), what of its answer is kept (normalizeWorktreeCategories), the order
 // dragged into and what is held while the pointer is over the list (arrangeWorktreeCategories), where a row dropped in
-// another category shows until the plugin took it there (withMoves, moveHeldWorktree), and which list the sidebar shows
+// another category shows until it was taken there (withMoves, moveHeldWorktree), and which list the sidebar shows
 // (worktreeListMode). Unlike the session list of P17, a grouping only puts Gasho's rows of worktrees under
 // headings: the rows, the tabs above a session and the rest stay as they are. Pure, so that it can be tested;
-// plugins/worktree-groupings.tsx runs the hook, App draws the result.
+// plugins/worktree-groupings.tsx asks the plugin, App draws the result.
 import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
 import type { MachineInfo, WorktreeHeading } from "@gasho/protocol";
 import { headingCategories } from "./grouping-manual.ts";
@@ -41,7 +40,7 @@ export interface BuiltinData {
   headings?: readonly WorktreeHeading[];
 }
 
-/** A grouping of Gasho's own: its categories (as a plugin's hook would answer), and the plugin's it was taken in from. */
+/** A grouping of Gasho's own: its categories (as a plugin would answer), and the plugin's it was taken in from. */
 export interface BuiltinGrouping {
   id: string;
   label: string;
@@ -92,30 +91,6 @@ export function keptAsPlugin(key: string): string | undefined {
 /** A category's repository's folder is at most this long (as the Gasho server takes it in repo.unregister). */
 const MAX_REPO_PATH = 1024;
 
-/** A grouping's id is at most this long. */
-const MAX_GROUPING_ID = 100;
-
-/**
- * Why a web part's `worktreeGroupings` cannot be used (the registry refuses that version), or undefined when it can: an
- * array of groupings, each with an id (one the plugin has once), a label and a function `useCategories`.
- */
-export function checkWorktreeGroupings(given: unknown): string | undefined {
-  if (given === undefined) return undefined;
-  if (!Array.isArray(given)) return "worktreeGroupings は配列にしてください。";
-  const ids = new Set<string>();
-  for (const g of given) {
-    if (!isRecord(g) || typeof g.id !== "string" || !g.id || g.id.length > MAX_GROUPING_ID) {
-      return `worktreeGroupings の項目に、${MAX_GROUPING_ID}文字までの id を書いてください。`;
-    }
-    if (ids.has(g.id)) return `worktreeGroupings の id「${g.id}」が2つあります。`;
-    ids.add(g.id);
-    if (!text(g.label, MAX_TITLE)) return `worktreeGroupings の「${g.id}」に、label を書いてください。`;
-    if (typeof g.useCategories !== "function") return `worktreeGroupings の「${g.id}」に、関数 useCategories を書いてください。`;
-    if (g.useOnMove !== undefined && typeof g.useOnMove !== "function") return `worktreeGroupings の「${g.id}」の useOnMove は、関数にしてください。`;
-  }
-  return undefined;
-}
-
 /** A grouping offered in the menu. */
 export interface GroupingOption {
   /** groupingKey */
@@ -129,8 +104,7 @@ export interface GroupingOption {
 }
 
 /**
- * Gasho's own groupings (those that can be used with `data`), then those of the loaded web parts, in the plugins' order
- * and then in the order each plugin gives them.
+ * Gasho's own groupings (those that can be used with `data`), then the plugins', in the plugins' order.
  */
 export function groupingOptions(
   parts: readonly { id: string; name: string; groupings: readonly { id: string; label: string }[] }[],
@@ -154,7 +128,7 @@ export function effectiveChoice(picked: GroupingChoice | undefined, options: rea
 }
 
 /**
- * What the picked grouping's hook gets: the worktrees the sidebar lists (as worktreesByLastUse gives them, with those
+ * What the picked grouping works with: the worktrees the sidebar lists (as worktreesByLastUse gives them, with those
  * this browser keeps once their sessions are gone, narrowed to the repositories picked), with their rows' state.
  */
 export function worktreeListContext(worktrees: readonly WorktreeSessions[], machines: MachineInfo[]): WorktreeListContext {
@@ -167,7 +141,7 @@ export function worktreeListContext(worktrees: readonly WorktreeSessions[], mach
   };
 }
 
-/** What of the hook's answer is kept, plain data (compared as JSON, kept in a store). */
+/** What of the answer is kept, plain data (compared as JSON, kept in a store). */
 export interface ListedWorktreeCategory {
   id: string;
   title: string;
@@ -197,7 +171,7 @@ function repoOf(given: unknown, machines: ReadonlySet<string>): { machine: strin
 }
 
 /**
- * The categories the hook gave, checked as P17's are (lib/session-list): a category without an id or a title, with an
+ * The categories the grouping gave, checked as P17's are (lib/session-list): a category without an id or a title, with an
  * id used before, or past the first MAX_CATEGORIES is left out; so is a worktree that is not in the context, or that a
  * category before already has (its first place counts), a `launch` that names no worktree of the context, and a `repo`
  * that is not a folder (an absolute path) on a working server of the context. A worktree's description that is a string with nothing in it asks for no line. The worktrees left out of every category
@@ -258,8 +232,8 @@ export interface PendingMove {
 }
 
 /**
- * The hook's categories with the rows of `moves` (of the grouping `grouping`) in the categories they were dropped in,
- * first there (the order dragged into places them). その他 shows while a worktree is in it, as the hook's answer has it.
+ * The grouping's categories with the rows of `moves` (of the grouping `grouping`) in the categories they were dropped in,
+ * first there (the order dragged into places them). その他 shows while a worktree is in it, as the answer has it.
  */
 export function withMoves(categories: readonly ListedWorktreeCategory[], moves: readonly PendingMove[], grouping: string | undefined): ListedWorktreeCategory[] {
   const own = moves.filter((m) => m.grouping === grouping);
@@ -311,7 +285,7 @@ export function moveHeldWorktree(held: HeldWorktreeList, key: string, to: string
 }
 
 /**
- * The categories and their worktrees as the list shows them: the hook's (in its default order), or while `held`, each
+ * The categories and their worktrees as the list shows them: the grouping's (in its default order), or while `held`, each
  * worktree in the category it showed in and the categories in the order they showed; then the order dragged into over
  * it. What is not in a saved or held order (it came since) comes first.
  */
@@ -338,10 +312,10 @@ export function arrangeWorktreeCategories(
 }
 
 /**
- * The hook's categories `now`, with every worktree that showed in `held` kept in the category it showed in, in the order
- * it showed. A worktree that came since goes first in the category the hook put it in; a category that came since shows
+ * The grouping's categories `now`, with every worktree that showed in `held` kept in the category it showed in, in the order
+ * it showed. A worktree that came since goes first in the category the grouping put it in; a category that came since shows
  * (first) once such a worktree is in it. A held category shows while a worktree shows in it; one that showed with none
- * (a heading alone), while the hook still gives it. The headings and the worktrees' lines are the hook's now, where it
+ * (a heading alone), while the grouping still gives it. The headings and the worktrees' lines are the grouping's now, where it
  * still has them.
  */
 function keepHeld(now: readonly ListedWorktreeCategory[], held: readonly ListedWorktreeCategory[]): ListedWorktreeCategory[] {
@@ -369,28 +343,24 @@ function keepHeld(now: readonly ListedWorktreeCategory[], held: readonly ListedW
   return out;
 }
 
-/** What the probe of the picked grouping's hook last published (plugins/worktree-groupings.tsx). */
+/** What the probe of the picked grouping last published (plugins/worktree-groupings.tsx). */
 export type PublishedGrouping =
   | { plugin: string; version: string; grouping: string; categories: ListedWorktreeCategory[]; json: string }
   | { plugin: string; version: string; grouping: string; failed: true };
 
-/** What the plugins are, as the registry has them, for worktreeListMode. */
+/** What the plugins are, for worktreeListMode. */
 export interface GroupingPlugins {
   /** Whether the Gasho server's list of plugins came (the snapshot); before it, nothing is known. */
   known: boolean;
-  /** The installed plugins. */
-  infos: readonly { id: string; enabled: boolean; hash?: string; web?: unknown; name: string }[];
-  /** The loaded web parts, in the plugins' order: their version, and the ids of their groupings. */
+  /** The plugins with a grouping: their version, and its id. */
   parts: readonly { id: string; version: string; name: string; groupings: readonly string[] }[];
-  /** Why a plugin's web part could not be loaded. */
-  errors: Readonly<Record<string, string>>;
 }
 
 /**
  * Which list of worktrees the sidebar shows for the grouping `choice` (effectiveChoice): Gasho's own (`flat`, with the
  * name of the plugin whose grouping failed), the grouping's categories (`grouped`), or nothing yet while waiting for
- * them (`pending`): the grouping's plugin is loading, or the hook has not answered yet. The flat list shows when nothing
- * is picked, or when the plugin is disabled, removed, could not be loaded, or its version has no such grouping.
+ * them (`pending`): the plugins are not known yet, or the grouping's has not answered yet. The flat list shows when nothing
+ * is picked, or when the plugin is disabled, removed, does not run, or has no such grouping.
  */
 export type WorktreeListMode =
   | { kind: "flat"; failed?: string }
@@ -426,8 +396,5 @@ export function worktreeListMode(
     return { kind: "pending", plugin, grouping };
   }
   if (!plugins.known) return { kind: "pending", plugin, grouping };
-  const info = plugins.infos.find((i) => i.id === plugin);
-  // Enabled, with a web part, not loaded yet and not failed to load: it is loading (the registry gives up after 15 s).
-  if (info?.enabled && info.web && info.hash && !plugins.errors[info.id]) return { kind: "pending", plugin, grouping };
   return { kind: "flat" };
 }

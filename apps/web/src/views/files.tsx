@@ -565,7 +565,7 @@ export function FilePanel({ machine, sessionId, path, docked, onClose }: PanelPr
           ) : (
             file &&
             (viewer ? (
-              <PluginFileView {...viewer} machine={m} session={s} path={path} file={file} entries={entries} openFile={openFile} fallback={ownView} />
+              <PluginFileView viewer={viewer} machine={m} session={s} path={path} />
             ) : (
               ownView
             ))

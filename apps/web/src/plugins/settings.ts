@@ -69,12 +69,6 @@ export function browserSettings(info: PluginInfo): Record<string, unknown> {
   return out;
 }
 
-/** A setting of the plugin being drawn (gasho-plugin.json `settings`), and a function that changes it. */
-export function useSetting<T>(key: string): [T, (value: T) => Promise<void>] {
-  const info = usePluginInfo();
-  return useSettingOf<T>(key, info.manifest.settings?.[key]);
-}
-
 /**
  * The setting `key` as `spec` says (one of gasho-plugin.json `settings`, or of `wasm.settings`, whose scope "hub" the
  * Gasho server keeps as "server").

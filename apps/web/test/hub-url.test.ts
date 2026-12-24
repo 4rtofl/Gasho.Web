@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { crossOrigin, hubFromConfig, hubHttpUrl, hubSocketUrl, stagingFromConfig } from "../src/lib/hub-url.ts";
+import { hubFromConfig, hubHttpUrl, hubSocketUrl, stagingFromConfig } from "../src/lib/hub-url.ts";
 
 test("gasho-web's /web/config.json names gasho-hub by its origin; anything else names none", () => {
   assert.equal(hubFromConfig({ hub: "http://host:7742", version: "0.1.0" }), "http://host:7742");
@@ -28,11 +28,6 @@ test("gasho-hub's paths are on its origin when gasho-web named one, and where th
   assert.equal(hubSocketUrl("https://gasho.example", "/ws/client", page), "wss://gasho.example/ws/client");
   assert.equal(hubSocketUrl(undefined, "/ws/client", page), "ws://host:7740/ws/client");
   assert.equal(hubSocketUrl(undefined, "/ws/client", { protocol: "https:", host: "gasho.example" }), "wss://gasho.example/ws/client");
-});
-
-test("another port is another origin", () => {
-  assert.equal(crossOrigin("http://host:7742/plugins/a/h/web.js", "http://host:7740/#/"), true);
-  assert.equal(crossOrigin("/plugins/a/h/web.js", "http://host:7740/#/"), false);
 });
 
 test("the staging of a pull request is there only when /web/config.json says so, with the number of its pull request", () => {

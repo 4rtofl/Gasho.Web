@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋", a category's "＋" and
-// a plugin's useLaunchSession; and opening a conversation again, from "過去の会話" and a plugin's useResumeSession.
+// Starting a session from Gasho's screen, by every way there is: the launch form, a worktree's "＋" and a category's "＋";
+// and opening a conversation again, from "過去の会話".
 import { useSyncExternalStore } from "react";
-import type { AgentKind, CommandResult, EffortLevel, SessionModel, SessionProfile } from "@gasho/protocol";
+import type { AgentKind, CommandResult } from "@gasho/protocol";
 import { launchAgentField } from "./agents.ts";
 import { go, pageOf, parseHash, type Route, useRoute } from "./route.ts";
 import { getAppState, sendCommand } from "./store.ts";
@@ -19,11 +19,6 @@ export interface LaunchInput {
   trust?: boolean;
   /** The agent to start: Claude Code when absent. */
   agent?: AgentKind;
-  /** The model and the effort level to start with: the Gasho server's defaults when absent. */
-  model?: SessionModel;
-  effort?: EffortLevel;
-  /** The kind of session to start (a chat): an ordinary one when absent. */
-  profile?: SessionProfile;
   /** The agent's account to start with: its default when absent. */
   account?: string;
 }
@@ -39,9 +34,6 @@ function launchSession(machine: string, input: LaunchInput): Promise<CommandResu
       name: input.name,
       ...(input.trust ? { trust: true } : {}),
       ...launchAgentField(input.agent ?? "claude"),
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.effort ? { effort: input.effort } : {}),
-      ...(input.profile ? { profile: input.profile } : {}),
       ...(input.account ? { account: input.account } : {}),
       // The screen draws gasho-ui's data-table in replies: the session is told it may answer with one. Only where
       // gasho-daemon says it takes it: an older one refuses a session.launch with a field it does not know.
@@ -55,7 +47,7 @@ function launchSession(machine: string, input: LaunchInput): Promise<CommandResu
 const RESUME_WAIT_MS = 50_000;
 
 /**
- * Opens a conversation again (session.resume), as "過去の会話" and a plugin's useResumeSession do. `account`: the
+ * Opens a conversation again (session.resume), as "過去の会話" does. `account`: the
  * account it runs with; without it, the one it ran with, if gasho-daemon knows it.
  */
 export function resumeSession(machine: string, sessionId: string, account?: string): Promise<CommandResult> {

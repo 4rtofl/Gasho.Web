@@ -11,8 +11,7 @@
 // part says it changed (plugin.view.invalidate), when the plugin's views changed (plugin.view.refresh) and when the
 // connection comes back, and when what the view is told changed (its params, the session, the app: plugins/app-info.ts);
 // what the person does goes to its handle (plugins/origin.ts), whose answer may ask the screen to open something. While
-// the working server is away, the last tree stays, and takes no press. On a working server whose gasho-daemon runs the
-// plugin's daemon.js, the plugin's web part (web.js) draws those places, as before.
+// the working server is away, the last tree stays, and takes no press.
 import { WifiOff } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { PluginAnyTree, PluginContribution, PluginDaemonState, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
@@ -63,8 +62,8 @@ const drawnBy = (c: PluginContribution, place: DaemonPlace | DaemonList): Plugin
 const ran = new Set<string>();
 
 /**
- * Whether what runs of the plugin on `machine` is its component, not daemon.js (which the web part goes with). While
- * the working server is away, and until gasho-daemon has started its plugins again, gasho-hub does not say: it is then
+ * Whether what runs of the plugin on `machine` is its component, not daemon.js. While the
+ * working server is away, and until gasho-daemon has started its plugins again, gasho-hub does not say: it is then
  * as it was before, so that its views stay on the screen.
  */
 export function runsComponent(info: PluginInfo, machine: string): boolean {
@@ -74,14 +73,13 @@ export function runsComponent(info: PluginInfo, machine: string): boolean {
     ran.add(at);
     return true;
   }
-  // Of a plugin without a web part, nothing else than its component could run there.
-  if (d?.state === "offline" && !info.web) ran.add(at);
+  if (d?.state === "offline") ran.add(at);
   if (d?.state === "offline" || d?.state === "old" || d?.state === "stopped") return ran.has(at);
   ran.delete(at);
   return false;
 }
 
-/** The views a plugin draws as trees in `place` on the working server `machine`; none while its web part draws there. */
+/** The views a plugin draws as trees in `place` on the working server `machine`. */
 export function treeViewsOf(info: PluginInfo, place: DaemonPlace | DaemonList, machine: string): PluginContribution[] {
   const wasm = info.manifest.wasm;
   if (!info.enabled || !wasm || !wasmApiSupported(wasm.api) || !wasm.daemon || !runsComponent(info, machine)) return [];
@@ -106,7 +104,7 @@ export interface DaemonView {
   view: PluginContribution;
 }
 
-/** The plugins' views drawn as trees in `place` on `machine`, in the plugins' order (by name, as their web parts). */
+/** The plugins' views drawn as trees in `place` on `machine`, in the plugins' order (by name). */
 export function useDaemonViews(place: DaemonPlace | DaemonList, machine: string): DaemonView[] {
   const plugins = useAppSelector((s) => s.plugins);
   return useMemo(
@@ -121,12 +119,6 @@ export function useDaemonViews(place: DaemonPlace | DaemonList, machine: string)
 /** Whether a plugin draws `place` as trees on any working server (where the screen has to make room for it). */
 export function useAnyDaemonViews(place: DaemonPlace): boolean {
   return useAppSelector((s) => s.plugins.some((info) => Object.keys(info.daemon ?? {}).some((m) => treeViewsOf(info, place, m).length > 0)));
-}
-
-/** The plugins whose web parts leave `place` on `machine` to their trees. */
-export function useTreePlugins(place: DaemonPlace | DaemonList, machine: string): ReadonlySet<string> {
-  const views = useDaemonViews(place, machine);
-  return useMemo(() => new Set(views.map((v) => v.info.id)), [views]);
 }
 
 /** Where a view shows, without what the screen adds (the app). */

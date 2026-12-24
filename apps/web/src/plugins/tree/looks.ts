@@ -46,7 +46,7 @@ export const TONE_BAR: Record<string, string> = {
 export const GAP: Record<string, string> = { none: "gap-0", small: "gap-1", medium: "gap-2", large: "gap-4" };
 export const ALIGN: Record<string, string> = { start: "items-start", center: "items-center", end: "items-end", stretch: "items-stretch" };
 
-// As the buttons in the plugins' popups and panels (Word Meaning's, the SDK's PANEL_BUTTON).
+// As the buttons in the popups and panels of Gasho's own.
 export const BUTTON_BASE =
   "inline-flex items-center gap-1.5 rounded-md text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 /**

@@ -14,7 +14,6 @@ import {
   BUILTIN_VERSION,
   keptAsPlugin,
   takenIn,
-  checkWorktreeGroupings,
   effectiveChoice,
   groupingOptions,
   holdWorktreeList,
@@ -241,7 +240,7 @@ test("the groupings offered are Gasho's own, then those of the loaded plugins, i
 });
 
 test("Gasho's own groupings show their categories once the probe published them, whatever plugins there are", () => {
-  const none: GroupingPlugins = { known: false, infos: [], parts: [], errors: {} };
+  const none: GroupingPlugins = { known: false, parts: [] };
   const choice = { plugin: BUILTIN, grouping: "status" };
   const categories = [cat("busy", ["a"])];
   const answer = { plugin: BUILTIN, version: BUILTIN_VERSION, grouping: "status", categories, json: "" };
@@ -255,7 +254,7 @@ test("「手で決めた状態」 waits for the Gasho server's snapshot, and sho
   const choice = { plugin: BUILTIN, grouping: "manual" };
   const categories = [cat("in-progress", ["a"])];
   const answer = { plugin: BUILTIN, version: BUILTIN_VERSION, grouping: "manual", categories, json: "" };
-  const unknown: GroupingPlugins = { known: false, infos: [], parts: [], errors: {} };
+  const unknown: GroupingPlugins = { known: false, parts: [] };
   const known: GroupingPlugins = { ...unknown, known: true };
   assert.equal(worktreeListMode(choice, unknown, undefined).kind, "pending");
   assert.deepEqual(worktreeListMode(choice, known, answer), { kind: "flat" });
@@ -289,9 +288,8 @@ test("Gasho's own groupings are those of Better WorktreeList, with its categorie
   );
 });
 
-test("which list shows: the grouping's categories once its hook answered, Gasho's own otherwise", () => {
-  const info = { id: "better", enabled: true, hash: "h1", web: {}, name: "Better" };
-  const loaded: GroupingPlugins = { known: true, infos: [info], parts: [{ id: "better", version: "h1", name: "Better", groupings: ["repo", "status"] }], errors: {} };
+test("which list shows: the grouping's categories once its plugin answered, Gasho's own otherwise", () => {
+  const loaded: GroupingPlugins = { known: true, parts: [{ id: "better", version: "h1", name: "Better", groupings: ["repo", "status"] }] };
   const choice = { plugin: "better", grouping: "status" };
   const categories = [cat("busy", ["a"])];
   const answer = { plugin: "better", version: "h1", grouping: "status", categories, json: "" };
@@ -302,30 +300,11 @@ test("which list shows: the grouping's categories once its hook answered, Gasho'
   for (const published of [undefined, { ...answer, version: "h0" }, { ...answer, grouping: "repo" }]) {
     assert.equal(worktreeListMode(choice, loaded, published).kind, "pending");
   }
-  // The hook threw: Gasho's own list, naming the plugin.
+  // None came: Gasho's own list, naming the plugin.
   assert.deepEqual(worktreeListMode(choice, loaded, { plugin: "better", version: "h1", grouping: "status", failed: true }), { kind: "flat", failed: "Better" });
-  // The loaded version has no such grouping.
+  // The version that runs has no such grouping.
   assert.deepEqual(worktreeListMode({ plugin: "better", grouping: "gone" }, loaded, undefined), { kind: "flat" });
-  // Before the list of plugins came, and while the plugin loads: waiting.
-  const notLoaded = { ...loaded, parts: [] };
-  assert.equal(worktreeListMode(choice, { ...notLoaded, known: false }, undefined).kind, "pending");
-  assert.equal(worktreeListMode(choice, notLoaded, undefined).kind, "pending");
-  // Disabled, removed, or failed to load: Gasho's own list.
-  assert.deepEqual(worktreeListMode(choice, { ...notLoaded, infos: [{ ...info, enabled: false }] }, undefined), { kind: "flat" });
-  assert.deepEqual(worktreeListMode(choice, { ...notLoaded, infos: [] }, undefined), { kind: "flat" });
-  assert.deepEqual(worktreeListMode(choice, { ...notLoaded, errors: { better: "x" } }, undefined), { kind: "flat" });
-});
-
-test("a web part's groupings need an id each (once), a label and useCategories", () => {
-  const ok = { id: "repo", label: "リポジトリごと", useCategories: () => [] };
-  assert.equal(checkWorktreeGroupings(undefined), undefined);
-  assert.equal(checkWorktreeGroupings([ok, { ...ok, id: "status" }]), undefined);
-  assert.match(checkWorktreeGroupings(ok) ?? "", /配列/);
-  assert.match(checkWorktreeGroupings([{ ...ok, id: "" }]) ?? "", /id/);
-  assert.match(checkWorktreeGroupings([{ ...ok, id: "x".repeat(101) }]) ?? "", /100文字/);
-  assert.match(checkWorktreeGroupings([ok, ok]) ?? "", /「repo」が2つ/);
-  assert.match(checkWorktreeGroupings([{ ...ok, label: " " }]) ?? "", /label/);
-  assert.match(checkWorktreeGroupings([{ ...ok, useCategories: "no" }]) ?? "", /useCategories/);
-  assert.equal(checkWorktreeGroupings([{ ...ok, useOnMove: () => () => {} }]), undefined);
-  assert.match(checkWorktreeGroupings([{ ...ok, useOnMove: {} }]) ?? "", /useOnMove/);
+  // Before the list of plugins came: waiting. Disabled, removed, or its hub part does not run: Gasho's own list.
+  assert.equal(worktreeListMode(choice, { known: false, parts: [] }, undefined).kind, "pending");
+  assert.deepEqual(worktreeListMode(choice, { known: true, parts: [] }, undefined), { kind: "flat" });
 });

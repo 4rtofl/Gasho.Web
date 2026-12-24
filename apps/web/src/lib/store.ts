@@ -581,8 +581,7 @@ export function requestCatalog(refresh = false): void {
 }
 
 /**
- * Adds, updates or removes a plugin, enables or disables one, chooses where its daemon part runs, changes one of its
- * settings, or keeps a value its web part shares between browsers.
+ * Adds, updates or removes a plugin, enables or disables one, or changes one of its settings.
  */
 export function sendPluginCommand(cmd: PluginCommand, timeoutMs = 20_000): Promise<CommandResult> {
   return new Promise((resolve) => {

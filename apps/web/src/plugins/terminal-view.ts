@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The drawing of a terminal (the SDK's Terminal): xterm.js, fitted to its element. Loaded only when a terminal is first
+// The drawing of a terminal (plugins/terminal.tsx): xterm.js, fitted to its element. Loaded only when a terminal is first
 // drawn (import() in terminal.tsx), so that the screen does not carry xterm.js for those who never open one.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The row of keys above a terminal on a phone (the SDK's Terminal): those a phone's keyboard lacks or hides (Esc, Tab,
+// The row of keys above a terminal on a phone (plugins/terminal.tsx): those a phone's keyboard lacks or hides (Esc, Tab,
 // Ctrl, the arrows) and symbols hard to type on it.
 
 export type TerminalKey =

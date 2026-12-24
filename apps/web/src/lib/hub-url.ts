@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// Where the page reaches gasho-hub: its REST calls (/api/), its WebSocket (/ws/client), the plugins' files (/plugins/)
-// and pictures (/plugin-assets/), and the media (/media/). gasho-web serves the page and tells, in /web/config.json, the gasho-hub it goes with, which
+// Where the page reaches gasho-hub: its REST calls (/api/), its WebSocket (/ws/client), the plugins'
+// pictures (/plugin-assets/), and the media (/media/). gasho-web serves the page and tells, in /web/config.json, the gasho-hub it goes with, which
 // is another origin (another port at least): the page then reaches gasho-hub there directly, with its cookie
 // (credentials: "include"; gasho-hub allows gasho-web's origin by CORS). Without /web/config.json (gasho-hub itself
 // serves the page, or Vite's dev server proxies it), gasho-hub is where the page came from.
@@ -62,11 +62,6 @@ export function hubSocketUrl(hub: string | undefined, path: string, page: { prot
   const base = hub ? new URL(hub) : page;
   const proto = base.protocol === "https:" ? "wss" : "ws";
   return `${proto}://${base.host}${path}`;
-}
-
-/** Whether `url` (relative to the page `pageHref`) is on another origin than the page. */
-export function crossOrigin(url: string, pageHref: string): boolean {
-  return new URL(url, pageHref).origin !== new URL(pageHref).origin;
 }
 
 /** The gasho-hub this page reaches (its origin), when gasho-web named one; set by loadHubConfig. */

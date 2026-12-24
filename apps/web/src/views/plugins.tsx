@@ -40,7 +40,9 @@ import { go } from "@/lib/route";
 import { requestCatalog, sendPluginCommand, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { usePluginsWithSettings } from "@/plugins/parts";
-import { apiSupported, usePluginRegistry } from "@/plugins/registry";
+import { apiSupported } from "@/plugins/definition";
+import { useHubListPlugins } from "@/plugins/hub-lists";
+import { oldKind } from "@/plugins/old";
 import { useSessionListMode } from "@/plugins/session-list";
 import { enabledThemes } from "@/plugins/theme";
 
@@ -71,27 +73,28 @@ function CatalogStatus({ catalog }: { catalog: PluginCatalog | undefined }) {
 }
 
 /**
- * Why an installed plugin is not used in full: Gasho took it in, or a theme or a session list that another one's stands
- * in for.
+ * Why an installed plugin is not used in full: Gasho took it in, it is of the old make, or a theme or a session list that
+ * another one's stands in for.
  */
 function usePluginNote(): (info: PluginInfo) => string | undefined {
-  const { infos, parts } = usePluginRegistry();
+  const infos = useAppState().plugins;
   const [themeInUse, ...othersEnabled] = enabledThemes(infos);
   // The sidebar's session list is the first such plugin's (P17); another's is not used. While it shows, the worktrees'
   // groupings (P18) are not used either.
-  const [listInUse, ...otherLists] = parts.filter((p) => p.def.sessionList);
+  const [listInUse, ...otherLists] = useHubListPlugins("sessionCategories");
+  const groupings = useHubListPlugins("worktreeGroupings");
   const listMode = useSessionListMode();
   return (info) =>
-    // One that Gasho took in (lib/absorbed-plugins): its web part is not loaded, enabled or not.
+    // One that Gasho took in (lib/absorbed-plugins): what it showed is Gasho's own now, enabled or not.
     isAbsorbed(info.id)
       ? ABSORBED_NOTE
       : themeInUse && othersEnabled.some((t) => t.id === info.id)
         ? `テーマが2つ以上有効です。当てているのは ${themeInUse.manifest.name} です。使わないテーマを無効にしてください。`
-        : listInUse && otherLists.some((p) => p.info.id === info.id)
-          ? `サイドバーのセッションの一覧を決めるプラグインが2つ以上有効です。使っているのは ${listInUse.info.manifest.name} の一覧です。`
-          : listInUse && listMode.kind !== "gasho" && parts.some((p) => p.info.id === info.id && p.def.worktreeGroupings?.length && !p.def.sessionList)
-            ? `${listInUse.info.manifest.name} がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。`
-            : undefined;
+        : listInUse && otherLists.some((p) => p.id === info.id)
+          ? `サイドバーのセッションの一覧を決めるプラグインが2つ以上有効です。使っているのは ${listInUse.manifest.name} の一覧です。`
+          : listInUse && listMode.kind !== "gasho" && groupings.some((p) => p.id === info.id) && !otherLists.some((p) => p.id === info.id) && listInUse.id !== info.id
+            ? `${listInUse.manifest.name} がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。`
+            : oldKind(info);
 }
 
 /** 「すべて更新」 of plugins: updates them one after another to the catalog's version (`updates`, by id). */
@@ -219,8 +222,7 @@ function useRemoval(infos: PluginInfo[], onFailed: (id: string, error: string) =
 }
 
 export function PluginsView() {
-  const { infos, errors: loadErrors, loading, synced } = usePluginRegistry();
-  const { machines, catalog, connected } = useAppState();
+  const { plugins: infos, synced, machines, catalog, connected } = useAppState();
   const desktop = useMediaQuery(DESKTOP);
   // Opening the screen (or connecting while it is open) reads the catalog again when it is older than 10 minutes.
   useEffect(() => {
@@ -282,7 +284,7 @@ export function PluginsView() {
     busy: busy[e.id] ?? (all.progress?.item.id === e.id ? ("update" as const) : undefined),
     done: done[e.id],
     error: failures[e.id] ?? (e.info && canUpdate(e) ? all.failures[e.id] : undefined),
-    status: statusOf(e, { loadError: e.info?.enabled ? loadErrors[e.id] : undefined, missing: missing.has(e.id), note: e.info && noteOf(e.info), machines }),
+    status: statusOf(e, { missing: missing.has(e.id), note: e.info && noteOf(e.info), machines }),
   });
   const genres = catalog?.genres ?? [];
   const detail = opened ? entries.find((e) => e.id === opened) : undefined;
@@ -373,7 +375,6 @@ export function PluginsView() {
           catalog={catalog}
           machines={machines}
           desktop={desktop}
-          loading={Boolean(detail.info?.enabled && loading[detail.id])}
           {...cardOf(detail)}
           updatingAll={Boolean(all.progress)}
           onClose={() => setOpened(undefined)}
@@ -443,22 +444,21 @@ interface Status {
  * What is to know of a plugin, most pressing first: why it cannot be used, what stands in its way, that it is disabled or
  * being developed. A card shows the first; the detail shows them all.
  */
-function statusOf(e: PluginEntry, x: { loadError?: string; missing: boolean; note?: string; machines: MachineInfo[] }): Status[] {
+function statusOf(e: PluginEntry, x: { missing: boolean; note?: string; machines: MachineInfo[] }): Status[] {
   const out: Status[] = [];
   const info = e.info;
   if (!info) {
     if (e.catalog && !apiSupported(e.catalog.api)) out.push({ text: needsApi(e.catalog.api), tone: "warning" });
     return out;
   }
-  const problem = info.error ?? x.loadError;
-  if (problem) out.push({ text: problem, tone: "error" });
+  if (info.error) out.push({ text: info.error, tone: "error" });
   if (info.enabled && e.daemon) {
     const states = x.machines.map((m) => info.daemon?.[m.id]?.state);
     if (states.includes("failed")) out.push({ text: "working server で動かせていません。", tone: "error" });
     if (states.includes("old")) out.push({ text: "gasho-daemon が古い working server があります。", tone: "warning" });
   }
   if (x.missing) out.push({ text: "GashoPlugins の一覧にありません。", tone: "warning" });
-  if (x.note) out.push({ text: x.note, tone: "warning" });
+  if (x.note && x.note !== info.error) out.push({ text: x.note, tone: "warning" });
   if (e.update && !apiSupported(e.update.api)) out.push({ text: `${e.update.version} は API ${e.update.api} が要ります。`, tone: "muted" });
   if (!info.enabled) out.push({ text: "無効にしています。", tone: "muted" });
   if (info.dev) out.push({ text: "開発中（リンクで入れたもの）", tone: "muted" });
@@ -623,7 +623,6 @@ function PluginDetail({
   catalog,
   machines,
   desktop,
-  loading,
   busy,
   error,
   status,
@@ -638,7 +637,6 @@ function PluginDetail({
   catalog: PluginCatalog | undefined;
   machines: MachineInfo[];
   desktop: boolean;
-  loading: boolean;
   onClose: () => void;
   onInstall: () => void;
   onUpdate: () => void;
@@ -669,7 +667,7 @@ function PluginDetail({
 
       {e.description ? <Dialog.Description className="text-sm text-foreground/85">{e.description}</Dialog.Description> : <Dialog.Description className="sr-only">{e.name} の詳細</Dialog.Description>}
 
-      {(error || status.length > 0 || loading) && (
+      {(error || status.length > 0) && (
         <div className="space-y-1 text-xs">
           {error && <p className={TONE.error}>{error}</p>}
           {status.map((s) => (
@@ -677,7 +675,6 @@ function PluginDetail({
               {s.text}
             </p>
           ))}
-          {loading && <p className={TONE.muted}>読み込み中…</p>}
         </div>
       )}
 

@@ -10,7 +10,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
-import type { MachineInfo, PluginInfo, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { SessionContextMenu } from "@/components/session-menu";
@@ -20,6 +20,8 @@ import { elementKey, sidebarRowKey } from "@/lib/sidebar-rows";
 import { worktreeKey } from "@/lib/sessions";
 import { removeInTurn } from "@/lib/worktree-remove";
 import { connectHub, machine, session, type Hub } from "./hub";
+import { give, hubKit, nth, readsOf } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 const drawn = vi.hoisted(() => ({ rows: [] as { text: string; dependency: unknown }[] }));
 
@@ -54,16 +56,14 @@ vi.mock("framer-motion", async (importOriginal) => {
   return { ...actual, motion: new Proxy(actual.motion, { get: (target, key) => (key === "div" ? Counted : Reflect.get(target, key)) }) };
 });
 
-const lists: PluginInfo = {
-  id: "lists",
-  manifest: { id: "lists", name: "Lists", version: "1.0.0", api: "1.23", web: { js: "web.js" }, permissions: [] },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/session-list-plugin.ts" },
-  values: {},
-  shared: {},
-};
+const lists = hubKit({ sessionCategories: [{ id: "all" }] }, { id: "lists" }, { name: "Lists" });
+/** The plugin's answer, the `n`th: one category 「すべて」 of the sessions `ids`, in their order. */
+const listed = async (hub: Hub, ids = ["s1", "s2", "s3"], n = 1) =>
+  give(
+    hub,
+    await nth(() => readsOf(hub, "session-categories"), n),
+    tree2((t) => t.column([t.add("group", { id: "all", title: "すべて", children: ids.map((sessionId) => t.add("session-item", { machine: "m1", sessionId }, sessionId)) }, "all")])),
+  );
 
 const tokens = (output: number) => ({ input: 10, output, cacheWrite: 0, cacheRead: 0 });
 /** Sessions in worktrees of their own (/w/<id>, of the repository /w/repo), the first used last. */
@@ -110,6 +110,7 @@ afterEach(() => {
 test("a plugin's session rows: the tokens of one draw no row again, and its state, name, notification and background work draw its row alone", async () => {
   const hub = await connectHub({ plugins: [lists], machines: [working(started())] });
   render(<App />);
+  await listed(hub);
   await screen.findByText("すべて");
   await waitFor(() => expect(rowNames(["作業 s1", "作業 s2", "作業 s3"])).toEqual(["作業 s1", "作業 s2", "作業 s3"]));
   clearCounts();
@@ -159,6 +160,7 @@ test("a plugin's session rows: the tokens of one draw no row again, and its stat
 test("rows put in a new order by their last use are all drawn again, in it, and the rows that moved get another layoutDependency", async () => {
   const hub = await connectHub({ plugins: [lists], machines: [working(started())] });
   render(<App />);
+  await listed(hub);
   await waitFor(() => expect(rowNames(["作業 s1", "作業 s2", "作業 s3"])).toEqual(["作業 s1", "作業 s2", "作業 s3"]));
   const before = (name: string) => drawn.rows.findLast((r) => r.text.startsWith(name))?.dependency;
   const s3Before = before("作業 s3");
@@ -166,8 +168,10 @@ test("rows put in a new order by their last use are all drawn again, in it, and 
   expect(s3Before).toBeDefined();
   clearCounts();
 
-  // s3 used now: it comes first.
+  // s3 used now: the plugin puts it first.
   await changed(hub, [inWorktree("s3", 400)]);
+  await hub.say({ type: "plugin.view.refresh", plugin: "lists" });
+  await listed(hub, ["s3", "s1", "s2"], 2);
   expect(rowNames(["作業 s1", "作業 s2", "作業 s3"])).toEqual(["作業 s3", "作業 s1", "作業 s2"]);
   expect(new Set(sessionRowsDrawn())).toEqual(new Set(["s1", "s2", "s3"]));
   const after = (name: string) => drawn.rows.findLast((r) => r.text.startsWith(name))?.dependency;
@@ -186,6 +190,7 @@ test("a session's menu opened from a row not drawn again shows the session and i
   // Its working server cannot start sessions: no fork.
   const hub = await connectHub({ plugins: [lists], machines: [working(started(), { canLaunch: false })] });
   render(<App />);
+  await listed(hub);
   await within(nav()).findByText("作業 s1");
   await user.pointer({ keys: "[MouseRight]", target: row(/作業 s1/) });
   expect(screen.getByRole("menuitem", { name: "フォーク…" }).getAttribute("aria-disabled")).toBe("true");

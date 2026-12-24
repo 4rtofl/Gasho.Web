@@ -2,32 +2,25 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The SDK's MessageInput with the buttons of the model and the effort level (`pickers`, plugin API 1.30,
+// The `message-input` of a plugin's tree with the buttons of the model and the effort level (`pickers`,
 // 4rtofl/Gasho.Epic#649): what they offer for each agent, the effort level on a slider, and
 // what the next message switches.
 import { EditorView } from "@codemirror/view";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentInfo, MachineInfo, PluginInfo, SessionInfo } from "@gasho/protocol";
+import type { AgentInfo, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { beforeEach, expect, test } from "vitest";
 import { PluginPageView } from "@/plugins/parts";
 import { connectHub, machine, session } from "./hub";
+import { hubKit, open as opened } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 beforeEach(() => {
   location.hash = "";
   localStorage.clear();
 });
 
-const info: PluginInfo = {
-  id: "notes",
-  manifest: { id: "notes", name: "メモ", version: "1.0.0", api: "1.30", web: { js: "web.js" }, permissions: ["session.launch", "session.input"] },
-  dev: false,
-  enabled: true,
-  hash: "h1",
-  web: { js: "/test/sample-plugin.ts" },
-  values: {},
-  shared: {},
-};
+const notes = hubKit({ page: [{ id: "chat" }] }, { id: "notes" }, { permissions: ["session.input"] });
 
 const claudeMachine = (sessions: SessionInfo[], extra: Partial<MachineInfo> = {}) =>
   machine("m1", sessions, {
@@ -62,9 +55,10 @@ beforeEach(() => {
 const chatSession = (extra: Partial<SessionInfo> = {}) => session(id, { cwd: `/data/chats/${id}`, profile: "chat", ...extra });
 const claudeChat = (extra: Partial<SessionInfo> = {}) => chatSession({ model: "Opus 5.5", effort: "high", ...extra });
 
-async function open(m: MachineInfo, params: Record<string, string>) {
-  const hub = await connectHub({ machines: [m], plugins: [info] });
-  render(<PluginPageView plugin="notes" page="chat" params={{ session: id, ...params }} />);
+async function open(m: MachineInfo, { pickers = true } = {}) {
+  const hub = await connectHub({ machines: [m], plugins: [notes] });
+  render(<PluginPageView plugin="notes" page="chat" params={{}} />);
+  await opened(hub, "page", tree2((t) => t.add("message-input", { session: { machine: "m1", sessionId: id }, placeholder: "チャットに入力", pickers }, "box")));
   await screen.findByText("チャットに入力");
   return hub;
 }
@@ -80,17 +74,17 @@ async function send(user: ReturnType<typeof userEvent.setup>, hub: Awaited<Retur
   return hub.commands().at(-1);
 }
 
-test("without pickers, the box has no buttons and sends what the plugin gave", async () => {
+test("without pickers, the box has no buttons and switches nothing", async () => {
   const user = userEvent.setup();
-  const hub = await open(claudeMachine([claudeChat()]), { model: "sonnet" });
+  const hub = await open(claudeMachine([claudeChat()]), { pickers: false });
   expect(screen.queryByRole("button", { name: /^モデル：/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Effort：/ })).toBeNull();
-  expect(await send(user, hub, "こんにちは")).toMatchObject({ model: "sonnet" });
+  expect(await send(user, hub, "こんにちは")).not.toHaveProperty("model");
 });
 
 test("a Claude Code chat offers the working server's models without the default, and switches to the one picked", async () => {
   const user = userEvent.setup();
-  const hub = await open(claudeMachine([claudeChat()]), { pickers: "1" });
+  const hub = await open(claudeMachine([claudeChat()]));
   const button = screen.getByRole("button", { name: "モデル：Opus 5.5（選び直す）" });
   await user.click(button);
   const list = screen.getByRole("listbox", { name: "モデル" });
@@ -104,7 +98,6 @@ test("a Claude Code chat offers the working server's models without the default,
   await user.click(within(list).getByText("Sonnet 5.5"));
   expect(screen.getByRole("button", { name: "モデル：Sonnet 5.5（送るときに切り替えます）" })).toBeTruthy();
   expect(screen.getByText("送るときに Sonnet 5.5・High に切り替えます")).toBeTruthy();
-  expect(screen.getByText('選びました {"model":"sonnet","effort":"high"}')).toBeTruthy();
 
   const sent = await send(user, hub, "天気は？");
   expect(sent).toMatchObject({ model: "sonnet" });
@@ -118,7 +111,7 @@ test("a Claude Code chat offers the working server's models without the default,
 
 test("a session on Claude Code's default shows the model it stands for, and Fable is not offered on Pro", async () => {
   const user = userEvent.setup();
-  await open(claudeMachine([claudeChat({ model: "Sonnet 5.5 (default)" })], { claudeSubscriptionType: "pro" }), { pickers: "1" });
+  await open(claudeMachine([claudeChat({ model: "Sonnet 5.5 (default)" })], { claudeSubscriptionType: "pro" }));
   await user.click(screen.getByRole("button", { name: "モデル：Sonnet 5.5（選び直す）" }));
   const options = within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option");
   expect(options[0]?.textContent).toContain("いま");
@@ -127,7 +120,7 @@ test("a session on Claude Code's default shows the model it stands for, and Fabl
 
 test("the effort level opens on a slider that the keyboard and a tap move", async () => {
   const user = userEvent.setup();
-  const hub = await open(claudeMachine([claudeChat()]), { pickers: "1" });
+  const hub = await open(claudeMachine([claudeChat()]));
   await user.click(screen.getByRole("button", { name: "Effort：High" }));
   const slider = await screen.findByRole("slider");
   expect(slider.getAttribute("aria-valuetext")).toBe("High");
@@ -151,24 +144,12 @@ test("the effort level opens on a slider that the keyboard and a tap move", asyn
 
 test("what the session could not switch is dropped from the buttons", async () => {
   const user = userEvent.setup();
-  const hub = await open(claudeMachine([claudeChat()]), { pickers: "1" });
+  const hub = await open(claudeMachine([claudeChat()]));
   await user.click(screen.getByRole("button", { name: "モデル：Opus 5.5（選び直す）" }));
   await user.click(within(screen.getByRole("listbox", { name: "モデル" })).getByText("Haiku 5.5"));
   await send(user, hub, "急ぎ");
   await hub.answer({ ok: true, unapplied: ["model"], warning: "モデルを切り替えられませんでした。" });
   expect(await screen.findByRole("button", { name: "モデル：Opus 5.5（選び直す）" })).toBeTruthy();
-});
-
-test("the plugin's model is what the buttons start with, and is switched to while the session does not use it", async () => {
-  const user = userEvent.setup();
-  const hub = await open(claudeMachine([claudeChat()]), { pickers: "1", model: "haiku" });
-  expect(screen.getByRole("button", { name: "モデル：Haiku 5.5（送るときに切り替えます）" })).toBeTruthy();
-  expect(await send(user, hub, "やあ")).toMatchObject({ model: "haiku" });
-  // Picking the session's own stops it.
-  await user.click(screen.getByRole("button", { name: /^モデル：Haiku 5.5/ }));
-  await user.click(within(screen.getByRole("listbox", { name: "モデル" })).getByText("Opus 5.5"));
-  expect(screen.getByRole("button", { name: "モデル：Opus 5.5（選び直す）" })).toBeTruthy();
-  expect(await send(user, hub, "もう一度")).not.toHaveProperty("model");
 });
 
 test("a chat of an API connection (api-accounts) shows its model only, and switches to none of Claude Code's", async () => {
@@ -184,7 +165,7 @@ test("a chat of an API connection (api-accounts) shows its model only, and switc
       },
     },
   });
-  const hub = await open(m, { pickers: "1", model: "haiku" });
+  const hub = await open(m);
   await user.click(screen.getByRole("button", { name: "モデル：qwen3-coder（選び直す）" }));
   expect(within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option")).toHaveLength(1);
   expect(await send(user, hub, "やあ")).not.toHaveProperty("model");
@@ -193,7 +174,7 @@ test("a chat of an API connection (api-accounts) shows its model only, and switc
 test("a Codex chat offers its agent's models and their effort levels, and switches with agentModel and agentEffort", async () => {
   const user = userEvent.setup();
   const s = chatSession({ agent: "codex", model: "gpt-6", agentEffort: "high" });
-  const hub = await open(machine("m1", [s], { profiles: ["chat"], features: ["model", "effort", "files"], agents: { codex } }), { pickers: "1" });
+  const hub = await open(machine("m1", [s], { profiles: ["chat"], features: ["model", "effort", "files"], agents: { codex } }));
   await user.click(screen.getByRole("button", { name: "モデル：GPT-6（選び直す）" }));
   await user.click(within(screen.getByRole("listbox", { name: "モデル" })).getByText("GPT-6 mini"));
   // GPT-6 mini has no High: its default.
@@ -218,7 +199,7 @@ test("an Antigravity model without effort levels shows no effort button", async 
     models: [{ id: "orchestrator", name: "Orchestrator", efforts: [] }],
   };
   const s = chatSession({ agent: "antigravity", model: "orchestrator" });
-  await open(machine("m1", [s], { features: ["model", "effort"], agents: { antigravity: agy } }), { pickers: "1" });
+  await open(machine("m1", [s], { features: ["model", "effort"], agents: { antigravity: agy } }));
   expect(screen.getByRole("button", { name: "モデル：Orchestrator（選び直す）" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Effort：/ })).toBeNull();
 });

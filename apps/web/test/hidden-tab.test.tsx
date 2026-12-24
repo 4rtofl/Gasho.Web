@@ -4,15 +4,17 @@
 
 // A page that is not on screen (a tab behind others, a web app in the background; 4rtofl/Gasho.Epic#931): React's hooks
 // are told of the Gasho server's messages at most once a second, and at once when the page is seen again, while what
-// runs outside React (the app icon's badge, the replies to the plugins' requests) is told of each at once.
+// runs outside React (the app icon's badge, the answers of the plugins' parts) is told of each at once.
 import { act, render, screen } from "@testing-library/react";
 import type { SessionInfo } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { startPush } from "@/lib/push";
 import { getAppState, HIDDEN_VIEW_INTERVAL_MS, subscribeAppState, useAppSelector } from "@/lib/store";
-import { callPlugin, useRequestFor } from "@/plugins/requests";
+import { PluginConversationEnd } from "@/plugins/parts";
 import { connectHub, machine, session, type Hub } from "./hub";
+import { daemonKit, give, nth, rendersOf } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 vi.mock("@/App", async (o) => {
   const actual = await o<typeof import("@/App")>();
@@ -161,22 +163,15 @@ test("off screen, the app icon's badge follows the sessions that wait, at once",
   }
 });
 
-test("off screen, the replies to the plugins' requests arrive at once, to callPlugin and to the parts with useRequest", async () => {
-  const hub = await connectHub({ machines: [machine("m1")] });
-  function Tasks() {
-    const { data, loading } = useRequestFor<string[]>("tasks", { machine: "m1", method: "list" });
-    return <p>{loading ? "読み込み中" : (data ?? []).join("、")}</p>;
-  }
-  render(<Tasks />);
+test("off screen, what a plugin's part answers arrives at once, to the views drawn from its trees", async () => {
+  const kit = daemonKit({ conversationEnd: [{ id: "end" }] });
+  const s1 = session("s1");
+  const m1 = machine("m1", [s1]);
+  const hub = await connectHub({ machines: [m1], plugins: [kit] });
+  render(<PluginConversationEnd machine={m1} session={s1} />);
+  const asked = await nth(() => rendersOf(hub, "conversation-end"));
   vi.useFakeTimers();
   show("hidden");
-  const asked = hub.sent.findLast((m) => m.type === "plugin.request");
-  expect(asked).toMatchObject({ plugin: "tasks", machine: "m1", method: "list" });
-  await hub.say({ type: "plugin.response", requestId: (asked as { requestId: string }).requestId, result: ["洗う", "干す"] });
+  await give(hub, asked, tree2((t) => t.text("洗う、干す")));
   expect(screen.getByText("洗う、干す")).toBeTruthy();
-
-  const call = callPlugin("tasks", { machine: "m1", method: "add", params: { name: "畳む" } });
-  const sent = hub.sent.findLast((m) => m.type === "plugin.request");
-  await hub.say({ type: "plugin.response", requestId: (sent as { requestId: string }).requestId, result: { ok: true } });
-  await expect(call).resolves.toEqual({ result: { ok: true } });
 });

@@ -30,11 +30,10 @@ import { useSessionListMode } from "@/plugins/session-list";
 export type SessionAction = "rename" | "fork" | "remove";
 
 /**
- * Removes a session without asking: for a plugin (the SDK's useRemoveSession), and for the "×" of a tab whose session
- * has nothing to stop. When the screen shows it, the tab next to it opens in its place, or its worktree once there is
- * none. `via`: the plugin that asked, for the operations log.
+ * Removes a session without asking: for the "×" of a tab whose session has nothing to stop. When the screen shows it, the tab next to it opens in its place, or its worktree once there is
+ * none.
  */
-export async function removeSession(machine: string, sessionId: string, via?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function removeSession(machine: string, sessionId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   // As they are before it goes.
   const m = getAppState().machines.find((x) => x.id === machine);
   const session = m?.sessions.find((s) => s.sessionId === sessionId);
@@ -53,7 +52,7 @@ export async function removeSession(machine: string, sessionId: string, via?: st
     if (session && listed === false) leave();
   });
   try {
-    const r = await sendCommand(machine, { type: "session.remove", sessionId, via }, REMOVE_WAIT_MS);
+    const r = await sendCommand(machine, { type: "session.remove", sessionId }, REMOVE_WAIT_MS);
     if (!r.ok) return { ok: false, error: r.error ?? "削除できませんでした。" };
   } finally {
     stop();

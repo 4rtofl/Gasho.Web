@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // What plugins' hub parts add to the sidebar's lists (WIT ui.contributions, 4rtofl/Gasho.Web#386): the sessions in
-// their categories (place "session-categories", in place of P17's web part) and a grouping of the worktrees
-// ("worktree-groupings", P18's). The screen asks for them only where gasho-plugin.json `wasm.contributes` names them
+// their categories (place "session-categories", P17) and a grouping of the worktrees
+// ("worktree-groupings", P18). The screen asks for them only where gasho-plugin.json `wasm.contributes` names them
 // (sessionCategories, worktreeGroupings), from the hub part while the Gasho server runs it (PluginInfo.hub), again when
 // it says they changed (plugin.view.refresh without `machine`) and when the connection comes back. The sidebar draws
 // their groups as Gasho's own rows (plugins/session-list.tsx, plugins/worktree-groupings.tsx); a worktree dropped in a

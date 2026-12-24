@@ -7,8 +7,7 @@
 // the Gasho server) draws them as trees while the Gasho server says it runs (PluginInfo.hub, in state running); a
 // plugin with no hub part draws them in its daemon part, on the working server the person picks or on each
 // (`machines`). A page with a label is an item of the sidebar, read from `contributes` without running any code. While
-// neither part runs (also with a Gasho server that runs no hub part, and says no PluginInfo.hub), the plugin's web part
-// (web.js) draws those places, as before. The sidebar's lists the hub part adds to are plugins/hub-lists.tsx.
+// neither part runs, their place says why. The sidebar's lists the hub part adds to are plugins/hub-lists.ts.
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PluginContribution, PluginInfo, PluginPartKind } from "@gasho/protocol";
 import { useAppSelector } from "@/lib/store";
@@ -64,7 +63,7 @@ export function drawerOf(info: PluginInfo, c: PluginContribution, machines: read
   return undefined;
 }
 
-/** Why nothing draws `view` (of a page or a page's panel) now, of a plugin without a web part (views.tsx whyStill). */
+/** Why nothing draws `view` (of a page or a page's panel) now (views.tsx whyStill). */
 export function whyNoHubView(info: PluginInfo, view: PluginContribution): string | undefined {
   const parts = view.parts ?? [info.manifest.wasm?.hub ? "hub" : "daemon"];
   return whyStill([...(parts.includes("hub") ? [info.hub] : []), ...(parts.includes("daemon") ? Object.values(info.daemon ?? {}) : [])]);
@@ -76,7 +75,7 @@ export interface HubView {
   drawer: HubDrawer;
 }
 
-/** The views of `place` the plugins draw as trees, in the plugins' order (by name, as their web parts). */
+/** The views of `place` the plugins draw as trees, in the plugins' order (by name). */
 export function useHubViews(place: HubPlace): HubView[] {
   const plugins = useAppSelector((s) => s.plugins);
   const machines = useAppSelector((s) => s.machines);
@@ -94,18 +93,12 @@ export function useHubViews(place: HubPlace): HubView[] {
   );
 }
 
-/** The plugins whose views draw `place` as trees: their web parts leave that place to them. */
-export function useHubTreePlugins(place: HubPlace): ReadonlySet<string> {
-  const views = useHubViews(place);
-  return useMemo(() => new Set(views.map((v) => v.info.id)), [views]);
-}
-
 /** The view `id` of `place` of the plugin, when a tree draws it. */
 export function useHubView(place: HubPlace, plugin: string, id: string): HubView | undefined {
   return useHubViews(place).find((v) => v.info.id === plugin && v.view.id === id);
 }
 
-/** The items of the sidebar the plugins' pages with a label make (a plugin's web part's items go while they show). */
+/** The items of the sidebar the plugins' pages with a label make. */
 export function useHubSidebarItems(): HubView[] {
   return useHubViews("page").filter((v) => v.view.label !== undefined);
 }

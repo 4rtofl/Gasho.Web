@@ -133,7 +133,6 @@ function defaultAnswer(d: FakeDaemon, msg: HubToDaemon): Answer {
     case "launch.defaults":
     case "agent.defaults":
     case "plugins":
-    case "plugin.code":
       return undefined;
     case "sessions.get":
       return { type: "sessions", sessions: d.sessions };

@@ -14,6 +14,6 @@ export const PluginScopeContext = createContext<string | undefined>(undefined);
 export function usePluginInfo(): PluginInfo {
   const id = useContext(PluginScopeContext);
   const info = useAppSelector((s) => (id ? s.plugins.find((p) => p.id === id) : undefined));
-  if (!id || !info) throw new Error("@gasho/plugin-sdk のフックは、プラグインの部品の中で使ってください。");
+  if (!id || !info) throw new Error("usePluginInfo: not in a view of a plugin");
   return info;
 }

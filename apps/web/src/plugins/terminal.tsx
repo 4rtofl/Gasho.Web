@@ -2,18 +2,17 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The SDK's Terminal (plugin API 1.22): the terminal of a session's folder, a login shell that gasho-daemon keeps
+// The `terminal` of a plugin's tree: the terminal of a session's folder, a login shell that gasho-daemon keeps
 // running, drawn with xterm.js (terminal-view.ts, loaded when a terminal is first drawn). Keys go to the shell as they
 // are typed; the screen's own shortcuts and the panel's Esc leave them alone. On a phone, a row of keys above it sends
 // those its keyboard lacks (terminal-keys.ts).
 import { useContext, useEffect, useRef, useState } from "react";
-import type { TerminalProps } from "@gasho/plugin-sdk";
 import type { MachineInfo } from "@gasho/protocol";
 import { importAgain } from "@/lib/import-again";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useAppState } from "@/lib/store";
 import { TERMINAL_KEYS, withCtrl, type TerminalKey } from "@/lib/terminal-keys";
-import { endTerminal, TerminalConnection, type TerminalStatus } from "@/lib/terminals";
+import { TerminalConnection, type TerminalStatus } from "@/lib/terminals";
 import { cn } from "@/lib/utils";
 import { PluginScopeContext, usePluginInfo } from "./scope";
 import type { TerminalView } from "./terminal-view";
@@ -58,7 +57,15 @@ const loadView = () =>
     throw e;
   }));
 
-export function Terminal({ machine, sessionId, className, keys = "auto", onExit }: TerminalProps) {
+interface TerminalProps {
+  machine: string;
+  sessionId: string;
+  className?: string;
+  /** Told how the shell ended: its exit code, or with `error` that the connection to it did. */
+  onExit?: (end: { code?: number; error?: string }) => void;
+}
+
+export function Terminal({ machine, sessionId, className, onExit }: TerminalProps) {
   const info = usePluginInfo();
   const plugin = useContext(PluginScopeContext) ?? info.id;
   const { machines, connected } = useAppState();
@@ -66,7 +73,6 @@ export function Terminal({ machine, sessionId, className, keys = "auto", onExit 
   const m = machines.find((x) => x.id === machine);
   const permitted = info.manifest.permissions?.includes("terminal") === true;
   const problem = permitted ? terminalProblem(m, sessionId) : `${info.manifest.name} には、ターミナルを開く権限がありません（gasho-plugin.json の permissions）。`;
-  const showKeys = keys === "always" || (keys === "auto" && !desktop);
 
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(undefined);
@@ -168,7 +174,7 @@ export function Terminal({ machine, sessionId, className, keys = "auto", onExit 
   const ended = !problem && !loadError && (status.kind === "failed" || status.kind === "exited");
   return (
     <div className={cn("flex h-full min-h-48 flex-col overflow-hidden rounded-lg border border-border bg-[#16171b]", className)}>
-      {showKeys && !problem && (
+      {!desktop && !problem && (
         <div role="toolbar" aria-label="ターミナルのキー" className="scrollbar-none flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 p-1">
           {TERMINAL_KEYS.map((k) => (
             <button
@@ -213,13 +219,4 @@ export function Terminal({ machine, sessionId, className, keys = "auto", onExit 
       </div>
     </div>
   );
-}
-
-/** useTerminalEnd of the SDK: ends the shell of a Terminal of this plugin open on this page. */
-export function useTerminalEnd() {
-  const plugin = useContext(PluginScopeContext) ?? "";
-  return async ({ machine, sessionId }: { machine: string; sessionId: string }) => {
-    const r = endTerminal({ plugin, machine, sessionId });
-    return r.ok ? { ok: true as const, data: undefined } : r;
-  };
 }

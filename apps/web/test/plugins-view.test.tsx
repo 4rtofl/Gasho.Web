@@ -12,6 +12,7 @@ import { monogram } from "@/lib/plugins-grid";
 import { PluginsView } from "@/views/plugins";
 import { UNDO_MS } from "@/views/plugins";
 import { connectHub, type Hub, machine } from "./hub";
+import { hubKit } from "./plugin-kit";
 
 test("the catalog cannot be read again while the page is not connected to the Gasho server, as nothing would ask for it", async () => {
   const hub = await connectHub();
@@ -308,13 +309,13 @@ describe("the grid of cards", () => {
 
   // The link goes to the plugin's section of the settings screen (4rtofl/Gasho.Epic#1194 B10): it shows where that
   // screen has one, as usePluginsWithSettings decides, not only where its manifest has settings.
-  test("the detail links to the plugin's settings where the settings screen has its section: settings in its manifest, or a part of its own for them as Just Chat's", async () => {
+  test("the detail links to the plugin's settings where the settings screen has its section: settings in its manifest, or a view of its own for them as Just Chat's", async () => {
     const user = userEvent.setup();
     const shown = { shown: { label: "表示する", scope: "server" as const, type: "boolean" as const, default: false } };
     await connectHub({
       plugins: [
         installed("notes", "メモ", { settings: shown }),
-        installed("just-chat", "Just Chat", { web: { js: "web.js" } }, { hash: "h1", web: { js: "/test/settings-part-plugin.ts" } }),
+        hubKit({ settings: [{ id: "defaults" }] }, { id: "just-chat" }, { name: "Just Chat" }),
         installed("git", "Git", { settings: {} }),
         installed("off", "Off", { settings: shown }, { enabled: false }),
       ],
@@ -328,7 +329,6 @@ describe("the grid of cards", () => {
     };
     const close = (d: HTMLElement) => user.click(within(d).getByRole("button", { name: "閉じる" }));
 
-    // Just Chat's settings part is known once its web part has loaded.
     let d = await detail("Just Chat");
     expect(await within(d).findByRole("button", link)).toBeTruthy();
     await close(d);
@@ -378,7 +378,7 @@ describe("the grid of cards", () => {
   test("a plugin that cannot be loaded, is no longer in the catalog, or whose gasho-daemon is old says so on its card", async () => {
     const hub = await connectHub({
       plugins: [
-        installed("broken", "Broken", {}, { error: "web.js を読めませんでした。" }),
+        installed("broken", "Broken", {}, { error: "hub.wasm を読めませんでした。" }),
         installed("gone", "Gone"),
         installed("agent", "Agent", { daemon: { js: "daemon.js" } }, { daemon: { m1: { state: "old" } } }),
       ],
@@ -387,7 +387,7 @@ describe("the grid of cards", () => {
     render(<PluginsView />);
     await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("broken", "Broken"), listed("agent", "Agent", { daemon: true })] } });
     await userEvent.setup().click(screen.getByRole("tab", { name: /入れているもの/ }));
-    expect(card("Broken").textContent).toContain("web.js を読めませんでした。");
+    expect(card("Broken").textContent).toContain("hub.wasm を読めませんでした。");
     expect(card("Gone").textContent).toContain("GashoPlugins の一覧にありません。");
     expect(card("Agent").textContent).toContain("gasho-daemon が古い working server があります。");
   });

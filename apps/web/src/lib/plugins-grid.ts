@@ -7,7 +7,7 @@
 import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginPermission } from "@gasho/protocol";
 import { updatesOf } from "@/lib/plugin-catalog";
 import { genreName, genreOf } from "@/lib/plugin-genres";
-import { apiSupported } from "@/plugins/registry";
+import { apiSupported } from "@/plugins/definition";
 
 /** The tabs: what is installed, the catalog (installed or not), and what can be updated now. */
 export type PluginTab = "installed" | "find" | "updates";

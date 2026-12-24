@@ -105,7 +105,7 @@ import {
 import { launchFolders, nestCategories, nestWorktrees, shownWhileFolded, worktreeParents } from "@/lib/worktree-nesting";
 import { useRemovingWorktrees } from "@/lib/worktree-remove";
 import { PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, clampPanelWidth, defaultPanelWidth, panelOverlays, usePanelWidth } from "@/lib/widths";
-import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView, usePageKey, usePluginBadges } from "@/plugins/parts";
+import { PluginPagePanelView, PluginPageView, PluginPanelView, usePageKey } from "@/plugins/parts";
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/worktree-groupings";
 import { AutomationsView } from "@/views/automations";
@@ -371,19 +371,17 @@ export function App() {
   const desktop = useMediaQuery(DESKTOP);
   // A panel takes a phone's screen: its heading goes into the top bar, in this place (see SidePanel).
   const [panelBar, setPanelBar] = useState<HTMLElement | null>(null);
-  // The sidebar's items (Gasho's and the plugins', docs/plugins.md) and the badges the plugins' hooks give, in the
-  // order set on the settings screen, with the plugins' items put away in 「その他のツール」 (4rtofl/Gasho.Epic#768).
+  // The sidebar's items (Gasho's and the plugins', docs/plugins.md), in the order set on the settings screen, with the plugins' items put away in 「その他のツール」 (4rtofl/Gasho.Epic#768).
   const entries = useSidebarEntries();
   // The automations are Reactions (4rtofl/Gasho.Epic#823): the sidebar has them in place of 自動処理.
   const reactions = useReactionsShown();
   const reactionsFolded = useReactionsFolded();
-  const badges = usePluginBadges();
   const sidebarPrefs = useSidebarItemsPrefs();
   // Every worktree with sessions is kept, so that it stays in the sidebar once they are gone.
   const remembered = useRememberedWorktrees();
   const ownWorktrees = useMemo(() => worktreesByLastUse(machines), [machines]);
   useEffect(() => rememberWorktrees(ownWorktrees.flatMap((w) => (w.sessions.length > 0 ? [rememberedOf(w)] : []))), [ownWorktrees]);
-  // A plugin's categories of the sessions, in place of the worktrees (docs/plugins.md, P17): what its hook gets, which
+  // A plugin's categories of the sessions, in place of the worktrees (docs/plugins.md, P17): what they are made of, which
   // list shows, the order dragged into and the folded categories, and the order held while the pointer is over the list.
   const listContext = useMemo(() => sessionListContext(ownWorktrees, machines), [ownWorktrees, machines]);
   const listMode = useSessionListMode();
@@ -404,7 +402,7 @@ export function App() {
     () => (nesting.on ? worktreeParents(allWorktrees, new Map([...keptParents, ...launched])) : new Map<string, string>()),
     [nesting.on, allWorktrees, keptParents, launched],
   );
-  // A plugin's grouping of the worktrees (docs/plugins.md, P18): what its hook gets (those narrowed to, in the order of
+  // A plugin's grouping of the worktrees (docs/plugins.md, P18): what it is made of (those narrowed to, in the order of
   // last use, not the one dragged into), which list shows, the grouping's order dragged into and its folded categories,
   // and what is held while the pointer is over the list.
   const groupingContext = useMemo(() => worktreeListContext(narrowWorktrees(allWorktrees, narrowed), machines), [allWorktrees, narrowed, machines]);
@@ -497,7 +495,7 @@ export function App() {
         ? worktreeKey(route.machine, route.path)
         : undefined;
   // The plugins' sidebar items: between ホーム and 端末, in the plugins' order. Each opens a page of its plugin.
-  const pluginItems = entries.flatMap((e) => (e.plugin ? [{ id: e.id, label: e.label, icon: e.icon, badge: badges.get(e.id), plugin: e.plugin.id, page: e.plugin.page }] : []));
+  const pluginItems = entries.flatMap((e) => (e.plugin ? [{ id: e.id, label: e.label, icon: e.icon, plugin: e.plugin.id, page: e.plugin.page }] : []));
   // A list narrowed to other repositories would not show the one just cloned.
   const showCloned = (machine: string, path: string) => {
     if (narrowed.length > 0) setRepoKeys([...repoKeys, worktreeKey(machine, path)]);
@@ -763,9 +761,9 @@ export function App() {
         : { onReorder: (keys) => changeGroupingPrefs((p) => withSessionOrder(p, c.id, keys, worktreeCategories.map((x) => x.id))) },
     }, { actionMenu: canLaunch ? launchMenuKey(target.machine) : undefined, menu: repo ? JSON.stringify(repo) : undefined });
   });
-  // A row dropped in another category of a grouping with useOnMove, with the rows selected together when it is one of
-  // them: they show there at once, where it was dropped, until the plugin's function settles for each; then the
-  // plugin's categories decide (while the list is held, from when the pointer leaves it). When the function fails for
+  // A row dropped in another category of a grouping that takes it, with the rows selected together when it is one of
+  // them: they show there at once, where it was dropped, until the plugin answered for each; then the
+  // plugin's categories decide (while the list is held, from when the pointer leaves it). When it fails for
   // one, it goes back and the list tells why for a while.
   const moveRow = (m: SidebarMove) => {
     const move = groupings.move;
@@ -883,7 +881,7 @@ export function App() {
       case "plugins":
         return updateCount(plugins, catalog) + notInCatalog(plugins, catalog).size || undefined;
       default:
-        return badges.get(id);
+        return undefined;
     }
   };
   // ホーム, the plugins' items, 端末, プラグイン and 自動処理 (4rtofl/Gasho.Epic#251), in the order set; those put away
@@ -969,7 +967,7 @@ export function App() {
   const openItem = (id: string) => {
     if (id === "home" || id === "devices" || id === "settings" || id === "plugins" || id === "automations" || id === "accounts") return go({ name: id });
     const item = pluginItems.find((i) => i.id === id);
-    if (item) return go({ name: "plugin", plugin: item.plugin, page: item.page.id, params: item.page.params ?? {} });
+    if (item) return go({ name: "plugin", plugin: item.plugin, page: item.page.id, params: {} });
     // A session's row of the plugin's categories.
     const row = listMode.kind !== "gasho" ? shownByKey.get(id) : undefined;
     if (row) return go({ name: "session", machine: row.m.id, sessionId: row.s.sessionId });
@@ -1271,9 +1269,6 @@ export function App() {
       </div>
       {!own && (
         <>
-          <Keyed k="">
-            <PluginBadgeProbes />
-          </Keyed>
           <PluginSessionListProbe ctx={listContext} />
           <PluginWorktreeGroupingProbe ctx={groupingContext} off={listMode.kind !== "gasho"} />
         </>

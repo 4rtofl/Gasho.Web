@@ -11,6 +11,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { CATEGORY_WORDS, setSettingsQuery } from "@/lib/settings-categories";
 import { connectHub, machine, session } from "./hub";
+import { hubKit, open } from "./plugin-kit";
+import { tree2 } from "./tree-build-2";
 
 const server = (extra: Partial<ServerInfo> = {}): ServerInfo => ({
   version: "1.51.0",
@@ -207,26 +209,18 @@ test("the plugins' settings are in 「プラグイン」: a plugin's detail on t
   expect(within(sidebar()).getAllByRole("button", { name: /^(表示|通知|Claude Code|Codex|サイドバー|プラグイン|バージョン)/ })).toEqual([row("プラグイン")]);
 });
 
-test("a plugin whose settings are a part of its own, as Just Chat's, has its section in 「プラグイン」, and its detail opens it there", async () => {
+test("a plugin whose settings are a view of its own, as Just Chat's, has its section in 「プラグイン」, and its detail opens it there", async () => {
   const user = userEvent.setup();
   vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
-  const chat: PluginInfo = {
-    id: "just-chat",
-    manifest: { id: "just-chat", name: "Just Chat", version: "1.2.2", api: "1.8", web: { js: "web.js" } },
-    dev: false,
-    enabled: true,
-    hash: "h1",
-    web: { js: "/test/settings-part-plugin.ts" },
-    values: {},
-    shared: {},
-  };
+  const chat = hubKit({ settings: [{ id: "defaults" }] }, { id: "just-chat" }, { name: "Just Chat" });
   location.hash = "#/plugins";
   render(<App />);
-  await connectHub({ server: server(), plugins: [chat] });
+  const hub = await connectHub({ server: server(), plugins: [chat] });
 
   await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
   await user.click(screen.getByRole("button", { name: "Just Chat の詳細を開く" }));
   await user.click(await screen.findByRole("button", { name: "このプラグインの設定を開く" }));
   expect(location.hash).toBe("#/settings/p/just-chat");
-  expect(within(screen.getByRole("region", { name: "Just Chat" })).getByText("チャットを始めるときの既定")).toBeTruthy();
+  await open(hub, "settings", tree2((t) => t.text("チャットを始めるときの既定")));
+  expect(await within(screen.getByRole("region", { name: "Just Chat" })).findByText("チャットを始めるときの既定")).toBeTruthy();
 });

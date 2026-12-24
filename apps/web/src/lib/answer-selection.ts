@@ -45,7 +45,7 @@ export interface AnswerText {
 }
 
 /**
- * The text of an answer as the conversation shows it, as the SDK's AnswerSelection has it: what its text nodes say,
+ * The text of an answer as the conversation shows it: what its text nodes say,
  * with a newline between its blocks (paragraphs, list items, lines of a table) and for a <br>, and a tab between the
  * cells of a table's line.
  */

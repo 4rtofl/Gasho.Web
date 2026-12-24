@@ -6,7 +6,6 @@
 // (4rtofl/Gasho.Epic#768): the items as the sidebar and the settings both know them, the
 // order the Gasho server keeps (with a change shown at once, before every browser gets it), the card 「サイドバーの項目」
 // of 設定 › サイドバー, and the dropdown of 「その他のツール」, which looks as EasyUI's panels (components/panel.tsx).
-import type { SidebarItem as PluginSidebarItem } from "@gasho/plugin-sdk";
 import type { CommandResult, SidebarItemsPrefs } from "@gasho/protocol";
 import { motion } from "framer-motion";
 import { Bot, ChevronDown, ChevronUp, Ellipsis, GripVertical, Home, KeyRound, List, Puzzle, RotateCcw, Settings } from "lucide-react";
@@ -30,7 +29,6 @@ import { useSortable } from "@/lib/sortable";
 import { getAppState, setSidebarItems, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useHubSidebarItems } from "@/plugins/hub-views";
-import { usePluginRegistry } from "@/plugins/registry";
 import { TreeIcon } from "@/plugins/tree/icons";
 
 /** The id of 「その他のツール」 among the sidebar's items (never saved: it is not moved). */
@@ -42,7 +40,7 @@ export interface SidebarEntry {
   label: string;
   icon: ReactNode;
   /** A plugin's item: the plugin, its name, and the page the item opens. */
-  plugin?: { id: string; name: string; page: PluginSidebarItem["page"] };
+  plugin?: { id: string; name: string; page: { id: string } };
 }
 
 /**
@@ -61,20 +59,8 @@ const AUTOMATIONS = "automations";
 
 /** The items, 自動処理 also while the automations are Reactions: where the saved order keeps it. */
 function useAllSidebarEntries(): SidebarEntry[] {
-  const { parts } = usePluginRegistry();
-  // The pages with a label of plugin API 2 (gasho-plugin.json `wasm.contributes`): a plugin's web part's items go while
-  // they show, as its pages are drawn from trees.
-  const trees = useHubSidebarItems();
-  const drawn = new Set(trees.map((t) => t.info.id));
-  const web = parts.flatMap(({ info, def }) =>
-    drawn.has(info.id)
-      ? []
-      : (def.sidebar ?? []).map((item): SidebarEntry => {
-          const Icon = item.icon;
-          return { id: `plugin:${info.id}:${item.id}`, label: item.label, icon: <Icon />, plugin: { id: info.id, name: info.manifest.name, page: item.page } };
-        }),
-  );
-  const fromTrees = trees.map(
+  // The pages with a label (gasho-plugin.json `wasm.contributes`).
+  const plugins = useHubSidebarItems().map(
     ({ info, view }): SidebarEntry => ({
       id: `plugin:${info.id}:${view.id}`,
       label: view.label ?? view.id,
@@ -82,7 +68,6 @@ function useAllSidebarEntries(): SidebarEntry[] {
       plugin: { id: info.id, name: info.manifest.name, page: { id: view.id } },
     }),
   );
-  const plugins = [...web, ...fromTrees];
   return [
     { id: "home", label: "ホーム", icon: <Home /> },
     ...plugins,

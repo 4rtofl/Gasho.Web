@@ -5,8 +5,7 @@
 // What can be done to a worktree from its row in the sidebar (Gasho's list, and a grouping's categories): give it a
 // name to show in place of its branch, or remove it with the sessions in it. The menu opens with a right-click (a long
 // press on a touch screen, the context menu key on a keyboard), as a session's does (session-menu). Each item opens a
-// dialog, which the app keeps at its top (WorktreeActionDialog): it stays open while the sidebar redraws. Plugins
-// remove worktrees the same way (removeWorktree, through the SDK's useRemoveWorktree). On a row of the worktrees
+// dialog, which the app keeps at its top (WorktreeActionDialog): it stays open while the sidebar redraws. On a row of the worktrees
 // selected together (pressed with Shift), the menu does the same to all of them (BatchNameDialog, BatchRemoveDialog).
 // The removal dialogs close once pressed and remove in the background (removeInTurn, 4rtofl/Gasho.Epic#804): a failure
 // is told at the top of the screen, and changes that would be lost open the dialog again.
@@ -34,16 +33,16 @@ const REMOVE_WAIT_MS = 160_000;
 
 /**
  * Removes a worktree with its sessions. Once it is gone, the sidebar forgets it, and when the screen shows it (its
- * page, its tabs, one of its sessions) the home screen opens instead. A warning shows at the top of the screen. `via`: the plugin that asked, for the operations log.
+ * page, its tabs, one of its sessions) the home screen opens instead. A warning shows at the top of the screen.
  */
-export async function removeWorktree(input: RemoveWorktreeInput, { via }: { via?: string } = {}): Promise<RemoveWorktreeResult> {
+export async function removeWorktree(input: RemoveWorktreeInput): Promise<RemoveWorktreeResult> {
   const { machine, path, branch, force, pushed } = input;
   // As they are before it goes: once removed, its sessions are gone from the list.
   const m = getAppState().machines.find((x) => x.id === machine);
   const inside = m ? sessionsInWorktree(m, path).map((s) => s.sessionId) : [];
   const r = await sendCommand(
     machine,
-    { type: "worktree.remove", path, ...(branch ? { branch } : {}), ...(force ? { force: true } : {}), ...(pushed?.length ? { pushed } : {}), ...(via ? { via } : {}) },
+    { type: "worktree.remove", path, ...(branch ? { branch } : {}), ...(force ? { force: true } : {}), ...(pushed?.length ? { pushed } : {}) },
     REMOVE_WAIT_MS,
   );
   if (!r.ok) {
