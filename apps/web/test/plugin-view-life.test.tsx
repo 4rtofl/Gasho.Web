@@ -525,8 +525,36 @@ test.each(ways)("22. what failed once the person went on to %s is told in a noti
   await fail();
   expect(errors()).toHaveLength(1);
   expect(errors()[0]!.dataset.notice).toBe("error");
-  expect(errors()[0]!.textContent).toContain("道具");
-  expect(errors()[0]!.textContent).toContain(NOT_SENT);
+  expect(within(errors()[0]!).getByText(`道具：${NOT_SENT}`)).toBeTruthy();
+});
+
+test("22. so is what failed of closing a dialog", async () => {
+  const hub = await start("#/p/kit/list?n=1", [PAGES]);
+  await open(hub, "page", tree2((t) => t.column([t.add("dialog", { title: "確かめる", children: [t.text("中身")], onClose: "close" }, "ask")])));
+  await screen.findByRole("dialog", { name: "確かめる" });
+  // It takes no answer in the first half second.
+  await act(() => new Promise((r) => setTimeout(r, 600)));
+  await userEvent.keyboard("{Escape}");
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event"));
+  location.hash = "#/settings";
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "確かめる" })).toBeNull());
+  await hub.say({ type: "plugin.view.result", requestId, error: NOT_SENT });
+  expect(within(errors()[0]!).getByText(`道具：${NOT_SENT}`)).toBeTruthy();
+});
+
+test("22. without an answer, nothing is known of what was done: nothing is told once its part is gone", async () => {
+  const hub = await start("#/p/kit/list?n=1", [PAGES]);
+  await open(hub, "page", issue(1));
+  const button = await screen.findByRole("button", { name: "送る" });
+  vi.useFakeTimers();
+  fireEvent.click(button);
+  await pass(0);
+  expect(sentOf(hub, "plugin.view.event")).toHaveLength(1);
+  act(() => void (location.hash = "#/settings"));
+  await pass(1_000);
+  expect(screen.queryByRole("button", { name: "送る" })).toBeNull();
+  await pass(80_000);
+  expect(errors()).toEqual([]);
 });
 
 test("22. what failed while its part shows is told beside it alone, also once the person goes on", async () => {
