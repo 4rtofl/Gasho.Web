@@ -55,7 +55,7 @@ function StackPart({ node }: { node: TreeNode<"stack"> }) {
   );
 }
 
-/** The width of the side of a split when the plugin gives none, and the least its main part has beside it. */
+/** The width of the side of a split, and the least its main part has beside it, when the plugin gives none. */
 const SIDE = 288;
 const MAIN_LEAST = 352;
 
@@ -74,7 +74,7 @@ function SplitPart({ node }: { node: TreeNode<"split"> }) {
   }, []);
   const together = useContext(Together);
   const side = v.sideWidth ?? SIDE;
-  const narrow = width !== undefined && width > 0 && width < side + MAIN_LEAST;
+  const narrow = width !== undefined && width > 0 && width < side + (v.mainWidth ?? MAIN_LEAST);
   const fills = node.fills && !together;
   const both = !narrow || v.narrow === "side-above" || v.narrow === "side-below";
   const stacked = narrow && both;

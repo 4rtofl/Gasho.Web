@@ -19,6 +19,7 @@ import { keyOf, type TreeNode } from "./nodes";
 import { MenuWindow, Opener, PopoverWindow, useMenu } from "./opened";
 import { Pressable, useDestination, usePress } from "./press";
 import { Failure, NONE, useLook, useScope, useSend, useTold } from "./scope";
+import { SmallPicture } from "./shown";
 import { useShortcut } from "./shortcut";
 
 const Spinner = () => <LoaderCircle data-icon="loader-circle" aria-hidden className="size-3.5 shrink-0 animate-spin" />;
@@ -244,6 +245,7 @@ function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
     >
       <Chevron className="size-3.5" aria-hidden />
       <ToneIcon icon={v.icon} className="size-3.5 shrink-0" />
+      <SmallPicture src={v.image} />
       {v.summary}
     </button>
   );
