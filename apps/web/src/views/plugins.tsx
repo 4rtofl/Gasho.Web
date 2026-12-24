@@ -867,7 +867,7 @@ function InstallDialog({
                 )}
               </div>
               <p>
-                入れると、すぐに有効になります。できるのは、上の操作と、セッションや worktree の一覧を読むこと、自分の画面を出すことだけです。
+                入れると、すぐに有効になります。コマンド・リポジトリのファイル・GitHub・セッションについて、できるのは上に挙げたことだけです。セッションと worktree の一覧は、どのプラグインも読めます。
                 {commands.length > 0 && "コマンドは、working server を動かしている人の権限で動きます。"}
               </p>
               {plugin.daemon && <p>working server で動く部分は、すべての working server で動かします（あとから登録したものでも）。</p>}
