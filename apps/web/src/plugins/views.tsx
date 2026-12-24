@@ -124,10 +124,14 @@ export function useAnyDaemonViews(place: DaemonPlace): boolean {
 /** Where a view shows, without what the screen adds (the app). */
 export type ViewWhere = Omit<PluginViewContext, "app">;
 
-/** Whether `machine` is there with the plugin's component running, which is told what is done in its views. */
+/**
+ * Whether `machine` is there with the plugin's component running, which is told what is done in its views. gasho-hub
+ * says `wasm` of a component that starts too ("stopped"): it answers nothing yet.
+ */
 export function useComponentThere(info: PluginInfo, machine: string | undefined): boolean {
   const connected = useAppSelector((s) => machine === undefined || s.machines.find((m) => m.id === machine)?.connected !== false);
-  return connected && (machine === undefined || info.daemon?.[machine]?.wasm === true);
+  const part = machine === undefined ? undefined : info.daemon?.[machine];
+  return connected && (machine === undefined || (part?.wasm === true && part.state !== "stopped"));
 }
 
 /** What a view may tell a plugin of a session: the open views of the session are drawn again when it changes. */

@@ -31,8 +31,15 @@ function RowsPart({ node }: { node: TreeNode<"rows"> }) {
 
 const ROW = "flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm";
 
+/**
+ * The colours of a row, by its own press alone (a row in its children has its own): on all of it, or, in revision 1, on
+ * what has the title.
+ */
+const LIT = "has-[>div>[aria-current=true]]:bg-surface-raised hover:has-[>div>[data-overlay]:hover]:bg-surface-hover";
+
 function RowPart({ node }: { node: TreeNode<"row"> }) {
   const v = node.val;
+  const whole = useScope().revision >= 2;
   const presser = usePress(node, v.menu ? undefined : v.press);
   const body = (
     <>
@@ -45,7 +52,7 @@ function RowPart({ node }: { node: TreeNode<"row"> }) {
   );
   // The press reaches over all of the row, under what is pressed in it.
   const over = v.menu !== undefined || v.press !== undefined;
-  const pressed = cn(ROW, "outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", OVER_ROW);
+  const pressed = cn(ROW, !whole && "hover:bg-surface-hover", "outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", OVER_ROW);
   const own = { title: v.tooltip, "data-overlay": "" as const, "aria-current": v.selected ? ("true" as const) : undefined };
   let head: ReactNode;
   if (v.menu) {
@@ -60,7 +67,7 @@ function RowPart({ node }: { node: TreeNode<"row"> }) {
     );
   } else if (v.press) {
     head = (
-      <Pressable presser={presser} press={v.press} label={v.title} className={pressed} on="bg-surface-raised" {...own}>
+      <Pressable presser={presser} press={v.press} label={v.title} className={pressed} on={whole ? undefined : "bg-surface-raised"} {...own}>
         {body}
       </Pressable>
     );
@@ -72,7 +79,7 @@ function RowPart({ node }: { node: TreeNode<"row"> }) {
     );
   }
   const line = (
-    <div className={cn("flex min-w-0 items-center gap-2 rounded-lg", v.selected && "bg-surface-raised")}>
+    <div className={cn("flex min-w-0 items-center gap-2 rounded-lg", !whole && v.selected && "bg-surface-raised")}>
       {head}
       {v.trailing.length > 0 && (
         <div className="flex shrink-0 items-center gap-1.5 pr-2">
@@ -84,7 +91,7 @@ function RowPart({ node }: { node: TreeNode<"row"> }) {
   // What is under the title starts where it does.
   const under = v.icon !== undefined ? "pr-2 pl-8" : "px-2";
   return (
-    <div data-part="row" {...(over ? { "data-over": "" } : {})} className={cn("flex flex-col", over && cn(PRESSED_OVER, "rounded-lg"))}>
+    <div data-part="row" {...(over ? { "data-over": "" } : {})} className={cn("flex flex-col", over && cn(PRESSED_OVER, "rounded-lg"), whole && cn("rounded-lg", LIT, v.selected && "bg-surface-raised"))}>
       {line}
       {v.meta.length > 0 && (
         <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5 pb-1.5", under)}>
