@@ -7,14 +7,14 @@
 // that show nothing now. The numbers are those of the issue's conditions. Heights are in e2e/tests/plugin-places.spec.ts.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { MachineInfo, PluginInfo } from "@gasho/protocol";
-import { beforeEach, expect, test } from "vitest";
+import type { MachineInfo, PluginInfo, PluginPress } from "@gasho/protocol";
+import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { PluginConversationEnd, PluginReplyCardEnd } from "@/plugins/parts";
 import { connectHub, machine, session, type Hub } from "./hub";
 import { daemonKit, give, hubKit, nth, open, readsOf, rendersOf, sentOf, serverOf } from "./plugin-kit";
 import { treeOf } from "./tree-build";
-import { tree2 } from "./tree-build-2";
+import { type Tree2, tree2 } from "./tree-build-2";
 
 beforeEach(() => {
   location.hash = "#/";
@@ -463,4 +463,45 @@ test("17. a panel opened while its part starts again says so, not that the worki
   await hub.say({ type: "plugins", plugins: [again({ state: "stopped" })] });
   expect(screen.getByText("出た中身")).toBeTruthy();
   expect(screen.getByText("起動しています…")).toBeTruthy();
+});
+
+// ---- 19. from one panel of a session to another ----
+// The length of the history is in e2e/tests/plugin-places.spec.ts: the test DOM adds to it also for location.replace.
+
+const stepsKit = daemonKit({ sessionPanel: [{ id: "issues", label: "Issue" }, { id: "pulls", label: "PR" }], sessionHeader: [{ id: "session-header" }] });
+const opens = (label: string, target: object) => (t: Tree2) => t.button(label, "x", { press: { tag: "open", val: target } as PluginPress });
+const toPanel = (id: string, params: [string, string][] = []) => ({ tag: "panel", val: { id, params } });
+
+test.each([
+  ["other params of the same panel", toPanel("issues", [["number", "17"]]), `${SESSION}/p/kit/issues?number=17`],
+  ["another panel", toPanel("pulls"), `${SESSION}/p/kit/pulls`],
+  ["another panel, by its session", { tag: "session-panel", val: { session: { machine: "m1", sessionId: "s1" }, panel: "pulls", params: [] } }, `${SESSION}/p/kit/pulls`],
+])("19. from a panel of a session, %s opens a step on, and back is the panel before", async (_, target, there) => {
+  const list = `${SESSION}/p/kit/issues`;
+  const hub = await start(list, [stepsKit]);
+  const link = tree2((t) => opens("開く", target)(t));
+  await open(hub, "session-panel", link);
+  const replaced = vi.spyOn(location, "replace");
+  await userEvent.click(await screen.findByRole("link", { name: "開く" }));
+  await waitFor(() => expect(location.hash).toBe(there));
+  expect(replaced).not.toHaveBeenCalled();
+  replaced.mockRestore();
+  await give(hub, await nth(() => rendersOf(hub, "session-panel"), 2), link);
+
+  await waitFor(() => expect(screen.getByRole("link", { name: "開く" }).getAttribute("aria-current")).toBe("true"));
+  history.back();
+  await waitFor(() => expect(location.hash).toBe(list));
+  expect(await screen.findByRole("region", { name: "Issue" })).toBeTruthy();
+});
+
+test("19. the buttons of the header switch the panel without a step, also those of a plugin's tree there", async () => {
+  const hub = await start(`${SESSION}/p/kit/issues`, [stepsKit]);
+  await give(hub, await nth(() => readsOf(hub, "session-header")), tree2((t) => opens("件数", toPanel("issues"))(t)));
+  const replaced = vi.spyOn(location, "replace");
+  await userEvent.click(await screen.findByRole("button", { name: "PR" }));
+  await waitFor(() => expect(location.hash).toBe(`${SESSION}/p/kit/pulls`));
+  await userEvent.click(await screen.findByRole("link", { name: "件数" }));
+  await waitFor(() => expect(location.hash).toBe(`${SESSION}/p/kit/issues`));
+  expect(replaced).toHaveBeenCalledTimes(2);
+  replaced.mockRestore();
 });

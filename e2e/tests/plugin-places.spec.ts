@@ -249,4 +249,43 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
       }
     }
   });
+
+  test("セッションのパネルの一覧から 1 件か別のパネルを開いて「戻る」と一覧に戻り、ヘッダーのボタンは履歴を増やさない", async ({ page, hub, context }) => {
+    const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })] });
+    const link = (label: string, id: string, params: [string, string][]): PluginPart2 => ({ tag: "button", val: { label, style: "secondary", press: { tag: "open", val: { tag: "panel", val: { id, params } } }, disabled: false, busy: false } });
+    const list = [link("17 番を開く", "issues", [["number", "17"]]), link("PR を開く", "pulls", [])];
+    await play(
+      context,
+      { sessionPanel: [{ id: "issues", label: "Issue" }, { id: "pulls", label: "PR" }] },
+      (_, params) => ({ nodes: params.number ? [{ part: link(`${params.number} 番の中身`, "issues", [["number", params.number]]) }] : [...list.map((part) => ({ part })), { part: column([0, 1]) }], fill: false }),
+      d.machineId,
+    );
+    const session = `/#/s/${encodeURIComponent(d.machineId)}/${SESSION}`;
+    const steps = () => page.evaluate("history.length");
+    for (const width of [WIDE.width, NARROW_WIDTH]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(session);
+      await page.goto(`${session}/p/${PLUGIN}/issues`);
+      const one = page.getByRole("link", { name: "17 番の中身" });
+      await page.getByRole("link", { name: "17 番を開く" }).click();
+      await expect(one).toHaveAttribute("aria-current", "true");
+      // What is open already takes no step more.
+      const length = await steps();
+      await one.click();
+      expect(await steps()).toBe(length);
+      await page.goBack();
+      await expect(page.getByRole("link", { name: "17 番を開く" })).toBeVisible();
+      await page.getByRole("link", { name: "PR を開く" }).click();
+      await expect(page).toHaveURL(new RegExp(`/p/${PLUGIN}/pulls$`));
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`/p/${PLUGIN}/issues$`));
+    }
+    await page.setViewportSize(WIDE);
+    const length = await steps();
+    for (const [label, id] of [["PR", "pulls"], ["Issue", "issues"]] as const) {
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/p/${PLUGIN}/${id}$`));
+    }
+    expect(await steps()).toBe(length);
+  });
 });
