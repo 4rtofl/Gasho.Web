@@ -391,6 +391,18 @@ test("8. a disclosure shows what trails it also when closed, and tells whether i
   ]);
 });
 
+test("8. a disclosure has a small round picture before its words, which goes when it cannot be loaded", () => {
+  const { again } = draw2(tree2((t) => t.add("disclosure", { summary: "4rna", image: "https://example.com/a.png", children: [t.text("中身")] }, "d")));
+  const button = screen.getByRole("button", { name: "4rna" });
+  const picture = button.querySelector("img")!;
+  expect(picture.getAttribute("src")).toBe("https://example.com/a.png");
+  expect(picture.className).toContain("rounded-full");
+  fireEvent.error(picture);
+  expect(button.querySelector("img")).toBeNull();
+  again(tree2((t) => t.add("disclosure", { summary: "4rna", image: "javascript:alert(1)", children: [t.text("中身")] }, "d")));
+  expect(button.querySelector("img")).toBeNull();
+});
+
 // ---- 9. forms and fields ----
 
 type FieldVal = Partial<PluginField2>;
