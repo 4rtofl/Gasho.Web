@@ -16,10 +16,13 @@ const atEnd = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scroll
 export function useScrolled(id: string, follow = false): { ref: RefObject<HTMLDivElement | null>; onScroll: (e: UIEvent<HTMLElement>) => void } {
   const { state } = useScope();
   const ref = useRef<HTMLDivElement>(null);
+  /** Its height when it was last put, or told, somewhere. */
+  const height = useRef<number>(undefined);
   const toEnd = useCallback(() => {
     const el = ref.current;
     if (!el || !(state.scrolled.get(id)?.end ?? true)) return;
     el.scrollTop = el.scrollHeight;
+    height.current = el.clientHeight;
     state.scrolled.set(id, { top: el.scrollTop, end: true });
   }, [state, id]);
   useLayoutEffect(() => {
@@ -43,10 +46,13 @@ export function useScrolled(id: string, follow = false): { ref: RefObject<HTMLDi
     (e: UIEvent<HTMLElement>) => {
       // Of a list in it, which tells its own.
       if (e.target !== e.currentTarget) return;
-      const { scrollTop: top } = e.currentTarget;
+      const { scrollTop: top, clientHeight } = e.currentTarget;
+      // Another height moves it by itself, and may be told later than the scroll (Safari): `watch` then puts it back.
+      const resized = height.current !== clientHeight;
+      height.current = clientHeight;
       const kept = state.scrolled.get(id);
       // The event comes later than the scroll, and its end may be further by then: only who went up from it left it.
-      const stays = follow && kept?.end === true && top >= kept.top - 1;
+      const stays = follow && kept?.end === true && (resized || top >= kept.top - 1);
       // Told from where the end was, not from the last event: many small steps up leave it too.
       state.scrolled.set(id, stays ? { top: Math.max(top, kept.top), end: true } : { top, end: atEnd(e.currentTarget) });
     },

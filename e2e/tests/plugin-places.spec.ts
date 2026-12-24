@@ -355,6 +355,16 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
       el.style.maxHeight = `${el.clientHeight - 79}px`;
     });
     await expect.poll(fromEnd).toBe(0);
+    // Higher and lower again before the page is drawn: being higher moves it up, as nobody did. Told of the scroll
+    // before the new size, as Safari does.
+    await list.evaluate((el) => {
+      const height = el.clientHeight;
+      el.style.maxHeight = `${height + 60}px`;
+      void el.scrollTop;
+      el.style.maxHeight = `${height - 60}px`;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(fromEnd).toBe(0);
     await page.goto(`/#/p/${PLUGIN}/wide?field=1&n=70`);
     await expect(page.getByText("発言 70", { exact: true })).toBeInViewport();
     await expect.poll(fromEnd).toBe(0);
