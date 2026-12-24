@@ -42,6 +42,17 @@ const old = (manifest: Partial<PluginManifest> = {}, extra: Partial<PluginInfo> 
     shared: {},
     ...extra,
   });
+/** As a Gasho server that runs none of them either gives one: why in words of its own, nothing of its files. */
+const REFUSED = "このプラグインは古い作り（web.js・daemon.js）なので、動かせません。新しいバージョンに更新してください。";
+const refused = (id: string, name: string): PluginInfo => ({
+  id,
+  manifest: { id, name, version: "1.0.0", api: "1.30" },
+  dev: false,
+  enabled: true,
+  error: REFUSED,
+  values: {},
+  shared: {},
+});
 /** With a component for its daemon part alone, as git 1.2.0. */
 const daemonAlone = () => old({ daemon: { js: "daemon.js" }, wasm: { api: "2.1", daemon: "daemon.wasm", contributes: {} } }, { daemon: { m1: { state: "running", wasm: true } } });
 
@@ -68,6 +79,15 @@ test.each([
   await settled();
   expect(fetched.filter((u) => u.includes("/plugins/"))).toEqual([]);
   expect(card.textContent).not.toContain("読み込めませんでした");
+});
+
+test("1. of one that the Gasho server refuses itself, its words show once", async () => {
+  await start("#/plugins", [refused("old", "古い道具")]);
+  await userEvent.click(screen.getByRole("tab", { name: /入れているもの/ }));
+  const card = screen.getByRole("button", { name: "古い道具 の詳細を開く" }).closest("li")!;
+  expect(within(card).getAllByText(/古い作り/).map((e) => e.textContent)).toEqual([REFUSED]);
+  await userEvent.click(screen.getByRole("button", { name: "古い道具 の詳細を開く" }));
+  expect(within(await screen.findByRole("dialog")).getAllByText(/古い作り/).map((e) => e.textContent)).toEqual([REFUSED]);
 });
 
 // ---- 2. its links ----
@@ -125,11 +145,17 @@ test("7. of a plugin with a web.js and views of its component, the views show, a
 
 // ---- 8. those Gasho took in ----
 
-test("8. one that Gasho took in is asked to be removed, as before, not to be updated", async () => {
-  await start("#/plugins", [old({ id: "pondering", name: "Pondering" }, { id: "pondering" })]);
+test.each([
+  ["before", () => old({ id: "pondering", name: "Pondering" }, { id: "pondering" })],
+  ["now, which refuses it itself", () => refused("pondering", "Pondering")],
+])("8. one that Gasho took in is asked to be removed, as before, not to be updated (a Gasho server from %s)", async (_, make) => {
+  await start("#/plugins", [make()]);
   await userEvent.click(screen.getByRole("tab", { name: /入れているもの/ }));
   await waitFor(() => expect(screen.getByText(ABSORBED_NOTE)).toBeTruthy());
-  expect(screen.queryByText(OLD)).toBeNull();
+  expect(screen.queryByText(/古い作り/)).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Pondering の詳細を開く" }));
+  expect(within(await screen.findByRole("dialog")).getByText(ABSORBED_NOTE)).toBeTruthy();
+  expect(screen.queryByText(/古い作り/)).toBeNull();
 });
 
 // ---- 9. the settings of this device ----
