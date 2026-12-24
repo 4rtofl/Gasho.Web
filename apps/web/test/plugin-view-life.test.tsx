@@ -541,7 +541,10 @@ test("22. without an answer, nothing is known of what was done: nothing is told 
   fireEvent.click(button);
   await pass(0);
   expect(sentOf(hub, "plugin.view.event")).toHaveLength(1);
-  act(() => void (location.hash = "#/settings"));
+  // Told by the test DOM after a time of its own, which is not the test's.
+  const gone = new Promise((r) => addEventListener("hashchange", r, { once: true }));
+  location.hash = "#/settings";
+  await act(() => gone);
   await pass(1_000);
   expect(screen.queryByRole("button", { name: "送る" })).toBeNull();
   await pass(80_000);
