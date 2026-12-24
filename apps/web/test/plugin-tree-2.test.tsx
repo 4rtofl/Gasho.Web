@@ -613,6 +613,20 @@ test("11. a row shows its meta, its children, its whole title and its tooltip", 
   expect(sent).toEqual([{ action: "open", key: "r1", value: { tag: "none" } }]);
 });
 
+const LIT = /(^|:)bg-surface-(raised|hover)$/;
+const lit = (e: Element) => [...e.classList].filter((c) => LIT.test(c));
+
+test("25. the colour of a selected row, of one whose place is open and of one pointed at is on all of the row", async () => {
+  draw2(FIXTURES["./fixtures/parts-2/rows.json"]!);
+  for (const title of ["とても長い題の PR", "メニューの行"]) {
+    const row = screen.getByText(title).closest<HTMLElement>('[data-part="row"]')!;
+    expect(lit(row).length).toBeGreaterThan(0);
+    expect(row.className).toContain("rounded-lg");
+    const press = row.querySelector("[data-overlay]")!;
+    for (let e = press; e !== row; e = e.parentElement!) expect(lit(e)).toEqual([]);
+  }
+});
+
 const board = (onMove?: string) =>
   tree2((t) => {
     const card = (k: string) => t.add("card", { children: [t.text(k)] }, k);
