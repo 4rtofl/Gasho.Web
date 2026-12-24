@@ -51,6 +51,16 @@ export interface PluginEntry {
   update?: CatalogPlugin;
 }
 
+/** What a version of a plugin asks Gasho to do, its parts of plugin API 2 too, and the commands those may run (the permission "process"). */
+export function asksOf(of: Pick<CatalogPlugin, "permissions" | "wasm"> | undefined): Pick<PluginEntry, "permissions" | "commands"> {
+  const base = of?.permissions ?? [];
+  const wasm = of?.wasm;
+  return {
+    permissions: [...base, ...(wasm?.permissions ?? []).filter((p) => !base.includes(p))],
+    commands: wasm?.permissions?.includes("process") ? (wasm.commands ?? []) : [],
+  };
+}
+
 /**
  * Every plugin to show, by name: the installed ones and the catalog's. Those in `removed` are shown as not installed (to
  * be removed once 「元に戻す」 is no longer offered, or being removed).
@@ -65,17 +75,13 @@ export function pluginEntries(infos: PluginInfo[], catalog: PluginCatalog | unde
       const info = installed.get(id);
       const c = listed.get(id);
       const m = info?.manifest;
-      // What its parts of plugin API 2 ask too.
-      const w = info ? m?.wasm : c?.wasm;
-      const base = (info ? m?.permissions : c?.permissions) ?? [];
       return {
         id,
         name: m?.name ?? c?.name ?? id,
         description: m?.description ?? c?.description,
         version: m?.version ?? c?.version,
         genre: info ? genreOf(info, catalog) : c?.genre,
-        permissions: [...base, ...(w?.permissions ?? []).filter((p) => !base.includes(p))],
-        commands: w?.permissions?.includes("process") ? (w.commands ?? []) : [],
+        ...asksOf(info ? m : c),
         daemon: info ? Boolean(m?.daemon || m?.wasm?.daemon) : Boolean(c?.daemon),
         // The catalog tells that a plugin has components, and whether one runs on the working servers: else it is there.
         hub: info ? Boolean(m?.wasm?.hub) : Boolean(c?.wasm && !c.daemon),

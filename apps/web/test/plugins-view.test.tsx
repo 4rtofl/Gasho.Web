@@ -477,6 +477,33 @@ describe("the grid of cards", () => {
     });
   });
 
+  // 30. (4rtofl/Gasho.Web#443)
+  test("30. 「すべて更新」 says all that each new version asks Gasho to do, its components' too, with the commands they may run", async () => {
+    const user = userEvent.setup();
+    const hub = await connectHub({ plugins: [installed("implement", "Implement"), installed("plain", "Plain"), installed("parts", "Parts")], machines: [] });
+    render(<PluginsView />);
+    const wasm = { api: "2.1", permissions: ["worktree.remove", "github.write", "process"] as PluginPermission[], commands: ["git", "gasho-daemon"] };
+    await hub.say({
+      type: "plugin.catalog",
+      catalog: {
+        ...catalog,
+        plugins: [
+          listed("implement", "Implement", { version: "2.0.0", permissions: ["worktree.remove"], wasm }),
+          listed("plain", "Plain", { version: "2.0.0", permissions: [], wasm: { api: "2.1" } }),
+          listed("parts", "Parts", { version: "2.0.0", wasm: { api: "2.1", permissions: ["process"] } }),
+        ],
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "すべて更新（3）" }));
+    const items = within(screen.getByRole("list", { name: "更新するもの" })).getAllByRole("listitem");
+    // By name.
+    expect(items.map((li) => li.textContent)).toEqual([
+      "Implement1.0.0 → 2.0.0権限：worktree を削除する、GitHub に書き込む、コマンドを動かす（git・gasho-daemon）",
+      "Parts1.0.0 → 2.0.0権限：コマンドを動かす",
+      "Plain1.0.0 → 2.0.0",
+    ]);
+  });
+
   test("on a phone, the detail opens as a sheet from the bottom", async () => {
     const media = window.matchMedia.bind(window);
     vi.stubGlobal("matchMedia", (query: string) =>

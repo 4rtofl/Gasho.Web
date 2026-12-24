@@ -36,7 +36,7 @@ import { oldDaemonWarning, oldDaemonWarnings } from "@/lib/old-daemons";
 import { motionTransitions } from "@/lib/motion-tokens";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { genreName } from "@/lib/plugin-genres";
-import { PERMISSION_NAMES, type PluginEntry, type PluginTab, canUpdate, filterEntries, monogram, placeOf, pluginEntries, tabCounts } from "@/lib/plugins-grid";
+import { PERMISSION_NAMES, type PluginEntry, type PluginTab, asksOf, canUpdate, filterEntries, monogram, placeOf, pluginEntries, tabCounts } from "@/lib/plugins-grid";
 import { go } from "@/lib/route";
 import { requestCatalog, sendPluginCommand, useAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -59,8 +59,13 @@ const STATE: Record<PluginDaemonState, { label: string; className: string; dot: 
 /** Adding or updating fetches the plugin's file first (the Gasho server gives up after 2 minutes). */
 const INSTALL_WAIT_MS = 150_000;
 
-const permissionsText = (permissions: readonly PluginPermission[] | undefined) =>
-  permissions && permissions.length > 0 ? `権限：${permissions.map((p) => PERMISSION_NAMES[p] ?? p).join("、")}` : undefined;
+/** What a new version asks Gasho to do, on one line; undefined when it asks for nothing. */
+function permissionsText(plugin: CatalogPlugin | undefined): string | undefined {
+  const { permissions, commands } = asksOf(plugin);
+  if (permissions.length === 0) return undefined;
+  const run = commands.length > 0 ? `（${commands.join("・")}）` : "";
+  return `権限：${permissions.map((p) => `${PERMISSION_NAMES[p] ?? p}${p === "process" ? run : ""}`).join("、")}`;
+}
 
 const needsApi = (api: string) => `この Gasho では使えません（プラグインの API ${api} が要ります）。`;
 
@@ -135,7 +140,7 @@ function ConfirmPluginUpdates({
             </span>
           </span>
         ),
-        detail: permissionsText(updates.get(info.id)?.permissions),
+        detail: permissionsText(updates.get(info.id)),
       }))}
       warnings={oldDaemonWarnings(
         updatable.flatMap((info) => (info.enabled ? (updates.get(info.id) ?? []) : [])),
