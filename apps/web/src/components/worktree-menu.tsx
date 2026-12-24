@@ -12,7 +12,6 @@
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { AlertDialog, ContextMenu, Dialog } from "radix-ui";
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactElement } from "react";
-import type { RemoveWorktreeInput, RemoveWorktreeResult, WorktreeChanges } from "@gasho/plugin-sdk";
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL, MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { StatusDot } from "@/components/status-badge";
 import { useFocusBack } from "@/lib/focus-back";
@@ -27,6 +26,39 @@ import { getAppState, sendCommand, setWorktreeName, useAppState } from "@/lib/st
 import { keepOpenWhileComposing } from "@/lib/text-input";
 import { cn } from "@/lib/utils";
 import { isRemoving, removeInTurn, removeWorktreeProblem, sessionsInWorktree, showsWorktree } from "@/lib/worktree-remove";
+
+/** Removing a worktree with the sessions in it. */
+export interface RemoveWorktreeInput {
+  machine: string;
+  /** Its top folder (WorktreeSessions.path): a worktree that git lists, not the repository's main worktree. */
+  path: string;
+  /** Also delete this local branch once the worktree is gone: the branch the worktree has checked out, or it is refused. */
+  branch?: string;
+  /** Remove it also with uncommitted changes, or with commits that no remote has. */
+  force?: boolean;
+  /**
+   * Commits (their SHAs, 7 to 40 hex digits; up to 100) counted as pushed, with those before them: such as the head of
+   * a pull request merged by squashing, whose branch on GitHub was then deleted.
+   */
+  pushed?: string[];
+}
+
+/** What keeps a worktree from being removed without `force`. */
+export interface WorktreeChanges {
+  /** Uncommitted changes: files changed, staged or untracked (`git status --porcelain`). */
+  uncommitted: number;
+  /** Commits of its HEAD that no remote branch has, nor any of `pushed`. */
+  unpushed: number;
+}
+
+/**
+ * What removing a worktree gave. `sessions`: the sessions it ended (and took off Gasho), also those ended before it
+ * failed. `changes`: only when it was not removed because of them; `force: true` removes it all the same. `warning`:
+ * the worktree is gone, but something asked for did not happen (the branch could not be deleted, say).
+ */
+export type RemoveWorktreeResult =
+  | { ok: true; sessions: string[]; warning?: string }
+  | { ok: false; error: string; changes?: WorktreeChanges; sessions?: string[] };
 
 /** A little longer than the Gasho server waits (the sessions end, then git deletes the folder). */
 const REMOVE_WAIT_MS = 160_000;

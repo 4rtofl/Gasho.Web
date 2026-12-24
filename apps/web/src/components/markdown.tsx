@@ -17,7 +17,6 @@ import remarkGfm from "remark-gfm";
 import { ReplyImage } from "@/components/reply-image";
 import { FenceView } from "@/components/reply-visuals/fence-view";
 import { safeHref } from "@/components/ui/ai-response";
-import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
 import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
 import { rehypeTaskItems, withTask } from "@/lib/task-list";
 
@@ -80,6 +79,16 @@ function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
       className="inline-block h-auto max-w-full rounded-md align-middle"
     />
   );
+}
+
+/** A press of a checkbox of a task list in a GitHubMarkdown (onTaskToggle). */
+export interface TaskToggle {
+  /** Which item: 0 for the first one in the text, as onTaskToggle counts them. */
+  index: number;
+  /** Whether it is checked now. */
+  checked: boolean;
+  /** The text with that item's "[ ]" made "[x]", or its "[x]" ("[X]") made "[ ]": nothing else in it changes. */
+  text: string;
 }
 
 /** The text of a GitHubMarkdown and what a press of a checkbox of its task lists does, when they may be pressed. */
@@ -223,8 +232,29 @@ export const UserMarkdown = memo(function UserMarkdown({ text }: { text: string 
 
 const GITHUB_TASKS: NonNullable<Options["rehypePlugins"]> = [...GITHUB_HTML, rehypeTaskItems];
 
+interface GitHubMarkdownProps {
+  text: string;
+  /**
+   * Copies of the body's images that the plugin read itself, by their addresses in the body (the src of an <img>, or the
+   * address of a Markdown image), each a data: URL of an image (data:image/…) or a blob: URL. An image with a copy is
+   * shown from it, and as a link to its address when the copy does not load; a copy of any other kind is not used. The
+   * others load from their addresses: an image GitHub shows only to people signed in (pasted in a private repository)
+   * needs a copy.
+   */
+  images?: Readonly<Record<string, string>>;
+  /**
+   * Makes the checkboxes of the text's task lists ("- [ ] …", "1. [x] …") pressable, and is called when one is pressed.
+   * Without it they cannot be pressed. A checkbox shows what `text` says: it changes once the new text is drawn. Only the
+   * items GitHub makes checkboxes of are counted, in the order they are written in `text` (an item before the items nested
+   * in it): a "[ ]" in a code block, or in a line that is HTML, is not one. An item whose "[ ]" is not on the line of its
+   * bullet ("-", "1.") cannot be pressed and is not counted.
+   */
+  onTaskToggle?: (toggle: TaskToggle) => void;
+  inPlace?: BodyInPlace;
+}
+
 /** The body of an issue, a pull request or a comment on GitHub (plugins' Markdown). */
-export function GitHubMarkdown({ text, images, onTaskToggle, inPlace }: MarkdownProps & { inPlace?: BodyInPlace }) {
+export function GitHubMarkdown({ text, images, onTaskToggle, inPlace }: GitHubMarkdownProps) {
   return (
     // An <img> on a line of its own is not in a paragraph; the margin keeps screenshots one under another apart.
     <div className={`${BODY} [&>img]:my-2`}>

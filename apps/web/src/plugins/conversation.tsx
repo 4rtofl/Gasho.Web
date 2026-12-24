@@ -7,8 +7,7 @@
 // own with them, such as a chat that belongs to no folder (Just Chat, 4rtofl/Gasho.Epic#176), which the lists of
 // sessions leave out.
 import { useEffect, useMemo, useState } from "react";
-import type { CallResult, SendInput, SendInputResult } from "@gasho/plugin-sdk";
-import type { InputFile, PluginInfo } from "@gasho/protocol";
+import type { EffortLevel, InputFile, PluginInfo, SessionModel, SwitchField } from "@gasho/protocol";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { Transcript as TranscriptView } from "@/components/transcript";
 import { PromptInput } from "@/components/ui/prompt-input";
@@ -23,6 +22,42 @@ import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useMessagePickers } from "./message-pickers";
 import { usePluginInfo } from "./scope";
+
+/**
+ * What became of something asked for. `unknown`: the connection to the Gasho server closed before the result came, so it
+ * may have been done: doing it again may do it twice.
+ */
+type CallResult<T> = { ok: true; data: T } | { ok: false; error: string; unknown?: true };
+
+/**
+ * What is sent to a session: the text, and what to switch the session to before it, for this session only, as the chat
+ * box's pickers do. Switching works in sessions started from Gasho, with a gasho-daemon that lists the field in
+ * `MachineInfo.features` (0.6.0 and later); elsewhere the text is sent as it is and the field is `unapplied`.
+ */
+interface SendInput {
+  machine: string;
+  sessionId: string;
+  text: string;
+  /** Claude Code's model and effort level: for a session of Claude Code. */
+  model?: SessionModel;
+  effort?: EffortLevel;
+  ultracode?: boolean;
+  /**
+   * For a session of an agent that lists its own models (Codex, Antigravity; AgentInfo.models), one of them
+   * (AgentModel.id) and one of its effort levels (AgentModel.efforts), in place of `model` and `effort`.
+   */
+  agentModel?: string;
+  agentEffort?: string;
+}
+
+/** What sending did besides: what it could not switch, and why, for people. */
+interface SendInputResult {
+  /** The input waits for the session to become idle (Gasho types it in then). */
+  queued: boolean;
+  warning?: string;
+  /** Fields asked to switch that were not: the session keeps what it had. */
+  unapplied?: SwitchField[];
+}
 
 const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。`;
 

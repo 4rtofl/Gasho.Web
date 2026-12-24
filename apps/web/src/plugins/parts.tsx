@@ -9,7 +9,6 @@
 // plugins/hub-views.tsx): no code of a plugin runs here.
 import { Popover as RadixPopover } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AttachmentViewerProps, FileViewerProps, Params, TileSize, WorktreeTab } from "@gasho/plugin-sdk";
 import type { MachineInfo, PluginInfo, PluginSettingSpec, PluginUiEvent, SessionInfo } from "@gasho/protocol";
 import { SidePanel } from "@/components/side-panel";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
@@ -26,7 +25,7 @@ import { viewerShows } from "./definition";
 import { oldKind } from "./old";
 import { PluginScopeContext, usePluginInfo } from "./scope";
 import { useSettingOf } from "./settings";
-import { Tile as TileFrame } from "./tile";
+import { Tile as TileFrame, type TileSize } from "./tile";
 import { wasmApiAtLeast } from "./app-info";
 import { useContribution } from "./contributions";
 import { contributed } from "./contributed";
@@ -44,6 +43,9 @@ export function PluginScope({ id, children }: { id: string; children: ReactNode 
 }
 
 // ---- pages (P2) ----
+
+/** The arguments of a page: the query of its URL. */
+type Params = Record<string, string>;
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -493,7 +495,18 @@ function TreeTabs({ info, worktree, open }: { info: PluginInfo; worktree: Worktr
   );
 }
 
-function WorktreeTabButton({ plugin, tab, icon, worktree, open }: { plugin: string; tab: Omit<WorktreeTab, "icon">; icon?: ReactNode; worktree: WorktreeSessions; open?: WorktreeView }) {
+/** A tab that a plugin adds to a worktree. */
+interface WorktreeTab {
+  label: string;
+  /** Shown on hover (by default the label). */
+  title?: string;
+  view: string;
+  params?: Params;
+  /** A number or a short text beside the label. */
+  badge?: string | number;
+}
+
+function WorktreeTabButton({ plugin, tab, icon, worktree, open }: { plugin: string; tab: WorktreeTab; icon?: ReactNode; worktree: WorktreeSessions; open?: WorktreeView }) {
   const params = tab.params ?? {};
   // As a header item's panel: the same screen, with every param the tab has.
   const pressed = open?.plugin === plugin && open.id === tab.view && Object.entries(params).every(([k, v]) => open.params[k] === v);
@@ -550,7 +563,7 @@ const viewerOf = (views: DaemonView[], name: string) => views.find((v) => viewer
 export const useFileViewer = (path: string, machine = ""): DaemonView | undefined => viewerOf(useDaemonViews("fileViewer", machine), path);
 
 /** A plugin's view of a file in the file panel. */
-export function PluginFileView({ viewer, machine, session, path }: Pick<FileViewerProps, "machine" | "session" | "path"> & { viewer: DaemonView }) {
+export function PluginFileView({ viewer, machine, session, path }: { viewer: DaemonView; machine: MachineInfo; session: SessionInfo; path: string }) {
   return <DaemonViewPart info={viewer.info} machine={machine.id} where={{ slot: "file-viewer", id: viewer.view.id, sessionId: session.sessionId, filePath: path }} />;
 }
 
@@ -559,8 +572,8 @@ export function PluginFileView({ viewer, machine, session, path }: Pick<FileView
 /** The plugins' view of a file attached as `name`. */
 export const useAttachmentViewer = (name: string, machine = ""): DaemonView | undefined => viewerOf(useDaemonViews("attachmentViewer", machine), name);
 
-/** A plugin's view of an attached file, in the dialog the conversation opens. */
-export function PluginAttachmentView({ viewer, machine, session, name, url }: AttachmentViewerProps & { viewer: DaemonView }) {
+/** A plugin's view of an attached file, in the dialog the conversation opens. `url`: where the browser reads it (/media/…). */
+export function PluginAttachmentView({ viewer, machine, session, name, url }: { viewer: DaemonView; machine: MachineInfo; session: SessionInfo; name: string; url: string }) {
   return (
     <DaemonViewPart
       info={viewer.info}

@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MachineInfo, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
+import type { MachineInfo } from "@gasho/protocol";
+import type { WorktreeListContext, WorktreeListWorktree } from "../src/lib/sidebar-lists.ts";
 import type { WorktreeHeading } from "@gasho/protocol";
 import { headingCategories, placementOf } from "../src/lib/grouping-manual.ts";
 import { normalizeWorktreeCategories } from "../src/lib/worktree-groupings.ts";

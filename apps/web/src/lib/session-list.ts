@@ -8,10 +8,10 @@
 // Pure, so that it can be tested; plugins/session-list.tsx asks the plugin, App draws the result. The checks of
 // the answer's text, and the preferences and their changes serve the worktrees' categories of
 // P18 too (lib/worktree-groupings).
-import type { SessionListContext, SessionListSession, SessionListWorktree } from "@gasho/plugin-sdk";
 import type { MachineInfo } from "@gasho/protocol";
 import { arrangeSessions, rememberSessions } from "./order.ts";
 import { lastUsed, movedSession, type WorktreeSessions } from "./sessions.ts";
+import type { SessionListContext, SessionListSession, SessionListWorktree } from "./sidebar-lists.ts";
 
 /** A row's id: its working server and session, as the sidebar's session list of before named it. */
 export const sessionKey = (machine: string, sessionId: string) => `${machine}\u001f${sessionId}`;

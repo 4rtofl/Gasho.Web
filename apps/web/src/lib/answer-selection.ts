@@ -6,7 +6,21 @@
 // selection as a part of the answer's text as the conversation shows it. Each answer is drawn in an element marked
 // with ANSWER_ATTR (transcript.tsx); the popup the parts are in is marked with SELECTION_POPUP_ATTR (plugins/parts.tsx).
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import type { AnswerSelection } from "@gasho/plugin-sdk";
+
+/**
+ * Text selected in one of Claude's answers in a session's conversation (P22). The answer is its text as the
+ * conversation shows it: without Markdown's marks, a newline between its paragraphs, list items and lines.
+ */
+export interface AnswerSelection {
+  /** The text selected, without white space at its ends: `answer.slice(start, end)`. */
+  text: string;
+  /** The whole answer the text was selected in. */
+  answer: string;
+  /** Where the selected text starts in `answer` (a string index). */
+  start: number;
+  /** Where it ends in `answer` (a string index, after its last character). */
+  end: number;
+}
 
 /** Marks the element one of Claude's answers is drawn in. */
 export const ANSWER_ATTR = "data-answer";

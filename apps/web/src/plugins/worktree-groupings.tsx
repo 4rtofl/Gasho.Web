@@ -10,11 +10,11 @@
 // to `mover`: 「手で決めた状態」 keeps it on the Gasho server (worktree.place), and a plugin's hub part is told of it, with
 // the group's on-drop.
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
-import type { WorktreeListContext, WorktreeMove } from "@gasho/plugin-sdk";
 import type { PluginInfo } from "@gasho/protocol";
 import { treeGroups, worktreeCategoriesOf, worktreeOfKey, type TreeGroup } from "@/lib/hub-lists";
 import { placementOf } from "@/lib/grouping-manual";
 import { chooseGrouping, useGroupingChoice } from "@/lib/session-list-prefs";
+import type { WorktreeListContext, WorktreeMove } from "@/lib/sidebar-lists";
 import { placeWorktree, useAppSelector } from "@/lib/store";
 import {
   BUILTIN,

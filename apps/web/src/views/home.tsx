@@ -57,7 +57,6 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { TileSize } from "@gasho/plugin-sdk";
 import type {
   GashoNotification,
   MachineHookEvent,
@@ -86,6 +85,7 @@ import { sumTokenDays, tokenDayOf } from "@/lib/token-days";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { usePluginTiles, type PluginTile } from "@/plugins/parts";
+import type { TileSize } from "@/plugins/tile";
 import { LaunchPanel } from "@/views/launch";
 
 interface Row {

@@ -6,7 +6,6 @@
 // state a fake gasho-daemon tells of the plugins' daemon parts.
 import type { DaemonPluginStatus } from "@gasho/protocol";
 import type { Locator, Page } from "@playwright/test";
-import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
 import { type FakeDaemon, goHubFrom, TEST_PLUGINS } from "../harness/index.ts";
 import { expect } from "./fixtures.ts";
 import { onPhone } from "./screen.ts";
@@ -89,7 +88,7 @@ export async function closeDetail(page: Page): Promise<void> {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-/** What a gasho-daemon of today tells the Gasho server of its plugins' daemon parts. */
-export function pluginStatus(d: FakeDaemon, plugins: DaemonPluginStatus[], api = PLUGIN_API): void {
+/** What a gasho-daemon tells the Gasho server of its plugins' daemon parts; `api`: the newest plugin API 1 it knows. */
+export function pluginStatus(d: FakeDaemon, plugins: DaemonPluginStatus[], api = "1.31"): void {
   d.send({ type: "plugin.status", api, plugins });
 }

@@ -13,8 +13,8 @@
 @import "gen-interface-jp/400.css";
 @import "gen-interface-jp/500.css";
 @import "gen-interface-jp/600.css";
-/* Gasho's theme (colors, fonts, radii, scrollbars) and its own utilities, in one file with the plugins (docs/plugins.md). */
-@import "@gasho/plugin-sdk/theme.css";
+/* The names of Gasho's colors, fonts and radii, its scrollbars and its own utilities. */
+@import "./theme.css";
 
 @custom-variant dark (&:is(.dark *));
 

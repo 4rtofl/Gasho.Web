@@ -30,11 +30,6 @@
 # a newer push, or no runner took it), the macos job runs the same check here, without secrets, and the native job waits
 # for it: a build for a check that no runner takes is thrown away, and a macOS runner with it. macos-record writes what
 # the check found on the commit, so that the next run, if this one does not get to publish, only builds.
-#
-# Then the sdk-plan and sdk jobs publish the plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of
-# its own (scripts/release-sdk.ts), from the same gitlink, while the Actions variable SDK_RELEASE is true
-# (4rtofl/Gasho.Epic#98: it was published from 4rtofl/Gasho.Legacy until 1.33.0). They need @4rtofl/gasho-plugin-sdk to
-# give this repository Write in its "Manage Actions access".
 
 name: Release
 
@@ -212,76 +207,3 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           WEB_PRERELEASE: ${{ vars.WEB_PRERELEASE }}
-
-  # The plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of its own (scripts/release-sdk.ts:
-  # released when what goes into it changed from its last tag plugin-sdk-v<version> to the gitlink's commit, which it
-  # tags, pushing only the tag). Only while the Actions variable SDK_RELEASE is true: until then nothing of the SDK is
-  # looked at, not even GitHub Packages (README: the SDK's release). It runs after gasho-web's jobs, whatever they did,
-  # and reads the gitlink itself (the scripts of main); it takes no part in gasho-web's release, and its failure does not
-  # stop the next one.
-  sdk-plan:
-    needs: release
-    if: ${{ !cancelled() && vars.SDK_RELEASE == 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read # the versions on GitHub Packages
-      pull-requests: read # the labels of the merged pull requests
-    outputs:
-      plan: ${{ steps.plan.outputs.plan }}
-      base: ${{ steps.plan.outputs.base }}
-      release: ${{ steps.plan.outputs.release }}
-      todo: ${{ steps.plan.outputs.todo }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://npm.pkg.github.com
-          scope: "@4rtofl"
-      - id: plan
-        run: node scripts/release-sdk.ts plan
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  sdk:
-    needs: sdk-plan
-    if: ${{ !cancelled() && needs.sdk-plan.result == 'success' && needs.sdk-plan.outputs.todo == 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # the tag
-      packages: write
-    env:
-      PLAN: ${{ needs.sdk-plan.outputs.plan }}
-    steps:
-      # The gitlink's commit, with its scripts. The tag goes through the write deploy key in RELEASE_DEPLOY_KEY, as
-      # gasho-web's does.
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.sdk-plan.outputs.base }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://npm.pkg.github.com
-          scope: "@4rtofl"
-      # The new version, written for the build only (a pending tag gets its own in publish).
-      - if: needs.sdk-plan.outputs.release == 'true'
-        run: node scripts/release-sdk.ts apply
-      - run: npm ci
-      - if: needs.sdk-plan.outputs.release == 'true'
-        run: npm run typecheck
-      - if: needs.sdk-plan.outputs.release == 'true'
-        run: node scripts/release-sdk.ts pack
-      - id: commit
-        if: needs.sdk-plan.outputs.release == 'true'
-        run: node scripts/release-sdk.ts commit
-      - run: node scripts/release-sdk.ts publish
-        env:
-          TAGS: ${{ steps.commit.outputs.tags }}
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

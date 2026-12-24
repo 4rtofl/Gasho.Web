@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Removing a worktree with its sessions (worktree.remove): whether it can be, which sessions end with it, and whether
-// the screen shows it (it then goes to the home screen). Shared by the sidebar's menu and the plugin SDK. With the Beta
-// feature worktree-remove-background, the sidebar's menu removes in the background (removeInTurn).
+// the screen shows it (it then goes to the home screen). With the Beta feature worktree-remove-background, the sidebar's
+// menu removes in the background (removeInTurn).
 import { useSyncExternalStore } from "react";
 import type { MachineInfo, SessionInfo } from "@gasho/protocol";
 import type { Route } from "./route.ts";

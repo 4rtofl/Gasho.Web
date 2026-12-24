@@ -3,9 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { TaskToggle } from "@gasho/plugin-sdk";
 import { expect, test } from "vitest";
-import { GitHubMarkdown, MarkdownText } from "@/components/markdown";
+import { GitHubMarkdown, MarkdownText, type TaskToggle } from "@/components/markdown";
 
 const draw = (text: string) => render(<MarkdownText text={text} />).container;
 

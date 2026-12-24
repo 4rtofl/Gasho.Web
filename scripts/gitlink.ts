@@ -4,7 +4,7 @@
 
 // The commit releases are made from: the gitlink of this repository (the submodule Gasho.Web) on the main of
 // 4rtofl/Gasho.Epic (4rtofl/Gasho.Epic#232). A pull request merged into main here is not released until a pull request
-// of Gasho.Epic moves the gitlink to it. release.ts (gasho-web) and release-sdk.ts (the plugin SDK) both read it here.
+// of Gasho.Epic moves the gitlink to it.
 //
 // It is read from GITLINK_URL, or from $GASHO_GITLINK_URL (the same name in every repository of Gasho): an http(s) URL
 // answering as the contents API of GitHub does (its .sha), or a file: URL (or a path) holding a 40-digit sha or

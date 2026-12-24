@@ -6,11 +6,11 @@
 // plugins/hub-lists.ts), out of sight; what it gives is checked (lib/session-list) and published here, and the sidebar
 // draws that. While none comes, Gasho's list of worktrees shows.
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
-import type { SessionListContext } from "@gasho/plugin-sdk";
 import type { PluginInfo } from "@gasho/protocol";
 import { sessionCategoriesOf, treeGroups } from "@/lib/hub-lists";
 import { normalizeCategories, sessionKey, sessionListMode, type PublishedList, type SessionListMode } from "@/lib/session-list";
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
+import type { SessionListContext } from "@/lib/sidebar-lists";
 import { useAppSelector } from "@/lib/store";
 import { contributed } from "./contributed";
 import { hubVersion, useHubContribution, useHubListPlugins } from "./hub-lists";

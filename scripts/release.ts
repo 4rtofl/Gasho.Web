@@ -25,8 +25,7 @@
 // Labels of pull requests do not change the version, and pull requests do not touch it: the version in the source (the
 // line `var Version` of go/internal/version/version.go, which gasho-web says to `version` and an update checks) stays as
 // it is on main, and the release writes it there only for the build (version.ts). The tag wins: nothing is committed;
-// the tag goes on the gitlink's commit itself, and only the tag is pushed. The SDK (plugin-sdk-v<version>) has versions
-// of its own, not the series (release-sdk.ts).
+// the tag goes on the gitlink's commit itself, and only the tag is pushed.
 //
 // A release is made as a draft, given all its files, and then published: a version counts as released when its release
 // is published (not a draft). A tag pushed without a published release (a run that failed after the push) is published
@@ -66,7 +65,6 @@ export const SOURCES = [
   "go/internal",
   "apps/web",
   "packages/protocol",
-  "packages/plugin-sdk",
   "package-lock.json",
   "scripts/pack.ts",
   "scripts/native.ts",

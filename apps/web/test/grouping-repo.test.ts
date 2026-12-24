@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { MachineInfo, SessionInfo, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
+import type { MachineInfo, SessionInfo } from "@gasho/protocol";
+import type { WorktreeListContext, WorktreeListWorktree } from "../src/lib/sidebar-lists.ts";
 import { repoCategories } from "../src/lib/grouping-repo.ts";
 
 const machine = (id: string): MachineInfo => ({ id, name: id, connected: true, lastSeen: 0, sessions: [] });

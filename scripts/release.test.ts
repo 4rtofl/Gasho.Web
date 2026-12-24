@@ -17,9 +17,9 @@ import { compareVersions, latestTag, nextVersion, parseSeries, type Plan, readSe
 const fix = { number: 3, title: "直す", labels: ["bug"] };
 const feature = { number: 4, title: "足す", labels: ["enhancement"] };
 
-test("what goes into a release is in the repository, and the workflow releases gasho-web alone", () => {
-  for (const source of SOURCES) assert.ok(fs.existsSync(path.join(ROOT, source)), source);
-  assert.ok(!fs.existsSync(path.join(ROOT, "packages/plugin-sdk/package.json")));
+test("the workflow releases gasho-web alone: there is no plugin SDK any more", () => {
+  assert.deepEqual(SOURCES.filter((s) => s.startsWith("packages/")), ["packages/protocol"]);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "packages")), ["protocol"]);
   const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8");
   const jobs = [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z-]+):$/gm)].map((m) => m[1]);
   assert.deepEqual(jobs, ["plan", "macos", "macos-record", "native", "release"]);

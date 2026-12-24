@@ -4,8 +4,7 @@
 
 // What a session is working on (lib/activity.ts), from the store.
 import { useMemo } from "react";
-import type { SessionActivity } from "@gasho/plugin-sdk";
-import { sessionActivity } from "@/lib/activity";
+import { type SessionActivity, sessionActivity } from "@/lib/activity";
 import { transcriptKey, useAppSelector } from "@/lib/store";
 
 /** Kept while its inputs stay the same, so that a part using it is drawn again only when something changed. */

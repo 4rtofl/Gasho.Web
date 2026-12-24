@@ -5,7 +5,6 @@
 import { motion } from "framer-motion";
 import { AppWindow, ArrowDown, ArrowUp, BookOpen, CircleUserRound, Ellipsis, FolderGit2, ListRestart, LoaderCircle, PanelLeft, Plus, Settings, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import type { AgentKind } from "@gasho/protocol";
 import { GasshoOverlay } from "@/components/gassho";
 import { ResizeHandle } from "@/components/resize-handle";
@@ -29,6 +28,7 @@ import { CommandPalette, type CommandPaletteItem } from "@/components/ui/command
 import { AccountsButton } from "@/components/accounts";
 import { needsLoginUnified, otherAccount } from "@/lib/accounts";
 import { totalBadge } from "@/lib/sidebar-items";
+import type { SessionListWorktree } from "@/lib/sidebar-lists";
 import { elementKey, withHeadingKey, withRowKey, type RowShows } from "@/lib/sidebar-rows";
 import { Keyed, whileOpen } from "@/lib/keyed";
 import { AccountsView } from "@/views/accounts";

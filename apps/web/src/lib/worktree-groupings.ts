@@ -10,7 +10,6 @@
 // (worktreeListMode). Unlike the session list of P17, a grouping only puts Gasho's rows of worktrees under
 // headings: the rows, the tabs above a session and the rest stay as they are. Pure, so that it can be tested;
 // plugins/worktree-groupings.tsx asks the plugin, App draws the result.
-import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
 import type { MachineInfo, WorktreeHeading } from "@gasho/protocol";
 import { headingCategories } from "./grouping-manual.ts";
 import { repoCategories } from "./grouping-repo.ts";
@@ -18,6 +17,7 @@ import { statusCategories } from "./grouping-status.ts";
 import { arrangeSessions } from "./order.ts";
 import { isRecord, listWorktreeOf, MAX_CATEGORIES, MAX_HINT, MAX_ID, MAX_TITLE, OTHER_CATEGORY, savedKeys, text, type CategoryPrefs } from "./session-list.ts";
 import { worktreeLastUsed, worktreeStatus, type WorktreeSessions } from "./sessions.ts";
+import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "./sidebar-lists.ts";
 
 /**
  * The grouping picked in a browser: none ("分けない"), or one of a plugin. Gasho's own are as a plugin's whose id is

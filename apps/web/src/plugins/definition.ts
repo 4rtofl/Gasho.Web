@@ -3,7 +3,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The plugin APIs this screen works with, and the files a viewer of a plugin shows.
-import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
+
+/**
+ * The last plugin API 1. Nothing runs what was written for it any more (web.js), but a theme alone still says one: any up to
+ * this one is taken.
+ */
+const THEME_API = "1.31";
 
 /** The newest plugin API of components whose parts and places this screen has all of: raised with them (tree/schema.ts). */
 export const WASM_API = "2.2";
@@ -15,11 +20,8 @@ function upTo(most: string, api: string): boolean {
   return Boolean(m && Number(m[1]) === major && Number(m[2]) <= (minor ?? 0));
 }
 
-/** Whether `api` is a plugin API 1 this screen knows: a theme is written for one. */
-const themeApiSupported = (api: string): boolean => upTo(PLUGIN_API, api);
-
 /** Whether a plugin written for `api` may be added, or updated to: that of a theme, or of components. */
-export const apiSupported = (api: string): boolean => themeApiSupported(api) || upTo(WASM_API, api);
+export const apiSupported = (api: string): boolean => upTo(THEME_API, api) || upTo(WASM_API, api);
 
 /**
  * Whether this screen draws the views of components of `api`: any 2.x, whose views are trees of the parts of revision 1

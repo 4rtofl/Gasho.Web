@@ -68,11 +68,11 @@ function releaseJobs(macos: string, ends: Record<string, Ended> = {}): Record<st
   const outputs = { macos, todo: String(evaluate(todo, { steps: { plan: { outputs: { todo: "true" } }, macos: { outputs: { macos } } } })) };
   const results: Record<string, Ended> = { plan: "success" };
   const before: Record<string, string[]> = { plan: [] };
-  for (const name of ["macos", "native", "release", "sdk-plan"]) {
+  for (const name of ["macos", "native", "release"]) {
     const job = section(name);
     const needs = (/^ {4}needs: \[?(.*?)\]?$/m.exec(job)?.[1] ?? "").split(", ");
     const expr = /^ {4}if: (.*)$/m.exec(job)?.[1] ?? "true";
-    const scope = { cancelled: () => false, vars: { SDK_RELEASE: "true" }, needs: Object.fromEntries(needs.map((n) => [n, { result: results[n] ?? assert.fail(`${name} needs ${n}`), outputs }])) };
+    const scope = { cancelled: () => false, needs: Object.fromEntries(needs.map((n) => [n, { result: results[n] ?? assert.fail(`${name} needs ${n}`), outputs }])) };
     const all = (before[name] = [...new Set(needs.flatMap((n) => [n, ...(before[n] ?? [])]))]);
     const runs = Boolean(evaluate(expr, scope)) && (/cancelled\(\)/.test(expr) || all.every((n) => results[n] === "success"));
     results[name] = runs ? (ends[name] ?? "success") : "skipped";
@@ -81,17 +81,17 @@ function releaseJobs(macos: string, ends: Record<string, Ended> = {}): Record<st
 }
 
 test("a release of a commit that passed on main builds and publishes it, without checking it again", () => {
-  assert.deepEqual(releaseJobs("passed"), { plan: "success", macos: "skipped", native: "success", release: "success", "sdk-plan": "success" });
+  assert.deepEqual(releaseJobs("passed"), { plan: "success", macos: "skipped", native: "success", release: "success" });
   assert.equal(releaseJobs("passed", { native: "cancelled" }).release, "skipped");
 });
 
 test("a release of a commit that failed, or whose check has not ended, makes no job of gasho-web", () => {
-  for (const macos of ["failed", "waiting"]) assert.deepEqual(releaseJobs(macos), { plan: "success", macos: "skipped", native: "skipped", release: "skipped", "sdk-plan": "success" });
+  for (const macos of ["failed", "waiting"]) assert.deepEqual(releaseJobs(macos), { plan: "success", macos: "skipped", native: "skipped", release: "skipped" });
 });
 
 test("a release of a commit without a result builds it only once its own check passed", () => {
-  assert.deepEqual(releaseJobs("none"), { plan: "success", macos: "success", native: "success", release: "success", "sdk-plan": "success" });
-  for (const macos of ["failure", "cancelled"] as const) assert.deepEqual(releaseJobs("none", { macos }), { plan: "success", macos, native: "skipped", release: "skipped", "sdk-plan": "success" });
+  assert.deepEqual(releaseJobs("none"), { plan: "success", macos: "success", native: "success", release: "success" });
+  for (const macos of ["failure", "cancelled"] as const) assert.deepEqual(releaseJobs("none", { macos }), { plan: "success", macos, native: "skipped", release: "skipped" });
 });
 
 test("the result of a run is its macOS job's, not the run's", () => {

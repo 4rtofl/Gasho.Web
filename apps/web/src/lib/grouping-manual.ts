@@ -7,8 +7,8 @@
 // person makes on the settings screen (進行中, レビュー待ち…), put there by dragging their rows. The Gasho server keeps
 // both for every browser (ServerInfo.headings, MachineInfo.worktreeHeadings; 4rtofl/Gasho.Hub docs/worktree-headings.md).
 // A worktree put under none, or under a heading removed since, shows in the category Gasho adds at the end (「その他」).
-import type { WorktreeCategory, WorktreeListContext, WorktreeMove } from "@gasho/plugin-sdk";
 import type { WorktreeHeading } from "@gasho/protocol";
+import type { WorktreeCategory, WorktreeListContext, WorktreeMove } from "./sidebar-lists.ts";
 
 /** A heading's name is at most this long (as the Gasho server takes it). */
 export const MAX_HEADING_TITLE = 80;

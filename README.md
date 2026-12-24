@@ -6,13 +6,12 @@ SPDX-License-Identifier: MPL-2.0
 
 # Gasho.Web
 
-[Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）、プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）は 4rtofl/Gasho.Hub に、gasho-daemon は 4rtofl/Gasho.Daemon にある（もとは、どれも旧モノレポの 4rtofl/Gasho.Legacy にあった）。
+[Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）と、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）は 4rtofl/Gasho.Hub に、gasho-daemon は 4rtofl/Gasho.Daemon にある（もとは、どれも旧モノレポの 4rtofl/Gasho.Legacy にあった）。
 
 | 場所 | 中身 |
 |---|---|
 | `apps/web` | Gasho の画面（React と Vite）。Gasho サーバーが配る |
 | `go` | gasho-web：ビルドした画面を返して常駐する Go のプログラム（4rtofl/Gasho.Epic#4 で作っている。下を参照） |
-| `packages/plugin-sdk` | プラグインを書くための SDK。型、Gasho の部品、ビルドのコマンド（`gasho-plugin build`） |
 | `packages/protocol` | 画面・Gasho サーバー・gasho-daemon がやりとりする型。4rtofl/Gasho.Legacy の `packages/protocol` の写し（下を参照） |
 | `e2e` | Playwright の E2E テスト。公開済みの gasho-hub と gasho-daemon を起動して、ビルドした画面を Chromium と WebKit で操作する |
 
@@ -22,7 +21,7 @@ SPDX-License-Identifier: MPL-2.0
 
 - 移した履歴は、このリポジトリの最初のコミット（`69d60dd`、LICENSE だけ）の上につないだ。LICENSE は Gasho と同じ MPL 2.0 なので、Gasho からは持ってきていない
 - コミットの文の `#123` は Gasho の Issue と PR を指すので、`4rtofl/Gasho#123` に書き換えた。旧モノレポはいまの 4rtofl/Gasho.Legacy なので、コミットの文（直せない）にあるこの形は `4rtofl/Gasho.Legacy#123` に読み替える
-- SDK の公開のタグ（`plugin-sdk-v*`）も持ってきた
+- プラグインの TypeScript の SDK（`packages/plugin-sdk`、`@4rtofl/gasho-plugin-sdk`）も移したが、`web.js`・`daemon.js` のプラグインを動かさなくなったので消した（4rtofl/Gasho.Epic#1702）。公開済みのパッケージとタグ（`plugin-sdk-v*`）は残してある。プラグインの書き方は、[Gasho.Plugins の README](https://github.com/4rtofl/Gasho.Plugins/blob/main/README.md) にある
 - `packages/protocol` は写しで、4rtofl/Gasho.Legacy の `packages/protocol` を正とする。届け方が 4rtofl/Gasho.Hub#1 で決まったら、それに置き換える
 - 「端末」の画面は、gasho-daemon を Rust 版（1.x、4rtofl/Gasho.Daemon）だけを前提に案内する（4rtofl/Gasho.Web#22）。登録と入れ直しのコマンドは `curl -fsSL https://gasho.4rtofl.org/daemon/install.sh | sh`（登録は後ろに `-s -- --server <Gasho サーバーの URL> --code <コード>`）、1.x どうしの変更は 4rtofl/Gasho.Daemon の `daemon-v<版>` の比較を開く。TypeScript 版（0.x）の working server には 1.x への「更新」ボタンを出さず（npm に 1.x は無い）、install.sh のコマンドを出す
 
@@ -128,9 +127,9 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 
 - 版：x.y は Gasho のアプリで揃える系列に従う。系列は 4rtofl/Gasho.Epic の `versions.json`（`{"series": "1.3", "issue": 6}`。issue はその系列にした Gasho.Epic の Issue）にあり、`https://raw.githubusercontent.com/4rtofl/Gasho.Epic/main/versions.json` から読む（環境変数 `GASHO_SERIES_URL` に URL かファイルのパスを入れると、そこから読む）
   - 系列が前のタグの x.y より新しい：`<系列>.0`。このリポジトリに変更が無くても出す（x が上がるときも同じ）。リリースの文に、系列を上げた Gasho.Epic の Issue を書く
-  - 系列が前のタグの x.y と同じ：前のタグから gasho-web に入るもの（`go/`、`apps/web/`、`packages/protocol`、`packages/plugin-sdk`、`package-lock.json`、pack.ts・native.ts・install.sh）が変わっていれば z を上げる。PR のラベル（`enhancement` など）では上げない
+  - 系列が前のタグの x.y と同じ：前のタグから gasho-web に入るもの（`go/`、`apps/web/`、`packages/protocol`、`package-lock.json`、pack.ts・native.ts・install.sh）が変わっていれば z を上げる。PR のラベル（`enhancement` など）では上げない
   - 系列が前のタグの x.y より古い、または読めない：リリースを止める
-  - タグがまだ無いときは source の版（0.1.0）のまま。SDK（`plugin-sdk-v*`）は系列に従わず、自分の版で数える
+  - タグがまだ無いときは source の版（0.1.0）のまま
 - 画面は `web-<版>` としてビルドし（`GASHO_WEB_BUILD`）、`scripts/check-release.ts` が tarball・manifest.json（`hubProtocol` を含む）・install.sh を確かめてから公開する
 - タグを push したあとで公開に失敗したときは、次の起動がそのタグのコミットに版を書き込んでビルドし、公開する
 - Actions の変数 `WEB_PRERELEASE` が `true` のあいだは pre-release。タグの push には secret `RELEASE_DEPLOY_KEY`（書き込みのできる deploy key）を使う
@@ -138,24 +137,6 @@ t=$(mktemp -d) && HOME=$t XDG_CONFIG_HOME=$t/.config XDG_DATA_HOME=$t/.local/sha
 Gasho サーバーにこのリポジトリでビルドした画面を配らせるときは、環境変数 `GASHO_WEB_DIST` に `apps/web/dist` の絶対パスを入れて起動する。
 
 PR と main への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が Ubuntu で `npm run typecheck`・`npm test`・`npm run web:build` と、`go/` の gofmt・`go vet`・`go test`、Linux の install.sh の確かめ（`scripts/check-install.sh`）と更新の確かめ（`scripts/check-update.sh`）、`gasho.4rtofl.org/web/` の Worker のテスト（`infra/install` の `npm test`）を流す。Mac の install.sh と更新の確かめは、PR では流さず、main への push と手での起動のときに `.github/workflows/macos.yml` が 1 つの job `update (darwin-arm64)` で続けて流す（[CONTRIBUTING.md](CONTRIBUTING.md) の「Mac の確かめ」）。公開済みのパッケージ（GitHub Packages）を使う E2E は、CI では流さない。Go 版の gasho-hub と Rust 版の gasho-daemon で流す E2E（下の「Go 版の gasho-hub・Rust 版の gasho-daemon で流す」）は、`.github/workflows/e2e-rust.yml` が、`e2e/harness/` かその workflow を変えた PR と、手で起動したとき（workflow_dispatch）に流す。テストは 8 台のランナーに分けて流し（`playwright test --shard`）、各台の blob の報告を `e2e/merge.config.ts` で 1 つの HTML の報告と `results.json` にまとめて、artifact の `playwright-report` に上げる。gasho-daemon のビルドと Playwright のブラウザーのキャッシュは、main の run だけが保存する。
-
-### プラグインの SDK の公開
-
-プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）は、このリポジトリの `.github/workflows/release.yml` の `sdk-plan`・`sdk` のジョブが、`scripts/release-sdk.ts` で GitHub Packages に公開する（4rtofl/Gasho.Epic#98。1.33.0 までは 4rtofl/Gasho.Legacy から公開していた）。gasho-web のジョブのあとに流れ、gasho-web と同じく Gasho.Epic の main の gitlink のコミットから出す（gitlink が読めなければ止まり、前のタグが gitlink の祖先でなければ何も出さない）。gasho-web の公開とは別のジョブなので、SDK のジョブが落ちても gasho-web の公開は変わらず、次の起動も止まらない。
-
-- 出すか：SDK に入るもの（`packages/plugin-sdk`・`packages/protocol/src`・`tsconfig.base.json`、それに SDK の `package.json` に写す `apps/web/package.json` のビルドの道具の版）が、前のタグ（`plugin-sdk-v<版>`）から gitlink のコミットまでで変わったときだけ出す。変わっていなければ何も出さない
-- 版：gasho-web の系列（`versions.json`）とは別に数える。x はプラグインの API の major（1）で固定。前のタグから gitlink のコミットまでに入った PR に `enhancement` のラベルがあるか、プラグインの API の版（`packages/plugin-sdk/src/exports.js` の `PLUGIN_API`）が変わったら y を上げて z を 0 に、ほかは z を上げる
-- 起点：このリポジトリの最新の `plugin-sdk-v*` のタグと、GitHub Packages の公開済みの最新の版の、新しいほうから数える。4rtofl/Gasho.Legacy から移した履歴のタグは 1.32.1 までで、1.33.0 は移したあとに 4rtofl/Gasho.Legacy から出たので、最初の公開は 1.33.0 から数えて 1.34.0 になる（PLUGIN_API が 1.21 から 1.22 に上がったので y を上げる）。何が変わったかは、タグから見る
-- 公開済みの版と同じ版は出さない：出す版が GitHub Packages にあれば、plan が止まる
-- 版は PR では変えない。公開するときに `packages/plugin-sdk/package.json` と `package-lock.json` にビルドのためだけに書き（commit しない。main の版は古いままでよい）、gitlink のコミットに打ったタグだけを `RELEASE_DEPLOY_KEY` で push してから、`npm publish` する。タグを push したあとで公開に失敗したときは、次の起動がそのタグのコミットに版を書き込んで公開する
-
-SDK のジョブは、Actions の変数 `SDK_RELEASE` が `true` のときだけ流れる。`true` でないあいだは、plan は SDK を見にいかず、GitHub Packages にも問い合わせない。公開を始めるときは、人が次の順でする。
-
-1. GitHub Packages の `@4rtofl/gasho-plugin-sdk` の「Package settings」→「Manage Actions access」に、4rtofl/Gasho.Web を Write で足す（このリポジトリの `GITHUB_TOKEN` で版の一覧を読み、公開するため）
-2. 4rtofl/Gasho.Legacy の `release.yml` から SDK の公開が外れた（4rtofl/Gasho.Legacy#401 がマージされた）のを確かめる。同じパッケージを 2 つのリポジトリから出さないため
-3. このリポジトリの Actions の変数 `SDK_RELEASE` を `true` にする。次の起動（15分ごと。急ぐなら Release を手で起動する）で、SDK に入るものが変わっていれば公開する
-
-手元で何が出るかを見るときは `node scripts/release-sdk.ts plan`（GitHub Packages を読める npm の設定と `gh` が要る。何も書き換えない）。
 
 ### E2E テスト
 
@@ -192,7 +173,8 @@ Go 版の gasho-hub のときは、画面を gasho-web が別のポートで配�
 - `GASHO_E2E_WEB=on|off` で、gasho-hub が何であっても、gasho-web を立てるかどうかを決められる。公開済みの TypeScript 版の gasho-hub（0.28.1）は CORS を持たないので、既定では立てない
 - Gasho サーバーの更新のテスト（`HubOptions.service`）は、gasho-hub 1.2.0 からの形（画面を同梱しない）で、gasho-web を常駐させて画面を配る（下の「Go 版の gasho-hub との違い」）。TypeScript 版の gasho-hub の更新のテストは、版ごとの画面を gasho-hub が配る形のまま
 - `e2e/tests/web-build.spec.ts`（gasho-hub が配る画面のビルドが変わると読み込み直す）は、Go 版の gasho-hub のときは飛ばす。1.2.0 から gasho-hub は画面もそのビルドも持たない
-- `e2e/tests/terminal.spec.ts`（プラグインが SDK の `Terminal` で開くセッションのフォルダーのターミナル。2 つのブラウザーで同じ画面を見て打つ、読み込み直す、大量の出力、「終了」）は、端末を中継する Go 版の gasho-hub（1.6.0 から。4rtofl/Gasho.Hub#72）のときだけ流れる。gasho-daemon は偽物（`FakeDaemon`）で、テストの中の小さなシェルが打った文字を返す
+- `e2e/tests/terminal.spec.ts`（プラグインの画面が開く、セッションのフォルダーのターミナル。2 つのブラウザーで同じ画面を見て打つ、読み込み直す、大量の出力、「終了」）は、端末を中継する Go 版の gasho-hub（1.6.0 から。4rtofl/Gasho.Hub#72）のときだけ流れる。gasho-daemon は偽物（`FakeDaemon`）で、テストの中の小さなシェルが打った文字を返す
+- component のプラグイン（`e2e/plugins/` の、`wasm` のあるもの）を入れるテストは、それを受け付ける gasho-hub（4rtofl/Gasho.Hub#338 から）のときだけ流れる。harness の `takesComponents` が、`gasho-hub plugin add` を一度試して見分ける。`.wasm` は中身の無い component で、動かさない。画面に届く木は、テストが返す（`e2e/tests/plugin-play.ts`）
 - `e2e/tests/web.spec.ts` は、分けて立てたときだけ流れる。画面が gasho-web から開かれて gasho-hub へつなぐこと、`/web/update` が登録したブラウザーにだけ答えることを見る
 - gasho-web の更新のテスト（`HubOptions.webService`、`e2e/tests/web-update.spec.ts`）は、gasho-hub の更新のテストと同じ形で、gasho-web を入れて常駐させる（`e2e/harness/web-service.ts`）。`go/` を 0.90.0・0.90.1 の版でビルドし、この checkout の画面と合わせてリリース（tarball と `manifest.json`）を作り、偽の `gasho.4rtofl.org/web/`（`GASHO_WEB_RELEASES`）で配る。古い版の `gasho-web install` でテストの `HOME` に入れ、`web.env` に gasho-hub の URL・ポート・短い試用を書き、偽の systemctl と `service.ts` で起動する。版ずれの案内（`/api/health` の `protocol` を変えて返す）から「端末」の画面へ移り、更新・試用・前の版に戻すまでを見る。Linux でだけ流れる
 - `e2e/tests/reactions.spec.ts`（Reactions。4rtofl/Gasho.Epic#823）は、Go 版の gasho-hub と Rust 版の gasho-daemon のときだけ流れる。gasho-daemon をエージェントのモック（`GASHO_MOCK_AGENTS`。4rtofl/Gasho.Daemon の `docs/mock-agents.md`）つきで起動し、見本の Reaction とその記録、`/mock:reaction` を使う。画面は Beta の設定によらず Reactions を出す（4rtofl/Gasho.Epic#1016）。Reactions を中継しない gasho-hub（4rtofl/Gasho.Hub#248 より前）では、画面に `canReactions` が届かないので飛ばす
@@ -216,7 +198,7 @@ Go 版の gasho-hub との違い：
   - install.sh と同じく、gasho-web（リリースの最新の版）を `gasho-web install` でテストの `HOME` に入れて常駐させてから、古い版の tarball を展開した `gasho-hub install` で、テストのフォルダーの中（`GASHO_HUB_HOME`、`HOME`・`XDG_*` もテストのもの）に入れる。gasho-hub のポートはテストごとの空いたポートで、gasho-web の `web.env` の `GASHO_HUB_URL` でそれを教える
   - `systemctl --user` と `loginctl` は PATH の先頭に置いた偽物（`e2e/harness/bin/fake-systemd/`）で、ふだんの systemd には届かない。偽の systemctl は gasho-hub と gasho-web のユニットの状態を、テストに 1 つのフォルダー（`E2E_FAKE_SYSTEMD`。gasho-hub は gasho-web のコマンドを `GASHO_*` を外して流すので、その名前にしない）に分けて持つ。偽の systemctl が受けた start・restart・stop に合わせて、`e2e/harness/bin/service.ts` がユニットの `ExecStart` を systemd と同じように起動し、止まったら起動し直す（ユニットの PATH でも偽の systemctl を先頭に置く）
   - 画面から更新し（`hub.update`）、試用（gasho-web が答え、教える URL がこの gasho-hub に届くのを gasho-hub が確かめる）・確定までを見る。ページは読み込み直さずにつなぎ直す（画面は gasho-web のまま）。試用中の版は `gasho-hub service use` で作り、止まると前の版に自動で戻ることを見る
-  - 試す gasho-hub は、4rtofl/Gasho.Hub の main のコミット `0b26329`（Reactions を中継する 4rtofl/Gasho.Hub#248 の入った版。更新の形は 4rtofl/Gasho.Hub#121 から同じ）。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのコミットをビルドする（手で流すときは `hub-ref` で変えられる）
+  - 試す gasho-hub は、4rtofl/Gasho.Hub の main のコミット `abf268d`（`hub-v1.126.0` のタグ。component のプラグインを受け付ける 4rtofl/Gasho.Hub#338 の入った版。更新の形は 4rtofl/Gasho.Hub#121 から同じ）。その `go/internal/version/version.go` の `var Version` を 1.90.0・1.90.1 に書き換えてビルドする。CI（`e2e-rust.yml`）も既定でこのコミットをビルドする（手で流すときは `hub-ref` で変えられる）
   - macOS では launchd の偽物を用意していないので、Go 版のときはこのテストを飛ばす
 - ほかの違いは、TypeScript 版と突き合わせていた頃の 4rtofl/Gasho.Hub の [`tests/parity/differences.md`](https://github.com/4rtofl/Gasho.Hub/blob/4ee3638c21766d855c7459ce960d8a0379e28891/tests/parity/differences.md) にある（parity の試験とともに、今の Gasho.Hub からは消えた）
 

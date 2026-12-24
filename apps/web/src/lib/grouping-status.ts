@@ -9,7 +9,7 @@
 // server is offline) and セッションなし (a worktree the sidebar keeps once its sessions are gone, or one of a registered
 // repository). In each, the worktrees come in Gasho's order, the one used last first; their second line is Gasho's
 // (the repository's name).
-import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
+import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "./sidebar-lists.ts";
 
 const STATES = [
   { id: "waiting", title: "確認待ち", hint: "権限の確認、質問への回答、計画の承認を待っているセッションのある worktree" },

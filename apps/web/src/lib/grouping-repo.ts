@@ -9,7 +9,8 @@
 // them as a plugin's (P18), and puts over this order the one the person dragged things into. Taken in from the plugin
 // Better WorktreeList 1.0.1 (4rtofl/Gasho.Epic#219): the categories' ids are its, so that what a browser kept of them
 // (the order dragged into, the folding) stays.
-import type { MachineInfo, WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "@gasho/plugin-sdk";
+import type { MachineInfo } from "@gasho/protocol";
+import type { WorktreeCategory, WorktreeListContext, WorktreeListWorktree } from "./sidebar-lists.ts";
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 

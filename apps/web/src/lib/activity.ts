@@ -5,8 +5,25 @@
 // What a session is working on (useSessionActivity): since when, and with which tool.
 // It is read from Claude Code's hooks that gasho-daemon passes on (Gasho's screen keeps the latest ones of all
 // sessions) and from the session's conversation, when it is loaded.
-import type { SessionActivity } from "@gasho/plugin-sdk";
 import type { MachineHookEvent, SessionStatus, TranscriptEntry } from "@gasho/protocol";
+
+/**
+ * What a session is working on, read from Claude Code's hooks and the session's conversation as Gasho's screen has
+ * them. Empty while the session is neither working nor waiting for an answer.
+ */
+export interface SessionActivity {
+  /**
+   * When the work going on started (ms since the epoch, the working server's clock): the person's last message, or,
+   * when its work has ended, the first thing the session did after that (work it took up by itself, such as the end
+   * of a task it ran in the background). Undefined when Gasho's screen cannot tell.
+   */
+  turnStartedAt?: number;
+  /**
+   * The tool running now: the latest one Claude Code started (PreToolUse) and has not finished (PostToolUse). `summary`
+   * is its most telling input (the command, the file, …).
+   */
+  tool?: { name: string; summary?: string; startedAt: number };
+}
 
 /** Hooks after which the session has ended its work. */
 const ENDS = new Set(["Stop", "StopFailure", "SessionEnd"]);

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The checkboxes of GitHub's task lists that a plugin's Markdown lets be pressed (MarkdownProps.onTaskToggle): which
+// The checkboxes of GitHub's task lists that a plugin's Markdown lets be pressed (GitHubMarkdown's onTaskToggle): which
 // item each one is, and where its "[ ]" is in the text, so that a press changes those three characters and no others.
 // Found on the elements left once GITHUB_HTML ran, by where their <li> starts in the text: an <li> or <input> written as
 // HTML starts with "<" there, so it is never taken for an item.
