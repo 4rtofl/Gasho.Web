@@ -22,7 +22,7 @@ import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
 import { contributed } from "./contributed";
 import { wasmApiSupported } from "./definition";
 import { ask, newId, onMachine, Origin, sessionNow } from "./origin";
-import { PluginScopeContext } from "./sdk";
+import { PluginScopeContext } from "./scope";
 import { TreeView, type TreeHost, type ViewFrame } from "./tree";
 import { draftKeys } from "./tree/drafts";
 import { OVER_MARGINS, UNDER_MARGINS } from "./tree/looks";

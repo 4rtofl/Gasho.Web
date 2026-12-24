@@ -7,7 +7,7 @@
 // that the plugin draws with Gasho's own React, state and parts. The hooks find which plugin calls them through the
 // scope Gasho draws each plugin part in (PluginScope in parts.tsx).
 import * as React from "react";
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom";
 import * as ReactDOMClient from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -25,44 +25,35 @@ import type {
   RemoveWorktreeResult,
   RequestTarget,
   ResumeSessionResult,
-  SessionActivity,
   SessionContext,
 } from "@gasho/plugin-sdk";
 import { PLUGIN_API, SDK_EXPORTS } from "@gasho/plugin-sdk/exports";
-import type { MachineInfo, PluginInfo, PluginSettingSpec, SessionInfo, SessionProfile } from "@gasho/protocol";
+import type { MachineInfo, PluginInfo, SessionInfo, SessionProfile } from "@gasho/protocol";
 import { GitHubMarkdown } from "@/components/markdown";
 import { removeSession } from "@/components/session-menu";
 import { removeWorktree } from "@/components/worktree-menu";
 import { removeWorktreeProblem } from "@/lib/worktree-remove";
 import { PANEL_BUTTON, panelRepo, RepoTabs, SidePanel } from "@/components/side-panel";
-import { TILE, TILE_SHADOW } from "@/components/ui/stat-card";
-import { sessionActivity } from "@/lib/activity";
 import { relativeTime } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { backTo, go, hrefOf, noteOpenedFrom, useRoute, type Route } from "@/lib/route";
 import { resumeSession, useSessionLauncher } from "@/lib/session-launch";
-import { getAppState, sendCommand, sendPluginCommand, transcriptKey, useAppSelector } from "@/lib/store";
+import { getAppState, sendCommand, sendPluginCommand, useAppSelector } from "@/lib/store";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+import { useSessionActivity } from "@/lib/use-session-activity";
 import { useEventFor } from "./events";
 import { callPlugin, useRequestFor } from "./requests";
 import { MessageInput, sendFromPlugin, Transcript } from "./conversation";
+import { PluginScopeContext, usePluginInfo } from "./scope";
+import { useSetting } from "./settings";
 import { Terminal, useTerminalEnd } from "./terminal";
+import { Tile } from "./tile";
 
-/** The plugin a part belongs to (set by PluginScope). */
-export const PluginScopeContext = createContext<string | undefined>(undefined);
 /** The session of a header item or a panel. */
 export const SessionScopeContext = createContext<SessionContext | undefined>(undefined);
 /** The panel being drawn: beside the session or in its place, and how it closes. */
 export const PanelScopeContext = createContext<{ docked: boolean; onClose: () => void; backLabel?: string } | undefined>(undefined);
-
-/** The plugin of the part being drawn, as the Gasho server last described it. */
-export function usePluginInfo(): PluginInfo {
-  const id = useContext(PluginScopeContext);
-  const info = useAppSelector((s) => (id ? s.plugins.find((p) => p.id === id) : undefined));
-  if (!id || !info) throw new Error("@gasho/plugin-sdk のフックは、プラグインの部品の中で使ってください。");
-  return info;
-}
 
 /** Whether a plugin's daemon part runs (or is starting) on a working server, and why not. */
 export function readiness(info: PluginInfo, machine: string): DaemonReadiness {
@@ -98,101 +89,6 @@ export function profileProblem(machine: MachineInfo | undefined, profile: Sessio
 }
 
 // ---- settings and state Gasho keeps for plugins ----
-
-const LOCAL_PREFIX = "gasho.plugin.";
-const local = new Map<string, unknown>();
-const localListeners = new Set<() => void>();
-
-function readLocal(key: string): unknown {
-  if (local.has(key)) return local.get(key);
-  let v: unknown;
-  try {
-    const raw = localStorage.getItem(LOCAL_PREFIX + key);
-    v = raw === null ? undefined : (JSON.parse(raw) as unknown);
-  } catch {
-    v = undefined;
-  }
-  local.set(key, v);
-  return v;
-}
-
-function writeLocal(key: string, value: unknown): void {
-  local.set(key, value);
-  try {
-    localStorage.setItem(LOCAL_PREFIX + key, JSON.stringify(value));
-  } catch {
-    // kept for this page view only
-  }
-  for (const l of localListeners) l();
-}
-
-/** Calls `l` when a setting of a plugin with scope "browser" changed. */
-export function onBrowserSettings(l: () => void): () => void {
-  localListeners.add(l);
-  return () => void localListeners.delete(l);
-}
-
-/** Whether a value fits a setting (as the Gasho server checks the ones it keeps). */
-export function fits(spec: PluginSettingSpec, v: unknown): boolean {
-  switch (spec.type) {
-    case "boolean":
-      return typeof v === "boolean";
-    case "number":
-      return typeof v === "number" && Number.isFinite(v) && (spec.min === undefined || v >= spec.min) && (spec.max === undefined || v <= spec.max);
-    case "string":
-      return typeof v === "string" && v.length <= (spec.maxLength ?? 10_000);
-    case "select":
-      return spec.options.some((o) => o.value === v);
-  }
-}
-
-/**
- * The values of a plugin's settings with scope "browser", this browser's own (defaults included): the settings of scope
- * "app" that a view of plugin API 2 gets (WIT app-info.settings).
- */
-export function browserSettings(info: PluginInfo): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, spec] of Object.entries(info.manifest.settings ?? {})) {
-    if (spec.scope !== "browser") continue;
-    const saved = readLocal(`${info.id}.${key}`);
-    out[key] = fits(spec, saved) ? saved : spec.default;
-  }
-  return out;
-}
-
-/** A setting of the plugin being drawn (gasho-plugin.json `settings`), and a function that changes it. */
-export function useSetting<T>(key: string): [T, (value: T) => Promise<void>] {
-  const info = usePluginInfo();
-  return useSettingOf<T>(key, info.manifest.settings?.[key]);
-}
-
-/**
- * The setting `key` as `spec` says (one of gasho-plugin.json `settings`, or of `wasm.settings`, whose scope "hub" the
- * Gasho server keeps as "server").
- */
-export function useSettingOf<T>(key: string, spec: PluginSettingSpec | undefined): [T, (value: T) => Promise<void>] {
-  const info = usePluginInfo();
-  const storageKey = `${info.id}.${key}`;
-  const saved = useSyncExternalStore(
-    (l) => {
-      localListeners.add(l);
-      return () => localListeners.delete(l);
-    },
-    () => readLocal(storageKey),
-  );
-  if (!spec) throw new Error(`${info.manifest.name} の gasho-plugin.json の settings に ${key} がありません。`);
-  const value = spec.scope === "browser" ? (fits(spec, saved) ? saved : spec.default) : (info.values[key] ?? spec.default);
-  const change = async (v: T) => {
-    if (spec.scope === "browser") {
-      if (!fits(spec, v)) throw new Error("この値は使えません。");
-      writeLocal(storageKey, v);
-      return;
-    }
-    const r = await sendPluginCommand({ type: "plugin.setting", plugin: info.id, key, value: v });
-    if (!r.ok) throw new Error(r.error ?? "設定を変えられませんでした。");
-  };
-  return [value as T, change];
-}
 
 const states = new Map<string, unknown>();
 const stateListeners = new Set<() => void>();
@@ -312,18 +208,6 @@ function useNavigation(): Navigation {
   };
 }
 
-// ---- what a session is working on ----
-
-/** Kept while its inputs stay the same, so that a part using it is drawn again only when something changed. */
-export function useSessionActivity(machine: string, sessionId: string): SessionActivity {
-  const { status, events, entries } = useAppSelector((st) => ({
-    status: st.machines.find((m) => m.id === machine)?.sessions.find((s) => s.sessionId === sessionId)?.status,
-    events: st.events,
-    entries: st.transcripts[transcriptKey(machine, sessionId)]?.entries,
-  }));
-  return useMemo(() => sessionActivity({ machine, sessionId, status }, events, entries), [machine, sessionId, status, events, entries]);
-}
-
 // ---- parts ----
 
 function Page({ title, description, actions, children }: { title: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode }) {
@@ -354,20 +238,6 @@ function Panel({ title, subtitle, actions, children }: { title: React.ReactNode;
     >
       {children}
     </SidePanel>
-  );
-}
-
-export function Tile({ title, icon, className, children }: { title?: string; icon?: React.ReactNode; className?: string; children?: React.ReactNode }) {
-  return (
-    <section className={cn(TILE, TILE_SHADOW, "flex h-full flex-col p-4", className)}>
-      {title && (
-        <h2 className="mb-3 flex items-center gap-2 text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-          <span className="text-neutral-500">{icon}</span>
-          {title}
-        </h2>
-      )}
-      <div className="@container min-h-0 flex-1">{children}</div>
-    </section>
   );
 }
 

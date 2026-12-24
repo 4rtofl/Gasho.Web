@@ -10,7 +10,7 @@ import type { PluginAppInfo, PluginInfo } from "@gasho/protocol";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
 import { useAppSelector } from "@/lib/store";
 import { changeStored, readStored, subscribeStored } from "@/lib/stored";
-import { browserSettings, onBrowserSettings } from "./sdk";
+import { browserSettings, onBrowserSettings } from "./settings";
 import { REVISION } from "./tree/schema";
 
 /** Whether a plugin API (`wasm.api`, ServerInfo.wasmApi) is 2.`minor` or later: "2.10" is after "2.2". */

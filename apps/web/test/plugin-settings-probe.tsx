@@ -5,7 +5,7 @@
 // Changes a setting of a plugin with scope "browser", as the settings screen does, while another screen shows.
 import { render } from "@testing-library/react";
 import { PluginScope } from "@/plugins/parts";
-import { useSetting } from "@/plugins/sdk";
+import { useSetting } from "@/plugins/settings";
 
 export function sdkSettings(plugin: string, key: string, value: unknown): void {
   let set: ((v: unknown) => Promise<void>) | undefined;

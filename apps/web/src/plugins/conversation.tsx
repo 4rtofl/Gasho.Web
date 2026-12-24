@@ -22,7 +22,7 @@ import { getAppState, loadTranscript, sendCommand, showTranscript, transcriptKey
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useMessagePickers } from "./message-pickers";
-import { usePluginInfo } from "./sdk";
+import { usePluginInfo } from "./scope";
 
 const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。`;
 

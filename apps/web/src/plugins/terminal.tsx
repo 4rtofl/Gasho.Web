@@ -15,7 +15,7 @@ import { useAppState } from "@/lib/store";
 import { TERMINAL_KEYS, withCtrl, type TerminalKey } from "@/lib/terminal-keys";
 import { endTerminal, TerminalConnection, type TerminalStatus } from "@/lib/terminals";
 import { cn } from "@/lib/utils";
-import { PluginScopeContext, usePluginInfo } from "./sdk";
+import { PluginScopeContext, usePluginInfo } from "./scope";
 import type { TerminalView } from "./terminal-view";
 
 /** Marks the element whose keys are the terminal's (shortcuts.ts leaves them alone). */

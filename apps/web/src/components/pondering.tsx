@@ -13,7 +13,7 @@ import { elapsed, tokenCount, toolLabel } from "@/lib/pondering/format";
 import { pickPhrase } from "@/lib/pondering/phrases";
 import { shown } from "@/lib/pondering/work";
 import { useNow } from "@/lib/use-now";
-import { useSessionActivity } from "@/plugins/sdk";
+import { useSessionActivity } from "@/lib/use-session-activity";
 
 /**
  * Claude Code's star, there and back, a frame every 120 ms (index.css). ✳ asks for its text form (U+FE0E), so that it
