@@ -848,3 +848,15 @@ test("12. a column says the number the plugin gives, else that of its cards, and
   expect(todo.style.width).toBe("");
   expect(edge.getAttribute("aria-valuenow")).toBe("256");
 });
+
+// ---- 28. (4rtofl/Gasho.Web#443) what a group's heading tells ----
+
+test("28. a group in a view shows its subtitle after the title and its tooltip, and no 「＋」", async () => {
+  await connectHub({ machines: [machine("m1", [session("s1", { name: "作業", cwd: "/w/s1" })], { canLaunch: true })], plugins: [plugin()] });
+  draw2(tree2((t) => t.add("group", { id: "a", title: "リポ", subtitle: "Mac の上", tooltip: "/w/repo の作業", launch: { machine: "m1", path: "/w/s1" } })), { scoped: true });
+  await tick(20);
+  const group = screen.getByRole("group", { name: "リポ" });
+  const heading = within(group).getByRole("button");
+  expect(heading.textContent).toBe("リポMac の上");
+  expect(heading.title).toBe("/w/repo の作業");
+});
