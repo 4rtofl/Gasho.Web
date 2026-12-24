@@ -207,7 +207,7 @@ test("14. a panel opened by its link shows for any agent, and before 2.2 the age
 
 // ---- 4. a full page ----
 
-test("4. a page with the layout full has no margins and no title of its own; another has both", async () => {
+test("4. a page with the layout full has no width of its own and no title; another has both", async () => {
   const hub = await start("#/p/kit/wide", [hubKit({ page: [{ id: "wide", label: "広い", layout: "full" }, { id: "plain", label: "ふつう" }] })]);
   await open(hub, "page", tree2((t) => t.text("いっぱい"), { fill: true }));
   const shown = await screen.findByText("いっぱい");
@@ -404,4 +404,46 @@ test("13. a view of the first parts is opened anew for other params, as before",
   const second = await nth(() => rendersOf(hub, "page"), 2);
   expect(second.instance).not.toBe(first.instance);
   expect(sentOf(hub, "plugin.view.close")).toMatchObject([{ instance: first.instance }]);
+});
+
+// ---- 16. the head of a page ----
+
+test("16. the icon of the head is drawn as those of its tree", async () => {
+  const hub = await start("#/p/kit/list", [hubKit({ page: [{ id: "list", label: "一覧" }] })]);
+  await open(hub, "page", { ...tree2((t) => t.text("中身")), header: { title: "題", icon: { name: "dot", tone: "success", label: "動いている" }, actions: [] } });
+  const icon = await main().findByRole("img", { name: "動いている" });
+  expect(icon.querySelector("circle")!.getAttribute("r")).toBe("6");
+});
+
+// ---- 17. a plugin without web.js whose part does not run yet ----
+
+type DaemonState = NonNullable<PluginInfo["daemon"]>[string];
+const HUB_PLACES_17 = { page: [{ id: "list", label: "一覧" }], pagePanel: [{ id: "side", label: "くわしく" }] };
+const onHub = (hub?: PluginInfo["hub"]) => ({ ...hubKit(HUB_PLACES_17), hub }) as PluginInfo;
+const onDaemon = (contributes: Parameters<typeof daemonKit>[0]) => (d: DaemonState) => daemonKit(contributes, { daemon: { m1: d } });
+
+test.each([
+  ["a page of the hub part", "#/p/kit/list", "page", onHub, { state: "running" }],
+  ["a panel of a page", "#/p/kit/list/p/side", "page-panel", onHub, { state: "running" }],
+  ["a page of the daemon part", "#/p/kit/list", "page", onDaemon({ page: [{ id: "list", label: "一覧" }] }), { state: "running", wasm: true }],
+  ["a panel of a session", `${SESSION}/p/kit/side`, "session-panel", onDaemon({ sessionPanel: [{ id: "side", label: "くわしく" }] }), { state: "running", wasm: true }],
+] as const)("17. %s says that its part starts, or why it failed, and shows once it runs without being opened again", async (_, hash, slot, of, running) => {
+  const hub = await start(hash, [of({ state: "stopped" })]);
+  const place = () => (slot === "page" ? main() : within(screen.getByRole("complementary", { name: "くわしく" })));
+  expect((await place().findAllByText("起動しています…")).length).toBe(1);
+  expect(screen.queryByText("読み込めません。")).toBeNull();
+  await hub.say({ type: "plugins", plugins: [of({ state: "failed", error: "hub.wasm を読めませんでした。" })] });
+  expect(place().getByText("hub.wasm を読めませんでした。")).toBeTruthy();
+  expect(screen.queryByText("起動しています…")).toBeNull();
+  await hub.say({ type: "plugins", plugins: [of({ state: "failed" })] });
+  expect(place().getByText("プラグインを動かせませんでした。")).toBeTruthy();
+  await hub.say({ type: "plugins", plugins: [of(running)] });
+  await open(hub, slot, tree2((t) => t.text("出た中身")));
+  expect(await screen.findByText("出た中身")).toBeTruthy();
+  expect(location.hash).toBe(hash);
+});
+
+test("17. a page the plugin does not have says so, also while its part starts", async () => {
+  await start("#/p/kit/none", [onHub({ state: "stopped" })]);
+  expect(await main().findByText("このページはありません。")).toBeTruthy();
 });

@@ -84,15 +84,89 @@ async function fills(view: Locator, place: Locator, margin: number): Promise<voi
 test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
   test.use({ hubOptions: { plugins: [plugin(PLUGIN)] }, viewport: WIDE });
 
-  test("layout が full のページは、余白なしで画面の高さいっぱいに出る", async ({ page, context }) => {
+  test("layout が full のページは、幅の限りなしで画面の高さいっぱいに出て、まわりにふつうのページと同じ余白が付く", async ({ page, context }) => {
     await play(context, { page: [{ id: "wide", label: "広い", layout: "full" }] }, () => lines("行", 120, true));
     await page.goto(`/#/p/${PLUGIN}/wide`);
-    const [view, main] = [treeOf(page, "wide"), page.getByRole("main")];
-    await fills(view, main, 1);
-    const [v, m] = [await box(view), await box(main)];
-    expect(v.x).toBeCloseTo(m.x, 0);
-    expect(v.y).toBeCloseTo(m.y, 0);
-    expect(v.width).toBeCloseTo(m.width, 0);
+    const [view, place] = [treeOf(page, "wide"), page.locator('[data-gasho-page="full"]')];
+    for (const [width, margin] of [[WIDE.width, 24], [NARROW_WIDTH, 16]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => Math.round((await box(view)).x - (await box(place)).x)).toBe(margin);
+      await fills(view, place, margin + 1);
+      const [v, p] = [await box(view), await box(place)];
+      expect(v.y - p.y).toBeCloseTo(margin, 0);
+      expect(p.width - v.width).toBeCloseTo(margin * 2, 0);
+      expect(p.y + p.height - (v.y + v.height)).toBeCloseTo(margin, 0);
+    }
+  });
+
+  test("full のページの根が split なら、並ぶときはそれぞれの側の内側に余白が付いて線で分かれ、狭いときはまわりの余白に戻る", async ({ page, context }) => {
+    for (const [i, [narrow, fill]] of ([["side-above", true], ["main-only", true], ["side-below", false]] as const).entries()) {
+      const id = `split${i}`;
+      await play(context, { page: [{ id, label: "分ける", layout: "full" }] }, () => {
+        const nodes: PluginNode2[] = [{ part: text("側の行") }, { part: column([0]), key: "side" }, { part: text("本文の行") }, { part: column([2]), key: "main" }];
+        nodes.push({ part: { tag: "split", val: { main: 3, side: 1, sideFirst: true, sideWidth: 300, narrow } }, key: "split" });
+        return { nodes, fill };
+      });
+      await page.setViewportSize(WIDE);
+      await page.goto(`/#/p/${PLUGIN}/${id}`);
+      const place = page.locator('[data-gasho-page="full"]');
+      const [side, main] = [page.locator('[data-part="stack"]', { hasText: "側の行" }).last(), page.locator('[data-part="stack"]', { hasText: "本文の行" }).last()];
+      await expect(main).toBeVisible();
+      const [p, l, r] = [await box(place), await box(side), await box(main)];
+      expect(l.x - p.x).toBeCloseTo(16, 0);
+      expect(l.y - p.y).toBeCloseTo(16, 0);
+      expect(l.x + l.width).toBeCloseTo(p.x + 300 - 16, 0);
+      expect(r.x - (p.x + 300)).toBeGreaterThanOrEqual(16);
+      expect(r.x - (p.x + 300)).toBeLessThanOrEqual(17);
+      expect(p.x + p.width - (r.x + r.width)).toBeCloseTo(16, 0);
+      // The line goes from the top to the bottom, however little there is beside it.
+      const pane = page.locator("[data-pane=main]");
+      await expect(pane).toHaveCSS("border-left-width", "1px");
+      expect((await box(pane)).height).toBeCloseTo(p.height, 0);
+
+      await page.setViewportSize({ width: NARROW_WIDTH, height: 800 });
+      await expect(page.locator('[data-part="split"]')).toHaveAttribute("data-narrow", narrow);
+      const [q, m] = [await box(place), await box(main)];
+      expect(m.x - q.x).toBeCloseTo(16, 0);
+      expect(q.width - m.width).toBeCloseTo(32, 0);
+      if (narrow === "main-only") {
+        await expect(side).toHaveCount(0);
+        expect(m.y - q.y).toBeCloseTo(16, 0);
+      } else {
+        const above = narrow === "side-above" ? await box(side) : m;
+        expect(above.y - q.y).toBeCloseTo(16, 0);
+      }
+      await context.unrouteAll();
+      await page.goto("about:blank");
+    }
+  });
+
+  test("ページの見出しは、題と説明の場所が 256px に満たなくなるとき、ボタンを下の行に回す", async ({ page, context }) => {
+    const labels = ["すべて読み直す", "閉じる"];
+    const headed: PluginTree2 = {
+      nodes: [
+        ...labels.map((label) => ({ part: { tag: "button" as const, val: { label, style: "secondary" as const, press: { tag: "action" as const, val: "do" }, disabled: false, busy: false } } })),
+        { part: text("中身") },
+      ],
+      header: { title: "Pull request の一覧", subtitle: "自分が関わる Pull request を、待っている人とチェックの結果で分けて並べます。", icon: { name: "git-pull-request", tone: "neutral" }, back: { tag: "gasho", val: "home" }, actions: [0, 1] },
+      fill: false,
+    };
+    await play(context, { page: [{ id: "plain", label: "ふつう" }, { id: "wide", label: "広い", layout: "full" }] }, () => headed);
+    for (const id of ["plain", "wide"]) {
+      await page.goto(`/#/p/${PLUGIN}/${id}`);
+      const title = page.getByRole("heading", { name: "Pull request の一覧" });
+      const button = page.getByRole("button", { name: labels[0]! });
+      for (const [width, below] of [[WIDE.width, false], [NARROW_WIDTH, true], [320, true]] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect.poll(async () => (await box(button)).y > (await box(title)).y + 24, `${id} ${width}px`).toBe(below);
+        const [t, b] = [await box(title), await box(button)];
+        if (width !== 320) expect(t.width, `${id} ${width}px`).toBeGreaterThanOrEqual(256);
+        // The way back and the icon stay beside the title.
+        const back = await box(page.getByRole("link", { name: "戻る" }));
+        expect(Math.abs(back.y - t.y), `${id} ${width}px`).toBeLessThan(16);
+        expect(b.x + b.width).toBeLessThanOrEqual(width);
+      }
+    }
   });
 
   test("fill の木は、パネルと worktree の画面でも高さいっぱいになる", async ({ page, hub, context }) => {
