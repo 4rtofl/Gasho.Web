@@ -5,7 +5,7 @@
 // Data shapes and messages shared by gasho-daemon, gasho-hub and gasho-web.
 // This package contains types only, so every import of it must be `import type`.
 
-import type { PluginAppInfo, PluginScreenAction, PluginTree, PluginUiEvent, PluginViewContext } from "./parts.ts";
+import type { PluginAnyTree, PluginAppInfo, PluginScreenAction, PluginUiEvent, PluginViewContext } from "./parts.ts";
 
 export type * from "./parts.ts";
 
@@ -1393,6 +1393,11 @@ export interface ServerInfo {
   /** The plugin API it serves (plugins written for the same major, up to this minor, load). */
   pluginApi?: string;
   /**
+   * The plugin API 2 it relays the views of ("2.2"): a screen sends what came with 2.2 (PluginAppInfo `utcOffset`,
+   * `visible` and `kept`, PluginViewContext `drafts`) only when it is 2.2 or later. Absent: up to 2.1.
+   */
+  wasmApi?: string;
+  /**
    * The build of the screen it serves (web/build.json). A page whose own build differs is out of date: it reloads, or
    * says so while something is being written in it.
    */
@@ -1939,6 +1944,8 @@ export interface PluginWasmSpec {
    * `label` is an item of the sidebar. The hub part's contributions to Gasho's own lists (ui.contributions) are asked
    * for only where `contributes` names them: "sessionCategories", "worktreeGroupings", "sidebarBadges" (WIT's
    * "session-categories", "worktree-groupings", "sidebar-badges"), each with one item whose `id` is the place's.
+   * So are the daemon part's, with an `api` of 2.2 or later: "sessionHeader" ("session-header": the header over a
+   * conversation) and "worktreeTabs" ("worktree-tabs": the row of a worktree's tabs).
    */
   contributes?: Record<string, PluginContribution[]>;
 }
@@ -1965,6 +1972,23 @@ export interface PluginContribution {
    * hideSessionTabs of plugin API 1).
    */
   hideSessionTabs?: boolean;
+  // Those that follow: with an `api` of 2.2 or later only.
+  /** A session panel: the order of its button in the header, the lowest first (500 when absent). */
+  order?: number;
+  /** A session panel: the tooltip of its button. */
+  title?: string;
+  /** A session panel, only in some sessions: "github", those of a repository on GitHub. */
+  when?: "github";
+  /** A session panel: the id of another one of the plugin's, which this one's button is marked as open for too. */
+  opens?: string;
+  /** A page as wide and as high as the screen has room for, without margins. */
+  layout?: "full";
+  /** A home tile: the id of the tile of the home screen it comes after. */
+  after?: string;
+  /** A home tile: its size. */
+  size?: "stat" | "small" | "medium" | "large";
+  /** A home tile of twice the height. */
+  tall?: boolean;
 }
 
 /** A component of a plugin (plugin API 2), as the Gasho server keeps and serves it. */
@@ -2445,7 +2469,7 @@ export type DaemonToHub =
    * parts); or why there is none (for the person). The contributions of a place where the plugin adds nothing are a
    * tree with no nodes.
    */
-  | { type: "plugin.view.tree"; requestId: string; revision?: number; tree?: PluginTree; error?: string }
+  | { type: "plugin.view.tree"; requestId: string; revision?: number; tree?: PluginAnyTree; error?: string }
   /** How plugin.view.event was handled: what to do on the screen (`screen`, in order), or why it failed. */
   | { type: "plugin.view.result"; requestId: string; screen?: PluginScreenAction[]; error?: string }
   /** The view `instance` of the plugin is to be drawn again (ui-host.invalidate): the screen showing it asks again. */
@@ -2702,13 +2726,15 @@ export type HubToClient =
   /** An event of a plugin's daemon part on a working server (useEvent), to every browser. */
   | { type: "plugin.event"; event: PluginEvent }
   /** The answers to plugin.view.render and plugin.view.contributions (plugin.view.tree), and to plugin.view.event. */
-  | { type: "plugin.view.tree"; requestId: string; revision?: number; tree?: PluginTree; error?: string }
+  | { type: "plugin.view.tree"; requestId: string; revision?: number; tree?: PluginAnyTree; error?: string }
   | { type: "plugin.view.result"; requestId: string; screen?: PluginScreenAction[]; error?: string }
   /**
    * The view `instance` (the screen's id) of a plugin's part on `machine` to be drawn again: to the screen showing it.
    * Without `machine`: a view of the plugin's hub part.
    */
   | { type: "plugin.view.invalidate"; plugin: string; machine?: string; instance: string }
+  /** What a plugin asked of the screen after its handler had answered: to the screen showing the view `instance` (its id). */
+  | { type: "plugin.view.screen"; plugin: string; machine?: string; instance: string; actions: PluginScreenAction[] }
   /**
    * A plugin's contributions to be read again (plugin.view.contributions), to every screen; `machine`: its daemon part's,
    * absent: its hub part's.
