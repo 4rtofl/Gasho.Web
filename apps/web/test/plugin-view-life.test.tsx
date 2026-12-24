@@ -154,7 +154,7 @@ test("11. the session's state, a narrow screen and a setting of the app are told
   await waitFor(() => expect(checkbox.isConnected).toBe(false));
   const before = renders().length;
   const { sdkSettings } = await import("./plugin-settings-probe");
-  act(() => sdkSettings("kit", "dense", true));
+  sdkSettings("kit", "dense", true);
   const told = await nth(renders, before + 1);
   expect(told.view.app.settings).toEqual({ dense: true });
   expect(told.instance).toBe(renders()[before - 1]!.instance);
@@ -260,11 +260,11 @@ test("12. a dialog does not stand over the screen while the working server is aw
 });
 
 test("12. a plugin whose daemon.js runs again after the connection was lost shows no tree of its component", async () => {
-  const hub = await start("#/s/m1/s1", [daemonKit({ conversationEnd: [{ id: "end" }] })]);
-  await open(hub, "conversation-end", tree2((t) => t.text("木")));
+  const hub = await start("#/s/m1/s1", [daemonKit({ sessionFooter: [{ id: "end" }] })]);
+  await open(hub, "session-footer", tree2((t) => t.text("木")));
   await screen.findByText("木");
-  await hub.say({ type: "plugins", plugins: [offline(daemonKit({ conversationEnd: [{ id: "end" }] }))] });
+  await hub.say({ type: "plugins", plugins: [offline(daemonKit({ sessionFooter: [{ id: "end" }] }))] });
   expect(screen.getByText("木")).toBeTruthy();
-  await hub.say({ type: "plugins", plugins: [{ ...daemonKit({ conversationEnd: [{ id: "end" }] }), daemon: { m1: { state: "running" } } }] });
+  await hub.say({ type: "plugins", plugins: [{ ...daemonKit({ sessionFooter: [{ id: "end" }] }), daemon: { m1: { state: "running" } } }] });
   await waitFor(() => expect(screen.queryByText("木")).toBeNull());
 });

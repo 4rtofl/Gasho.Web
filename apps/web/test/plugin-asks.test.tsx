@@ -23,13 +23,18 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  // They outlive the screen of a test, as they do a view.
+  act(() => document.querySelectorAll<HTMLElement>("[data-notice] [aria-label=閉じる]").forEach((b) => b.click()));
 });
 
 const inWorktree = (id: string) => session(id, { name: `作業 ${id}`, cwd: `/w/${id}`, worktree: { path: `/w/${id}`, repo: "/w/repo", branch: id } });
 const machines = () => [machine("m1", [inWorktree("s1"), inWorktree("s2")], { name: "Mac" })];
 const permitted = { permissions: ["terminal", "session.input"] } as Partial<PluginInfo["manifest"]>;
-const KIT = daemonKit({ conversationEnd: [{ id: "end" }], sessionPanel: [{ id: "list", label: "PR" }], worktreeView: [{ id: "board", label: "カンバン" }] }, {}, permitted);
+const KIT = daemonKit({ sessionFooter: [{ id: "end" }], sessionPanel: [{ id: "list", label: "PR" }], worktreeView: [{ id: "board", label: "カンバン" }] }, {}, permitted);
 const HUB_KIT = hubKit({ page: [{ id: "list", label: "一覧" }, { id: "other" }] }, { id: "hubkit" }, { name: "ハブ" });
+
+/** The notice of an error; the screen has other places for what went wrong, empty ones among them. */
+const failed = () => screen.queryAllByRole("alert").find((a) => a.dataset.notice === "error");
 
 interface Asking {
   hub: Hub;
@@ -38,7 +43,7 @@ interface Asking {
 }
 
 /** The screen at `hash`, whose view of `slot` was pressed: it asks by `how`. */
-async function pressed(how: "result" | "screen", { hash = "#/s/m1/s1", slot = "conversation-end", plugin = "kit" } = {}): Promise<Asking> {
+async function pressed(how: "result" | "screen", { hash = "#/s/m1/s1", slot = "session-footer", plugin = "kit" } = {}): Promise<Asking> {
   location.hash = hash;
   render(<App />);
   const hub = await connectHub({ plugins: [KIT, HUB_KIT], machines: machines(), server: serverOf() });
@@ -100,7 +105,7 @@ test.each(HOWS)("7. (%s) a notice shows its words, and its button does its actio
   const notice = (await screen.findByText("消しました")).closest<HTMLElement>("[data-notice]")!;
   expect(notice.dataset.notice).toBe("success");
   expect(within(notice).getByText("feat/x")).toBeTruthy();
-  const instance = rendersOf(hub, "conversation-end")[0]!.instance;
+  const instance = rendersOf(hub, "session-footer")[0]!.instance;
   await userEvent.click(within(notice).getByRole("button", { name: "元に戻す" }));
   expect(await nth(() => sentOf(hub, "plugin.view.event"), 2)).toMatchObject({ plugin: "kit", machine: "m1", instance, sessionId: "s1", event: { action: "undo", value: { tag: "none" } } });
   await waitFor(() => expect(screen.queryByText("消しました")).toBeNull());
@@ -111,19 +116,19 @@ test("7. a notice goes by itself, and one of an error stays until it is closed",
   vi.useFakeTimers({ shouldAdvanceTime: true });
   await ask({ type: "notify", message: "できました", tone: "info" }, { type: "notify", message: "だめでした", tone: "error" });
   expect(screen.getByText("できました")).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("だめでした");
+  expect(failed()?.textContent).toContain("だめでした");
   await act(() => vi.advanceTimersByTimeAsync(20_000));
   expect(screen.queryByText("できました")).toBeNull();
-  await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(within(screen.getByRole("alert")).getByRole("button", { name: "閉じる" }));
+  await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(within(failed()!).getByRole("button", { name: "閉じる" }));
   expect(screen.queryByText("だめでした")).toBeNull();
 });
 
 test.each(HOWS)("7. (%s) what a plugin keeps reaches its open views, stays on the device for all of them, and is forgotten", async (how) => {
   const { hub, ask } = await pressed(how);
   await ask({ type: "keep", name: "order", value: "new" }, { type: "keep", name: "tab", value: "b" });
-  const again = await nth(() => rendersOf(hub, "conversation-end"), 2);
+  const again = await nth(() => rendersOf(hub, "session-footer"), 2);
   expect(again.view.app.kept).toEqual({ order: "new", tab: "b" });
-  expect(again.instance).toBe(rendersOf(hub, "conversation-end")[0]!.instance);
+  expect(again.instance).toBe(rendersOf(hub, "session-footer")[0]!.instance);
   // Another plugin's are its own.
   location.hash = "#/p/hubkit/list";
   expect((await nth(() => rendersOf(hub, "page"))).view.app.kept).toBeUndefined();
@@ -134,15 +139,17 @@ test.each(HOWS)("7. (%s) what a plugin keeps reaches its open views, stays on th
 test("7. what is kept without a value is forgotten, and what goes past 16 KiB is not kept", async () => {
   const { hub, ask } = await pressed("result");
   await ask({ type: "keep", name: "a", value: "1" }, { type: "keep", name: "big", value: "あ".repeat(6000) }, { type: "keep", name: "b", value: "2" }, { type: "keep", name: "a" });
-  expect((await nth(() => rendersOf(hub, "conversation-end"), 2)).view.app.kept).toEqual({ b: "2" });
+  expect((await nth(() => rendersOf(hub, "session-footer"), 2)).view.app.kept).toEqual({ b: "2" });
 });
 
 test("7. the shell of a terminal is ended, and why it was not is told", async () => {
-  const { ask } = await pressed("result");
+  const { ask } = await pressed("screen");
   endTerminal.mockReturnValueOnce({ ok: true }).mockReturnValueOnce({ ok: false, error: "開いていません。" });
   await ask({ type: "end-terminal", machine: "m1", sessionId: "s2" });
   expect(endTerminal).toHaveBeenCalledWith({ plugin: "kit", machine: "m1", sessionId: "s2" });
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(failed()).toBeUndefined();
+  await ask({ type: "end-terminal", machine: "m1", sessionId: "s2" });
+  expect(failed()?.textContent).toContain("開いていません。");
 });
 
 test("7. a message goes to the session as the person's own, and why it did not is told", async () => {
@@ -151,7 +158,7 @@ test("7. a message goes to the session as the person's own, and why it did not i
   const sent = await nth(() => hub.commands().filter((c) => c.type === "session.input"));
   expect(sent).toMatchObject({ machine: "m1", sessionId: "s2", text: "続けて", via: "kit" });
   await hub.answer({ ok: false, error: "セッションが終わっています。" }, sent as never);
-  expect((await screen.findByRole("alert")).textContent).toContain("セッションが終わっています。");
+  await waitFor(() => expect(failed()?.textContent).toContain("セッションが終わっています。"));
 });
 
 test.each(HOWS)("7. (%s) of a view closed since, the notice shows without its button, and the other screen is not left", async (how) => {
