@@ -1979,6 +1979,8 @@ export interface PluginContribution {
   title?: string;
   /** A session panel, only in some sessions: "github", those of a repository on GitHub. */
   when?: "github";
+  /** A session panel: its button only in the sessions of these agents (AgentKind; "claude" for one without `agent`). */
+  agents?: string[];
   /** A session panel: the id of another one of the plugin's, which this one's button is marked as open for too. */
   opens?: string;
   /** A page as wide and as high as the screen has room for, without margins. */

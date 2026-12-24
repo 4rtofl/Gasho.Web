@@ -19,7 +19,7 @@ import type { PluginAnyTree, PluginContribution, PluginInfo, PluginPartKind, Plu
 import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
 import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
 import { contributed } from "./contributed";
-import { ask, newId, onMachine, Origin } from "./origin";
+import { ask, newId, onMachine, Origin, sessionNow } from "./origin";
 import { PluginScopeContext } from "./sdk";
 import { TreeView, type TreeHost, type ViewFrame } from "./tree";
 import { draftKeys } from "./tree/drafts";
@@ -136,6 +136,19 @@ export function useSessionKey(machine: string | undefined, sessionId: string | u
   return useAppSelector((st) => (sessionId === undefined ? "" : sessionKey(st.machines.find((m) => m.id === machine)?.sessions.find((x) => x.sessionId === sessionId))));
 }
 
+/**
+ * A number that stays while what shows is of the same session, also once /clear gave it a new id, and changes when it is
+ * of another one: what is keyed by it goes on with the session.
+ */
+export function useSessionLine(machine: string | undefined, sessionId: string | undefined): number {
+  const [at, setAt] = useState({ machine, sessionId, line: 0 });
+  if (at.sessionId === sessionId && (sessionId === undefined || at.machine === machine)) return at.line;
+  const goesOn = machine !== undefined && at.machine === machine && at.sessionId !== undefined && sessionNow(machine, at.sessionId) === sessionId;
+  const line = goesOn ? at.line : at.line + 1;
+  setAt({ machine, sessionId, line });
+  return line;
+}
+
 interface DaemonViewProps {
   info: PluginInfo;
   /** The working server whose daemon part draws it; none for the hub part. */
@@ -150,8 +163,8 @@ interface DaemonViewProps {
 
 /**
  * A view of a plugin's daemon part on `machine`, or of its hub part when `machine` is left out, drawn from its tree. It
- * stays the same view as what it shows for changes (its params), but for one of the first parts, which is told of its
- * params only when it is made.
+ * stays the same view as what it shows for changes (its params, the id of its session after /clear), but for one of the
+ * first parts, which is told of them only when it is made. One of another session is another view.
  */
 export function DaemonViewPart(props: DaemonViewProps) {
   const shows = JSON.stringify(props.where);
@@ -162,17 +175,20 @@ export function DaemonViewPart(props: DaemonViewProps) {
     if (anew) revision.current = undefined;
     setMade({ shows, n: made.n + (anew ? 1 : 0) });
   }
-  return <MadeView key={made.n} {...props} shows={shows} drawnIn={revision} />;
+  const line = useSessionLine(props.machine, props.where.sessionId);
+  return <MadeView key={`${made.n}/${line}`} {...props} shows={shows} drawnIn={revision} />;
 }
 
 /** `shows`: `where` as text. `drawnIn`: the revision of the parts its last tree is of. */
 function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = false, shows, drawnIn }: DaemonViewProps & { shows: string; drawnIn: RefObject<number | undefined> }) {
   const plugin = info.id;
   const { slot, id, sessionId: ofSession, worktree } = where;
+  const first = useRef(ofSession).current;
   const origin = useMemo(
-    () => new Origin({ plugin, ...onMachine(machine), instance: newId("v"), ...(ofSession !== undefined ? { sessionId: ofSession } : {}) }),
-    [plugin, machine, ofSession],
+    () => new Origin({ plugin, ...onMachine(machine), instance: newId("v"), ...(first !== undefined ? { sessionId: first } : {}) }),
+    [plugin, machine, first],
   );
+  useLayoutEffect(() => origin.follow(ofSession), [origin, ofSession]);
   const instance = origin.at.instance!;
   const [drawn, setDrawn] = useState<{ tree: PluginAnyTree; revision: number }>();
   const [error, setError] = useState<string>();

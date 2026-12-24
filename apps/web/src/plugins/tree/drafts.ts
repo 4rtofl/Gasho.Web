@@ -36,8 +36,12 @@ interface Draft {
 /** Those storage did not take. */
 const unsaved = new Map<string, Draft>();
 
+/** The ids the sessions of each working server had before /clear, and those they go on under. */
+const moved = new Map<string, ReadonlyMap<string, string>>();
+
+/** Of a session, by the id it has now, also when a view that closed before /clear asks. */
 const ownerOf = (h: TreeHost): string =>
-  JSON.stringify([h.plugin, h.view, ...(h.sessionId !== undefined ? ["s", h.machine ?? "", h.sessionId] : h.worktree !== undefined ? ["w", h.machine ?? "", h.worktree] : [])]);
+  JSON.stringify([h.plugin, h.view, ...(h.sessionId !== undefined ? ["s", h.machine ?? "", moved.get(h.machine ?? "")?.get(h.sessionId) ?? h.sessionId] : h.worktree !== undefined ? ["w", h.machine ?? "", h.worktree] : [])]);
 const nameOf = (h: TreeHost, key: string): string => `${PREFIX}${ownerOf(h)}\n${key}`;
 
 function parse(raw: string | null): Draft | undefined {
@@ -65,15 +69,65 @@ function all(prefix: string): { name: string; draft: Draft }[] {
   return [...found].map(([name, draft]) => ({ name, draft })).sort((a, b) => b.draft.at - a.draft.at);
 }
 
-export function readDraft(host: TreeHost, key: string): string | undefined {
-  const name = nameOf(host, key);
-  const known = unsaved.get(name);
-  if (known) return known.text;
+/**
+ * The sessions of `machine` that go on under a new id, by the ones they had: the drafts of all their views go with them.
+ * Called with each list of the sessions; storage is read only for those that are new in it.
+ */
+export function movePluginDrafts(machine: string, to: ReadonlyMap<string, string>): void {
+  const known = moved.get(machine);
+  moved.set(machine, to);
+  if (![...to].some(([id, now]) => known?.get(id) !== now)) return;
+  for (const { name, draft } of all(PREFIX)) {
+    const end = name.indexOf("\n");
+    const owner = ownerIn(name.slice(PREFIX.length, end));
+    const now = owner?.[2] === "s" && owner[3] === machine ? to.get(owner[4] ?? "") : undefined;
+    if (!owner || now === undefined) continue;
+    const next = `${PREFIX}${JSON.stringify([...owner.slice(0, 4), now])}${name.slice(end)}`;
+    const there = unsaved.get(next) ?? stored(next);
+    forget(name);
+    // One written under the new id already (another tab's) is the newer.
+    if (!there || there.at < draft.at) store(next, draft);
+  }
+}
+
+function ownerIn(text: string): string[] | undefined {
   try {
-    return parse(localStorage.getItem(name))?.text;
+    const owner: unknown = JSON.parse(text);
+    return Array.isArray(owner) && owner.every((o) => typeof o === "string") ? owner : undefined;
   } catch {
     return undefined;
   }
+}
+
+function stored(name: string): Draft | undefined {
+  try {
+    return parse(localStorage.getItem(name));
+  } catch {
+    return undefined;
+  }
+}
+
+function forget(name: string): void {
+  unsaved.delete(name);
+  try {
+    localStorage.removeItem(name);
+  } catch {
+    // storage unavailable
+  }
+}
+
+function store(name: string, draft: Draft): void {
+  unsaved.delete(name);
+  try {
+    localStorage.setItem(name, JSON.stringify(draft));
+  } catch {
+    unsaved.set(name, draft);
+  }
+}
+
+export function readDraft(host: TreeHost, key: string): string | undefined {
+  const name = nameOf(host, key);
+  return (unsaved.get(name) ?? stored(name))?.text;
 }
 
 /** Keeps the text; undefined, or an empty one, forgets it. */
@@ -104,9 +158,8 @@ const views = new Set<(owner: string, key: string, sent: string) => void>();
 
 /** Tells `l` of the drafts of `host` sent from another view of it. */
 export function onDraftSent(host: TreeHost, l: (key: string, sent: string) => void): () => void {
-  const mine = ownerOf(host);
   const listener = (owner: string, key: string, sent: string) => {
-    if (owner === mine) l(key, sent);
+    if (owner === ownerOf(host)) l(key, sent);
   };
   views.add(listener);
   return () => void views.delete(listener);

@@ -26,6 +26,7 @@ const CHECKS: Checks = {
   order: (v) => typeof v === "number" && Number.isFinite(v),
   title: text,
   when: oneOf("github"),
+  agents: listOf(text),
   opens: text,
   layout: oneOf("full"),
   after: text,
@@ -33,7 +34,7 @@ const CHECKS: Checks = {
   tall: flag,
 };
 /** Those of plugin API 2.2. */
-const LATER: ReadonlySet<string> = new Set<keyof PluginContribution>(["order", "title", "when", "opens", "layout", "after", "size", "tall"]);
+const LATER: ReadonlySet<string> = new Set<keyof PluginContribution>(["order", "title", "when", "agents", "opens", "layout", "after", "size", "tall"]);
 /** The places of plugin API 2.2. */
 const LATER_PLACES: ReadonlySet<string> = new Set(["sessionHeader", "worktreeTabs"]);
 

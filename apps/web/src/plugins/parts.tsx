@@ -36,6 +36,7 @@ import type {
 import type { MachineInfo, PluginInfo, PluginSettingSpec, PluginUiEvent, SessionInfo } from "@gasho/protocol";
 import { SidePanel } from "@/components/side-panel";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
+import { sessionAgent } from "@/lib/agents";
 import { SELECTION_POPUP_ATTR, type TrackedSelection } from "@/lib/answer-selection";
 import { go, hrefOf, pageOf, useRoute, type PagePanel, type Route, type SessionPanel, type WorktreeView } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
@@ -52,7 +53,7 @@ import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews, type 
 import { TreeView, type ViewFrame } from "./tree";
 import { ToneIcon, TreeIcon } from "./tree/icons";
 import { readTree } from "./tree/read";
-import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useTreePlugins, type DaemonView } from "./views";
+import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useSessionLine, useTreePlugins, type DaemonView } from "./views";
 
 // ---- scope and error boundary ----
 
@@ -329,6 +330,7 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
+  const line = useSessionLine(machine, sessionId);
   const why = unavailable(info, part, errors, loading, synced);
   const Panel = part && Object.hasOwn(part.def.sessionPanels ?? {}, panel.id ?? "") ? part.def.sessionPanels?.[panel.id ?? ""] : undefined;
   const gone = !m || !s ? `このセッションは見つかりません。終了したか、${m?.name ?? "この working server"} の gasho-daemon が接続していません。` : undefined;
@@ -336,7 +338,7 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
     // While the working server is away, the view stays as it was, and says so itself.
     const away = m !== undefined && !m.connected;
     return (
-      <TreePanel key={JSON.stringify([plugin, machine, sessionId, panel.id])} label={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose}>
+      <TreePanel key={JSON.stringify([plugin, machine, line, panel.id])} label={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose}>
         {(onFrame) =>
           gone && !away ? (
             <p className="text-sm text-muted-foreground">{gone}</p>
@@ -438,7 +440,7 @@ export function PluginHeaderItems({
   // A session panel of a daemon part with a label opens from an item of its own: by its order, or, of a plugin of an
   // API before 2.2, at the end of the header.
   const buttons = useDaemonViews("sessionPanel", machine.id).flatMap(({ info, view }) => {
-    if (view.label === undefined || (view.when === "github" && !onGitHub)) return [];
+    if (view.label === undefined || (view.when === "github" && !onGitHub) || view.agents?.includes(sessionAgent(session)) === false) return [];
     const order = wasmApiAtLeast(info.manifest.wasm?.api, 2) ? (view.order ?? DEFAULT_ORDER) : undefined;
     return (order === undefined ? to === Infinity : order >= from && order < to) ? [{ info, view, order: order ?? Infinity }] : [];
   });

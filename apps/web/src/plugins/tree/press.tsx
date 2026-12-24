@@ -39,11 +39,11 @@ const onHash = (l: () => void) => {
 
 /** Where a press goes, when it opens something. */
 export function useDestination(press: PluginPress | undefined): Destination | undefined {
-  const { state } = useScope();
+  const { host } = useScope().state;
   const opens = press?.tag === "open" ? press.val : undefined;
   // Only what opens something is drawn again when the screen goes elsewhere.
   const hash = useSyncExternalStore(onHash, () => (opens ? location.hash : ""));
-  return useMemo(() => opens && destinationOf(opens, state.host, parseHash(hash)), [opens, state, hash]);
+  return useMemo(() => opens && destinationOf(opens, host, parseHash(hash)), [opens, host, hash]);
 }
 
 /** How long "コピーしました" shows. */

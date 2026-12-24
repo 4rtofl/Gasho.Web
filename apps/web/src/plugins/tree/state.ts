@@ -68,7 +68,7 @@ export class ViewState {
   readonly flushes = new Map<string, () => void>();
   private readonly listeners = new Map<string, Set<() => void>>();
 
-  constructor(readonly host: TreeHost) {}
+  constructor(public host: TreeHost) {}
 
   subscribe(id: string, listener: () => void): () => void {
     const of = this.listeners.get(id) ?? new Set();

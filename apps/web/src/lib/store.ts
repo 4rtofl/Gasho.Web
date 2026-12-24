@@ -45,6 +45,7 @@ import { healthProtocol, type ProtocolMismatch, protocolMismatch } from "./proto
 import { type AutoReload, onOutOfDate, outOfDate } from "./server-update";
 import { forgetStarting, movedSession, readableWorktrees, rememberStarting, unreadOfSession } from "./sessions";
 import { mergeTokenDays } from "./token-days.ts";
+import { movePluginDrafts } from "@/plugins/tree/drafts";
 import { type LoadedEntry, readableEntries, sameEntry, takePage } from "./transcript-page";
 import { withTurn } from "./turns";
 
@@ -823,18 +824,21 @@ export function sendCommand(machine: string, cmd: SessionCommand, timeoutMs = 60
 
 /**
  * After /clear a session goes on under a new id (see movedSession): what its chat box holds, the messages sent from it
- * that are not typed yet, and the files being written in its panel go with it, also for a session not on screen, before
- * a page goes to the new id.
+ * that are not typed yet, the files being written in its panel, and what is typed in its plugins' views go with it, also
+ * for a session not on screen, before a page goes to the new id.
  */
 function moveDrafts(machines: MachineInfo[]): void {
   for (const m of machines) {
+    const moved = new Map<string, string>();
     for (const id of new Set(m.sessions.flatMap((s) => s.previousSessionIds ?? []))) {
       const to = movedSession(m, id);
       if (!to) continue;
+      moved.set(id, to.sessionId);
       moveDraft(transcriptKey(m.id, id), transcriptKey(m.id, to.sessionId));
       movePending(transcriptKey(m.id, id), transcriptKey(m.id, to.sessionId));
       moveFileDrafts(fileKey(m.id, id, ""), fileKey(m.id, to.sessionId, ""));
     }
+    movePluginDrafts(m.id, moved);
   }
 }
 

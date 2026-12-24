@@ -10,7 +10,8 @@
 import type { ClientToHub, PluginScreenAction, PluginUiEvent } from "@gasho/protocol";
 import { addNotice } from "@/lib/notices";
 import { showNotice } from "@/lib/notice";
-import { go, hrefOf, pageOf, parseHash } from "@/lib/route";
+import { go, hrefOf, pageOf, parseHash, type Route } from "@/lib/route";
+import { movedSession } from "@/lib/sessions";
 import { getAppState, onHubMessage, sendToHub } from "@/lib/store";
 import { endTerminal } from "@/lib/terminals";
 import { copyToClipboard } from "@/lib/utils";
@@ -49,6 +50,19 @@ export function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: Cl
 /** The `machine` of a plugin.view.* message: the daemon part's working server; none for the hub part. */
 export const onMachine = (machine: string | undefined): { machine?: string } => (machine === undefined ? {} : { machine });
 
+/** The id a session of `machine` goes on under by now: /clear gives it a new one. */
+export const sessionNow = (machine: string, sessionId: string): string =>
+  movedSession(
+    getAppState().machines.find((m) => m.id === machine),
+    sessionId,
+  )?.sessionId ?? sessionId;
+
+/** The screen at `hash`, of its session under the id it has by now: who was there before /clear is where they were. */
+function routeNow(hash: string): Route {
+  const r = parseHash(hash);
+  return r.name === "session" ? { ...r, sessionId: sessionNow(r.machine, r.sessionId) } : r;
+}
+
 /** Where the person was when they did something: what the plugin itself opened since does not count as having left. */
 interface Since {
   hash: string;
@@ -61,6 +75,7 @@ export interface OriginAt {
   /** A view (the screen's id of it), or a contribution to `place`. */
   instance?: string;
   place?: string;
+  /** The session it is for; of a view, as it is told of it last (`follow`). */
   sessionId?: string;
   worktree?: string;
 }
@@ -92,6 +107,11 @@ export class Origin {
       const closed = [...origins].filter(([, o]) => !o.open);
       for (const [id] of closed.slice(0, Math.max(0, closed.length - CLOSED))) origins.delete(id);
     };
+  }
+
+  /** The view is told of its session under this id from now on. */
+  follow(sessionId: string | undefined): void {
+    if (sessionId !== undefined) this.at.sessionId = sessionId;
   }
 
   private set(open: boolean): void {
@@ -139,9 +159,9 @@ export class Origin {
     for (const a of actions) {
       if (!moves(a)) this.do(a);
       else if (!this.left(a, since)) {
-        const before = location.hash;
+        const before = hrefOf(routeNow(location.hash));
         this.go(a);
-        for (const s of new Set([...this.waiting, this.last, since])) if (s?.hash === before) s.hash = location.hash;
+        for (const s of new Set([...this.waiting, this.last, since])) if (s && hrefOf(routeNow(s.hash)) === before) s.hash = location.hash;
       }
     }
   }
@@ -150,12 +170,13 @@ export class Origin {
   private left(a: PluginScreenAction, since: Since | undefined): boolean {
     if (!since) return !this.open;
     if (since.hash === location.hash) return false;
-    const [then, now] = [parseHash(since.hash), parseHash(location.hash)];
+    const [then, now] = [routeNow(since.hash), routeNow(location.hash)];
     return PANEL_ACTIONS.has(a.type) ? hrefOf(then) !== hrefOf(now) : pageOf(then) !== pageOf(now);
   }
 
   private go(a: Moving): void {
-    const { plugin, machine, sessionId } = this.at;
+    const { plugin, machine, sessionId: of } = this.at;
+    const sessionId = of !== undefined && machine !== undefined ? sessionNow(machine, of) : of;
     const now = parseHash(location.hash);
     switch (a.type) {
       case "open-page":

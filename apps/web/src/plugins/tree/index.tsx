@@ -47,7 +47,7 @@ export interface TreeViewProps {
   tree: PluginAnyTree;
   /** The revision the tree is of (plugin.view.tree `revision`): 1 when it does not say. */
   revision?: number;
-  /** The plugin and the place the view is of; it stays the same while the view shows. */
+  /** The plugin and the place the view is of; while the view shows, only the id of its session changes (/clear). */
   host?: TreeHost;
   /** Sends what the person did to the view's handle; a rejection is shown by what was pressed. */
   onEvent: (event: PluginUiEvent) => void | Promise<void>;
@@ -67,6 +67,7 @@ const NO_HOST: TreeHost = { plugin: "", view: "" };
 export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, offline = false, note, onFrame, ownHead = false, className }: TreeViewProps) {
   const [state] = useState(() => new ViewState(host));
   const { tree, header, fill, problem } = useMemo(() => readTree(given, revision, state.tree), [given, revision, state]);
+  state.host = host;
   // Before the parts are drawn: they show what the person made of the values.
   if (tree) state.adopt(tree);
   const latest = useRef(onEvent);
