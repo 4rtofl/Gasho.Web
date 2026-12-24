@@ -128,16 +128,16 @@ describe("the grid of cards", () => {
     expect(cards()).toEqual(["GitHub Review"]);
   });
 
-  test("a plugin written for the API of components (2.x) can be added and updated; one for a later API says what it needs", async () => {
+  test("a plugin written for the API of components (2.2) can be added and updated; one for a later API says what it needs", async () => {
     const hub = await connectHub({ plugins, machines: [machine("m1", [], { name: "mac" })] });
     render(<PluginsView />);
     const at = (api: string) => ({ api, wasm: { api } });
-    await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("ok", "OK", { version: "2.0.0", ...at("2.2") }), listed("github", "GitHub", at("2.2")), listed("review", "GitHub Review", at("3.0"))] } });
+    await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("ok", "OK", { version: "2.0.0", ...at("2.2") }), listed("github", "GitHub", at("2.2")), listed("review", "GitHub Review", at("2.3"))] } });
     expect(within(card("OK")).getByRole("button", { name: "更新" })).toHaveProperty("disabled", false);
     expect(within(card("GitHub")).getByRole("button", { name: "入れる" })).toHaveProperty("disabled", false);
     expect(within(card("GitHub Review")).getByRole("button", { name: "入れる" })).toHaveProperty("disabled", true);
     expect(card("GitHub").textContent).not.toContain("この Gasho では使えません");
-    expect(card("GitHub Review").textContent).toContain("この Gasho では使えません（プラグインの API 3.0 が要ります）。");
+    expect(card("GitHub Review").textContent).toContain("この Gasho では使えません（プラグインの API 2.3 が要ります）。");
   });
 
   test("a card's 「入れる」 adds the plugin where it is and then says so; one that asks Gasho to do something lists that first", async () => {

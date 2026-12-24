@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
-import { apiSupported, checkDefinition, webApiSupported } from "../src/plugins/definition.ts";
+import { apiSupported, checkDefinition, WASM_API, wasmApiSupported, webApiSupported } from "../src/plugins/definition.ts";
 
 test("the screen runs plugins written for its API's major and a minor up to its own, compared as numbers", () => {
   const [major = 0, minor = 0] = PLUGIN_API.split(".").map(Number);
@@ -19,13 +19,19 @@ test("the screen runs plugins written for its API's major and a minor up to its 
   for (const odd of [`${major}`, `${major}.${minor}.0`, `${major}.x`, "", ` ${PLUGIN_API}`]) assert.equal(apiSupported(odd), false, odd);
 });
 
-test("a plugin without a web part is written for the API of components, 2.x, which no web part is", () => {
-  for (const api of ["2.0", "2.2", "2.10"]) {
+test("a plugin without a web part is written for the API of components, 2.x up to the screen's own, which no web part is", () => {
+  const [major = 0, minor = 0] = WASM_API.split(".").map(Number);
+  assert.equal(major, 2);
+  for (const api of ["2.0", `2.${minor}`]) {
     assert.equal(apiSupported(api), true, api);
     assert.equal(webApiSupported(api), false, api);
   }
-  for (const odd of ["3.0", "2", "2.2.0", "2.x", " 2.2", "12.2"]) assert.equal(apiSupported(odd), false, odd);
+  // Compared as numbers: 2.10 is after 2.2.
+  for (const later of [`2.${minor + 1}`, `2.${minor}0`, "3.0"]) assert.equal(apiSupported(later), false, later);
+  for (const odd of ["2", "2.2.0", "2.x", " 2.2", "12.2"]) assert.equal(apiSupported(odd), false, odd);
   assert.equal(webApiSupported(PLUGIN_API), true);
+  // The components of a plugin that has a web part too are drawn also when they are newer: what is not known shows so.
+  assert.equal(wasmApiSupported(`2.${minor + 1}`), true);
 });
 
 test("a web.js definition of the right shape is taken as it is", () => {
