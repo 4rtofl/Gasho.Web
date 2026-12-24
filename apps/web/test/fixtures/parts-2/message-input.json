@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "message-input", "val": {"session": {"machine": "m1", "sessionId": "s1"}, "placeholder": "続きを頼む", "pickers": true, "autofocus": true, "onSent": "sent"}}, "key": "input"}
+  ],
+  "fill": false
+}

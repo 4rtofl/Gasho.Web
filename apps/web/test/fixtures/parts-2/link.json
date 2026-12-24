@@ -1,0 +1,15 @@
+{
+  "nodes": [
+    {"part": {"tag": "link", "val": {"label": "ページ", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "page", "val": {"id": "main", "params": [["tab", "a"]]}}}}}},
+    {"part": {"tag": "link", "val": {"label": "パネル", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "panel", "val": {"id": "item", "params": []}}}}}},
+    {"part": {"tag": "link", "val": {"label": "セッションのパネル", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "session-panel", "val": {"session": {"machine": "m1", "sessionId": "s1"}, "panel": "item", "params": []}}}}}},
+    {"part": {"tag": "link", "val": {"label": "worktree", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "worktree-view", "val": {"worktree": {"machine": "m1", "path": "/repo/wt-feature"}, "view": "files", "params": []}}}}}},
+    {"part": {"tag": "link", "val": {"label": "セッション", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "session", "val": {"machine": "m1", "sessionId": "s1"}}}}}},
+    {"part": {"tag": "link", "val": {"label": "GitHub", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "url", "val": "https://github.com/4rtofl"}}}}},
+    {"part": {"tag": "link", "val": {"label": "設定", "icon": "external-link", "press": {"tag": "open", "val": {"tag": "gasho", "val": "settings"}}}}},
+    {"part": {"tag": "link", "val": {"label": "写す", "icon": "external-link", "press": {"tag": "copy", "val": "写す文"}}}},
+    {"part": {"tag": "link", "val": {"label": "頼む", "icon": "external-link", "press": {"tag": "action", "val": "ask"}}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1, 2, 3, 4, 5, 6, 7, 8]}}}
+  ],
+  "fill": false
+}

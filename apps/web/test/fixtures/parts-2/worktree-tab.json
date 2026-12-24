@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "worktree-tab", "val": {"view": "files", "params": [["path", "src"]], "label": "ファイル", "icon": {"name": "folder", "tone": "neutral"}, "badge": "2", "tooltip": "変わったファイル"}}, "key": "files"}
+  ],
+  "fill": false
+}

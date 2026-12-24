@@ -1,0 +1,8 @@
+{
+  "nodes": [
+    {"part": {"tag": "checkbox", "val": {"name": "on", "label": "使う", "checked": false, "switch": false, "hint": "あとで変えられます", "disabled": false, "onChange": "on"}}, "key": "on"},
+    {"part": {"tag": "checkbox", "val": {"name": "live", "label": "すぐ出す", "checked": true, "switch": true, "hint": "あとで変えられます", "disabled": false, "onChange": "live"}}, "key": "live"},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1]}}}
+  ],
+  "fill": false
+}

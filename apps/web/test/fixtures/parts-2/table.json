@@ -1,0 +1,10 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "a", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "1", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "b", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "22", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "table", "val": {"columns": [{"label": "名前", "numeric": false}, {"label": "数", "numeric": true}], "rows": [[0, 1], [2, 3]]}}, "key": "table"}
+  ],
+  "fill": false
+}

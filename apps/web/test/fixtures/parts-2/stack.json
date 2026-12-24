@@ -1,0 +1,18 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "左", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "右", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "none", "align": "start", "spread": false, "children": [0, 1]}}},
+    {"part": {"tag": "text", "val": {"text": "左", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "右", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "small", "align": "center", "spread": false, "children": [3, 4]}}},
+    {"part": {"tag": "text", "val": {"text": "左", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "右", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "medium", "align": "end", "spread": true, "children": [6, 7]}}},
+    {"part": {"tag": "text", "val": {"text": "左", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "右", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "large", "align": "stretch", "spread": true, "children": [9, 10]}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [2, 5, 8, 11]}}, "key": "root"}
+  ],
+  "fill": false
+}

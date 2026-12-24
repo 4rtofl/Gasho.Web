@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "terminal", "val": {"session": {"machine": "m1", "sessionId": "s1"}, "onExit": "exit"}}, "key": "terminal"}
+  ],
+  "fill": false
+}

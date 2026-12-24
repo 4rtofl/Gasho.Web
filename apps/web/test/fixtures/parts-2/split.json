@@ -1,0 +1,10 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "本文", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0]}}},
+    {"part": {"tag": "text", "val": {"text": "詳細", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [2]}}},
+    {"part": {"tag": "split", "val": {"main": 1, "side": 3, "sideFirst": false, "sideWidth": 288, "narrow": "side-below"}}, "key": "split"}
+  ],
+  "fill": false
+}

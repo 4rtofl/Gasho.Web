@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "menu", "val": {"label": "操作", "icon": "ellipsis", "style": "ghost", "tooltip": "ほかの操作", "disabled": false, "entries": [{"tag": "heading", "val": "並べ方"}, {"tag": "item", "val": {"label": "新しい順", "press": {"tag": "action", "val": "newest"}, "checked": true, "danger": false, "disabled": false}}, {"tag": "item", "val": {"label": "古い順", "press": {"tag": "action", "val": "oldest"}, "checked": false, "danger": false, "disabled": false}}, {"tag": "divider"}, {"tag": "text", "val": {"text": "マージには、レビューが 1 件要ります。", "tone": "warning"}}, {"tag": "item", "val": {"label": "マージ", "press": {"tag": "action", "val": "merge"}, "icon": "git-merge", "hint": "レビューが足りません", "danger": false, "disabled": true}}, {"tag": "item", "val": {"label": "番号を写す", "press": {"tag": "copy", "val": "#17"}, "icon": "copy", "danger": false, "disabled": false}}, {"tag": "item", "val": {"label": "閉じる", "press": {"tag": "action", "val": "close"}, "icon": "circle-x", "danger": true, "disabled": false, "confirm": {"text": "閉じますか？"}}}]}}, "key": "menu"}
+  ],
+  "fill": false
+}

@@ -1,0 +1,27 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "1 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "2 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "3 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "4 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "5 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "6 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "7 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "8 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "9 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "10 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "11 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "12 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "13 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "14 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "15 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "16 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "17 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "18 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "19 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "20 行目", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}},
+    {"part": {"tag": "scroll", "val": {"maxHeight": 120, "followEnd": true, "child": 20}}, "key": "log"}
+  ],
+  "fill": false
+}

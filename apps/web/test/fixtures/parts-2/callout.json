@@ -1,0 +1,11 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "くわしく", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "button", "val": {"label": "戻す", "press": {"tag": "action", "val": "undo"}, "style": "secondary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "callout", "val": {"tone": "warning", "icon": {"name": "lock", "tone": "neutral"}, "title": "気をつけて", "body": "消えます", "children": [0], "actions": [1]}}},
+    {"part": {"tag": "text", "val": {"text": "本文なし", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "callout", "val": {"tone": "danger", "children": [3], "actions": []}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [2, 4]}}}
+  ],
+  "fill": false
+}

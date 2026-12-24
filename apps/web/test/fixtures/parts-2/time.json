@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "relative"}}},
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "date"}}},
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "date-time"}}},
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "time-of-day"}}},
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "remaining"}}},
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "elapsed"}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "medium", "align": "center", "spread": false, "children": [0, 1, 2, 3, 4, 5]}}}
+  ],
+  "fill": false
+}

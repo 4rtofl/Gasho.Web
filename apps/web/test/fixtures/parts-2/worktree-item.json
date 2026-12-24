@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "worktree-item", "val": {"machine": "m1", "path": "/repo/wt-feature"}}, "key": "w1"}
+  ],
+  "fill": false
+}

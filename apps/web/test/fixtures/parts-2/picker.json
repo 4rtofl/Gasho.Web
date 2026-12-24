@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "picker", "val": {"label": "ラベル", "icon": "tag", "style": "secondary", "tooltip": "ラベルを選ぶ", "disabled": false, "placeholder": "ラベルを探す", "options": [{"value": "bug", "label": "bug", "hint": "不具合", "group": "よく使う", "color": "#d73a4a", "checked": true, "disabled": false}, {"value": "4rna", "label": "4rna", "group": "人", "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "checked": false, "disabled": false}, {"value": "old", "label": "old", "group": "人", "icon": "archive", "checked": false, "disabled": true}], "multiple": true, "onPick": "labels", "onSearch": "search", "onOpen": "open", "onCreate": "create", "busy": false, "more": true, "error": "一部を読めませんでした。"}}, "key": "labels"}
+  ],
+  "fill": false
+}

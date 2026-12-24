@@ -1,0 +1,14 @@
+{
+  "nodes": [
+    {"part": {"tag": "badge", "val": {"label": "neutral", "tone": "neutral"}}},
+    {"part": {"tag": "badge", "val": {"label": "accent", "tone": "accent"}}},
+    {"part": {"tag": "badge", "val": {"label": "success", "tone": "success"}}},
+    {"part": {"tag": "badge", "val": {"label": "warning", "tone": "warning"}}},
+    {"part": {"tag": "badge", "val": {"label": "danger", "tone": "danger"}}},
+    {"part": {"tag": "badge", "val": {"label": "merged", "tone": "merged"}}},
+    {"part": {"tag": "badge", "val": {"label": "bug", "tone": "neutral", "icon": "bug", "color": "#d73a4a", "tooltip": "不具合", "press": {"tag": "action", "val": "label"}, "onRemove": "unlabel"}}, "key": "bug"},
+    {"part": {"tag": "badge", "val": {"label": "4rna", "tone": "neutral", "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "medium", "align": "center", "spread": false, "children": [0, 1, 2, 3, 4, 5, 6, 7]}}}
+  ],
+  "fill": false
+}

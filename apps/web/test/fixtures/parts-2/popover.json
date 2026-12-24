@@ -1,0 +1,8 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "中身", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "button", "val": {"label": "決める", "press": {"tag": "action", "val": "ok"}, "style": "secondary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "popover", "val": {"label": "くわしく", "icon": "info", "style": "ghost", "tooltip": "くわしく見る", "disabled": false, "onOpen": "open", "stayOpen": false, "children": [0, 1]}}, "key": "more"}
+  ],
+  "fill": false
+}

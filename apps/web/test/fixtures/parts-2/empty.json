@@ -1,0 +1,8 @@
+{
+  "nodes": [
+    {"part": {"tag": "button", "val": {"label": "足す", "press": {"tag": "action", "val": "add"}, "style": "secondary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "button", "val": {"label": "読み込む", "press": {"tag": "action", "val": "import"}, "style": "secondary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "empty", "val": {"title": "まだありません", "body": "足してください", "icon": {"name": "folder", "tone": "neutral"}, "actions": [0, 1]}}}
+  ],
+  "fill": false
+}

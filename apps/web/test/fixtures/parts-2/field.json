@@ -1,0 +1,11 @@
+{
+  "nodes": [
+    {"part": {"tag": "field", "val": {"name": "title", "label": "題", "kind": "text", "value": "", "placeholder": "題を書く", "hint": "短く", "maxLength": 100, "disabled": false, "autofocus": true, "keepDraft": true, "onChange": "title", "onEdit": "editing"}}, "key": "title"},
+    {"part": {"tag": "field", "val": {"name": "count", "label": "数", "kind": "number", "value": "3", "error": "多すぎます", "min": 1, "max": 5, "disabled": false, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "field", "val": {"name": "body", "label": "", "kind": "multiline", "value": "", "placeholder": "本文", "disabled": false, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "field", "val": {"name": "q", "label": "探す", "kind": "search", "value": "", "disabled": false, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "field", "val": {"name": "due", "label": "期限", "kind": "date", "value": "2026-12-24", "disabled": true, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1, 2, 3, 4]}}}
+  ],
+  "fill": false
+}

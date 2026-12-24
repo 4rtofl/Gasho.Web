@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"part": {"tag": "badge", "val": {"label": "bug", "tone": "danger"}}},
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "relative"}}},
+    {"part": {"tag": "badge", "val": {"label": "3", "tone": "neutral"}}},
+    {"part": {"tag": "text", "val": {"text": "ログ", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "row", "val": {"icon": {"name": "git-pull-request", "tone": "success", "label": "開いている"}, "title": "とても長い題の PR", "wrap": true, "subtitle": "#17", "meta": [0, 1], "trailing": [2], "children": [3], "press": {"tag": "action", "val": "open"}, "selected": true, "tooltip": "題の全文"}}, "key": "r1"},
+    {"part": {"tag": "menu", "val": {"label": "操作", "icon": "ellipsis", "style": "ghost", "tooltip": "ほかの操作", "disabled": false, "entries": [{"tag": "heading", "val": "並べ方"}, {"tag": "item", "val": {"label": "新しい順", "press": {"tag": "action", "val": "newest"}, "checked": true, "danger": false, "disabled": false}}, {"tag": "item", "val": {"label": "古い順", "press": {"tag": "action", "val": "oldest"}, "checked": false, "danger": false, "disabled": false}}, {"tag": "divider"}, {"tag": "text", "val": {"text": "マージには、レビューが 1 件要ります。", "tone": "warning"}}, {"tag": "item", "val": {"label": "マージ", "press": {"tag": "action", "val": "merge"}, "icon": "git-merge", "hint": "レビューが足りません", "danger": false, "disabled": true}}, {"tag": "item", "val": {"label": "番号を写す", "press": {"tag": "copy", "val": "#17"}, "icon": "copy", "danger": false, "disabled": false}}, {"tag": "item", "val": {"label": "閉じる", "press": {"tag": "action", "val": "close"}, "icon": "circle-x", "danger": true, "disabled": false, "confirm": {"text": "閉じますか？"}}}]}}, "key": "r2-menu"},
+    {"part": {"tag": "row", "val": {"title": "メニューの行", "wrap": false, "meta": [], "trailing": [], "children": [], "menu": 5, "selected": false}}, "key": "r2"}
+  ],
+  "fill": false
+}

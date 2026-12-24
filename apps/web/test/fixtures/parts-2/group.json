@@ -1,0 +1,8 @@
+{
+  "nodes": [
+    {"part": {"tag": "session-item", "val": {"machine": "m1", "sessionId": "s1"}}},
+    {"part": {"tag": "worktree-item", "val": {"machine": "m1", "path": "/repo/wt-feature"}}},
+    {"part": {"tag": "group", "val": {"id": "today", "title": "今日", "icon": {"name": "calendar", "tone": "accent"}, "collapsed": false, "children": [0, 1], "onDrop": "drop"}}, "key": "today"}
+  ],
+  "fill": false
+}

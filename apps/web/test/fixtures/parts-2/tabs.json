@@ -1,0 +1,7 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "概要の中身", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "tabs", "val": {"tabs": [{"id": "a", "label": "概要", "icon": {"name": "info", "tone": "neutral"}, "badge": "2", "child": 0}, {"id": "b", "label": "詳細"}], "selected": "a", "onChange": "tab"}}, "key": "tabs"}
+  ],
+  "fill": false
+}

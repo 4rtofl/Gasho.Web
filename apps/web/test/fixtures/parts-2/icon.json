@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    {"part": {"tag": "icon", "val": {"name": "git-merge", "tone": "merged", "label": "マージ済み"}}},
+    {"part": {"tag": "icon", "val": {"name": "claude", "tone": "neutral"}}},
+    {"part": {"tag": "icon", "val": {"name": "no-such-icon", "tone": "neutral"}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "medium", "align": "center", "spread": false, "children": [0, 1, 2]}}}
+  ],
+  "fill": false
+}

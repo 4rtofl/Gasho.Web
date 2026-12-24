@@ -1,0 +1,8 @@
+{
+  "nodes": [
+    {"part": {"tag": "badge", "val": {"label": "3 分", "tone": "neutral"}}},
+    {"part": {"tag": "text", "val": {"text": "中身", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "disclosure", "val": {"summary": "ログ", "icon": {"name": "circle-x", "tone": "danger"}, "trailing": [0], "open": false, "onToggle": "toggle", "children": [1]}}, "key": "log"}
+  ],
+  "fill": false
+}

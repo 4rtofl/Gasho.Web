@@ -1,0 +1,14 @@
+{
+  "nodes": [
+    {"part": {"tag": "field", "val": {"name": "title", "label": "題", "kind": "text", "value": "", "placeholder": "題を書く", "hint": "短く", "maxLength": 100, "disabled": false, "autofocus": true, "keepDraft": true, "onChange": "title", "onEdit": "editing"}}, "key": "title"},
+    {"part": {"tag": "field", "val": {"name": "count", "label": "数", "kind": "number", "value": "3", "error": "多すぎます", "min": 1, "max": 5, "disabled": false, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "field", "val": {"name": "body", "label": "", "kind": "multiline", "value": "", "placeholder": "本文", "disabled": false, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "field", "val": {"name": "q", "label": "探す", "kind": "search", "value": "", "disabled": false, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "field", "val": {"name": "due", "label": "期限", "kind": "date", "value": "2026-12-24", "disabled": true, "autofocus": false, "keepDraft": false}}},
+    {"part": {"tag": "select", "val": {"name": "model", "label": "モデル", "options": [{"value": "haiku", "label": "Haiku", "hint": "速い", "group": "Claude", "disabled": false}, {"value": "opus", "label": "Opus", "group": "Claude", "disabled": true}, {"value": "gpt", "label": "GPT", "group": "Codex", "disabled": false}], "value": "haiku", "hint": "次から使います", "error": "選べません", "disabled": false, "onChange": "model"}}, "key": "model"},
+    {"part": {"tag": "checkbox", "val": {"name": "on", "label": "使う", "checked": false, "switch": false, "hint": "あとで変えられます", "disabled": false, "onChange": "on"}}, "key": "on"},
+    {"part": {"tag": "button", "val": {"label": "やめる", "press": {"tag": "action", "val": "cancel"}, "style": "ghost", "busy": false, "disabled": false}}},
+    {"part": {"tag": "form", "val": {"children": [0, 1, 2, 3, 4, 5, 6], "submits": [{"label": "送る", "action": "send", "style": "primary", "icon": "send", "disabled": false}, {"label": "下書きにする", "action": "draft", "style": "secondary", "disabled": false, "confirm": {"text": "下書きにしますか？"}}], "trailing": [7], "submitOn": "mod-enter", "disabled": false, "busy": false, "reset": true}}, "key": "form"}
+  ],
+  "fill": false
+}

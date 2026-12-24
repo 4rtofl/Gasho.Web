@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    {"part": {"tag": "badge", "val": {"label": "3 件", "tone": "neutral"}}},
+    {"part": {"tag": "button", "val": {"label": "やり直す", "press": {"tag": "action", "val": "rerun"}, "style": "secondary", "busy": false, "disabled": false, "icon": "refresh-cw"}}},
+    {"part": {"tag": "text", "val": {"text": "中身", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "section", "val": {"title": "チェック", "icon": {"name": "circle-check", "tone": "success", "label": "通った"}, "trailing": [0, 1], "children": [2]}}, "key": "checks"}
+  ],
+  "fill": false
+}

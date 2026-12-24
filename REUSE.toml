@@ -5,8 +5,9 @@ version = 1
 path = [
   "**/*.json",
   "apps/web/public/manifest.webmanifest",
-  # A copy of Gasho.Plugins' wit/parts.wit, kept as it is there.
+  # Copies of Gasho.Plugins' wit/parts.wit and wit/parts-2.wit, kept as they are there.
   "apps/web/test/fixtures/parts.wit",
+  "apps/web/test/fixtures/parts-2.wit",
 ]
 SPDX-FileCopyrightText = "2026 4rtofl"
 SPDX-License-Identifier = "MPL-2.0"

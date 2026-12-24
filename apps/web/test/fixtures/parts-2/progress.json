@@ -1,0 +1,8 @@
+{
+  "nodes": [
+    {"part": {"tag": "progress", "val": {"label": "取り込み", "value": 0.4, "tone": "success"}}},
+    {"part": {"tag": "progress", "val": {"label": "読んでいます", "tone": "accent"}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1]}}}
+  ],
+  "fill": false
+}

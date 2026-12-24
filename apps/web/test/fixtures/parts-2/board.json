@@ -1,0 +1,10 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "カード 1", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "card", "val": {"tone": "neutral", "selected": false, "children": [0]}}, "key": "i1"},
+    {"part": {"tag": "text", "val": {"text": "カード 2", "style": "normal", "tone": "neutral", "selectable": false}}, "key": "i2"},
+    {"part": {"tag": "button", "val": {"label": "足す", "press": {"tag": "action", "val": "add"}, "style": "secondary", "busy": false, "disabled": false, "icon": "plus"}}},
+    {"part": {"tag": "board", "val": {"columns": [{"id": "todo", "title": "やること", "icon": {"name": "circle", "tone": "neutral"}, "hint": "まだ始めていないもの", "trailing": [3], "cards": [1, 2]}, {"id": "done", "title": "済んだ", "trailing": [], "cards": []}], "onMove": "move"}}, "key": "board"}
+  ],
+  "fill": false
+}

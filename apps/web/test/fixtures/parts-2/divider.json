@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "上", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "divider"}},
+    {"part": {"tag": "text", "val": {"text": "下", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1, 2]}}}
+  ],
+  "fill": false
+}

@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "markdown", "val": {"text": "## 本文\n\n[#17](https://github.com/4rtofl/Gasho.Web/issues/17) と #18、`code`。\n\n- [x] 済み\n- [ ] まだ\n\n![図](https://github.com/user-attachments/assets/1)\n", "images": [["https://github.com/user-attachments/assets/1", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="]], "links": [["https://github.com/4rtofl/Gasho.Web/issues/17", {"tag": "open", "val": {"tag": "panel", "val": {"id": "item", "params": [["number", "17"]]}}}]], "onTask": "task"}}, "key": "body"}
+  ],
+  "fill": false
+}

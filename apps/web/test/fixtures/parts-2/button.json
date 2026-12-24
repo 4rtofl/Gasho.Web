@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    {"part": {"tag": "button", "val": {"label": "送る", "press": {"tag": "action", "val": "send"}, "style": "primary", "busy": false, "disabled": false, "icon": "send", "tooltip": "セッションに送る", "badge": "3"}}, "key": "send"},
+    {"part": {"tag": "button", "val": {"label": "", "press": {"tag": "action", "val": "star"}, "style": "ghost", "busy": false, "disabled": false, "icon": "star", "tooltip": "お気に入り", "pressed": true}}},
+    {"part": {"tag": "button", "val": {"label": "動いています", "press": {"tag": "action", "val": "run"}, "style": "secondary", "busy": true, "disabled": false, "icon": "play"}}},
+    {"part": {"tag": "button", "val": {"label": "押せない", "press": {"tag": "action", "val": "no"}, "style": "secondary", "busy": false, "disabled": true, "tooltip": "権限がありません"}}},
+    {"part": {"tag": "button", "val": {"label": "消す", "press": {"tag": "action", "val": "remove"}, "style": "danger", "busy": false, "disabled": false, "confirm": {"text": "本当に消しますか？", "detail": "元に戻せません。", "button": "消して閉じる"}}}},
+    {"part": {"tag": "button", "val": {"label": "候補 1", "press": {"tag": "action", "val": "one"}, "style": "secondary", "busy": false, "disabled": false, "shortcut": {"key": "1", "holdMs": 500}}}},
+    {"part": {"tag": "button", "val": {"label": "開く", "press": {"tag": "open", "val": {"tag": "panel", "val": {"id": "item", "params": []}}}, "style": "secondary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "row", "gap": "medium", "align": "center", "spread": false, "children": [0, 1, 2, 3, 4, 5, 6]}}}
+  ],
+  "fill": false
+}

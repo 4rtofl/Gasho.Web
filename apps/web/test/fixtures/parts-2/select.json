@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "select", "val": {"name": "model", "label": "モデル", "options": [{"value": "haiku", "label": "Haiku", "hint": "速い", "group": "Claude", "disabled": false}, {"value": "opus", "label": "Opus", "group": "Claude", "disabled": true}, {"value": "gpt", "label": "GPT", "group": "Codex", "disabled": false}], "value": "haiku", "hint": "次から使います", "error": "選べません", "disabled": false, "onChange": "model"}}, "key": "model"}
+  ],
+  "fill": false
+}

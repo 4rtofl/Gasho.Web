@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    {"part": {"tag": "time", "val": {"at": 1797735420000, "format": "relative"}}},
+    {"part": {"tag": "button", "val": {"label": "読み直す", "press": {"tag": "action", "val": "reload"}, "style": "secondary", "busy": false, "disabled": false, "icon": "refresh-cw"}}},
+    {"part": {"tag": "text", "val": {"text": "中身", "style": "normal", "tone": "neutral", "selectable": false}}, "key": "body"}
+  ],
+  "fill": false,
+  "header": {"title": "PR #17", "subtitle": "4rtofl/Gasho.Web", "icon": {"name": "git-pull-request", "tone": "success", "label": "開いている"}, "back": {"tag": "page", "val": {"id": "list", "params": []}}, "actions": [0, 1]}
+}

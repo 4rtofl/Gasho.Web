@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    {"part": {"tag": "transcript", "val": {"machine": "m1", "sessionId": "s1"}}, "key": "transcript"}
+  ],
+  "fill": false
+}

@@ -1,0 +1,11 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "後ろの画面", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "書くところ", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "button", "val": {"label": "やめる", "press": {"tag": "action", "val": "cancel"}, "style": "secondary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "button", "val": {"label": "作る", "press": {"tag": "action", "val": "create"}, "style": "primary", "busy": false, "disabled": false}}},
+    {"part": {"tag": "dialog", "val": {"title": "新しい Issue", "wide": true, "children": [1], "actions": [2, 3], "onClose": "close"}}, "key": "new"},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 4]}}}
+  ],
+  "fill": false
+}

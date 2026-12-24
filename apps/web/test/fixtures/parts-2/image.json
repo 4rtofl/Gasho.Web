@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    {"part": {"tag": "image", "val": {"src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "alt": "4rna", "maxWidth": 32, "round": true, "press": {"tag": "open", "val": {"tag": "url", "val": "https://github.com/4rna-y"}}}}},
+    {"part": {"tag": "image", "val": {"src": "gasho-asset:m1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "alt": "貼った図", "round": false}}},
+    {"part": {"tag": "image", "val": {"src": "file:///etc/passwd", "alt": "出せない図", "round": false}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1, 2]}}}
+  ],
+  "fill": false
+}

@@ -1,0 +1,19 @@
+{
+  "nodes": [
+    {"part": {"tag": "text", "val": {"text": "normal", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "muted", "style": "muted", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "strong", "style": "strong", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "small", "style": "small", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "heading", "style": "heading", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "mono", "style": "mono", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "neutral", "style": "normal", "tone": "neutral", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "accent", "style": "normal", "tone": "accent", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "success", "style": "normal", "tone": "success", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "warning", "style": "normal", "tone": "warning", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "danger", "style": "normal", "tone": "danger", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "merged", "style": "normal", "tone": "merged", "selectable": false}}},
+    {"part": {"tag": "text", "val": {"text": "長い文\n2 行目\n3 行目", "style": "normal", "tone": "neutral", "selectable": true, "maxLines": 2}}},
+    {"part": {"tag": "stack", "val": {"direction": "column", "gap": "medium", "align": "stretch", "spread": false, "children": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}}}
+  ],
+  "fill": false
+}
