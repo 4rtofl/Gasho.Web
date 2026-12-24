@@ -1,0 +1,177 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
+// The parts that lay out the others: stack, split, scroll, section, card, divider.
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+import { ALIGN, FILL, GAP, OVERLAY, PRESSED_OVER, TONE_BOX } from "./looks";
+import { ToneIcon } from "./icons";
+import { Nodes, NodeView, type Parts } from "./node";
+import type { TreeNode } from "./nodes";
+import { Opened } from "./opened";
+import { Pressable, usePress } from "./press";
+import { Failure, useScope } from "./scope";
+import { useScrolled } from "./scrolled";
+
+/** Inside the parts of a split one above the other, which scroll together: nothing in them takes the height that is left. */
+const Together = createContext(false);
+
+/** The class of a node that takes the height that is left, or undefined. */
+export function useFills(node: TreeNode): string | undefined {
+  const together = useContext(Together);
+  return node.fills && !together ? FILL : undefined;
+}
+
+// A field takes the width that the others leave, and what a select picks is said by what is beside it.
+const ROW_2 = "[&>[data-part=field]]:min-w-40 [&>[data-part=field]]:flex-1 [&>[data-part=select]>div>label]:sr-only";
+
+function StackPart({ node }: { node: TreeNode<"stack"> }) {
+  const v = node.val;
+  const { revision } = useScope();
+  const row = v.direction === "row";
+  return (
+    <div
+      data-part="stack"
+      className={cn(
+        "flex min-w-0",
+        row ? "flex-row flex-wrap" : "flex-col",
+        GAP[v.gap],
+        ALIGN[v.align],
+        v.spread && "justify-between",
+        v.spread && !row && "h-full",
+        row && revision >= 2 && ROW_2,
+        useFills(node),
+      )}
+    >
+      <Nodes nodes={v.children} />
+    </div>
+  );
+}
+
+/** The width of the side of a split when the plugin gives none, and the least its main part has beside it. */
+const SIDE = 288;
+const MAIN_LEAST = 352;
+
+function SplitPart({ node }: { node: TreeNode<"split"> }) {
+  const v = node.val;
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number>();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const together = useContext(Together);
+  const side = v.sideWidth ?? SIDE;
+  const narrow = width !== undefined && width > 0 && width < side + MAIN_LEAST;
+  const fills = node.fills && !together;
+  const both = !narrow || v.narrow === "side-above" || v.narrow === "side-below";
+  const stacked = narrow && both;
+  const sideFirst = narrow ? v.narrow === "side-above" : v.sideFirst;
+  const mainScroll = useScrolled(`${node.id} main`);
+  const sideScroll = useScrolled(`${node.id} side`);
+  const pane = cn("flex min-w-0 flex-col", fills && !stacked && "min-h-0 overflow-y-auto");
+  const main = (!narrow || v.narrow !== "side-only") && (
+    <div key="main" ref={mainScroll.ref} onScroll={mainScroll.onScroll} className={cn(pane, !stacked && "flex-1")}>
+      <NodeView node={v.main} />
+    </div>
+  );
+  const aside = (!narrow || v.narrow !== "main-only") && (
+    <div key="side" ref={sideScroll.ref} onScroll={sideScroll.onScroll} className={cn(pane, narrow ? !stacked && "flex-1" : "shrink-0")} style={narrow ? undefined : { width: `${side}px` }}>
+      <NodeView node={v.side} />
+    </div>
+  );
+  return (
+    <div
+      ref={ref}
+      data-part="split"
+      data-narrow={narrow ? v.narrow : undefined}
+      className={cn("flex w-full min-w-0 gap-4", stacked && "flex-col", fills && FILL, fills && stacked && "overflow-y-auto")}
+    >
+      <Together.Provider value={together || stacked}>{sideFirst ? [aside, main] : [main, aside]}</Together.Provider>
+    </div>
+  );
+}
+
+function ScrollPart({ node }: { node: TreeNode<"scroll"> }) {
+  const { maxHeight, followEnd, child } = node.val;
+  const { ref, onScroll } = useScrolled(node.id, followEnd);
+  return (
+    <div
+      ref={ref}
+      data-part="scroll"
+      onScroll={onScroll}
+      className={cn("min-h-0 overflow-y-auto", useFills(node))}
+      style={maxHeight !== undefined ? { maxHeight: `${maxHeight}px` } : undefined}
+    >
+      <NodeView node={child} />
+    </div>
+  );
+}
+
+function SectionPart({ node }: { node: TreeNode<"section"> }) {
+  const v = node.val;
+  const headingId = useId();
+  return (
+    <section data-part="section" aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 id={headingId} className={cn("text-sm font-semibold tracking-tight", v.icon && "flex min-w-0 items-center gap-1.5")}>
+          <ToneIcon icon={v.icon} />
+          {v.title}
+        </h3>
+        {v.trailing.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Nodes nodes={v.trailing} />
+          </div>
+        )}
+      </div>
+      <Nodes nodes={v.children} />
+    </section>
+  );
+}
+
+function CardPart({ node }: { node: TreeNode<"card"> }) {
+  const v = node.val;
+  const presser = usePress(node, v.menu ? undefined : v.press);
+  const contentId = useId();
+  const pressed = v.press !== undefined || v.menu !== undefined;
+  const over = {
+    title: v.tooltip,
+    "aria-labelledby": contentId,
+    "data-overlay": "" as const,
+    ...(v.selected ? { "aria-current": "true" as const } : {}),
+  };
+  return (
+    <div
+      data-part="card"
+      {...(pressed ? { "data-over": "" } : {})}
+      title={pressed ? undefined : v.tooltip}
+      className={cn(
+        "min-w-0 rounded-xl border p-3",
+        v.tone === "neutral" ? "border-border bg-surface" : TONE_BOX[v.tone],
+        pressed && cn(PRESSED_OVER, "transition-colors hover:border-border-hover"),
+        v.selected && "border-border-hover ring-1 ring-border-hover",
+      )}
+    >
+      {v.menu ? (
+        <Opened node={v.menu}>{(props) => <button type="button" {...props} {...over} className={OVERLAY} />}</Opened>
+      ) : (
+        v.press && <Pressable presser={presser} press={v.press} label="" className={OVERLAY} on="ring-1 ring-ring" {...over} />
+      )}
+      <div id={contentId} className="flex min-w-0 flex-col gap-2">
+        <Nodes nodes={v.children} />
+      </div>
+      <Failure error={presser.error} />
+      {presser.question}
+    </div>
+  );
+}
+
+const DividerPart = () => <hr data-part="divider" className="my-1 border-border" />;
+
+export const layoutParts: Parts = { stack: StackPart, split: SplitPart, scroll: ScrollPart, section: SectionPart, card: CardPart, divider: DividerPart };

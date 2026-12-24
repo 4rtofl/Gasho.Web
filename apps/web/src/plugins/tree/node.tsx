@@ -5,12 +5,13 @@
 // Draws a node of a tree with the component of its part. The components are in a file for each kind of part, and draw
 // the nodes they hold with this one: which is why PARTS is made when the first node is drawn, and not before.
 import { memo, type ComponentType } from "react";
+import { layoutParts } from "./layout";
 import type { PartTag, TreeNode } from "./nodes";
 
 export type Parts = { [T in PartTag]?: ComponentType<{ node: TreeNode<T> }> };
 
 let made: Parts | undefined;
-const parts = (): Parts => (made ??= {});
+const parts = (): Parts => (made ??= { ...layoutParts });
 
 /** What a node of a part of a newer revision shows. */
 export const UNKNOWN_PART = "この部品は、この版の Gasho では出せません";
