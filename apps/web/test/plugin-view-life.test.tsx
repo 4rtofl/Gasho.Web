@@ -288,6 +288,37 @@ test("12. of a page drawn on one working server of several, the one shown stays 
   expect(rendersOf(hub, "page")).toHaveLength(1);
 });
 
+test("12. loaded while the working server is away, a plugin of components alone has its button and says so in its panel, which draws once it is back", async () => {
+  // Another id than the other tests' plugins: the screen remembers those it saw run.
+  const kit = daemonKit({ sessionPanel: [{ id: "list", label: "PR" }] }, { id: "early" });
+  location.hash = "#/s/m1/s1";
+  render(<App />);
+  const hub = await connectHub({ plugins: [offline(kit)], machines: [m1({ connected: false })], server: serverOf() });
+  await userEvent.click(await screen.findByRole("button", { name: "PR" }));
+  const panel = () => within(screen.getByRole("region", { name: "PR" }));
+  expect(await panel().findByText(/オフライン/)).toBeTruthy();
+  expect(rendersOf(hub, "session-panel")).toHaveLength(0);
+
+  await hub.say({ type: "machine", machine: m1() });
+  for (const state of ["old", "stopped"] as const) {
+    await hub.say({ type: "plugins", plugins: [offline(kit, state)] });
+    expect(panel().getByText(/オフライン/)).toBeTruthy();
+  }
+  await hub.say({ type: "plugins", plugins: [kit] });
+  await open(hub, "session-panel", tree2((t) => t.text("木")));
+  expect(await panel().findByText("木")).toBeTruthy();
+  expect(panel().queryByText(/オフライン/)).toBeNull();
+});
+
+test("12. loaded while the working server is away, a plugin with a web part too is drawn by that", async () => {
+  const kit = daemonKit({ sessionPanel: [{ id: "list", label: "木の PR" }] }, { id: "early-web", web: { js: "/test/sample-plugin.ts" } });
+  location.hash = "#/s/m1/s1";
+  render(<App />);
+  await connectHub({ plugins: [offline(kit)], machines: [m1({ connected: false })], server: serverOf() });
+  expect(await screen.findByRole("button", { name: "名前あり" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "木の PR" })).toBeNull();
+});
+
 test("12. a plugin whose daemon.js runs again after the connection was lost shows no tree of its component", async () => {
   const hub = await start("#/s/m1/s1", [daemonKit({ sessionFooter: [{ id: "end" }] })]);
   await open(hub, "session-footer", tree2((t) => t.text("木")));
