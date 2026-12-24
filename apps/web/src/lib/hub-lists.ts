@@ -7,7 +7,9 @@
 // worktrees (worktree-groupings) in it, in the shape a web part's hook answers with (P17's categories, P18's), so that
 // the sidebar checks and draws them as Gasho's own rows (lib/session-list, lib/worktree-groupings). Pure, so that it can
 // be tested; plugins/hub-lists.tsx asks for the trees.
-import type { PluginNode, PluginTree } from "@gasho/protocol";
+import type { PluginAnyTree } from "@gasho/protocol";
+import { heldBy, knownPart2 } from "../plugins/tree/schema.ts";
+import { upgradeTree } from "../plugins/tree/upgrade.ts";
 import { worktreeKey } from "./sessions.ts";
 
 /** A group of the tree: its id, title, on-drop and node key, and what it holds, in order. */
@@ -21,43 +23,13 @@ export interface TreeGroup {
   worktrees: { machine: string; path: string }[];
 }
 
-/** The nodes `node` holds, by their index (only those before it, as the tree has them). */
-function heldBy(node: PluginNode): number[] {
-  const p = node.part;
-  switch (p.tag) {
-    case "stack":
-    case "section":
-    case "disclosure":
-    case "form":
-    case "group":
-      return [...("trailing" in p.val ? p.val.trailing : []), ...p.val.children];
-    case "scroll":
-      return [p.val.child];
-    case "rows":
-      return p.val;
-    case "tabs":
-      return p.val.tabs.map((t) => t.child);
-    case "row":
-      return p.val.trailing;
-    case "callout":
-      return p.val.actions;
-    case "empty":
-      return p.val.action === undefined ? [] : [p.val.action];
-    case "table":
-      return p.val.rows.flat();
-    case "board":
-      return p.val.columns.flatMap((c) => c.cards);
-    default:
-      return [];
-  }
-}
-
 /**
  * The groups of the tree from its root (the last node), in order; a group in another one is one of its own, after it.
  * What is in no group is left out (the sidebar puts it in 「その他」). A node is visited once, whatever the tree says.
+ * `revision`: that of the tree's parts.
  */
-export function treeGroups(tree: PluginTree | undefined): TreeGroup[] {
-  const nodes = tree?.nodes ?? [];
+export function treeGroups(tree: PluginAnyTree | undefined, revision = 1): TreeGroup[] {
+  const nodes = tree ? upgradeTree(tree, revision).nodes : [];
   if (nodes.length === 0) return [];
   const seen = new Set<number>();
   const out: TreeGroup[] = [];
@@ -67,6 +39,8 @@ export function treeGroups(tree: PluginTree | undefined): TreeGroup[] {
     if (!node || seen.has(i)) return;
     seen.add(i);
     const p = node.part;
+    // A part of a newer revision holds nothing this screen knows.
+    const held = knownPart2(p) ? heldBy(p) : [];
     if (p.tag === "group") {
       const g: TreeGroup = {
         id: p.val.id,
@@ -78,12 +52,12 @@ export function treeGroups(tree: PluginTree | undefined): TreeGroup[] {
         worktrees: [],
       };
       out.push(g);
-      for (const c of heldBy(node)) if (c < i) walk(c, g);
+      for (const c of held) if (c < i) walk(c, g);
       return;
     }
     if (p.tag === "session-item") into?.sessions.push({ machine: p.val.machine, sessionId: p.val.sessionId });
     else if (p.tag === "worktree-item") into?.worktrees.push({ machine: p.val.machine, path: p.val.path });
-    for (const c of heldBy(node)) if (c < i) walk(c, into);
+    for (const c of held) if (c < i) walk(c, into);
   };
   walk(nodes.length - 1, undefined);
   return out;

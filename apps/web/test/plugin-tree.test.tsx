@@ -424,9 +424,12 @@ test("a button with confirm asks first, and sends nothing when the person declin
   await userEvent.click(screen.getByRole("button", { name: "消す" }));
   const dialog = screen.getByRole("alertdialog");
   expect(within(dialog).getByText("本当に消しますか？")).toBeTruthy();
+  // It takes no answer in its first half second.
+  await new Promise((r) => setTimeout(r, 550));
   await userEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
   expect(onEvent).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "消す" }));
+  await new Promise((r) => setTimeout(r, 550));
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "消す" }));
   expect(onEvent).toHaveBeenCalledExactlyOnceWith({ action: "remove", value: { tag: "none" } });
 });

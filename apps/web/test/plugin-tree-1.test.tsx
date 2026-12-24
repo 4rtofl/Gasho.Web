@@ -36,6 +36,42 @@ const plugin: PluginInfo = {
 /** The attributes whose values are ids React and Radix make anew: only that they are there is held. */
 const IDS = new Set(["id", "for", "aria-labelledby", "aria-controls", "aria-describedby", "data-node", "data-column"]);
 
+/**
+ * What the parts of revision 2 brought to those of revision 1, which is not a look: how the keyboard and a screen reader
+ * reach them, and what holds them together. Everything else is as it was.
+ */
+const BROUGHT = {
+  // A tab and what it shows, and a disclosure and its inside, name each other; the arrow keys go from tab to tab; a card
+  // moves with the keys. `novalidate` and `step`: the screen says itself why a number is not sent, and takes "1.5".
+  // `data-over`, `data-overlay`: what a press reaches over. `data-node` went: nothing read it.
+  attrs: new Set(["tabindex", "aria-controls", "aria-keyshortcuts", "novalidate", "step", "data-over", "data-overlay", "data-part=icon", "data-node"]),
+  // The ring of what has the keyboard's focus; a row's press that reaches over all of it; where a column's edge lies; a
+  // menu higher than the screen scrolls.
+  classes: /^(outline-none|relative|focus-visible:ring(-2|-ring)|after:(absolute|inset-0|rounded-\[inherit\])|\[&_:is\(.*|max-h-\(--radix-.*|overflow-y-auto)$/,
+};
+
+/** Texts beside each other as one: React writes a text in as many pieces as the code has. */
+const joined = (drawn: Drawn[]) => drawn.reduce<Drawn[]>((out, d) => (typeof d === "string" && typeof out.at(-1) === "string" ? [...out.slice(0, -1), `${out.at(-1) as string}${d}`] : [...out, d]), []);
+
+/** Without what BROUGHT names, and the edge that makes a column wider. */
+function asBefore(drawn: Drawn[]): Drawn[] {
+  return joined(drawn).flatMap((d): Drawn[] => {
+    if (typeof d === "string") return [d];
+    if (d.attrs.role === "separator" && d.attrs["aria-orientation"] === "vertical") return [];
+    const attrs = Object.fromEntries(
+      Object.entries(d.attrs).flatMap(([k, v]) => {
+        if (BROUGHT.attrs.has(k) || BROUGHT.attrs.has(`${k}=${v}`)) return [];
+        if (k !== "class") return [[k, v]];
+        const kept = v.split(" ").filter((c) => !BROUGHT.classes.test(c) && !(c === "rounded-lg" && d.attrs["data-part"] === "row"));
+        return kept.length > 0 ? [[k, kept.join(" ")]] : [];
+      }),
+    );
+    // The id that a tab or a disclosure's button names it by.
+    if (attrs.role === "tabpanel" || (d.tag === "div" && attrs.class === "flex flex-col gap-1 min-w-0 pl-4.5")) delete attrs.id;
+    return [{ tag: d.tag, attrs, in: asBefore(d.in) }];
+  });
+}
+
 /** What `parent` holds. The times' texts are held without their digits, which depend on the time zone. */
 function drawnIn(parent: Element, time = false): Drawn[] {
   return [...parent.childNodes].flatMap((n): Drawn[] => {
@@ -91,6 +127,6 @@ if (RECORD) {
   test.each(Object.entries(TREES))("%s", async (name, tree) => {
     const now = [...(await draw(tree)), ...(await menuOf())];
     expect(DRAWN[name]).toBeDefined();
-    expect(now).toEqual(DRAWN[name]);
+    expect(asBefore(now)).toEqual(asBefore(DRAWN[name]!));
   });
 }

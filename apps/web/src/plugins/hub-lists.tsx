@@ -10,12 +10,12 @@
 // their groups as Gasho's own rows (plugins/session-list.tsx, plugins/worktree-groupings.tsx); a worktree dropped in a
 // group is told to the hub part (plugin.view.event with the place, the group's on-drop and a drop).
 import { useEffect, useMemo, useState } from "react";
-import type { PluginInfo, PluginTree, PluginUiEvent } from "@gasho/protocol";
+import type { PluginAnyTree, PluginInfo, PluginUiEvent } from "@gasho/protocol";
 import { isDesktop } from "@/lib/media";
 import { onConnected, onHubMessage, useAppSelector } from "@/lib/store";
 import { hubRuns } from "./hub-views";
 import { browserSettings } from "./sdk";
-import { REVISION } from "./tree";
+import { TOLD_REVISION } from "./tree";
 import { ask, doOnScreen, newId } from "./views";
 
 /** The lists of Gasho's own the hub part adds to, by their key in `wasm.contributes`, and their place (WIT's). */
@@ -48,12 +48,19 @@ export function useHubListPlugins(list: HubList): PluginInfo[] {
 /** The label of what the plugin adds to `list` (its item of `contributes`), or its name. */
 export const hubListLabel = (info: PluginInfo, list: HubList) => info.manifest.wasm?.contributes?.[list]?.[0]?.label ?? info.manifest.name;
 
+/** A tree of the hub part, and the revision of its parts. */
+export interface HubContribution {
+  tree?: PluginAnyTree;
+  revision?: number;
+  error?: string;
+}
+
 /** The hub part's tree for `list`, asked for anew when it changed; `error` when none came. */
-export function useHubContribution(info: PluginInfo, list: HubList): { tree?: PluginTree; error?: string } {
+export function useHubContribution(info: PluginInfo, list: HubList): HubContribution {
   const plugin = info.id;
   const place = HUB_LISTS[list];
   const settings = JSON.stringify(browserSettings(info));
-  const [got, setGot] = useState<{ tree?: PluginTree; error?: string }>({});
+  const [got, setGot] = useState<HubContribution>({});
   useEffect(() => {
     let asked = 0;
     let live = true;
@@ -65,13 +72,13 @@ export function useHubContribution(info: PluginInfo, list: HubList): { tree?: Pl
           requestId: newId("c"),
           plugin,
           place,
-          app: { kind: "web", revision: REVISION, narrow: !isDesktop(), settings: JSON.parse(settings) as Record<string, unknown> },
+          app: { kind: "web", revision: TOLD_REVISION, narrow: !isDesktop(), settings: JSON.parse(settings) as Record<string, unknown> },
         },
         "plugin.view.tree",
         TREE_MS,
       );
       if (!live || n !== asked) return;
-      if (r?.tree) setGot({ tree: r.tree });
+      if (r?.tree) setGot({ tree: r.tree, revision: r.revision ?? 1 });
       else setGot({ error: r?.error ?? "プラグインの一覧が届きませんでした。" });
     };
     void read();

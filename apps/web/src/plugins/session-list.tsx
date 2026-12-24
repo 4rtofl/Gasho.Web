@@ -127,7 +127,7 @@ const hidesTabs = (info: PluginInfo) => info.manifest.wasm?.contributes?.session
 
 /** Publishes the categories a plugin's hub part gives for session-categories, as a web part's are. */
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) {
-  const { tree, error } = useHubContribution(info, "sessionCategories");
+  const { tree, revision, error } = useHubContribution(info, "sessionCategories");
   const plugin = info.id;
   const version = hubVersion(info);
   const categories = useMemo(() => {
@@ -135,10 +135,10 @@ function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) 
     const worktrees = new Map(ctx.worktrees.map((w) => [w.key, w]));
     const placed = new Map(ctx.sessions.map((s) => [sessionKey(s.machine.id, s.session.sessionId), worktrees.get(s.worktree)]));
     return normalizeCategories(
-      sessionCategoriesOf(treeGroups(tree), (machine, sessionId) => placed.get(sessionKey(machine, sessionId))),
+      sessionCategoriesOf(treeGroups(tree, revision), (machine, sessionId) => placed.get(sessionKey(machine, sessionId))),
       ctx,
     );
-  }, [tree, ctx]);
+  }, [tree, revision, ctx]);
   useLayoutEffect(() => {
     if (!categories) {
       // None came: the sidebar goes back to the worktrees, and the plugins screen can tell why.

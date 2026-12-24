@@ -233,10 +233,10 @@ function Probe({ part, grouping, ctx }: { part: PluginPart; grouping: WorktreeGr
 
 /** Publishes the groups a plugin's hub part gives for worktree-groupings; a worktree dropped in one goes to its on-drop. */
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: WorktreeListContext }) {
-  const { tree, error } = useHubContribution(info, "worktreeGroupings");
+  const { tree, revision, error } = useHubContribution(info, "worktreeGroupings");
   const plugin = info.id;
   const version = hubVersion(info);
-  const groups = useMemo(() => (tree ? treeGroups(tree) : undefined), [tree]);
+  const groups = useMemo(() => (tree ? treeGroups(tree, revision) : undefined), [tree, revision]);
   const categories = useMemo(() => groups && normalizeWorktreeCategories(worktreeCategoriesOf(groups), ctx), [groups, ctx]);
   useLayoutEffect(() => {
     if (!categories) {

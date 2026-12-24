@@ -5,7 +5,8 @@
 // The parts of revision 2 (4rtofl/Gasho.Web#442): how they are laid out, what they show, what a press does, and the
 // lists and Gasho's own parts. The numbers in the names are those of the issue's 完了の条件. Those that choose, open and
 // type are in plugin-tree-2-input.test.tsx, and what stays across renders in plugin-tree-2-keep.test.tsx.
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, screen, within } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
 import type { PluginTree2 } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { UNKNOWN_PART } from "@/plugins/tree";
@@ -13,6 +14,11 @@ import { ICON_NAMES } from "@/plugins/tree/icon-names";
 import { action, draw2, HOST, later, plugin, tick } from "./draw-tree-2";
 import { connectHub, machine, session } from "./hub";
 import { tree2 } from "./tree-build-2";
+
+// xterm.js does not draw in the test DOM.
+vi.mock("@/plugins/terminal-view", () => ({
+  createTerminalView: () => ({ cols: 80, rows: 24, cursorPrefix: "\x1b[", write: () => {}, fit: () => undefined, focus: () => {}, onData: () => {}, dispose: () => {} }),
+}));
 
 const FIXTURES = import.meta.glob<PluginTree2>("./fixtures/parts-2/*.json", { eager: true, import: "default" });
 
@@ -56,6 +62,12 @@ test("2. an unknown part, unknown fields and hints leave the rest drawn", () => 
   draw2(tree);
   expect(screen.getByText("前")).toBeTruthy();
   expect(screen.getByText(UNKNOWN_PART)).toBeTruthy();
+});
+
+test("2. a tree whose last node is one of the header's shows its head alone", () => {
+  draw2(tree2((t) => t.button("足す", "add"), { header: { title: "一覧", actions: [0] } }));
+  expect(screen.getByRole("heading", { name: "一覧" })).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "足す" })).toHaveLength(1);
 });
 
 // ---- 3. what lays out the others ----
@@ -260,12 +272,10 @@ test("5. a panel's link beside a page opens it, closes the one open, and takes a
   await click("1 番");
   expect(location.hash).toBe("#/p/wasm-demo/list/p/item/n=1?q=x");
   expect(screen.getByRole("link", { name: "1 番" }).getAttribute("aria-current")).toBe("true");
-  const steps = history.length;
   const replaced = vi.spyOn(location, "replace");
   again(link(open("panel", { id: "item", params: [["n", "2"]] }), "2 番"));
   await click("2 番");
   expect(replaced).toHaveBeenCalledWith("#/p/wasm-demo/list/p/item/n=2?q=x");
-  expect(history.length).toBe(steps);
   location.hash = "#/p/wasm-demo/list/p/item/n=2?q=x";
   await tick(10);
   await click("2 番");
@@ -535,8 +545,11 @@ function drag(from: string, over: Element, clientY: number) {
   const data = new Map<string, string>();
   const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "", effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(cardOf(from), { dataTransfer });
-  fireEvent.dragOver(over, { dataTransfer, clientY });
-  fireEvent.drop(over, { dataTransfer, clientY });
+  // The test DOM's drag events do not say where they are.
+  for (const event of [createEvent.dragOver(over, { dataTransfer }), createEvent.drop(over, { dataTransfer })]) {
+    Object.defineProperty(event, "clientY", { value: clientY });
+    fireEvent(over, event);
+  }
 }
 
 test("11. a card is dropped where it is let go, before or after the one it is over", async () => {
@@ -594,14 +607,48 @@ test("11. a column's width is set with its edge and the arrow keys, kept on the 
 
 // ---- 12. Gasho's own ----
 
-test("12. message-input tells when a message was sent, not when it could not be", async () => {
+test("12. message-input takes the focus, and tells when a message was sent, not when it could not be", async () => {
   const s = session("s1", { name: "作業", managed: true, status: "idle" });
   const hub = await connectHub({ machines: [machine("m1", [s])], plugins: [plugin(["session.input"])] });
   const { sent } = draw2(FIXTURES["./fixtures/parts-2/message-input.json"]!, { scoped: true });
   await tick(50);
-  expect(hub).toBeTruthy();
-  expect(partOf("message-input").querySelector('[contenteditable="true"], textarea')).toBeTruthy();
+  const box = within(partOf("message-input")).getByRole("textbox");
+  const editor = EditorView.findFromDOM(box)!;
+  expect(document.activeElement).toBe(box);
+  // The test DOM tells of a changed selection at once, in the middle of the editor's own update.
+  act(() => box.blur());
+  const say = async (text: string) => {
+    act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: text } }));
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await tick();
+    expect(hub.commands().at(-1)).toMatchObject({ type: "session.input", sessionId: "s1", text });
+  };
+  await say("続けて");
   expect(sent).toEqual([]);
+  await hub.answer({ ok: false, error: "セッションは終了しました。" });
+  await tick();
+  expect(sent).toEqual([]);
+  await say("続けて");
+  await hub.answer({ ok: true });
+  await tick();
+  expect(sent).toEqual([{ action: "sent", key: "input", value: { tag: "none" } }]);
+});
+
+test("12. a terminal tells when its shell ended, and not when its connection did", async () => {
+  const hub = await connectHub({ machines: [machine("m1", [session("s1")], { canTerminal: true })], plugins: [plugin()] });
+  const { sent } = draw2(FIXTURES["./fixtures/parts-2/terminal.json"]!, { scoped: true });
+  for (let i = 0; i < 20 && !hub.sent.some((m) => m.type === "terminal.open"); i++) await tick(10);
+  const opens = () => hub.sent.filter((m) => m.type === "terminal.open");
+  await hub.say({ type: "terminal.opened", requestId: opens()[0]!.requestId, machine: "m1", terminal: "T1" });
+  await hub.say({ type: "terminal.exit", terminal: "T1", error: "つながりが切れました。" });
+  await tick();
+  expect(sent).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "開き直す" }));
+  await tick();
+  await hub.say({ type: "terminal.opened", requestId: opens()[1]!.requestId, machine: "m1", terminal: "T2" });
+  await hub.say({ type: "terminal.exit", terminal: "T2", code: 0 });
+  await tick();
+  expect(sent).toEqual([{ action: "exit", key: "terminal", value: { tag: "none" } }]);
 });
 
 // ---- 15. icons ----

@@ -13,14 +13,14 @@
 // handle (plugin.view.event), whose answer may ask the screen to open something. On a working server whose
 // gasho-daemon runs the plugin's daemon.js, the plugin's web part (web.js) draws those places, as before.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ClientToHub, PluginContribution, PluginInfo, PluginPartKind, PluginScreenAction, PluginTree, PluginUiEvent, PluginViewContext } from "@gasho/protocol";
+import type { ClientToHub, PluginAnyTree, PluginContribution, PluginInfo, PluginPartKind, PluginScreenAction, PluginUiEvent, PluginViewContext } from "@gasho/protocol";
 import { isDesktop } from "@/lib/media";
 import { showNotice } from "@/lib/notice";
 import { go, parseHash } from "@/lib/route";
 import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
 import { copyToClipboard } from "@/lib/utils";
 import { browserSettings, PluginScopeContext } from "./sdk";
-import { REVISION, TreeView } from "./tree";
+import { TOLD_REVISION, TreeView, type TreeHost } from "./tree";
 
 /** The places of the daemon part, by their key in gasho-plugin.json `wasm.contributes`, and their slot (view-context). */
 export const DAEMON_PLACES = {
@@ -170,12 +170,17 @@ function closePagePanel(): void {
 export function DaemonViewPart({ info, machine, where, quiet = false }: { info: PluginInfo; machine?: string; where: ViewWhere; quiet?: boolean }) {
   const plugin = info.id;
   const instance = useMemo(() => newId("v"), []);
-  const [tree, setTree] = useState<PluginTree>();
+  const [drawn, setDrawn] = useState<{ tree: PluginAnyTree; revision: number }>();
   const [error, setError] = useState<string>();
   // The latest context, for the renders after the first (a view is made once; what it shows for changes its instance).
   const view = useRef<PluginViewContext>(undefined);
-  view.current = { ...where, app: { kind: "web", revision: REVISION, narrow: !isDesktop(), settings: browserSettings(info) } };
+  view.current = { ...where, app: { kind: "web", revision: TOLD_REVISION, narrow: !isDesktop(), settings: browserSettings(info) } };
   const asked = useRef(0);
+  const { slot, id, sessionId: ofSession, worktree } = where;
+  const host = useMemo<TreeHost>(
+    () => ({ plugin, view: id, slot, ...onMachine(machine), ...(ofSession !== undefined ? { sessionId: ofSession } : {}), ...(worktree !== undefined ? { worktree } : {}) }),
+    [plugin, id, slot, machine, ofSession, worktree],
+  );
 
   const render = useCallback(async () => {
     const n = ++asked.current;
@@ -187,7 +192,7 @@ export function DaemonViewPart({ info, machine, where, quiet = false }: { info: 
       return;
     }
     if (r.tree) {
-      setTree(r.tree);
+      setDrawn({ tree: r.tree, revision: r.revision ?? 1 });
       setError(undefined);
     } else setError(r.error ?? "プラグインの画面を描けませんでした。");
   }, [plugin, machine, instance]);
@@ -224,14 +229,14 @@ export function DaemonViewPart({ info, machine, where, quiet = false }: { info: 
     [plugin, machine, instance],
   );
 
-  if (!tree || tree.nodes.length === 0) {
+  if (!drawn || drawn.tree.nodes.length === 0) {
     if (quiet || error === undefined) return null;
     return <p className="px-2 py-1 text-xs text-muted-foreground">{error}</p>;
   }
   return (
     <PluginScopeContext.Provider value={plugin}>
       <div data-gasho-plugin={plugin} data-gasho-view={where.id} className="contents">
-        <TreeView tree={tree} onEvent={onEvent} />
+        <TreeView tree={drawn.tree} revision={drawn.revision} host={host} onEvent={onEvent} />
         {error !== undefined && !quiet && <p className="px-2 pt-1 text-xs text-muted-foreground">{error}</p>}
       </div>
     </PluginScopeContext.Provider>
