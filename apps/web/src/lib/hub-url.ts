@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Where the page reaches gasho-hub: its REST calls (/api/), its WebSocket (/ws/client), the plugins' files (/plugins/)
-// and the media (/media/). gasho-web serves the page and tells, in /web/config.json, the gasho-hub it goes with, which
+// and pictures (/plugin-assets/), and the media (/media/). gasho-web serves the page and tells, in /web/config.json, the gasho-hub it goes with, which
 // is another origin (another port at least): the page then reaches gasho-hub there directly, with its cookie
 // (credentials: "include"; gasho-hub allows gasho-web's origin by CORS). Without /web/config.json (gasho-hub itself
 // serves the page, or Vite's dev server proxies it), gasho-hub is where the page came from.

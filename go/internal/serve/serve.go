@@ -10,7 +10,8 @@
 //	/.well-known/gasho-hub  where the Gasho server is, for gasho-daemon, Mobile and GPUI that knew gasho-hub on this
 //	                        port (4rtofl/Gasho.Epic#4)
 //	/api/, /ws, /plugins/,  404 with where the Gasho server is: they are gasho-hub's, and the screen asks gasho-hub
-//	/media/                 for them itself
+//	/plugin-assets/,        for them itself
+//	/media/
 //	/web/update             the update of gasho-web from the screen (update.go)
 //	/web/...                gasho-web's own; 404 for one it does not have
 //	anything else           the files of the screen; index.html for a path that is no file (package files)
@@ -119,10 +120,10 @@ func StagingOf(cfg config.Config) *Staging {
 	return &Staging{PR: cfg.StagingPR}
 }
 
-// HubPath says whether path is one of gasho-hub's: /api/, the WebSocket relay (/ws), the installed plugins' files and
-// the media of sessions.
+// HubPath says whether path is one of gasho-hub's: /api/, the WebSocket relay (/ws), the installed plugins' files, the
+// pictures of their views and the media of sessions.
 func HubPath(path string) bool {
-	for _, p := range []string{"/api", "/ws", "/plugins", "/media"} {
+	for _, p := range []string{"/api", "/ws", "/plugins", "/plugin-assets", "/media"} {
 		if path == p || strings.HasPrefix(path, p+"/") {
 			return true
 		}
