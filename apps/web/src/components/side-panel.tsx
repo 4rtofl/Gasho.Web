@@ -21,7 +21,6 @@ export const PanelBarContext = createContext<HTMLElement | null>(null);
 
 export function SidePanel({
   title,
-  label,
   before,
   subtitle,
   actions,
@@ -31,8 +30,6 @@ export function SidePanel({
   children,
 }: {
   title: ReactNode;
-  /** The panel's name, when the title is no text. */
-  label?: string;
   /** Before the title: an icon, a way back inside the panel. */
   before?: ReactNode;
   subtitle?: ReactNode;
@@ -57,7 +54,7 @@ export function SidePanel({
   );
   return (
     <section
-      aria-label={label ?? (typeof title === "string" ? title : undefined)}
+      aria-label={typeof title === "string" ? title : undefined}
       className="flex h-full min-h-0 flex-col"
       onKeyDown={(e) => {
         if (!docked || !closesPanel(e)) return;

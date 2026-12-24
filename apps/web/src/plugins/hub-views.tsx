@@ -9,7 +9,7 @@
 // (`machines`). A page with a label is an item of the sidebar, read from `contributes` without running any code. While
 // neither part runs (also with a Gasho server that runs no hub part, and says no PluginInfo.hub), the plugin's web part
 // (web.js) draws those places, as before. The sidebar's lists the hub part adds to are plugins/hub-lists.tsx.
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PluginContribution, PluginInfo, PluginPartKind } from "@gasho/protocol";
 import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -122,10 +122,14 @@ export function HubViewPart({ view, slot, params, onFrame, full = false }: HubVi
   const machines = useAppSelector((s) => s.machines);
   const running = useMemo(() => componentMachines(info, machines), [info, machines]);
   const [picked, setPicked] = useState<string>();
+  const shown = useRef<string>(undefined);
   if (drawer.part === "hub") return <DaemonViewPart info={info} where={where} onFrame={onFrame} />;
   const nameOf = (id: string) => machines.find((m) => m.id === id)?.name ?? id;
   if (drawer.machines === "each") return <OnEach info={info} machines={running} nameOf={nameOf} where={where} onFrame={onFrame} full={full} />;
-  const machine = picked !== undefined && running.includes(picked) ? picked : running[0];
+  // Until one is picked, the first that is there; it stays the one shown when it goes away, or another comes.
+  const stays = [picked, shown.current].find((m) => m !== undefined && running.includes(m));
+  const machine = stays ?? running.find((m) => info.daemon?.[m]?.wasm === true) ?? running[0];
+  shown.current = machine;
   if (machine === undefined) return null;
   return (
     <div className="flex min-h-0 flex-col gap-3 has-[[data-gasho-fill]]:h-full">

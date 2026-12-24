@@ -15,6 +15,7 @@ import { sessionCategoriesOf, treeGroups } from "@/lib/hub-lists";
 import { countChange, MAX_CHANGES, normalizeCategories, sessionKey, sessionListMode, type PublishedList, type SessionListMode } from "@/lib/session-list";
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
 import { useAppSelector } from "@/lib/store";
+import { contributed } from "./contributed";
 import { hubVersion, useHubContribution, useHubListPlugins } from "./hub-lists";
 import { Part } from "./parts";
 import { usePluginRegistry, type PluginPart } from "./registry";
@@ -123,7 +124,7 @@ function Probe({ part, ctx }: { part: PluginPart; ctx: SessionListContext }) {
 }
 
 /** Whether the tabs above a session leave out its worktree's sessions while the hub part's list shows (contributes). */
-const hidesTabs = (info: PluginInfo) => info.manifest.wasm?.contributes?.sessionCategories?.[0]?.hideSessionTabs === true;
+const hidesTabs = (info: PluginInfo) => contributed(info, "sessionCategories")[0]?.hideSessionTabs === true;
 
 /** Publishes the categories a plugin's hub part gives for session-categories, as a web part's are. */
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) {

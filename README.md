@@ -35,7 +35,7 @@ npm ci
 npm run typecheck   # 型の検査
 npm test            # 単体テスト（画面の部品は Vitest、ほかは node --test）
 npm run web:build   # 画面を apps/web/dist にビルドする
-npm run web:dev     # Vite。/ws・/api・/plugins・/media は Gasho サーバー（既定は 127.0.0.1:7740、GASHO_HUB_DEV で変える）に中継する
+npm run web:dev     # Vite。/ws・/api・/plugins・/plugin-assets・/media は Gasho サーバー（既定は 127.0.0.1:7740、GASHO_HUB_DEV で変える）に中継する
 ```
 
 ### gasho-web（`go/`）
