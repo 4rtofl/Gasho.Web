@@ -347,7 +347,7 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     expect(await steps()).toBe(length);
   });
 
-  test("下端に付いていくリストは、下の欄が出て枠が縮んでも下端のままで、上へ動かしたあとは動かない", async ({ page, context }) => {
+  test("下端に付いていくリストは、下の欄が出て枠が縮んでも下端のままで、上へ動かしたあとは動かない", async ({ page, context, isMobile }) => {
     // A list over a field, which the page shows only once the list was drawn.
     await play(context, { page: [{ id: "wide", label: "広い", layout: "full" }] }, (_, params) => {
       const { nodes } = lines("発言", Number(params.n ?? "60"), false);
@@ -392,8 +392,12 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     await expect(page.getByText("発言 70", { exact: true })).toBeInViewport();
     await expect.poll(fromEnd).toBe(0);
 
-    await list.hover();
-    await page.mouse.wheel(0, -200);
+    // No wheel can be turned on a phone.
+    if (isMobile) await list.evaluate((el) => void (el.scrollTop -= 200));
+    else {
+      await list.hover();
+      await page.mouse.wheel(0, -200);
+    }
     await expect.poll(fromEnd).toBeGreaterThan(100);
     const top = await list.evaluate((el) => el.scrollTop);
     await list.evaluate((el) => void (el.style.maxHeight = `${el.clientHeight - 40}px`));
