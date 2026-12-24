@@ -95,7 +95,7 @@ export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, o
                 ? {
                     actions: (
                       <Scope.Provider value={scope}>
-                        <div className={cn("flex items-center gap-1.5 text-sm font-normal text-foreground", EVEN)}>
+                        <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-normal text-foreground", EVEN)}>
                           <Nodes nodes={actions} />
                         </div>
                       </Scope.Provider>

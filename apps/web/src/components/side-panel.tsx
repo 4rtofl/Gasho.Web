@@ -19,12 +19,16 @@ import { cn } from "@/lib/utils";
  */
 export const PanelBarContext = createContext<HTMLElement | null>(null);
 
+/** The title and the actions, when these go on in the next line. */
+const WRAPS = "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1";
+
 export function SidePanel({
   title,
   before,
   inside = false,
   subtitle,
   actions,
+  wraps = false,
   docked,
   onClose,
   backLabel = "セッションに戻る",
@@ -37,6 +41,8 @@ export function SidePanel({
   inside?: boolean;
   subtitle?: ReactNode;
   actions?: ReactNode;
+  /** The actions go on in the next line when there is no room for them beside the title. */
+  wraps?: boolean;
   /** Beside the session (a computer), rather than in its place (a phone). */
   docked: boolean;
   onClose: () => void;
@@ -79,12 +85,14 @@ export function SidePanel({
               {inside ? <X className="size-4" /> : <ArrowLeft className="size-4" />}
             </button>
             {before}
-            {/* At least a few characters of the title stay; buttons that do not fit beside it scroll sideways. */}
-            <div className="min-w-16 flex-1">
-              <h1 className="truncate text-sm leading-tight font-semibold">{title}</h1>
-              {subtitle && <p className="truncate text-[11px] leading-tight text-muted-foreground">{subtitle}</p>}
+            {/* At least a few characters of the title stay; buttons that do not fit beside it scroll sideways, or wrap. */}
+            <div className={wraps ? WRAPS : "contents"}>
+              <div className={wraps ? "min-w-24 flex-1" : "min-w-16 flex-1"}>
+                <h1 className="truncate text-sm leading-tight font-semibold">{title}</h1>
+                {subtitle && <p className="truncate text-[11px] leading-tight text-muted-foreground">{subtitle}</p>}
+              </div>
+              {actions && <div className={wraps ? "min-w-0" : "scrollbar-none flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap *:shrink-0"}>{actions}</div>}
             </div>
-            {actions && <div className="scrollbar-none flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap *:shrink-0">{actions}</div>}
           </>,
           bar,
         )
@@ -93,11 +101,13 @@ export function SidePanel({
           {!docked && back}
           <div className="flex items-start gap-2">
             {before}
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-base font-semibold tracking-tight">{title}</h2>
-              {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+            <div className={wraps ? WRAPS : "contents"}>
+              <div className={wraps ? "min-w-24 flex-1" : "min-w-0 flex-1"}>
+                <h2 className="truncate text-base font-semibold tracking-tight">{title}</h2>
+                {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+              </div>
+              {actions && <div className={wraps ? "min-w-0" : "flex shrink-0 items-center gap-1.5"}>{actions}</div>}
             </div>
-            {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
             {docked && (
               <button
                 type="button"

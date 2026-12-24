@@ -1180,7 +1180,7 @@ export function App() {
               connected,
             ])}
           >
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 md:hidden">
+            <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3 py-1 md:hidden">
               <SidebarTrigger onClick={stable.openDrawer} />
               {!desktop && (panel || pagePanel) ? (
                 <div ref={setPanelBar} className="flex min-w-0 flex-1 items-center gap-2" />

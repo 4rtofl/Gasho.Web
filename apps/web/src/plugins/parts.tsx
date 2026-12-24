@@ -241,6 +241,7 @@ function TreePanel({ label, docked, onClose, backLabel, children }: { label: str
       inside={head?.back !== undefined}
       subtitle={head?.subtitle}
       actions={head?.actions}
+      wraps
       docked={docked}
       onClose={onClose}
       {...(backLabel !== undefined ? { backLabel } : {})}
