@@ -3,15 +3,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Starting a new session from the form, on the home screen (under "新しいセッション") and in the dialog of the sidebar's
-// "新しいセッション", which the plugin's session list brings: the working servers it offers, the folder, the name, a new
+// "新しいセッション", which a plugin's list of the sessions brings: the working servers it offers, the folder, the name, a new
 // folder and a clone, what an older gasho-daemon lacks, the wait, a folder Claude Code does not trust yet, and a start
-// with a warning. Then what only the dialog does, and the dialog a category's "＋" opens when it could not start.
+// with a warning. Then what only the dialog does, and the dialog the "＋" of a category (of Gasho's 「リポジトリごと」) opens when it could not start.
 import type { Locator, Page } from "@playwright/test";
 import { commandResult, type FakeDaemon, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { CATEGORIES_PLUGIN, confirmConversion, deferred, expectSessionOpen, launches, openHome, pressInSidebar, sidebar, started } from "./launch-helpers.ts";
+import { confirmConversion, deferred, expectSessionOpen, launches, LIST_PLUGIN, openHome, playList, pressInSidebar, sidebar, started } from "./launch-helpers.ts";
 
-test.use({ hubOptions: { plugins: [CATEGORIES_PLUGIN] } });
+test.use({ hubOptions: { plugins: [LIST_PLUGIN] } });
+test.beforeEach(({ context }) => playList(context));
 
 const TITLE = "新しいセッションを起動する";
 const LAUNCH = { name: "起動する", exact: true } as const;
@@ -380,9 +381,9 @@ for (const surface of SURFACES) {
   });
 }
 
-test.describe("サイドバーのダイアログだけ", () => {
-  const dialogOf = (page: Page) => page.getByRole("dialog", { name: TITLE });
+const dialogOf = (page: Page) => page.getByRole("dialog", { name: TITLE });
 
+test.describe("サイドバーのダイアログだけ", () => {
   test("開くと最初の欄にフォーカスし、Esc で閉じる。起動を待つあいだは閉じられない", async ({ page, hub }) => {
     const daemon = await hub.fakeDaemon({ name: "mac", capabilities: { folders: ["/work/a"] } });
     const answer = deferred();
@@ -408,11 +409,36 @@ test.describe("サイドバーのダイアログだけ", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("セッションの無い worktree の画面から信頼して起動すると、画面が移っても起動時の警告が出る", async ({ page, hub }) => {
+    const daemon = await hub.fakeDaemon({
+      name: "mac",
+      capabilities: { folders: ["/work/app"] },
+      repos: [{ path: "/work/app", worktrees: [{ path: "/work/app", branch: "main" }] }],
+    });
+    daemon.handle("session.launch", (msg) =>
+      msg.trust ? started(daemon, msg, { warning: "MCP サーバーを使わない設定にしました。" }) : commandResult(msg, { ok: false, needsTrust: true, trustWarnings: [] }),
+    );
+    await page.goto(`/#/w/${encodeURIComponent(daemon.machineId)}/${encodeURIComponent("/work/app")}`);
+    await page.getByRole("main").getByRole("button", { name: "この worktree で新しいセッションを起動" }).click();
+
+    const dialog = dialogOf(page);
+    await dialog.getByRole("region", { name: "このフォルダーは、まだ Claude Code に信頼されていません" }).getByRole("button", { name: "信頼して起動する" }).click();
+    await expect(dialog.getByText("MCP サーバーを使わない設定にしました。")).toBeVisible();
+    await dialog.getByRole("button", { name: "セッションを開く" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expectSessionOpen(page, daemon, "/work/app");
+    expect(launches(daemon).map((m) => m.trust)).toEqual([undefined, true]);
+  });
+});
+
+test.describe("リポジトリのカテゴリーの「＋」", () => {
+  test.use({ hubOptions: {}, grouping: null });
+
   test("カテゴリーの「＋」で起動すると、ダイアログを開かずにセッションが開く", async ({ page, hub }) => {
     const daemon = await hub.fakeDaemon({ name: "mac", repos: [{ path: "/work/app", worktrees: [{ path: "/work/app", branch: "main" }] }] });
     daemon.handle("session.launch", (msg) => started(daemon, msg));
     await openHome(page, 1);
-    await (await sidebar(page)).getByRole("button", { name: "main で新しいセッションを起動" }).click();
+    await (await sidebar(page)).getByRole("button", { name: "app で新しいセッションを起動" }).click();
     await expectSessionOpen(page, daemon, "/work/app");
     await expect(dialogOf(page)).toHaveCount(0);
   });
@@ -423,15 +449,7 @@ test.describe("サイドバーのダイアログだけ", () => {
       const daemon = await hub.fakeDaemon({
         name: "mac",
         capabilities: { agents: { codex: { status: "available", version: "0.170.0", canLaunch: true } } },
-        repos: [
-          {
-            path: "/work/alpha",
-            worktrees: [
-              { path: "/work/alpha", branch: "alpha" },
-              { path: "/work/bravo", branch: "bravo" },
-            ],
-          },
-        ],
+        repos: ["alpha", "bravo"].map((name) => ({ path: `/work/${name}`, worktrees: [{ path: `/work/${name}`, branch: "main" }] })),
       });
       daemon.handle("session.launch", (msg) => started(daemon, msg));
       await openHome(page, 1);
@@ -479,7 +497,7 @@ test.describe("サイドバーのダイアログだけ", () => {
     let fails = true;
     linux.handle("session.launch", (msg) => (fails ? commandResult(msg, { ok: false, error: "端末を作れませんでした。" }) : started(linux, msg)));
     await openHome(page, 2);
-    await (await sidebar(page)).getByRole("button", { name: "main で新しいセッションを起動" }).click();
+    await (await sidebar(page)).getByRole("button", { name: "app で新しいセッションを起動" }).click();
 
     const dialog = dialogOf(page);
     await expect(dialog).toBeVisible();
@@ -500,7 +518,7 @@ test.describe("サイドバーのダイアログだけ", () => {
     });
     daemon.handle("session.launch", (msg) => (msg.trust ? started(daemon, msg) : commandResult(msg, { ok: false, needsTrust: true, trustWarnings: [] })));
     await openHome(page, 1);
-    await (await sidebar(page)).getByRole("button", { name: "main で新しいセッションを起動" }).click();
+    await (await sidebar(page)).getByRole("button", { name: "app で新しいセッションを起動" }).click();
 
     const dialog = dialogOf(page);
     await expect(dialog.getByRole("combobox", { name: "フォルダー", exact: true })).toHaveValue("/work/app");
@@ -512,34 +530,13 @@ test.describe("サイドバーのダイアログだけ", () => {
     expect(launches(daemon).map((m) => m.trust)).toEqual([undefined, true]);
   });
 
-  test("セッションの無い worktree の画面から信頼して起動すると、画面が移っても起動時の警告が出る", async ({ page, hub }) => {
-    const daemon = await hub.fakeDaemon({
-      name: "mac",
-      capabilities: { folders: ["/work/app"] },
-      repos: [{ path: "/work/app", worktrees: [{ path: "/work/app", branch: "main" }] }],
-    });
-    daemon.handle("session.launch", (msg) =>
-      msg.trust ? started(daemon, msg, { warning: "MCP サーバーを使わない設定にしました。" }) : commandResult(msg, { ok: false, needsTrust: true, trustWarnings: [] }),
-    );
-    await page.goto(`/#/w/${encodeURIComponent(daemon.machineId)}/${encodeURIComponent("/work/app")}`);
-    await page.getByRole("main").getByRole("button", { name: "この worktree で新しいセッションを起動" }).click();
-
-    const dialog = dialogOf(page);
-    await dialog.getByRole("region", { name: "このフォルダーは、まだ Claude Code に信頼されていません" }).getByRole("button", { name: "信頼して起動する" }).click();
-    await expect(dialog.getByText("MCP サーバーを使わない設定にしました。")).toBeVisible();
-    await dialog.getByRole("button", { name: "セッションを開く" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expectSessionOpen(page, daemon, "/work/app");
-    expect(launches(daemon).map((m) => m.trust)).toEqual([undefined, true]);
-  });
-
   test("スマホで、カテゴリーの「＋」で開いたダイアログを Esc で閉じても、ドロワーは開いたまま", async ({ page, hub, isMobile }) => {
     test.skip(!isMobile, "ドロワーはスマホの幅だけ");
     const daemon = await hub.fakeDaemon({ name: "mac", repos: [{ path: "/work/app", worktrees: [{ path: "/work/app", branch: "main" }] }] });
     daemon.handle("session.launch", (msg) => commandResult(msg, { ok: false, error: "端末を作れませんでした。" }));
     await openHome(page, 1);
     // Not started: the dialog opens over the drawer, which stays open.
-    await (await sidebar(page)).getByRole("button", { name: "main で新しいセッションを起動" }).click();
+    await (await sidebar(page)).getByRole("button", { name: "app で新しいセッションを起動" }).click();
     await expect(dialogOf(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialogOf(page)).toBeHidden();

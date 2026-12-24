@@ -9,9 +9,9 @@
 // stopping it, renaming and removing it. The tests never run a real agy.
 import type { Page } from "@playwright/test";
 import type { AgentInfo } from "@gasho/protocol";
-import { type GashoHub, gashoVersion, runsRust, versionAtLeast } from "../harness/index.ts";
+import { fakeSession, type GashoHub, gashoVersion, runsRust, versionAtLeast } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
-import { CATEGORIES_PLUGIN, launches, openHome, started } from "./launch-helpers.ts";
+import { launches, LIST_PLUGIN, openHome, playList, started } from "./launch-helpers.ts";
 import { replyText } from "./session-helpers.ts";
 
 const agy = (extra: Partial<AgentInfo> = {}): AgentInfo => ({
@@ -59,8 +59,8 @@ async function openForm(page: Page, machines?: number) {
   return page.getByRole("main");
 }
 
-test.describe("カテゴリーの「＋」", () => {
-  test.use({ hubOptions: { plugins: [CATEGORIES_PLUGIN] } });
+test.describe("リポジトリのカテゴリーの「＋」", () => {
+  test.use({ grouping: null });
 
   test("＋のメニューで Antigravity を選ぶと、Antigravity のセッションが起動し、印と呼び名が Antigravity になる", async ({ page, hub, isMobile }) => {
     test.skip(isMobile, "右クリックのメニュー");
@@ -72,7 +72,7 @@ test.describe("カテゴリーの「＋」", () => {
     daemon.handle("session.launch", (msg) => started(daemon, msg, {}, { agent: msg.agent, name: "Antigravity の作業" }));
     await needsRelay(page, "mac");
     await openHome(page, 1);
-    const plus = page.getByRole("navigation", { name: "メニュー" }).getByRole("button", { name: /^main で新しいセッションを起動/ });
+    const plus = page.getByRole("navigation", { name: "メニュー" }).getByRole("button", { name: /^app で新しいセッションを起動/ });
     await expect(plus).toHaveAttribute("title", /：Claude Code（右クリックか長押しで、エージェントを選べます）$/);
     await plus.click({ button: "right" });
     const menu = page.getByRole("menu");
@@ -80,10 +80,22 @@ test.describe("カテゴリーの「＋」", () => {
     await menu.getByRole("menuitem", { name: "Antigravity" }).click();
     await expect(chatBox(page)).toBeVisible();
     expect(launches(daemon).map((m) => m.agent)).toEqual(["antigravity"]);
-    // Its mark, named for screen readers, beside its name in the sidebar and above its conversation.
+    // Its mark, named for screen readers, above its conversation.
     await expect(page.getByRole("main").getByRole("img", { name: "Antigravity" }).first()).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "メニュー" }).getByRole("img", { name: "Antigravity" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("antigravity-session.png") });
+  });
+});
+
+test.describe("サイドバーのセッションの一覧", () => {
+  test.use({ hubOptions: { plugins: [LIST_PLUGIN] } });
+
+  test("Antigravity のセッションの行に、Antigravity の印が付く", async ({ page, hub, context, isMobile }) => {
+    test.skip(isMobile, "一覧はドロワーの中");
+    await hub.fakeDaemon({ name: "mac", capabilities: { agents: { antigravity: agy() } }, sessions: [fakeSession({ sessionId: "0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7a01", cwd: "/work/app", name: "Antigravity の作業", agent: "antigravity" })] });
+    await needsRelay(page, "mac");
+    await playList(context);
+    await openHome(page, 1);
+    await expect(page.getByRole("navigation", { name: "メニュー" }).getByRole("img", { name: "Antigravity" })).toBeVisible();
   });
 });
 

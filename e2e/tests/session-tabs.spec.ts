@@ -13,6 +13,7 @@ import { commandResult, type FakeDaemon, type FakeDaemonOptions, fakeSession, ty
 import { expect, test } from "./fixtures.ts";
 import { frames, pointOn, startDrag } from "./home-sidebar.ts";
 import { plugin } from "./plugin-helpers.ts";
+import { listsSessions, play, WORKTREE_TABS } from "./plugin-play.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
 
 const WORKTREE = { path: "/work/gasho", repo: "/work/gasho", branch: "main" };
@@ -27,13 +28,14 @@ function tabSession(sessionId: string, name: string, ago: number, o: Partial<Ses
   return fakeSession({ sessionId, cwd: WORKTREE.path, name, worktree: WORKTREE, startedAt: Date.now() - ago, lastActivityAt: Date.now() - ago, ...o });
 }
 
-/** Three sessions of one worktree, started one after another, given out of order; `open` is opened. */
-async function openTabs(page: Page, hub: GashoHub, o: { open?: string; sessions?: SessionInfo[]; daemon?: FakeDaemonOptions } = {}): Promise<FakeDaemon> {
+/** Three sessions of one worktree, started one after another, given out of order; `open` is opened, after `ready`. */
+async function openTabs(page: Page, hub: GashoHub, o: { open?: string; sessions?: SessionInfo[]; daemon?: FakeDaemonOptions; ready?: (d: FakeDaemon) => Promise<void> } = {}): Promise<FakeDaemon> {
   const daemon = await hub.fakeDaemon({
     name: "mac",
     ...o.daemon,
     sessions: o.sessions ?? [tabSession(THREE, "三つ目", 1 * HOUR), tabSession(ONE, "一つ目", 3 * HOUR), tabSession(TWO, "二つ目", 2 * HOUR)],
   });
+  await o.ready?.(daemon);
   await page.goto(`/#/s/${daemon.machineId}/${o.open ?? TWO}`);
   await expect(tabsOf(page)).toBeVisible();
   return daemon;
@@ -181,21 +183,21 @@ const rowNames = (row: Locator) => row.getByRole("button").evaluateAll((els) => 
 const HISTORY = "過去の会話";
 const LAUNCH = "この worktree で新しいセッションを起動";
 /**
- * The tabs e2e/plugins/e2e-parts gives a worktree with a branch, after the sessions' tabs, by their text (rowNames); the
+ * The tabs a plugin gives a worktree (WORKTREE_TABS), after the sessions' tabs, by their text (rowNames); the
  * first has a badge, and is called "E2E タブ 2" (PLUGIN_TAB).
  */
 const PLUGIN_TABS = ["E2E タブ2", "E2E 無い画面"];
 const PLUGIN_TAB = "E2E タブ 2";
 
-// The row with a plugin's tabs in it (e2e/plugins/e2e-parts), and without the sessions' tabs while a plugin lists the
-// sessions in the sidebar (e2e/plugins/e2e-session-list, hideSessionTabs): only the sessions' tabs are dragged
+// The row with a plugin's tabs in it, and without the sessions' tabs while a plugin lists the sessions in the sidebar
+// (hideSessionTabs): only the sessions' tabs are dragged
 // (4rtofl/Gasho.Epic#282).
 test.describe("プラグインのタブのある行", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
 
-  test("並べ替えたタブも「×」で削除できる。過去の会話のボタン・「＋」・プラグインのタブはドラッグで動かず、タブもそれらを越えない", async ({ page, hub }, testInfo) => {
+  test("並べ替えたタブも「×」で削除できる。過去の会話のボタン・「＋」・プラグインのタブはドラッグで動かず、タブもそれらを越えない", async ({ page, hub, context }, testInfo) => {
     test.skip(testInfo.project.use.hasTouch === true, "指ではタブを並べ替えない（マウスのドラッグの試験）");
-    const daemon = await openTabs(page, hub);
+    const daemon = await openTabs(page, hub, { ready: (d) => play(context, { "e2e-parts": WORKTREE_TABS }, [d.machineId]) });
     daemon.handle("session.remove", (m) => {
       daemon.setSessions(daemon.sessions.filter((s) => s.sessionId !== m.sessionId));
       return commandResult(m);
@@ -253,9 +255,10 @@ test.describe("プラグインのタブのある行", () => {
   test.describe("hideSessionTabs のプラグインがあるとき", () => {
     test.use({ hubOptions: { plugins: [plugin("e2e-session-list"), plugin("e2e-parts")] } });
 
-    test("セッションのタブの無い行は、マウスでも指でもドラッグで何も変わらない", async ({ page, hub }, testInfo) => {
+    test("セッションのタブの無い行は、マウスでも指でもドラッグで何も変わらない", async ({ page, hub, context }, testInfo) => {
       const touch = testInfo.project.use.hasTouch === true;
       const daemon = await hub.fakeDaemon({ name: "mac", sessions: [tabSession(ONE, "一つ目", 2 * HOUR), tabSession(TWO, "二つ目", HOUR)] });
+      await play(context, { "e2e-session-list": listsSessions(() => []), "e2e-parts": WORKTREE_TABS }, [daemon.machineId]);
       await page.goto(`/#/s/${daemon.machineId}/${ONE}`);
       const row = page.getByRole("navigation", { name: "この worktree", exact: true });
       const named = (name: string) => row.getByRole("button", { name, exact: true });

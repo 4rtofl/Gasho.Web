@@ -13,6 +13,7 @@ import { fakeSession } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { frames, pointOn, startDrag, worktreeSession } from "./home-sidebar.ts";
 import { plugin, sidebar } from "./plugin-helpers.ts";
+import { groupingOf, groupsWorktrees, play } from "./plugin-play.ts";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -181,9 +182,9 @@ test.describe("分けない一覧", () => {
 });
 
 test.describe("プラグインの分け方（P18）", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] }, grouping: { plugin: "e2e-groupings", grouping: "branch" } });
+  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] }, grouping: groupingOf("e2e-groupings") });
 
-  test("子は、プラグインが別のカテゴリに入れても、親のカテゴリで親の下に出る。入れ子をやめるとプラグインのカテゴリに戻る", async ({ page, hub }) => {
+  test("子は、プラグインが別のカテゴリに入れても、親のカテゴリで親の下に出る。入れ子をやめるとプラグインのカテゴリに戻る", async ({ page, hub, context }) => {
     const REPO = "/work/app";
     const session = (n: number, branch: string, extra: Partial<SessionInfo> = {}) => {
       const path = n === 0 ? REPO : `${REPO}-${n}`;
@@ -192,7 +193,13 @@ test.describe("プラグインの分け方（P18）", () => {
     const parent = session(1, "feat/1-a", { lastActivityAt: Date.now() - 60_000 });
     const child = session(2, "fix/2-b", { lastActivityAt: Date.now(), ...launchedBy(parent) });
     const lone = session(3, "fix/3-c", { lastActivityAt: Date.now() - 120_000 });
-    await hub.fakeDaemon({ name: "mac", sessions: [parent, child, lone, session(0, "main")] });
+    const { machineId: machine } = await hub.fakeDaemon({ name: "mac", sessions: [parent, child, lone, session(0, "main")] });
+    await play(context, {
+      "e2e-groupings": groupsWorktrees("E2E ブランチごと", () => [
+        { title: "E2E feat", worktrees: [{ machine, path: parent.cwd }] },
+        { title: "E2E fix", worktrees: [child, lone].map((s) => ({ machine, path: s.cwd })) },
+      ]),
+    });
     await page.goto("/");
 
     await test.step("fix/2-b は「E2E fix」ではなく、親の feat/1-a の下に出る", async () => {

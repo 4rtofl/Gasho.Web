@@ -2,23 +2,24 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The sidebar's lists that plugins decide (docs/plugins.md): the sessions in a plugin's categories (P17,
-// e2e/plugins/e2e-session-list), and the worktrees in the categories of a plugin's grouping (P18, e2e-groupings). When
-// the plugin's hook throws, or answers anew more than 20 times a second, the sidebar goes back to Gasho's list and says
-// so; the plugins screen tells why. The test makes the hooks do that by localStorage, which they read. A category that
-// tells the repository it stands for (e2e-repo-groupings) has a menu on its heading, which takes the repository off.
+// The sidebar's lists that plugins decide: the sessions in the groups of a plugin's component (session-categories), and
+// the worktrees in those of its grouping (worktree-groupings). When the component gives none, the sidebar goes back to
+// Gasho's list and tells why. The test plays the components (plugin-play.ts). A category of 「リポジトリごと」 that stands
+// for a repository has a menu on its heading, which takes the repository off.
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { commandResult, type FakeDaemon, fakeSession, type GashoHub } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { installedCard, plugin, sidebar } from "./plugin-helpers.ts";
+import { type Group, groupingOf, groupsWorktrees, listsSessions, play } from "./plugin-play.ts";
 
 const REPO = "/work/app";
+const ids = (n: number) => `0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d1${n}`;
 
 /** Three sessions in three worktrees of one repository: one waits for an answer, and a Reaction started another. */
 function machine(hub: GashoHub): Promise<FakeDaemon> {
   const session = (n: number, name: string, branch: string, status: "waiting" | "idle", reactionId?: string) => {
     const path = n === 0 ? REPO : `${REPO}-${n}`;
-    return fakeSession({ sessionId: `0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d1${n}`, cwd: path, name, status, gitBranch: branch, worktree: { path, repo: REPO, branch }, reactionId });
+    return fakeSession({ sessionId: ids(n), cwd: path, name, status, gitBranch: branch, worktree: { path, repo: REPO, branch }, reactionId });
   };
   return hub.fakeDaemon({
     name: "mac",
@@ -42,16 +43,26 @@ function inOrder(labels: string[], starts: string[]): boolean {
   return true;
 }
 
-async function reloadWithMode(page: Page, key: string, mode: string | null): Promise<void> {
-  await page.evaluate(({ k, m }) => (m === null ? localStorage.removeItem(k) : localStorage.setItem(k, m)), { k: key, m: mode });
-  await page.reload();
-}
+/** The groups of the plugins' lists; the session and the worktree of main are in none. */
+const SESSIONS = (machine: string): Group[] => [
+  { title: "E2E 確認待ち", sessions: [{ machine, sessionId: ids(1) }] },
+  { title: "E2E そのほか", sessions: [{ machine, sessionId: ids(2) }] },
+];
+const BRANCHES = (machine: string): Group[] => [
+  { title: "E2E feat", worktrees: [{ machine, path: `${REPO}-1` }] },
+  { title: "E2E fix", worktrees: [{ machine, path: `${REPO}-2` }] },
+];
 
 test.describe("セッションの一覧（P17）", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-session-list"), plugin("e2e-groupings")] } });
 
-  test("プラグインのカテゴリにセッションを並べ、畳み、セッションのタブを隠し、フックが壊れると worktree の一覧に戻る", async ({ page, hub }) => {
-    await machine(hub);
+  test("プラグインのカテゴリにセッションを並べ、畳み、セッションのタブを隠し、一覧が返らないと worktree の一覧に戻る", async ({ page, hub, context }) => {
+    const d = await machine(hub);
+    let error: string | undefined;
+    await play(context, {
+      "e2e-session-list": listsSessions(() => (error === undefined ? SESSIONS(d.machineId) : { error })),
+      "e2e-groupings": groupsWorktrees("E2E ブランチごと", () => BRANCHES(d.machineId)),
+    });
     await page.goto("/");
 
     await test.step("カテゴリの見出しの下にセッションを並べ、どのカテゴリにも入らないセッションは「その他」に並べる", async () => {
@@ -59,7 +70,7 @@ test.describe("セッションの一覧（P17）", () => {
       await expect(nav.getByRole("button", { name: /^E2E 確認待ち/ })).toBeVisible();
       await expect(nav.getByText("worktree", { exact: true })).toHaveCount(0);
       const labels = await rows(nav);
-      expect(inOrder(labels, ["E2E 確認待ち 1 件", "確認の作業 E2E 確認の作業", "E2E そのほか", "待機の作業 E2E 待機の作業", "その他", "その他へ"]), labels.join(" | ")).toBe(true);
+      expect(inOrder(labels, ["E2E 確認待ち", "確認の作業", "E2E そのほか", "待機の作業", "その他", "その他へ"]), labels.join(" | ")).toBe(true);
     });
 
     await test.step("見出しを押すと畳み、確認待ちの数を出す", async () => {
@@ -90,36 +101,27 @@ test.describe("セッションの一覧（P17）", () => {
       await expect((await installedCard(page, "E2E 分け方")).getByText("E2E 一覧 がサイドバーをセッションの一覧にしているので、worktree の分け方は使っていません。")).toBeVisible();
     });
 
-    const notice = "E2E 一覧 の一覧を出せないので、worktree を並べています（理由はプラグインの画面に）。";
-    await test.step("フックが例外を投げると worktree の一覧に戻し、知らせと理由を出す", async () => {
-      await reloadWithMode(page, "e2e-session-list.mode", "throw");
+    await test.step("一覧が返らないと worktree の一覧に戻し、理由を知らせる。返るようになると、読み込み直して一覧に戻る", async () => {
+      error = "一覧が壊れました。";
+      await page.reload();
       const nav = await sidebar(page);
-      await expect(nav.getByText(notice)).toBeVisible();
+      await expect(nav.getByText("E2E 一覧 の一覧を出せないので、worktree を並べています：一覧が壊れました。")).toBeVisible();
       await expect(nav.getByRole("button", { name: /^E2E 確認待ち/ })).toHaveCount(0);
       await expect(nav.getByRole("button", { name: /^feat\/1-a/ })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect((await installedCard(page, "E2E 一覧")).getByText("表示でエラーが起きました：一覧が壊れました")).toBeVisible();
-    });
-
-    await test.step("答えが 1 秒に 20 回を超えて変わると worktree の一覧に戻し、知らせと理由を出す", async () => {
-      await reloadWithMode(page, "e2e-session-list.mode", "churn");
-      const nav = await sidebar(page);
-      await expect(nav.getByText(notice)).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(
-        (await installedCard(page, "E2E 一覧")).getByText(
-          "表示でエラーが起きました：サイドバーのセッションの一覧が、1秒に20回より多く変わりました。useCategories が、同じセッションに違う答えを返しています。",
-        ),
-      ).toBeVisible();
+      error = undefined;
+      await page.reload();
+      await expect((await sidebar(page)).getByRole("button", { name: /^E2E 確認待ち/ })).toBeVisible();
     });
   });
 });
 
 test.describe("worktree の分け方（P18）", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] }, grouping: { plugin: "e2e-groupings", grouping: "branch" } });
+  test.use({ hubOptions: { plugins: [plugin("e2e-groupings")] }, grouping: groupingOf("e2e-groupings") });
 
-  test("プラグインの分け方で worktree を分け、畳み、メニューで分けないに替え、フックが壊れると分けずに並べる", async ({ page, hub }) => {
-    await machine(hub);
+  test("プラグインの分け方で worktree を分け、畳み、メニューで分けないに替え、分け方が返らないと分けずに並べる", async ({ page, hub, context }) => {
+    const d = await machine(hub);
+    let error: string | undefined;
+    await play(context, { "e2e-groupings": groupsWorktrees("E2E ブランチごと", () => (error === undefined ? BRANCHES(d.machineId) : { error })) });
     await page.goto("/");
 
     await test.step("選んだプラグインの分け方で分ける。どのカテゴリにも入らない worktree は「その他」に並べる", async () => {
@@ -151,37 +153,25 @@ test.describe("worktree の分け方（P18）", () => {
       await expect(nav.getByRole("button", { name: /^E2E feat/ })).toBeVisible();
     });
 
-    const notice = "E2E 分け方 の分け方を使えないので、worktree を分けずに並べています（理由はプラグインの画面に）。";
-    await test.step("フックが例外を投げると分けずに並べ、知らせと理由を出す", async () => {
-      await reloadWithMode(page, "e2e-groupings.mode", "throw");
+    await test.step("分け方が返らないと分けずに並べ、理由を知らせる", async () => {
+      error = "分け方が壊れました。";
+      await page.reload();
       const nav = await sidebar(page);
-      await expect(nav.getByText(notice)).toBeVisible();
+      await expect(nav.getByText("E2E 分け方 の分け方を使えないので、worktree を分けずに並べています：分け方が壊れました。")).toBeVisible();
       await expect(nav.getByRole("button", { name: /^E2E feat/ })).toHaveCount(0);
       await expect(nav.getByRole("button", { name: /^feat\/1-a/ })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await page.goto("/#/plugins");
-      await expect((await installedCard(page, "E2E 分け方")).getByText("表示でエラーが起きました：分け方が壊れました")).toBeVisible();
     });
 
-    await test.step("答えが 1 秒に 20 回を超えて変わると分けずに並べ、知らせと理由を出す", async () => {
-      await reloadWithMode(page, "e2e-groupings.mode", "churn");
-      await expect((await sidebar(page)).getByText(notice)).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(
-        (await installedCard(page, "E2E 分け方")).getByText(
-          "表示でエラーが起きました：サイドバーの worktree の分け方「E2E ブランチごと」が、1秒に20回より多く変わりました。useCategories が、同じ worktree に違う答えを返しています。",
-        ),
-      ).toBeVisible();
-    });
-
-    await test.step("選んだ分け方は覚えたままで、フックが直ると分ける", async () => {
-      await reloadWithMode(page, "e2e-groupings.mode", null);
+    await test.step("選んだ分け方は覚えたままで、返るようになると分ける", async () => {
+      error = undefined;
+      await page.reload();
       await expect((await sidebar(page)).getByRole("button", { name: /^E2E feat/ })).toBeVisible();
     });
   });
 
-  test("#299: リポジトリが多く、画面が低くても、「分け方」と「リポジトリを登録・解除…」はスクロールせずに見える", async ({ page, hub, isMobile }) => {
+  test("#299: リポジトリが多く、画面が低くても、「分け方」と「リポジトリを登録・解除…」はスクロールせずに見える", async ({ page, hub, context, isMobile }) => {
     test.skip(isMobile, "窓の高さを変えるのは PC の幅で");
+    await play(context, { "e2e-groupings": groupsWorktrees("E2E ブランチごと", () => []) });
     await page.setViewportSize({ width: 1440, height: 600 });
     const repo = (n: number) => `/work/repo-${String(n).padStart(2, "0")}`;
     await hub.fakeDaemon({
@@ -228,10 +218,11 @@ async function openHeadingMenu(page: Page, heading: Locator, testInfo: TestInfo)
   return menu;
 }
 
-test.describe("リポジトリのカテゴリのメニュー（P18、API 1.19）", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-repo-groupings")] }, grouping: { plugin: "e2e-repo-groupings", grouping: "repo" } });
+test.describe("リポジトリのカテゴリのメニュー", () => {
+  // Gasho's 「リポジトリごと」.
+  test.use({ grouping: null });
 
-  test("リポジトリを伝えたカテゴリの見出しのメニューで登録を外す。セッションのある worktree は残り、伝えないカテゴリにはメニューを出さない", async ({ page, hub }, testInfo) => {
+  test("リポジトリのカテゴリの見出しのメニューで登録を外す。セッションのある worktree は残り、リポジトリの外のカテゴリにはメニューを出さない", async ({ page, hub }, testInfo) => {
     const APP = "/work/app";
     const daemon = await hub.fakeDaemon({
       name: "mac",
@@ -256,12 +247,12 @@ test.describe("リポジトリのカテゴリのメニュー（P18、API 1.19）
     });
     await page.goto("/");
 
-    const heading = async () => (await sidebar(page)).getByRole("button", { name: /^E2E app/ });
-    await test.step("リポジトリを伝えたカテゴリの見出しを右クリック（長押し）すると、名前とフォルダーと「登録を外す…」のメニューが出る", async () => {
+    const heading = async () => (await sidebar(page)).getByRole("button", { name: "app", exact: true });
+    await test.step("リポジトリのカテゴリの見出しを右クリック（長押し）すると、名前とフォルダーと「登録を外す…」のメニューが出る", async () => {
       const nav = await sidebar(page);
       await expect(nav.getByRole("button", { name: /^main/ })).toBeVisible();
       const menu = await openHeadingMenu(page, await heading(), testInfo);
-      await expect(menu).toContainText("E2E app");
+      await expect(menu).toContainText("app");
       await expect(menu).toContainText("mac · /work/app");
       await expect(menu.getByRole("menuitem", { name: "登録を外す…" })).toBeEnabled();
       await page.screenshot({ path: testInfo.outputPath("repo-menu.png") });
@@ -269,9 +260,9 @@ test.describe("リポジトリのカテゴリのメニュー（P18、API 1.19）
       await expect(menu).toHaveCount(0);
     });
 
-    await test.step("リポジトリを伝えないカテゴリの見出しでは、メニューを出さない", async () => {
+    await test.step("リポジトリの外のカテゴリの見出しでは、メニューを出さない", async () => {
       const nav = await sidebar(page);
-      const outside = nav.getByRole("button", { name: /^E2E リポジトリの外/ });
+      const outside = nav.getByRole("button", { name: /^リポジトリの外/ });
       if (testInfo.project.use.hasTouch) {
         const box = (await outside.boundingBox())!;
         const at = { pointerType: "touch", isPrimary: true, bubbles: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };

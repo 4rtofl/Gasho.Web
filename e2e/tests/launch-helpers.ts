@@ -3,18 +3,22 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // What the scenarios of starting a session, the worktree screen and registering repositories share: the plugin that
-// brings the sidebar's "新しいセッション" and the categories' "＋" (P17), the sidebar of a computer or of a phone, the
+// brings the sidebar's "新しいセッション" (its list of the sessions), the sidebar of a computer or of a phone, the
 // fake daemon's answers to a launch, and the Enter that confirms what a Japanese input method converts.
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { CommandResult, HubToDaemon, SessionInfo } from "@gasho/protocol";
 import { commandResult, type FakeDaemon, fakeSession } from "../harness/index.ts";
 import { chatBox, expect } from "./fixtures.ts";
 import { plugin } from "./plugin-helpers.ts";
+import { listsSessions, play } from "./plugin-play.ts";
 import { onPhone } from "./screen.ts";
 
-/** A plugin whose session list has a category, with a "＋", for each worktree, and hides the tabs above a session. */
-export const CATEGORIES_PLUGIN = plugin("e2e-session-categories");
+/** A plugin that lists the sessions in the sidebar, under "新しいセッション", and hides the tabs above a session. */
+export const LIST_PLUGIN = plugin("e2e-session-list");
+
+/** Plays its component, which puts the sessions in no group of its own. */
+export const playList = (context: BrowserContext) => play(context, { "e2e-session-list": listsSessions(() => []) });
 
 type Launch = Extract<HubToDaemon, { type: "session.launch" }>;
 

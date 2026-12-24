@@ -22,6 +22,7 @@ import {
 } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { card, closeDetail, installedCard, installedPlugin, plugin, pluginStatus, showInstalled, sidebar } from "./plugin-helpers.ts";
+import { play, tree2 } from "./plugin-play.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
 
 const GENRES = [
@@ -161,14 +162,14 @@ test.describe("入れているもの", () => {
       await closeDetail(page);
     });
 
-    await test.step("開発中であること・テーマが 2 つ以上有効なときの注意・読み込めない理由", async () => {
+    await test.step("開発中であること・テーマが 2 つ以上有効なときの注意・動かせない古い作りであること", async () => {
       // Linked plugins count as enabled until switched: two themes are enabled, and the first by id is used.
       await expect(morning.getByText("テーマが2つ以上有効です。当てているのは E2E 夜 です。使わないテーマを無効にしてください。")).toBeVisible();
       await expect(night.getByText(/テーマが2つ以上有効です/)).toHaveCount(0);
       const detail = await installedPlugin(page, "E2E 朝");
       await expect(detail.getByText("開発中（リンクで入れたもの）", { exact: true })).toBeVisible();
       await closeDetail(page);
-      await expect(broken.getByText("読み込めませんでした：読み込みで壊れました")).toBeVisible();
+      await expect(broken.getByText("このプラグインは古い作り（web.js）なので、動かせません。新しいバージョンに更新してください。")).toBeVisible();
     });
 
     await test.step("カタログにないプラグインにはそう出し、開発中のものには出さない", async () => {
@@ -257,10 +258,11 @@ async function removePlugin(page: Page, name: string, item: string): Promise<voi
 }
 
 test.describe("操作", () => {
-  test("「更新」でカタログの版に入れ替え、詳細の「設定」で設定の画面に移り、有効と無効を切り替え、外す（「元に戻す」で外さない）", async ({ page, hub }) => {
+  test("「更新」でカタログの版に入れ替え、詳細の「設定」で設定の画面に移り、有効と無効を切り替え、外す（「元に戻す」で外さない）", async ({ page, hub, context }) => {
     // Linked to a copy: should removing the plugin delete the linked folder too, it deletes the copy, not the checkout's files.
     const partsDir = await copyTestPlugin(hub, "e2e-parts");
     await addPlugin(hub, partsDir, { link: true });
+    await play(context, { "e2e-parts": { contributes: { page: [{ id: "notes", label: "E2E メモ" }] }, tree: () => tree2((t) => t.text("ページ")) } });
     await addPlugin(hub, plugin("e2e-daemon"));
     const next = await copyTestPlugin(hub, "e2e-daemon", (m) => ({ ...m, version: "1.1.0" }));
     const release = await releasePlugin(hub, next, { delayMs: 3_000 });
@@ -324,7 +326,7 @@ test.describe("操作", () => {
       await removePlugin(page, "E2E 部品", "外す（リンクを消す）");
       await expect(parts).toHaveCount(0);
       await expect.poll(() => fs.existsSync(path.join(pluginsDir(hub), "e2e-parts")), { timeout: 30_000 }).toBe(false);
-      expect(fs.existsSync(path.join(partsDir, "web.js"))).toBe(true);
+      expect(fs.existsSync(path.join(partsDir, "gasho-plugin.json"))).toBe(true);
       await expect(parts).toHaveCount(0);
     });
 
@@ -345,7 +347,7 @@ test.describe("操作", () => {
     await expect(page.getByRole("heading", { name: "E2E 部品" })).toBeInViewport();
     const section = page.getByRole("region", { name: "E2E 部品" });
     await expect(section.getByRole("button", { name: "E2E 部品", exact: true })).toHaveAttribute("aria-expanded", "true");
-    await expect(section.getByText(/^出す:/)).toBeVisible();
+    await expect(section.getByLabel("E2E 出す")).toBeVisible();
   });
 });
 

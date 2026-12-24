@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { commandResult, type FakeDaemon, fakeSession } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
-import { CATEGORIES_PLUGIN, deferred, expectSessionOpen, openHome, pressInSidebar, sidebar, started } from "./launch-helpers.ts";
+import { deferred, expectSessionOpen, LIST_PLUGIN, openHome, playList, pressInSidebar, sidebar, started } from "./launch-helpers.ts";
 import { closeSidebar } from "./screen.ts";
 
 const LAUNCH_HERE = "この worktree で新しいセッションを起動";
@@ -160,7 +160,8 @@ test("タブを 2 つ開いているとき、片方で外した worktree はも�
 });
 
 test.describe("プラグインがセッションのタブを隠すとき", () => {
-  test.use({ hubOptions: { plugins: [CATEGORIES_PLUGIN] } });
+  test.use({ hubOptions: { plugins: [LIST_PLUGIN] } });
+  test.beforeEach(({ context }) => playList(context));
 
   test("本文の「この worktree で新しいセッションを起動」で起動し、起動できないと理由を出す", async ({ page, hub }) => {
     const daemon = await hub.fakeDaemon({ name: "mac", repos: [APP] });
@@ -172,8 +173,8 @@ test.describe("プラグインがセッションのタブを隠すとき", () =>
       return commandResult(msg, { ok: false, error: "端末を作れませんでした。" });
     });
     await openHome(page, 1);
-    // The categories have taken the place of the worktrees' rows.
-    await expect((await sidebar(page)).getByRole("button", { name: "main で新しいセッションを起動" })).toBeVisible();
+    // The plugin's list has taken the place of the worktrees' rows.
+    await expect((await sidebar(page)).getByRole("button", { name: "新しいセッション", exact: true })).toBeVisible();
     await closeSidebar(page);
     await openWorktree(page, daemon, "/work/app");
 

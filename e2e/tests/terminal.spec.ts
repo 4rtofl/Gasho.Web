@@ -2,15 +2,16 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// The terminal of a session's folder that a plugin opens (the SDK's Terminal and useTerminalEnd, plugin API 1.22), in
+// The terminal of a session's folder that a plugin opens (the part terminal, and end-terminal, which it asks of the screen), in
 // two browsers at once, through the Gasho server's relay of terminals (4rtofl/Gasho.Hub#72, gasho-hub 1.6.0 and later).
 // gasho-daemon is the fake one, with a shell of its own: one per session, which echoes what is typed to every terminal
-// open on it. The plugin is e2e/plugins/e2e-terminal.
-import type { Browser, Page } from "@playwright/test";
+// open on it. The test plays the plugin's component (plugin-play.ts).
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import type { DaemonToHub } from "@gasho/protocol";
 import { type FakeDaemon, fakeSession, type GashoHub, goHubFrom } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { plugin } from "./plugin-helpers.ts";
+import { play, tree2 } from "./plugin-play.ts";
 import { onPhone } from "./screen.ts";
 
 const SESSION = "6d2b9f0e-4c1a-4e7b-9a3d-2f5c8e1b7a40";
@@ -68,15 +69,34 @@ function machine(hub: GashoHub, canTerminal = true): Promise<FakeDaemon> {
   });
 }
 
+/** The plugin with the terminal of the session's folder in a panel, and "終了" in its head. */
+const playTerminal = (context: BrowserContext, ...on: FakeDaemon[]) =>
+  play(
+    context,
+    {
+      "e2e-terminal": {
+        contributes: { sessionPanel: [{ id: "shell", label: "シェル" }] },
+        permissions: ["terminal"],
+        tree: ({ machine = "", sessionId = "" }) => {
+          const end = JSON.stringify({ machine, sessionId });
+          return tree2((t) => [t.button("終了", end), t.add("terminal", { session: { machine, sessionId } })], { fill: true, header: { title: "シェル", actions: [0] } });
+        },
+        handle: ({ action }) => [{ type: "end-terminal", ...(JSON.parse(action) as { machine: string; sessionId: string }) }],
+      },
+    },
+    on.map((d) => d.machineId),
+  );
+
 const panelUrl = (d: FakeDaemon) => `/#/s/${encodeURIComponent(d.machineId)}/${SESSION}/p/e2e-terminal/shell`;
 const rows = (page: Page) => page.locator("[data-gasho-terminal] .xterm-rows");
 
 /** Another browser, registered, with the same panel open. */
-async function otherBrowser(browser: Browser, hub: GashoHub, url: string, page: Page) {
+async function otherBrowser(browser: Browser, hub: GashoHub, d: FakeDaemon, page: Page) {
   const context = await browser.newContext({ baseURL: hub.screenUrl, viewport: page.viewportSize() });
+  await playTerminal(context, d);
   await context.addCookies([await hub.browserCookie("e2e-other")]);
   const other = await context.newPage();
-  await other.goto(url);
+  await other.goto(panelUrl(d));
   return { page: other, close: () => context.close() };
 }
 
@@ -91,8 +111,9 @@ test.describe("ターミナル", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-terminal")] } });
 
   for (const [what, files] of [["JS と CSS", /\/assets\/terminal-view-/], ["JS", /\/assets\/terminal-view-[^/]+\.js/]] as const) {
-    test(`回線が切れてターミナルの ${what} を読み込めなくても、戻ってからパネルを開き直すと、見た目も揃って開く`, async ({ page, hub }) => {
+    test(`回線が切れてターミナルの ${what} を読み込めなくても、戻ってからパネルを開き直すと、見た目も揃って開く`, async ({ page, hub, context }) => {
       const d = await machine(hub);
+      await playTerminal(context, d);
       fakeShell(d);
       let down = true;
       await page.route(files, (route) => (down ? route.abort("internetdisconnected") : route.continue()));
@@ -110,12 +131,13 @@ test.describe("ターミナル", () => {
     });
   }
 
-  test("2 つのブラウザーで同じフォルダーのターミナルを開くと同じ画面が見え、どちらからも打てる。読み込み直すと画面が戻り、「終了」で両方が終わる", async ({ page, hub, browser }) => {
+  test("2 つのブラウザーで同じフォルダーのターミナルを開くと同じ画面が見え、どちらからも打てる。読み込み直すと画面が戻り、「終了」で両方が終わる", async ({ page, hub, browser, context }) => {
     const d = await machine(hub);
+    await playTerminal(context, d);
     const shell = fakeShell(d);
     await page.goto(panelUrl(d));
     await expect(rows(page)).toContainText("$");
-    const other = await otherBrowser(browser, hub, panelUrl(d), page);
+    const other = await otherBrowser(browser, hub, d, page);
     try {
       await expect(rows(other.page)).toContainText("$");
       await expect.poll(() => shell.attached.size).toBe(2);
@@ -197,8 +219,10 @@ test.describe("ターミナル", () => {
     }
   });
 
-  test("パネルを閉じるとつなぎを外し（シェルは残す）、古い gasho-daemon では更新を促す", async ({ page, hub }) => {
+  test("パネルを閉じるとつなぎを外し（シェルは残す）、古い gasho-daemon では更新を促す", async ({ page, hub, context }) => {
     const d = await machine(hub);
+    const old = await machine(hub, false);
+    await playTerminal(context, d, old);
     const shell = fakeShell(d);
     await page.goto(panelUrl(d));
     await expect(rows(page)).toContainText("$");
@@ -207,7 +231,6 @@ test.describe("ターミナル", () => {
     expect(shell.attached.size).toBe(0);
     expect(d.received.some((m) => m.type === "terminal.end")).toBe(false);
 
-    const old = await machine(hub, false);
     await page.goto(panelUrl(old));
     await expect(page.getByText(OLD_DAEMON)).toBeVisible();
     expect(old.received.some((m) => m.type === "terminal.open")).toBe(false);

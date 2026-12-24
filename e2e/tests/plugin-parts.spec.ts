@@ -2,16 +2,17 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// What a plugin adds to Gasho's screen (docs/plugins.md): the sidebar's item and badge (P1), a page (P2), the session
-// header's items (P3), a panel (P4), a home tile (P6), the end of the conversation (P13), the line under the chat box
-// (P14), a worktree's tab and screen (P15), the view of a file attached in the conversation (P23), the bottom of the latest
-// reply's card (P24); what shows when the plugin is not there, disabled, or cannot be loaded; a part that throws while
-// it is drawn; and a page in a window of its own (4rtofl/Gasho.Epic#316). The plugin is e2e/plugins/e2e-parts, linked before the Gasho server starts.
+// What a plugin's component adds to Gasho's screen (docs/plugins.md): the sidebar's item, a page, the session header's
+// buttons, a panel, a home tile, the end of the conversation, the line under the chat box, a worktree's tab and screen,
+// the view of a file attached in the conversation, the bottom of the latest reply's card; what shows when the plugin is
+// not there or disabled, or gives no tree; and a page in a window of its own (4rtofl/Gasho.Epic#316). The plugin is
+// e2e/plugins/e2e-parts, linked before the Gasho server starts, whose component the test plays (plugin-play.ts).
+import type { BrowserContext } from "@playwright/test";
 import { type FakeDaemon, fakeSession, type GashoHub, runsGo, textEntry } from "../harness/index.ts";
 import { chatBox, expect, test } from "./fixtures.ts";
-import { installedCard, installedPlugin, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
+import { installedPlugin, plugin, showHeader, sidebar } from "./plugin-helpers.ts";
+import { type Component, play, tree2, WORKTREE_TABS } from "./plugin-play.ts";
 import { onPhone } from "./screen.ts";
-import { mediaAnswer, PNG } from "./session-helpers.ts";
 
 const SESSION = "0b6f3a52-9a51-4c7e-8d2b-6c1f0e4a7d10";
 const FOLDER = "/work/app";
@@ -28,6 +29,80 @@ function machine(hub: GashoHub, turns = false): Promise<FakeDaemon> {
     transcripts: { [SESSION]: [textEntry("user", "こんにちは"), textEntry("assistant", "はい、どうぞ。")] },
   });
 }
+
+/** What the test decides of the component as it goes. */
+interface Playing {
+  /** Why the page has no tree. */
+  broken?: string;
+  /** Answers the press of 「E2E 押す」. */
+  fail?: () => void;
+}
+
+/** The component of e2e-parts: something in each place, which says what it was given. */
+function parts(machine: string, playing: Playing = {}): Component {
+  const session = { machine, sessionId: SESSION };
+  const target = { tag: "open", val: { tag: "session", val: session } } as const;
+  return {
+    permissions: ["session.input"],
+    contributes: {
+      ...WORKTREE_TABS.contributes,
+      page: [{ id: "notes", label: "E2E メモ" }],
+      homeTile: [{ id: "tile", label: "E2E タイル", size: "small", after: "operations" }],
+      sessionHeader: [{ id: "session-header" }],
+      sessionPanel: [{ id: "notes", label: "E2E パネル", title: "E2E のパネルを開く" }],
+      conversationEnd: [{ id: "end" }],
+      replyCardEnd: [{ id: "card" }],
+      composerFooter: [{ id: "footer" }],
+      sessionFooter: [{ id: "right" }],
+      answerSelection: [{ id: "selection" }],
+      attachmentViewer: [{ id: "attached", extensions: ["png"] }],
+    },
+    tree: (asked) => {
+      const { place, view, sessionId } = asked;
+      if (place === "worktree-tabs" || place === "worktree-view") return WORKTREE_TABS.tree(asked);
+      if (place === "page" && playing.broken !== undefined) return { error: playing.broken };
+      return tree2((t) => {
+        switch (place) {
+          case "page":
+            return t.column([
+              t.text(`ページの引数 ${view?.params?.tag ?? "なし"}`),
+              t.add("button", { label: "セッションを開く", press: target }),
+              t.add("link", { label: "セッションへのリンク", press: target }),
+            ]);
+          case "home-tile":
+            return t.text("タイルの中身");
+          case "session-header":
+            return t.row([
+              t.add("button", { label: "E2E ページ", press: { tag: "open", val: { tag: "page", val: { id: "notes", params: [["tag", "ヘッダー"]] } } } }),
+              t.add("button", { label: "E2E リンク", press: { tag: "open", val: { tag: "url", val: "https://example.com/e2e-parts" } } }),
+              t.button("E2E 押す", "fail"),
+              t.add("button", { label: "E2E 無いパネル", press: { tag: "open", val: { tag: "session-panel", val: { session, panel: "nothing", params: [] } } } }),
+            ]);
+          case "session-panel":
+            return t.column([t.text(`パネルのセッション ${sessionId}`), t.button("続けてと送る", "send")]);
+          case "answer-selection":
+            return t.text(`選んだ文 ${view?.selectedText}、前 ${view?.textBefore}、後 ${view?.textAfter}`);
+          case "attachment-viewer":
+            return t.text(`添付 ${view?.attachment?.name} ${sessionId}`);
+          case "composer-footer":
+            return t.text("入力欄の下");
+          case "session-footer":
+            return t.text("フッター右");
+          default:
+            return t.text(`${place} ${sessionId}`);
+        }
+      });
+    },
+    handle: ({ action }) => {
+      if (action === "send") return [{ type: "send-input", ...session, text: "続けて" }];
+      return new Promise((resolve) => {
+        playing.fail = () => resolve({ error: "押せませんでした" });
+      });
+    },
+  };
+}
+
+const playParts = (context: BrowserContext, d: FakeDaemon, playing?: Playing) => play(context, { "e2e-parts": parts(d.machineId, playing) }, [d.machineId]);
 
 /** Selects "どうぞ" in Claude's answer, and says where the bottom of the selection is. */
 const SELECT_DOUZO = `(() => {
@@ -47,8 +122,9 @@ const worktreeUrl = (d: FakeDaemon, more = "") => `/#/w/${encodeURIComponent(d.m
 test.describe("部品", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
 
-  test("サイドバーの項目とバッジ・ページ・ホームのタイル・worktree のタブと画面", async ({ page, hub }) => {
+  test("サイドバーの項目・ページ・ホームのタイル・worktree のタブと画面", async ({ page, hub, context }) => {
     const d = await machine(hub);
+    await playParts(context, d);
     await page.goto("/");
     const main = page.getByRole("main");
 
@@ -59,20 +135,20 @@ test.describe("部品", () => {
       expect(titles.indexOf("E2E タイル")).toBe(titles.indexOf("最近の操作") + 1);
     });
 
-    await test.step("サイドバーの項目は、ホームと端末のあいだにバッジを付けて出す", async () => {
+    await test.step("サイドバーの項目は、ホームと端末のあいだに出す", async () => {
       const nav = await sidebar(page);
-      await expect(nav.getByRole("button", { name: "E2E メモ 7" })).toBeVisible();
+      await expect(nav.getByRole("button", { name: "E2E メモ" })).toBeVisible();
       const names = await nav.getByRole("button").allInnerTexts();
       const at = names.findIndex((n) => n.startsWith("E2E メモ"));
       expect(names.slice(at - 1, at + 2).map((n) => n.split("\n")[0])).toEqual(["ホーム", "E2E メモ", "端末"]);
     });
 
-    await test.step("押すとそのページを引数つきで開き、項目を選んだ状態で出す", async () => {
-      await (await sidebar(page)).getByRole("button", { name: "E2E メモ 7" }).click();
-      await expect(page).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
+    await test.step("押すとそのページを開き、項目を選んだ状態で出す", async () => {
+      await (await sidebar(page)).getByRole("button", { name: "E2E メモ" }).click();
+      await expect(page).toHaveURL(/#\/p\/e2e-parts\/notes$/);
       await expect(main.getByRole("heading", { name: "E2E メモ", level: 1 })).toBeVisible();
-      await expect(main.getByText("ページの引数 横")).toBeVisible();
-      await expect((await sidebar(page)).getByRole("button", { name: "E2E メモ 7" })).toHaveAttribute("aria-current", "page");
+      await expect(main.getByText("ページの引数 なし")).toBeVisible();
+      await expect((await sidebar(page)).getByRole("button", { name: "E2E メモ" })).toHaveAttribute("aria-current", "page");
       await page.keyboard.press("Escape");
     });
 
@@ -82,7 +158,7 @@ test.describe("部品", () => {
       const tab = tabs.getByRole("button", { name: "E2E タブ 2" });
       await tab.click();
       await expect(page).toHaveURL(/#\/w\/.+\/p\/e2e-parts\/view\?n=1$/);
-      await expect(main.getByText("worktree の画面 feat/1-x 1")).toBeVisible();
+      await expect(main.getByText(`worktree の画面 ${FOLDER} 1`)).toBeVisible();
       await expect(tab).toHaveAttribute("aria-current", "page");
       // exact: the tab's button that removes the session is named "作業 を削除".
       await expect(tabs.getByRole("button", { name: "作業", exact: true })).toBeVisible();
@@ -96,7 +172,7 @@ test.describe("部品", () => {
     });
   });
 
-  test("会話の添付は、拡張子が合う部品があるときだけ押せ、押すとダイアログで部品が開いて Gasho サーバーから読む", async ({ page, hub }) => {
+  test("会話の添付は、拡張子が合う view があるときだけ押せ、押すとダイアログで view が開く", async ({ page, hub, context }) => {
     const dir = `/Users/e2e/.local/share/gasho/attachments/${SESSION}`;
     const shot = `${dir}/20261208T090000-1-shot.png`;
     const d = await hub.fakeDaemon({
@@ -104,7 +180,7 @@ test.describe("部品", () => {
       sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })],
       transcripts: { [SESSION]: [textEntry("user", `見て\n\n@${shot}\n@${dir}/20261208T090000-2-notes.pdf`)] },
     });
-    d.handle("media.get", (msg) => (msg.path === shot ? mediaAnswer(msg, PNG, "image/png") : { type: "media", requestId: msg.requestId, notFound: true }));
+    await playParts(context, d);
     await page.goto(sessionUrl(d));
     const main = page.getByRole("main");
     const chip = main.getByRole("button", { name: "shot.png" });
@@ -114,14 +190,15 @@ test.describe("部品", () => {
 
     await chip.click();
     const dialog = page.getByRole("dialog", { name: "shot.png" });
-    const image = dialog.getByRole("img", { name: "添付 shot.png 作業" });
-    await expect.poll(() => image.evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth)).toBe(1);
+    await expect(dialog.getByText(`添付 shot.png ${SESSION}`)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   });
 
   test("セッションのヘッダーの項目・パネル・会話の末尾・入力欄の下・Footer", async ({ page, hub, context, isMobile }) => {
     const d = await machine(hub);
+    const playing: Playing = {};
+    await playParts(context, d, playing);
     await context.route("https://example.com/**", (r) => r.fulfill({ contentType: "text/plain", body: "e2e" }));
     const opened: string[] = [];
     context.on("page", (p) => opened.push(p.url()));
@@ -129,17 +206,14 @@ test.describe("部品", () => {
     const main = page.getByRole("main");
 
     await test.step("会話の末尾に、最後の発言のあとで部品を出す。入力欄の下にも出す", async () => {
-      const end = main.getByText("会話の末尾 作業");
+      const end = main.getByText(`conversation-end ${SESSION}`);
       await expect(end).toBeVisible();
       await expect(main.getByText("入力欄の下", { exact: true })).toBeVisible();
-      // The footer of the session's screen (P21): "left" after the memory, the others on the right.
+      // The footer of the session's screen: on its right, after the memory.
       const footer = page.getByTestId("session-footer");
-      const left = (await footer.getByText("フッター左").boundingBox())!;
-      const rightPart = footer.getByText("フッター右");
-      await expect(rightPart).toBeInViewport({ ratio: 0.99 });
-      const right = (await rightPart.boundingBox())!;
-      expect(left.x).toBeLessThan(right.x);
-      if (!isMobile) expect((await footer.getByText("mac メモリ").boundingBox())!.x).toBeLessThan(left.x);
+      const right = footer.getByText("フッター右");
+      await expect(right).toBeInViewport({ ratio: 0.99 });
+      if (!isMobile) expect((await footer.getByText("mac メモリ").boundingBox())!.x).toBeLessThan((await right.boundingBox())!.x);
       const last = (await main.getByText("はい、どうぞ。").boundingBox())!;
       const box = (await end.boundingBox())!;
       const input = (await chatBox(page).boundingBox())!;
@@ -151,9 +225,9 @@ test.describe("部品", () => {
       const footer = page.getByTestId("session-footer");
       const right = footer.getByText("フッター右");
       const rightBox = (await right.boundingBox())!;
-      const left = (await footer.getByText("フッター左").boundingBox())!;
+      const memory = (await footer.getByText(isMobile ? "MEM" : "mac メモリ").boundingBox())!;
       const line = (await footer.boundingBox())!;
-      const narrow = Math.ceil(left.x + left.width - line.x + rightBox.width / 2 + 8);
+      const narrow = Math.ceil(memory.x + memory.width - line.x + rightBox.width / 2 + 8);
       await footer.evaluate(
         (el, width) => (el as unknown as { style: { width: string } }).style.width = width, `${narrow}px`,
       );
@@ -165,74 +239,70 @@ test.describe("部品", () => {
     await test.step("回答の文を選ぶと、選んだ範囲の下に部品を出し、Esc で消す", async () => {
       // As a long press on a phone or a double click selects a word.
       const bottom = await page.evaluate<number>(SELECT_DOUZO);
-      const part = page.getByText("選んだ文 どうぞ 3〜6 はい、どうぞ。 作業");
+      const part = page.getByText("選んだ文 どうぞ、前 はい、、後 。");
       await expect(part).toBeVisible();
       expect((await part.boundingBox())!.y).toBeGreaterThan(bottom);
       await page.keyboard.press("Escape");
       await expect(part).toBeHidden();
     });
 
-    await test.step("panel の項目は、そのパネルを開き、開いているあいだ選んだ状態で出す", async () => {
+    await test.step("ラベルのあるパネルは、ヘッダーのボタンから開き、開いているあいだ選んだ状態で出す", async () => {
       await showHeader(page);
       await main.getByRole("button", { name: "E2E パネル" }).click();
-      await expect(page).toHaveURL(/\/p\/e2e-parts\/notes\?kind=/);
-      await expect(page.getByText("種類 一覧")).toBeVisible();
-      await expect(page.getByText("パネルのセッション 作業")).toBeVisible();
+      await expect(page).toHaveURL(/\/p\/e2e-parts\/notes$/);
+      await expect(page.getByText(`パネルのセッション ${SESSION}`)).toBeVisible();
       // On a phone, the panel takes the session's place, header and all.
       if (!isMobile) await expect(main.getByRole("button", { name: "E2E パネル" })).toHaveAttribute("aria-pressed", "true");
     });
 
-    await test.step("権限を書いていないプラグインは、発言を送れず、セッションを起動できない", async () => {
+    await test.step("押したことの答えで、セッションに発言を送る", async () => {
       await page.getByRole("button", { name: "続けてと送る" }).click();
-      await expect(page.getByText("E2E 部品 には、セッションに発言を送る権限がありません（gasho-plugin.json の permissions）。")).toBeVisible();
-      await page.getByRole("button", { name: "起動する" }).click();
-      await expect(page.getByText("E2E 部品 には、セッションを起動する権限がありません（gasho-plugin.json の permissions）。")).toBeVisible();
-      expect(d.received.filter((m) => m.type === "session.input" || m.type === "session.launch")).toEqual([]);
+      expect(await d.waitFor("session.input")).toMatchObject({ sessionId: SESSION, text: "続けて", via: "e2e-parts" });
       await page.goBack();
-      await expect(page.getByText("パネルのセッション 作業")).toBeHidden();
+      await expect(page.getByText(`パネルのセッション ${SESSION}`)).toBeHidden();
     });
 
-    await test.step("無いパネルの項目は、パネルにそのことを出す", async () => {
+    await test.step("無いパネルを開くボタンは、パネルにそのことを出す", async () => {
       await showHeader(page);
-      await main.getByRole("button", { name: "E2E 無いパネル" }).click();
+      await main.getByRole("link", { name: "E2E 無いパネル" }).click();
       await expect(page.getByText("このパネルはありません。")).toBeVisible();
       await page.goBack();
     });
 
-    await test.step("page の項目は、そのページを開く", async () => {
+    await test.step("ページを開くボタンは、そのページを引数つきで開く", async () => {
       await showHeader(page);
-      await main.getByRole("button", { name: "E2E ページ" }).click();
+      await main.getByRole("link", { name: "E2E ページ" }).click();
       await expect(main.getByText("ページの引数 ヘッダー")).toBeVisible();
       await page.goBack();
     });
 
-    await test.step("href の項目は、https の URL だけを新しいタブで開く", async () => {
+    await test.step("URL を開くボタンは、新しいタブで開く", async () => {
       const popup = context.waitForEvent("page");
       await showHeader(page);
-      await main.getByRole("button", { name: "E2E リンク" }).click();
+      await main.getByRole("link", { name: "E2E リンク" }).click();
       await (await popup).close();
-      await main.getByRole("button", { name: "E2E http" }).click();
+      expect(opened).toEqual(["https://example.com/e2e-parts"]);
     });
 
-    await test.step("onClick の項目は、終わるまで押せなくし、失敗したときは理由を出す", async () => {
+    await test.step("component に知らせるボタンは、終わるまで押せなくし、失敗したときは理由を出す", async () => {
       await showHeader(page);
       const button = main.getByRole("button", { name: "E2E 押す" });
       await button.click();
       await expect(button).toBeDisabled();
-      await page.evaluate("window.e2ePartsFail()");
+      await expect.poll(() => playing.fail).toBeDefined();
+      playing.fail?.();
       await expect(main.getByText("押せませんでした")).toBeVisible();
       await expect(button).toBeEnabled();
-      // By now the http link would have opened a tab too.
-      expect(opened).toEqual(["https://example.com/e2e-parts"]);
     });
   });
 });
 
 test.describe("使えないとき", () => {
-  test.use({ hubOptions: { plugins: [plugin("e2e-parts"), plugin("e2e-broken")] } });
+  test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
 
-  test("入っていない・無いページ・読み込めない・無効なプラグインの部品の場所に、そのことを出す", async ({ page, hub }) => {
+  test("入っていない・無いページ・無効なプラグインの場所に、そのことを出す", async ({ page, hub, context }) => {
     const d = await machine(hub);
+    await playParts(context, d);
     const main = page.getByRole("main");
 
     await test.step("入っていないプラグインのページ・パネル・worktree の画面", async () => {
@@ -252,11 +322,6 @@ test.describe("使えないとき", () => {
       await expect(main.getByText("このページはありません。")).toBeVisible();
     });
 
-    await test.step("読み込めないプラグインのページは、理由を出す", async () => {
-      await page.goto("/#/p/e2e-broken/notes");
-      await expect(main.getByText("読み込めませんでした：読み込みで壊れました")).toBeVisible();
-    });
-
     await test.step("無効にしたプラグインのページ・パネル・worktree の画面", async () => {
       await page.goto("/#/plugins");
       const detail = await installedPlugin(page, "E2E 部品");
@@ -271,7 +336,8 @@ test.describe("使えないとき", () => {
     });
   });
 
-  test("入っているプラグインのページを開くと、読み込むまで「入っていません」と出さない", async ({ page }) => {
+  test("入っているプラグインのページを開くと、読み込むまで「入っていません」と出さない", async ({ page, hub, context }) => {
+    await playParts(context, await machine(hub));
     // Browser code as text: e2e/tsconfig.json has no DOM types.
     await page.addInitScript({
       content: `new MutationObserver(() => {
@@ -283,31 +349,19 @@ test.describe("使えないとき", () => {
     expect(await page.evaluate("window.e2eNotInstalled ?? false")).toBe(false);
   });
 
-  test("部品が描くときにエラーを投げると、その場所にエラーと「もう一度」を出し、ほかの画面は動き続ける", async ({ page }) => {
-    await page.goto("/#/p/e2e-parts/boom");
+  test("木が返らないと、その場所に理由を出し、ほかの画面は動き続ける", async ({ page, hub, context }) => {
+    const playing: Playing = { broken: "ページが壊れました" };
+    await playParts(context, await machine(hub), playing);
     const main = page.getByRole("main");
+    await page.goto("/#/p/e2e-parts/notes");
+    await expect(main.getByText("ページが壊れました")).toBeVisible();
 
-    await test.step("エラーの文と「もう一度」を出す", async () => {
-      await expect(main.getByText("E2E 部品 の表示でエラーが起きました。")).toBeVisible();
-      await expect(main.getByRole("button", { name: "もう一度" })).toBeVisible();
-    });
+    await (await sidebar(page)).getByRole("button", { name: "ホーム" }).click();
+    await expect(main.getByText("タイルの中身")).toBeVisible();
 
-    await test.step("ほかの画面とプラグインのほかの部品は動き続け、プラグインの画面に理由を出す", async () => {
-      await (await sidebar(page)).getByRole("button", { name: "ホーム" }).click();
-      await expect(main.getByText("タイルの中身")).toBeVisible();
-      await expect((await sidebar(page)).getByRole("button", { name: "E2E メモ 7" })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await page.goto("/#/plugins");
-      await expect((await installedCard(page, "E2E 部品")).getByText("表示でエラーが起きました：ページが壊れました")).toBeVisible();
-    });
-
-    await test.step("「もう一度」で描き直す", async () => {
-      await page.goto("/#/p/e2e-parts/boom");
-      await expect(main.getByRole("button", { name: "もう一度" })).toBeVisible();
-      await page.evaluate(() => localStorage.setItem("e2e-parts.boom", "fixed"));
-      await main.getByRole("button", { name: "もう一度" }).click();
-      await expect(main.getByText("直りました")).toBeVisible();
-    });
+    playing.broken = undefined;
+    await (await sidebar(page)).getByRole("button", { name: "E2E メモ" }).click();
+    await expect(main.getByText("ページの引数 なし")).toBeVisible();
   });
 });
 
@@ -317,6 +371,7 @@ test.describe("別ウィンドウ", () => {
   test("ページの上の帯のボタンで、ページだけを別ウィンドウに開き、そこからのセッションは Gasho のウィンドウで開く", async ({ page, hub, context }) => {
     test.skip(onPhone(page), "別ウィンドウのボタンは、パソコンの幅でだけ出す");
     const d = await machine(hub);
+    await playParts(context, d);
     await page.goto("/#/p/e2e-parts/notes?tag=%E6%A8%AA");
     const popups: unknown[] = [];
     page.on("popup", (p) => popups.push(p));
@@ -345,25 +400,25 @@ test.describe("別ウィンドウ", () => {
     });
 
     const session = new RegExp(`#/s/${encodeURIComponent(d.machineId)}/${SESSION}$`);
-    await test.step("別ウィンドウで openSession を呼ぶと、元のウィンドウにセッションが開き、別ウィンドウはページのまま", async () => {
-      await popup.getByRole("button", { name: "セッション 作業 を開く" }).click();
+    await test.step("別ウィンドウでセッションを開く部品（button）を押すと、元のウィンドウにセッションが開き、別ウィンドウはページのまま", async () => {
+      await popup.getByRole("link", { name: "セッションを開く" }).click();
       await expect(page).toHaveURL(session);
       await expect(page.getByRole("main").getByText("はい、どうぞ。")).toBeVisible();
       await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
       await expect(popup.getByText("ページの引数 横")).toBeVisible();
     });
 
-    await test.step("別ウィンドウのセッションへのリンクも、元のウィンドウで開く", async () => {
+    await test.step("別ウィンドウのセッションへのリンク（link）も、元のウィンドウで開く", async () => {
       await page.evaluate('location.hash = "#/"');
       await expect(page).toHaveURL(/#\/$/);
-      await popup.getByRole("link", { name: "セッション 作業 へのリンク" }).click();
+      await popup.getByRole("link", { name: "セッションへのリンク" }).click();
       await expect(page).toHaveURL(session);
       await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
     });
 
     await test.step("元のウィンドウを閉じてからセッションを開くと、Gasho の新しいウィンドウで開く", async () => {
       await page.close();
-      const [other] = await Promise.all([context.waitForEvent("page"), popup.getByRole("button", { name: "セッション 作業 を開く" }).click()]);
+      const [other] = await Promise.all([context.waitForEvent("page"), popup.getByRole("link", { name: "セッションを開く" }).click()]);
       await expect(other).toHaveURL(session);
       await expect(other.getByRole("navigation", { name: "メニュー" })).toBeVisible();
       await expect(popup).toHaveURL(/#\/p\/e2e-parts\/notes\?tag=/);
@@ -375,17 +430,18 @@ test.describe("別ウィンドウ", () => {
 test.describe("返答のカードの下端", () => {
   test.use({ hubOptions: { plugins: [plugin("e2e-parts")] } });
 
-  test("最新の返答のカードの下端に部品を出し、プラグインは場所があると知る", async ({ page, hub }) => {
+  test("最新の返答のカードの下端に view を出す", async ({ page, hub, context }) => {
     test.skip(!runsGo("hub"), "やりとりの一覧を中継する Go の gasho-hub（GASHO_E2E_HUB_BIN）が要る");
     const d = await machine(hub, true);
+    await playParts(context, d);
     await page.goto(sessionUrl(d));
     const main = page.getByRole("main");
     const card = main.getByRole("article", { name: "AI の返答" });
     await expect(card.getByText("はい、どうぞ。")).toBeVisible();
-    await expect(card.getByText("カードの下端 作業 あり")).toBeVisible();
+    await expect(card.getByText(`reply-card-end ${SESSION}`)).toBeVisible();
     // Below the card's body, above the chat box.
     const answer = (await card.getByText("はい、どうぞ。").boundingBox())!;
-    const part = (await card.getByText("カードの下端 作業 あり").boundingBox())!;
+    const part = (await card.getByText(`reply-card-end ${SESSION}`).boundingBox())!;
     expect(answer.y).toBeLessThan(part.y);
     expect(part.y).toBeLessThan((await chatBox(page).boundingBox())!.y);
   });
