@@ -103,6 +103,20 @@ test.each([
   for (const text of ["Gasho に頼む操作", "セッションや worktree を操作しません", "動く場所", "画面の中だけ"]) expect(detail.queryAllByText(text)).toHaveLength(said);
 });
 
+// ---- how it stands on the working servers (4rtofl/Gasho.Web#447) ----
+
+test.each([
+  ["that cannot run", () => old({ daemon: { js: "daemon.js" } }, { daemon: { m1: { state: "running" } } }), "古い道具", 0],
+  ["that Gasho took in, whose detail says another thing,", () => old({ id: "pondering", name: "Pondering", daemon: { js: "daemon.js" } }, { id: "pondering", daemon: { m1: { state: "running" } } }), "Pondering", 1],
+])("the detail of one %s says how it stands on the working servers or not", async (_, make, name, said) => {
+  await start("#/plugins", [make()]);
+  await userEvent.click(screen.getByRole("tab", { name: /入れているもの/ }));
+  await userEvent.click(screen.getByRole("button", { name: `${name} の詳細を開く` }));
+  const detail = within(await screen.findByRole("dialog"));
+  expect(detail.queryAllByText(OLD)).toHaveLength(1 - said);
+  expect(detail.queryAllByRole("list", { name: "working server ごとの状態" })).toHaveLength(said);
+});
+
 // ---- 2. its links ----
 
 test.each([

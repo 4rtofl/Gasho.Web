@@ -107,6 +107,8 @@ describe("the grid of cards", () => {
       .queryAllByRole("button", { name: /の詳細を開く$/ })
       .map((b) => b.getAttribute("aria-label")?.replace(/ の詳細を開く$/, ""))
       .sort();
+  /** What a plugin may do, said before it is added: in the same words as Gasho.GPUI's. */
+  const MAY = "入れると、すぐに有効になります。できるのは、上の操作と、セッションや worktree の一覧を読むこと、自分の画面を出すことだけです。";
   const card = (name: string) => screen.getByRole("button", { name: `${name} の詳細を開く` }).closest("li") as HTMLElement;
   const sent = (hub: Hub, type: string) => hub.sent.filter((m) => m.type === type);
 
@@ -157,6 +159,7 @@ describe("the grid of cards", () => {
     await user.click(within(card("GitHub Review")).getByRole("button", { name: "入れる" }));
     const asked = screen.getByRole("dialog", { name: "GitHub Review を入れますか？" });
     expect(within(asked).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("セッションに発言を送る");
+    expect(within(asked).getByText(MAY).textContent).toBe(MAY);
     expect(sent(hub, "plugin.install")).toHaveLength(1);
     await user.click(within(asked).getByRole("button", { name: "入れる" }));
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "github" }, { plugin: "review" }]);
@@ -173,6 +176,7 @@ describe("the grid of cards", () => {
     const asked = screen.getByRole("dialog", { name: "語の意味 を入れますか？" });
     expect(within(asked).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("コマンドを動かす");
     expect(within(asked).getByRole("list", { name: "動かすコマンド" }).textContent).toBe("claudegit");
+    expect(within(asked).getByText(new RegExp(`^${MAY}`)).textContent).toBe(`${MAY}コマンドは、working server を動かしている人の権限で動きます。`);
     expect(sent(hub, "plugin.install")).toHaveLength(0);
     await user.click(within(asked).getByRole("button", { name: "入れる" }));
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "words" }]);
@@ -224,7 +228,7 @@ describe("the grid of cards", () => {
     await user.click(within(card("カンバン")).getByRole("button", { name: "入れている" }));
     const detail = screen.getByRole("dialog", { name: "カンバン" });
     expect(within(detail).getByRole("list", { name: "Gasho に頼む操作" }).textContent).toBe("セッションに発言を送るセッションを起動する");
-    expect(detail.textContent).toContain("画面と、すべての working server");
+    expect(detail.textContent).toContain("動く場所すべての working server");
     expect(within(detail).getByRole("list", { name: "working server ごとの状態" }).textContent).toBe("mac動いている");
     await user.click(within(detail).getByRole("button", { name: "無効にする" }));
     expect(sent(hub, "plugin.enable")).toMatchObject([{ plugin: "kanban", enabled: false }]);
@@ -250,7 +254,7 @@ describe("the grid of cards", () => {
       expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "session-list-rewind" }]);
       await hub.say({ type: "plugins", plugins: [installed("session-list-rewind", "Session List Rewind", { wasm: hubPart }, { hub: { state: "running" } })] });
       await hub.answer({ ok: true });
-      expect(await place(user, "Session List Rewind")).toBe("画面と、Gasho サーバー");
+      expect(await place(user, "Session List Rewind")).toBe("Gasho サーバー");
     });
 
     test("an installed plugin's place is that of the parts its manifest has, whatever the catalog tells", async () => {
@@ -272,11 +276,11 @@ describe("the grid of cards", () => {
       await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [listed("app", "App", { wasm: { api: "2.0" } })] } });
       await user.click(screen.getByRole("tab", { name: /入れているもの/ }));
       expect(await place(user, "None")).toBe("画面の中だけ");
-      expect(await place(user, "Daemon")).toBe("画面と、すべての working server");
-      expect(await place(user, "Component")).toBe("画面と、すべての working server");
-      expect(await place(user, "Hub")).toBe("画面と、Gasho サーバー");
-      expect(await place(user, "Both")).toBe("画面と、Gasho サーバーと、すべての working server");
-      expect(await place(user, "Components")).toBe("画面と、Gasho サーバーと、すべての working server");
+      expect(await place(user, "Daemon")).toBe("すべての working server");
+      expect(await place(user, "Component")).toBe("すべての working server");
+      expect(await place(user, "Hub")).toBe("Gasho サーバー");
+      expect(await place(user, "Both")).toBe("Gasho サーバーと、すべての working server");
+      expect(await place(user, "Components")).toBe("Gasho サーバーと、すべての working server");
       expect(await place(user, "App")).toBe("画面の中だけ");
     });
 
@@ -292,7 +296,7 @@ describe("the grid of cards", () => {
       expect(within(screen.getByRole("dialog", { name: "Component" })).getByRole("list", { name: "working server ごとの状態" }).textContent).toBe("mac動いている");
     });
 
-    test("a plugin only in the catalog, which does not tell which parts of plugin API 2 it has, is not said to run in the screen alone", async () => {
+    test("a plugin only in the catalog, which does not tell which components it has, runs on the Gasho server when it has some and none is told of the working servers", async () => {
       const user = userEvent.setup();
       const hub = await connectHub({ plugins: [], machines: [machine("m1")] });
       render(<PluginsView />);
@@ -302,8 +306,8 @@ describe("the grid of cards", () => {
         catalog: { ...catalog, plugins: [listed("none", "None"), listed("daemon", "Daemon", { daemon: true, wasm }), listed("unknown", "Unknown", { wasm })] },
       });
       expect(await place(user, "None")).toBe("画面の中だけ");
-      expect(await place(user, "Daemon")).toBe("画面と、すべての working server");
-      expect(await place(user, "Unknown")).toBe("画面のほかでも動くことがあります");
+      expect(await place(user, "Daemon")).toBe("すべての working server");
+      expect(await place(user, "Unknown")).toBe("Gasho サーバー");
     });
   });
 
