@@ -8,18 +8,27 @@ import type { PluginDefinition } from "@gasho/plugin-sdk";
 import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
 import { checkWorktreeGroupings } from "../lib/worktree-groupings.ts";
 
-/** The plugin APIs of components this screen knows: 2.x, whose views are trees of the parts of revision 1 and later. */
-export const wasmApiSupported = (api: string | undefined): boolean => /^2\.\d+$/.test(api ?? "");
+/** The newest plugin API of components whose parts and places this screen has all of: raised with them (tree/schema.ts). */
+export const WASM_API = "2.2";
 
-/** Whether this screen runs plugins written for `api`: that of a web part, or, for one without any, that of components. */
-export const apiSupported = (api: string): boolean => webApiSupported(api) || wasmApiSupported(api);
-
-/** Whether this screen runs web parts written for `api` (the same major, a minor up to its own). */
-export function webApiSupported(api: string): boolean {
-  const [major, minor] = PLUGIN_API.split(".").map(Number);
+/** Whether `api` is of the same major as `most`, and its minor is up to that of `most`. */
+function upTo(most: string, api: string): boolean {
+  const [major, minor] = most.split(".").map(Number);
   const m = /^(\d+)\.(\d+)$/.exec(api);
   return Boolean(m && Number(m[1]) === major && Number(m[2]) <= (minor ?? 0));
 }
+
+/** Whether this screen runs web parts written for `api`. */
+export const webApiSupported = (api: string): boolean => upTo(PLUGIN_API, api);
+
+/** Whether a plugin written for `api` may be added, or updated to: that of a web part, or, without one, of components. */
+export const apiSupported = (api: string): boolean => webApiSupported(api) || upTo(WASM_API, api);
+
+/**
+ * Whether this screen draws the views of components of `api`: any 2.x, whose views are trees of the parts of revision 1
+ * and later. In those of a later one than WASM_API, a part this screen does not know shows as such.
+ */
+export const wasmApiSupported = (api: string | undefined): boolean => /^2\.\d+$/.test(api ?? "");
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
