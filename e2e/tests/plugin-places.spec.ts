@@ -216,6 +216,28 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     await fills(treeOf(page, "board"), page.getByRole("main"), 20);
   });
 
+  test("広い画面の入力欄は、会話と同じ 768px までの幅で中央に置き、狭い画面では幅いっぱいになる", async ({ page, hub, context }) => {
+    const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })] });
+    const session = { machine: d.machineId, sessionId: SESSION };
+    await play(context, { page: [{ id: "chat", label: "会話", layout: "full" }] }, () => ({
+      nodes: [{ part: { tag: "transcript", val: session } }, { part: { tag: "message-input", val: { session, pickers: false, autofocus: false } } }, { part: column([0, 1]) }],
+      fill: true,
+    }));
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto(`/#/p/${PLUGIN}/chat`);
+    const [view, talk, input] = [treeOf(page, "chat"), page.locator('[data-part="transcript"] .chat-text'), page.locator('[data-part="message-input"]')];
+    await expect(input.getByRole("textbox")).toBeVisible();
+    for (const [width, most] of [[1920, 768], [NARROW_WIDTH, NARROW_WIDTH - 32]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(async () => Math.round((await box(input)).width)).toBe(most);
+      const [v, t, i] = [await box(view), await box(talk), await box(input)];
+      expect(i.x + i.width / 2).toBeCloseTo(v.x + v.width / 2, 0);
+      // The conversation leaves its scrollbar out of its middle, where it has one.
+      expect(Math.abs(i.x - t.x)).toBeLessThanOrEqual(8);
+      await page.screenshot({ path: test.info().outputPath(`chat-${width}.png`) });
+    }
+  });
+
   test("ページの params が変わっても、スクロールの位置は残る", async ({ page, context }) => {
     await play(context, { page: [{ id: "list", label: "一覧" }] }, (_, params) => lines(`${params.n ?? "0"} 組の行`, 120, false));
     await page.goto(`/#/p/${PLUGIN}/list`);
