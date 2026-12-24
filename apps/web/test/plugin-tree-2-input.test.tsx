@@ -403,6 +403,23 @@ test("8. a disclosure has a small round picture before its words, which goes whe
   expect(button.querySelector("img")).toBeNull();
 });
 
+// 21 of 4rtofl/Gasho.Web#443.
+test("21. the button of a menu, a picker and a popover with a label has a mark that it opens something; one of an icon alone has none", () => {
+  const kinds = { menu: { entries: [] }, picker: { onPick: "pick", options: [] }, popover: { children: [] } };
+  const marked = (label: string) => {
+    const { unmount } = draw2(tree2((t) => t.row(Object.entries(kinds).map(([tag, val]) => t.add(tag as "menu", { ...val, label, icon: "star", tooltip: `${tag} を開く` } as object)))));
+    const marks = Object.keys(kinds).map((tag) => {
+      const button = document.querySelector(`[data-part="${tag}"] button`)!;
+      const last = button.lastElementChild!;
+      return last.getAttribute("data-opens") !== null && last.getAttribute("aria-hidden") === "true";
+    });
+    unmount();
+    return marks;
+  };
+  expect(marked("レビューする")).toEqual([true, true, true]);
+  expect(marked("")).toEqual([false, false, false]);
+});
+
 // ---- 9. forms and fields ----
 
 type FieldVal = Partial<PluginField2>;
