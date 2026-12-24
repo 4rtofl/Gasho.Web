@@ -32,6 +32,7 @@ import { ConfirmUpdateAll, UpdateAllButton, useUpdateAll } from "@/components/up
 import { ABSORBED_NOTE, isAbsorbed } from "@/lib/absorbed-plugins";
 import { useFocusBack } from "@/lib/focus-back";
 import { DESKTOP, useMediaQuery } from "@/lib/media";
+import { oldDaemonWarning, oldDaemonWarnings } from "@/lib/old-daemons";
 import { motionTransitions } from "@/lib/motion-tokens";
 import { notInCatalog, updatesOf } from "@/lib/plugin-catalog";
 import { genreName } from "@/lib/plugin-genres";
@@ -110,11 +111,13 @@ function usePluginUpdateAll(updates: Map<string, CatalogPlugin>) {
 function ConfirmPluginUpdates({
   updatable,
   updates,
+  machines,
   onClose,
   onConfirm,
 }: {
   updatable: PluginInfo[];
   updates: Map<string, CatalogPlugin>;
+  machines: MachineInfo[];
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -134,6 +137,10 @@ function ConfirmPluginUpdates({
         ),
         detail: permissionsText(updates.get(info.id)?.permissions),
       }))}
+      warnings={oldDaemonWarnings(
+        updatable.flatMap((info) => (info.enabled ? (updates.get(info.id) ?? []) : [])),
+        machines,
+      )}
       notes={[
         "1つずつ順に、GashoPlugins の新しいバージョンを取ってきて入れ替えます。入れ替えると、開いている画面と gasho-daemon で、すぐに新しいバージョンが動きます。",
         "うまくいかなかったプラグインはそのままにして、残りを続けます。",
@@ -264,15 +271,27 @@ export function PluginsView() {
     setDone((d) => ({ ...d, [id]: kind }));
     setTimeout(() => setDone((d) => without(d, id)), DONE_MS);
   };
+  /**
+   * What to know before it is added or updated; a disabled plugin runs nowhere. The detail tells of it, so a card's button
+   * that would go on without asking opens the detail instead.
+   */
+  const warningOf = (e: PluginEntry): string | undefined => {
+    const to = e.info ? (e.info.enabled && canUpdate(e) ? e.update : undefined) : e.catalog;
+    return to && oldDaemonWarning(to, machines);
+  };
   const install = (e: PluginEntry, asked = false) => {
     // Being removed (「元に戻す」 still offered): it is installed yet, so it is kept.
     if (removal.toast?.id === e.id && !removal.toast.restored) return removal.undo();
     if (!e.catalog) return;
     // What it asks Gasho to do is shown before it is added (the detail shows it already).
     if (!asked && e.permissions.length > 0) return setAsking(e.catalog);
+    if (!asked && warningOf(e)) return setOpened(e.id);
     void run(e.id, "install", { type: "plugin.install", plugin: e.id });
   };
-  const update = (e: PluginEntry) => void run(e.id, "update", { type: "plugin.update", plugin: e.id });
+  const update = (e: PluginEntry, asked = false) => {
+    if (!asked && warningOf(e)) return setOpened(e.id);
+    void run(e.id, "update", { type: "plugin.update", plugin: e.id });
+  };
   const toggle = (e: PluginEntry) => e.info && void run(e.id, "change", { type: "plugin.enable", plugin: e.id, enabled: !e.info.enabled });
   const remove = (e: PluginEntry) => {
     setOpened(undefined);
@@ -376,10 +395,11 @@ export function PluginsView() {
           machines={machines}
           desktop={desktop}
           {...cardOf(detail)}
+          warning={warningOf(detail)}
           updatingAll={Boolean(all.progress)}
           onClose={() => setOpened(undefined)}
           onInstall={() => install(detail, true)}
-          onUpdate={() => update(detail)}
+          onUpdate={() => update(detail, true)}
           onToggle={() => toggle(detail)}
           onRemove={() => remove(detail)}
         />
@@ -389,6 +409,7 @@ export function PluginsView() {
           plugin={asking}
           permissions={entries.find((x) => x.id === asking.id)?.permissions ?? asking.permissions ?? []}
           commands={entries.find((x) => x.id === asking.id)?.commands ?? []}
+          warning={oldDaemonWarning(asking, machines)}
           onClose={() => setAsking(undefined)}
           onInstall={() => {
             setAsking(undefined);
@@ -401,6 +422,7 @@ export function PluginsView() {
         <ConfirmPluginUpdates
           updatable={updatable}
           updates={updates}
+          machines={machines}
           onClose={() => setAskingAll(false)}
           onConfirm={() => void all.run(updatable.map((info) => ({ id: info.id, name: info.manifest.name })))}
         />
@@ -627,6 +649,7 @@ function PluginDetail({
   busy,
   error,
   status,
+  warning,
   updatingAll,
   onClose,
   onInstall,
@@ -638,6 +661,8 @@ function PluginDetail({
   catalog: PluginCatalog | undefined;
   machines: MachineInfo[];
   desktop: boolean;
+  /** What to know before it is added or updated. */
+  warning?: string;
   onClose: () => void;
   onInstall: () => void;
   onUpdate: () => void;
@@ -715,6 +740,7 @@ function PluginDetail({
         </button>
       )}
 
+      {warning && <p className={cn("text-xs", TONE.warning)}>{warning}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {!info ? (
           <>
@@ -817,6 +843,7 @@ function InstallDialog({
   plugin,
   permissions,
   commands,
+  warning,
   onClose,
   onInstall,
 }: {
@@ -824,6 +851,7 @@ function InstallDialog({
   permissions: PluginPermission[];
   /** What the permission "process" may run (plugin API 2). */
   commands: string[];
+  warning?: string;
   onClose: () => void;
   onInstall: () => void;
 }) {
@@ -865,6 +893,7 @@ function InstallDialog({
                   </>
                 )}
               </div>
+              {warning && <p className={TONE.warning}>{warning}</p>}
               <p>入れると、すぐに有効になります。プラグインは、Gasho の画面と同じ権限で動きます。</p>
               {plugin.daemon && <p>working server で動く部分は、すべての working server で動かします（あとから登録したものでも）。</p>}
             </div>

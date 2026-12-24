@@ -18,6 +18,7 @@ import { PluginPageView, PluginSettingsSections } from "@/plugins/parts";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings, type WorktreeGroupings } from "@/plugins/worktree-groupings";
 import { connectHub, machine, session, type Hub } from "./hub";
 import { TreeBuilder, treeOf } from "./tree-build";
+import { tree2 } from "./tree-build-2";
 
 beforeEach(() => {
   location.hash = "#/";
@@ -234,6 +235,35 @@ test("the hub part's session-categories are read again when it says they changed
   await waitFor(() => expect(asked()).toHaveLength(2));
 });
 
+/** Two groups with all a group of revision 2 tells of its heading, each of one item; the worktree of the second's 「＋」 is not known. */
+const headed = (item: "session-item" | "worktree-item") => {
+  const of = (id: string) => (item === "session-item" ? { machine: "m1", sessionId: id } : { machine: "m1", path: `/w/${id}` });
+  return tree2((t) => {
+    const a = t.add("group", { id: "a", title: "リポA", subtitle: "Mac の上", tooltip: "/w/repo の作業", launch: { machine: "m1", path: "/w/s2" }, children: [t.add(item, of("s1"))] });
+    const b = t.add("group", { id: "b", title: "リポB", launch: { machine: "m1", path: "/w/gone" }, children: [t.add(item, of("s2"))] });
+    t.column([a, b]);
+  });
+};
+
+test("28. a group's subtitle, tooltip and launch are its heading's in the sidebar's sessions, and 「＋」 starts a session in that worktree", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
+  const asked = await waitFor(() => {
+    const m = sentOf(hub, "plugin.view.contributions").find((x) => x.place === "session-categories");
+    expect(m).toBeDefined();
+    return m!;
+  });
+  await hub.say({ type: "plugin.view.tree", requestId: asked.requestId, revision: 2, tree: headed("session-item") });
+  await within(nav()).findByText("リポA");
+  expect(within(nav()).getByText("Mac の上")).toBeTruthy();
+  expect(within(nav()).getByTitle("/w/repo の作業").textContent).toContain("リポA");
+  // Not where the screen does not know the worktree.
+  expect(within(nav()).queryByRole("button", { name: /^リポB で新しいセッションを起動/ })).toBeNull();
+  await user.click(within(nav()).getByRole("button", { name: /^リポA で新しいセッションを起動/ }));
+  await waitFor(() => expect(sentOf(hub, "session.launch")).toMatchObject([{ machine: "m1", cwd: "/w/s2" }]));
+});
+
 /** Uses the worktree groupings as the sidebar does, and hands them to the test. */
 function Groupings({ ctx, got }: { ctx: Parameters<typeof PluginWorktreeGroupingProbe>[0]["ctx"]; got: (g: WorktreeGroupings) => void }) {
   const g = useWorktreeGroupings();
@@ -287,6 +317,26 @@ test("the hub part's worktree-groupings are a grouping offered, and a worktree d
   });
   await hub.say({ type: "plugin.view.result", requestId: event.requestId });
   await done;
+});
+
+test("28. a group's subtitle, tooltip and launch are its heading's in a grouping of the worktrees too", async () => {
+  const machines = [m1()];
+  const hub = await connectHub({ plugins: [rewind()], machines });
+  const { worktreesByLastUse } = await import("@/lib/sessions");
+  const ctx = worktreeListContext(worktreesByLastUse(machines), machines);
+  let groupings: WorktreeGroupings | undefined;
+  render(<Groupings ctx={ctx} got={(g) => (groupings = g)} />);
+  await waitFor(() => expect(groupings?.options.some((o) => o.plugin === "rewind")).toBe(true));
+  act(() => groupings!.pick(groupings!.options.find((o) => o.plugin === "rewind")!.key));
+  await waitFor(() => expect(sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "worktree-groupings")).toHaveLength(1));
+  const asked = sentOf(hub, "plugin.view.contributions").find((m) => m.place === "worktree-groupings")!;
+  await hub.say({ type: "plugin.view.tree", requestId: asked.requestId, revision: 2, tree: headed("worktree-item") });
+  await waitFor(() => expect(groupings?.mode.kind).toBe("grouped"));
+  if (groupings?.mode.kind !== "grouped") throw new Error("not grouped");
+  const [a, b] = groupings.mode.categories;
+  expect(a).toMatchObject({ title: "リポA", description: "Mac の上", hint: "/w/repo の作業", launch: worktreeKey("m1", "/w/s2") });
+  expect(b).toMatchObject({ title: "リポB" });
+  for (const field of ["description", "hint", "launch"]) expect(b).not.toHaveProperty(field);
 });
 
 // ---- 4. the pages of a plugin with no hub part, drawn by its daemon parts ----

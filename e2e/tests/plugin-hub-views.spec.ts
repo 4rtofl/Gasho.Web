@@ -16,8 +16,8 @@
 // page's plugin.view messages without a machine as gasho-hub would with the hub part's answers, the rest going to
 // gasho-hub. What it says is typed by the protocol, so that a change of the protocol's shape shows in the typecheck.
 import type { BrowserContext } from "@playwright/test";
-import type { ClientToHub, HubToClient, PluginInfo, PluginNode, PluginTree } from "@gasho/protocol";
-import { type FakeDaemon, fakeSession } from "../harness/index.ts";
+import type { ClientToHub, HubToClient, PluginInfo, PluginNode, PluginTree, PluginTree2 } from "@gasho/protocol";
+import { commandResult, type FakeDaemon, fakeSession } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { plugin, sidebar } from "./plugin-helpers.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
@@ -47,6 +47,20 @@ function categories(machine: string): PluginTree {
   return { nodes };
 }
 
+/** The sidebar's sessions in two groups of revision 2, whose headings tell all they can; the worktree of the second's 「＋」 is not known. */
+function headings(machine: string): PluginTree2 {
+  return {
+    fill: false,
+    nodes: [
+      { part: { tag: "session-item", val: { machine, sessionId: SESSION_A } } },
+      { part: { tag: "group", val: { id: "a", title: "work/a", subtitle: "mac の上", tooltip: "/work/a で動くセッション", collapsed: false, children: [0], launch: { machine, path: "/work/a" } } } },
+      { part: { tag: "session-item", val: { machine, sessionId: SESSION_B } } },
+      { part: { tag: "group", val: { id: "b", title: "work/b", collapsed: false, children: [2], launch: { machine, path: "/work/gone" } } } },
+      { part: { tag: "stack", val: { direction: "column", gap: "none", align: "stretch", spread: false, children: [1, 3] } } },
+    ],
+  };
+}
+
 /** What gasho-hub tells of e2e-hub while it runs its hub part: its `wasm`, and `hub`. */
 function withHubPart(info: PluginInfo): PluginInfo {
   if (info.id !== PLUGIN) return info;
@@ -72,8 +86,12 @@ interface Views {
   sent: ClientToHub[];
 }
 
-/** Plays gasho-hub's and the hub part's parts in the views of e2e-hub, on every page of the context. */
-async function views(context: BrowserContext, d: FakeDaemon): Promise<Views> {
+/** Plays gasho-hub's and the hub part's parts in the views of e2e-hub, on every page of the context. `sessions`: its groups of the sidebar's sessions. */
+async function views(
+  context: BrowserContext,
+  d: FakeDaemon,
+  sessions: { revision: 1; tree: PluginTree } | { revision: 2; tree: PluginTree2 } = { revision: 1, tree: categories(d.machineId) },
+): Promise<Views> {
   const out: Views = { sent: [] };
   let pressed = 0;
   await context.routeWebSocket(CLIENT_SOCKET, (ws) => {
@@ -91,7 +109,7 @@ async function views(context: BrowserContext, d: FakeDaemon): Promise<Views> {
       out.sent.push(m);
       if (m.type === "plugin.view.render") tell({ type: "plugin.view.tree", requestId: m.requestId, revision: 1, tree: page(pressed) });
       if (m.type === "plugin.view.contributions" && m.place === "session-categories") {
-        tell({ type: "plugin.view.tree", requestId: m.requestId, revision: 1, tree: categories(d.machineId) });
+        tell({ type: "plugin.view.tree", requestId: m.requestId, ...sessions });
       }
       if (m.type === "plugin.view.event" && m.instance) {
         pressed += 1;
@@ -153,5 +171,24 @@ test.describe("プラグインの API 2 の hub の part の view", () => {
       await nav.getByRole("button", { name: /作業 B/ }).click();
       await expect(page).toHaveURL(new RegExp(`#/s/${encodeURIComponent(d.machineId)}/${SESSION_B}$`));
     });
+  });
+
+  test("見出しに題の後ろの薄い字と説明が出て、「＋」はその worktree でセッションを起動する。知らない worktree なら「＋」を出さない", async ({ page, hub, context }) => {
+    const d = await hub.fakeDaemon({
+      name: "mac",
+      sessions: [fakeSession({ sessionId: SESSION_A, cwd: "/work/a", name: "作業 A" }), fakeSession({ sessionId: SESSION_B, cwd: "/work/b", name: "作業 B" })],
+    });
+    d.handle("session.launch", (msg) => commandResult(msg, { ok: false, error: "試しなので起動しません。" }));
+    await views(context, d, { revision: 2, tree: headings(d.machineId) });
+    await page.goto("/#/");
+    const nav = await sidebar(page);
+    const heading = nav.getByTitle("/work/a で動くセッション");
+    await expect(heading).toContainText("work/a");
+    await expect(heading.getByText("mac の上")).toBeVisible();
+    await expect(nav.getByText("work/b", { exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: /^work\/b で新しいセッションを起動/ })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("headings.png") });
+    await nav.getByRole("button", { name: /^work\/a で新しいセッションを起動/ }).click();
+    expect(await d.waitFor("session.launch")).toMatchObject({ cwd: "/work/a" });
   });
 });

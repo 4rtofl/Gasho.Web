@@ -124,12 +124,13 @@ function GroupPart({ node }: { node: TreeNode<"group"> }) {
       }}
       className={cn("flex min-w-0 flex-col rounded-lg", over && "bg-surface-raised")}
     >
-      <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)} className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+      <button type="button" aria-expanded={!collapsed} title={v.tooltip} onClick={() => setCollapsed(!collapsed)} className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">
         <Chevron className="size-3.5 shrink-0" aria-hidden />
         <ToneIcon icon={v.icon} plain className="size-3.5 shrink-0" />
         <span id={titleId} className="truncate">
           {v.title}
         </span>
+        {v.subtitle && <span className="shrink-[2] truncate font-normal opacity-70">{v.subtitle}</span>}
       </button>
       {!collapsed && (
         <div className="flex min-w-0 flex-col">

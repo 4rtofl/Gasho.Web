@@ -777,9 +777,15 @@ export interface PluginMessageInput2 {
 export interface PluginGroup2 {
   id: string;
   title: string;
+  /** Dimmer, after the title. */
+  subtitle?: string;
+  /** Shown when its heading is pointed at. */
+  tooltip?: string;
   icon?: PluginIcon;
   collapsed: boolean;
   children: number[];
+  /** In the sidebar's lists: the worktree the "＋" of the heading starts a session in. */
+  launch?: PluginWorktreeRef;
   onDrop?: string;
 }
 

@@ -91,12 +91,15 @@ export function UpdateAllButton({ count, progress, disabled, onClick }: { count:
 export function ConfirmUpdateAll({
   title,
   items,
+  warnings = [],
   notes,
   onClose,
   onConfirm,
 }: {
   title: string;
   items: { id: string; label: ReactNode; detail?: ReactNode }[];
+  /** What stands in the way of the updates. */
+  warnings?: string[];
   notes: string[];
   onClose: () => void;
   onConfirm: () => void;
@@ -124,6 +127,11 @@ export function ConfirmUpdateAll({
                 ))}
               </ul>
               <div className="space-y-1.5">
+                {warnings.map((warning) => (
+                  <p key={warning} className="text-amber-400">
+                    {warning}
+                  </p>
+                ))}
                 {notes.map((note, i) => (
                   <p key={i}>{note}</p>
                 ))}

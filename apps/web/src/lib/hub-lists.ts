@@ -12,10 +12,14 @@ import { heldBy, knownPart2 } from "../plugins/tree/schema.ts";
 import { upgradeTree } from "../plugins/tree/upgrade.ts";
 import { worktreeKey } from "./sessions.ts";
 
-/** A group of the tree: its id, title, on-drop and node key, and what it holds, in order. */
+/** A group of the tree: its id, what its heading tells, its on-drop and node key, and what it holds, in order. */
 export interface TreeGroup {
   id: string;
   title: string;
+  subtitle?: string;
+  tooltip?: string;
+  /** The worktree the 「＋」 of its heading starts a session in. */
+  launch?: { machine: string; path: string };
   collapsed: boolean;
   onDrop?: string;
   key?: string;
@@ -45,6 +49,9 @@ export function treeGroups(tree: PluginAnyTree | undefined, revision = 1): TreeG
       const g: TreeGroup = {
         id: p.val.id,
         title: p.val.title,
+        ...(p.val.subtitle !== undefined ? { subtitle: p.val.subtitle } : {}),
+        ...(p.val.tooltip !== undefined ? { tooltip: p.val.tooltip } : {}),
+        ...(p.val.launch ? { launch: p.val.launch } : {}),
         collapsed: p.val.collapsed,
         ...(p.val.onDrop !== undefined ? { onDrop: p.val.onDrop } : {}),
         ...(node.key !== undefined ? { key: node.key } : {}),
@@ -72,6 +79,15 @@ interface ListWorktree {
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
+/** What a group's heading tells, as P17's and P18's categories say it (which drop a `launch` the list does not know). */
+const headingOf = ({ id, title, subtitle, tooltip, launch }: TreeGroup) => ({
+  id,
+  title,
+  ...(subtitle !== undefined ? { description: subtitle } : {}),
+  ...(tooltip !== undefined ? { hint: tooltip } : {}),
+  ...(launch ? { launch: worktreeKey(launch.machine, launch.path) } : {}),
+});
+
 /**
  * The groups as P17's categories. Under a session, as in the list of plugin
  * API 1.x, the name of its worktree (its branch, or its folder's name) when the group's sessions are not all in one.
@@ -81,8 +97,7 @@ export function sessionCategoriesOf(groups: readonly TreeGroup[], worktreeOf: (m
     const placed = g.sessions.map((s) => ({ ...s, worktree: worktreeOf(s.machine, s.sessionId) }));
     const spread = new Set(placed.map((s) => s.worktree?.key)).size > 1;
     return {
-      id: g.id,
-      title: g.title,
+      ...headingOf(g),
       sessions: placed.map((s) => ({
         machine: s.machine,
         sessionId: s.sessionId,
@@ -94,7 +109,7 @@ export function sessionCategoriesOf(groups: readonly TreeGroup[], worktreeOf: (m
 
 /** The groups as P18's categories. */
 export function worktreeCategoriesOf(groups: readonly TreeGroup[]) {
-  return groups.map((g) => ({ id: g.id, title: g.title, worktrees: g.worktrees.map((w) => ({ key: worktreeKey(w.machine, w.path) })) }));
+  return groups.map((g) => ({ ...headingOf(g), worktrees: g.worktrees.map((w) => ({ key: worktreeKey(w.machine, w.path) })) }));
 }
 
 /** The working server and folder of a worktree's key (worktreeKey). */
