@@ -22,6 +22,7 @@ import { ToneIcon } from "./icons";
 import { Nodes, NodeView, UNKNOWN_PART } from "./node";
 import { linkTree, type LinkedTree, type TreeNode } from "./nodes";
 import { forBrowser } from "./press";
+import { ViewDialog } from "./pressed";
 import { PART_TAGS, REVISION, TOLD_REVISION, treeProblem } from "./schema";
 import { Scope, type ViewScope } from "./scope";
 import { usePlaceScrolled } from "./scrolled";
@@ -89,6 +90,7 @@ export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, c
         {header && <ViewHead header={header} actions={tree.actions} state={state} />}
         {tree.root && <NodeView key={tree.root.slot} node={tree.root} />}
       </div>
+      <ViewDialog node={tree.dialog} />
     </Scope.Provider>
   );
 }
