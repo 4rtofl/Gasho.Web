@@ -254,6 +254,36 @@ test.describe("部品の 2 つめの組の配置", () => {
     }
   });
 
+  test("選ばれた行と、乗せた行の色は、下のラベルと右のものも含む行の全体に付き、中の行に乗せても外の行には付かない", async ({ page, context }) => {
+    await page.setViewportSize(WIDE);
+    const row = (t: Nodes, title: string, more: { selected?: boolean; inside?: number[]; trailing?: number[] } = {}) =>
+      t.add(
+        { tag: "row", val: { title, wrap: false, press: { tag: "action", val: "open" }, selected: more.selected ?? false, trailing: more.trailing ?? [], children: more.inside ?? [], meta: [t.add({ tag: "badge", val: { label: `${title}の印`, tone: "neutral" } })] } },
+        title,
+      );
+    const view = await open(
+      page,
+      context,
+      tree((t) => t.add({ tag: "rows", val: [row(t, "選んだ行", { selected: true }), row(t, "ほかの行", { trailing: [t.text("右の字")], inside: [row(t, "中の行")] })] })),
+    );
+    const at = (title: string) => view.place.locator(`[data-part="row"]:has(> div > [data-overlay]:text("${title}"))`);
+    const clear = "rgba(0, 0, 0, 0)";
+    await expect(at("選んだ行")).not.toHaveCSS("background-color", clear);
+    await expect(at("ほかの行")).toHaveCSS("background-color", clear);
+    await page.screenshot({ path: test.info().outputPath("selected.png") });
+    // Over what is beside and under its title, too.
+    for (const part of ["ほかの行の印", "右の字"]) {
+      const b = await box(view.place.getByText(part, { exact: true }));
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(at("ほかの行")).not.toHaveCSS("background-color", clear);
+      await page.mouse.move(0, 0);
+      await expect(at("ほかの行")).toHaveCSS("background-color", clear);
+    }
+    await at("中の行").locator("[data-overlay]").hover();
+    await expect(at("中の行")).not.toHaveCSS("background-color", clear);
+    await expect(at("ほかの行")).toHaveCSS("background-color", clear);
+  });
+
   test("code の色の付いた行は、続いていても 1 行ずつ縦に並び、写すと元の文になる", async ({ page, context }) => {
     await page.setViewportSize(WIDE);
     const text = "はじめ\n消した\n\n足した\nおわり";
