@@ -137,7 +137,8 @@ export function MessageInput({
   onPicksChange,
   onSent,
   className,
-}: MessageInputProps) {
+  autoFocus = false,
+}: MessageInputProps & { autoFocus?: boolean }) {
   const info = usePluginInfo();
   const enterToSend = useEnterToSend();
   const { m, s } = useAppSelector((st) => {
@@ -183,6 +184,7 @@ export function MessageInput({
     <div className={cn("flex min-h-0 flex-col", className)}>
       {m && s && <HibernationNotice machine={m} session={s} />}
       <PromptInput
+        autoFocus={autoFocus}
         enterToSend={enterToSend}
         onSend={async ({ text, files }) => {
           setSaid(undefined);

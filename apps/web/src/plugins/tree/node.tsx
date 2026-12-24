@@ -6,6 +6,7 @@
 // the nodes they hold with this one: which is why PARTS is made when the first node is drawn, and not before.
 import { memo, type ComponentType } from "react";
 import { choosingParts } from "./choosing";
+import { gashoParts } from "./gasho";
 import { layoutParts } from "./layout";
 import { listParts } from "./lists";
 import type { PartTag, TreeNode } from "./nodes";
@@ -16,7 +17,7 @@ import { typingParts } from "./typing";
 export type Parts = { [T in PartTag]?: ComponentType<{ node: TreeNode<T> }> };
 
 let made: Parts | undefined;
-const parts = (): Parts => (made ??= { ...layoutParts, ...shownParts, ...pressedParts, ...choosingParts, ...typingParts, ...listParts });
+const parts = (): Parts => (made ??= { ...layoutParts, ...shownParts, ...pressedParts, ...choosingParts, ...typingParts, ...listParts, ...gashoParts });
 
 /** What a node of a part of a newer revision shows. */
 export const UNKNOWN_PART = "この部品は、この版の Gasho では出せません";
