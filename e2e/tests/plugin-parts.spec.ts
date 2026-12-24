@@ -228,11 +228,15 @@ test.describe("部品", () => {
       const memory = (await footer.getByText(isMobile ? "MEM" : "mac メモリ").boundingBox())!;
       const line = (await footer.boundingBox())!;
       const narrow = Math.ceil(memory.x + memory.width - line.x + rightBox.width / 2 + 8);
-      await footer.evaluate(
-        (el, width) => (el as unknown as { style: { width: string } }).style.width = width, `${narrow}px`,
-      );
-      await expect(right).not.toBeInViewport();
-      expect((await right.boundingBox())!.height).toBe(rightBox.height);
+      // With room for a part of it on the line, then with less room than it has words.
+      const room = () => footer.evaluate((el) => el.lastElementChild!.clientWidth);
+      for (const less of [async () => 0, async () => (await room()) - rightBox.width / 2]) {
+        const width = Math.ceil(narrow - (await less()));
+        await footer.evaluate((el, px) => (el as unknown as { style: { width: string } }).style.width = px, `${width}px`);
+        await expect(right).not.toBeInViewport();
+        const at = (await right.boundingBox())!;
+        expect([at.width, at.height]).toEqual([rightBox.width, rightBox.height]);
+      }
       await footer.evaluate((el) => (el as unknown as { style: { width: string } }).style.width = "");
     });
 
