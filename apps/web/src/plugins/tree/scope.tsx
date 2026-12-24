@@ -6,6 +6,8 @@
 // popover they are in.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PluginEventValue, PluginUiEvent } from "@gasho/protocol";
+import { addNotice } from "@/lib/notices";
+import { getAppState } from "@/lib/store";
 import type { TreeNode } from "./nodes";
 import type { ViewState } from "./state";
 
@@ -51,8 +53,17 @@ export interface Sending {
   setError: (why: string | undefined) => void;
 }
 
-/** What a part may send: one at a time, with why it failed. */
-export function useSend(): Sending {
+/** Tells the person why what they did in a view of the plugin failed, when the part that would say so is gone. */
+function noticeFailure(plugin: string, why: string): void {
+  const name = getAppState().plugins.find((p) => p.id === plugin)?.manifest.name ?? plugin;
+  addNotice({ message: `「${name}」での操作に失敗しました。`, detail: why, tone: "error" });
+}
+
+/**
+ * What a part may send: one at a time, with why it failed. That is beside the part, or in a notice once the part is gone.
+ * `tells`: it only tells the plugin what shows already (a tab, what is open), so that its failure is no matter by then.
+ */
+export function useSend({ tells = false } = {}): Sending {
   const scope = useScope();
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -86,14 +97,16 @@ export function useSend(): Sending {
         await scope.send(event);
         return true;
       } catch (e) {
-        if (alive.current) setError(e instanceof Error ? e.message : String(e));
+        const why = e instanceof Error ? e.message : String(e);
+        if (alive.current) setError(why);
+        else if (!tells) noticeFailure(scope.state.host.plugin, why);
         return false;
       } finally {
         going.current = false;
         if (alive.current) setBusy(false);
       }
     },
-    [scope],
+    [scope, tells],
   );
   const isGoing = useCallback(() => going.current, []);
   return useMemo(() => ({ send, going: isGoing, busy, slow: busy && slow, error, setError }), [send, isGoing, busy, slow, error]);

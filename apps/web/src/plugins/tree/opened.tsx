@@ -107,7 +107,7 @@ function OpenedMenu({ node, children }: { node: TreeNode<"menu">; children: (pro
 
 function OpenedWindow({ node, children }: { node: TreeNode<"popover">; children: (props: OpenerProps) => ReactElement }) {
   const [open, setOpen] = useState(false);
-  const opening = useSend();
+  const opening = useSend({ tells: true });
   return (
     <>
       <PopoverWindow node={node} open={open} setOpen={setOpen} opening={opening.send} align="start">

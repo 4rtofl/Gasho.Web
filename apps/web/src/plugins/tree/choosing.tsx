@@ -56,7 +56,7 @@ function PickerPart({ node }: { node: TreeNode<"picker"> }) {
   const { state, offline } = useScope();
   const chosen = useInput<string>(node);
   const picks = useSend();
-  const opens = useSend();
+  const opens = useSend({ tells: true });
   const [picking, setPicking] = useState<Picking>();
 
   // The options read since it opened count as they are given first.
@@ -126,7 +126,7 @@ function PickerWindow({
   // The text the plugin has given the options for.
   const [answered, setAnswered] = useState("");
   const [activeValue, setActiveValue] = useState<string>();
-  const search = useSend();
+  const search = useSend({ tells: true });
   const typed = useTyped(SEARCH_MS, async (text) => {
     if ((await search.send({ action: v.onSearch!, ...keyOf(node), value: { tag: "text", val: text } })) === true) setAnswered(text);
   }, "drop");

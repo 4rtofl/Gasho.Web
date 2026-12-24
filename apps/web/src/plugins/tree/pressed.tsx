@@ -137,7 +137,7 @@ function MenuPart({ node }: { node: TreeNode<"menu"> }) {
 function PopoverPart({ node }: { node: TreeNode<"popover"> }) {
   const v = node.val;
   const [open, setOpen] = useState(false);
-  const opening = useSend();
+  const opening = useSend({ tells: true });
   return (
     <span data-part="popover" className="inline-flex flex-col items-start">
       <PopoverWindow node={node} open={open} setOpen={setOpen} opening={opening.send} align="end">
@@ -153,7 +153,7 @@ function PopoverPart({ node }: { node: TreeNode<"popover"> }) {
 function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
   const v = node.val;
   const { state, offline } = useScope();
-  const { send, error } = useSend();
+  const { send, error } = useSend({ tells: true });
   const [selected, setSelected] = useLook(node, v.selected);
   const tell = useTold(async (id: string) => {
     if (v.onChange === undefined || offline) return;
@@ -227,7 +227,7 @@ function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
 function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
   const v = node.val;
   const { state, offline } = useScope();
-  const { send, error } = useSend();
+  const { send, error } = useSend({ tells: true });
   const [open, setOpen] = useLook(node, v.open);
   const tell = useTold(async (is: boolean) => {
     if (v.onToggle === undefined || offline) return;
@@ -308,7 +308,7 @@ export function ViewDialog({ node }: { node: TreeNode<"dialog"> | undefined }) {
 function OpenDialog({ node }: { node: TreeNode<"dialog"> }) {
   const v = node.val;
   const guard = useGuard(node.id);
-  const closing = useSend();
+  const closing = useSend({ tells: true });
   const content = useRef<HTMLDivElement>(null);
   const close = () => {
     if (v.onClose !== undefined && !guard.shut()) void closing.send({ action: v.onClose, ...keyOf(node), value: NONE });

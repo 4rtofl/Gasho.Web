@@ -22,7 +22,7 @@ import { Failure, NONE, useLook, useScope, useSend } from "./scope";
 
 function TerminalPart({ node }: { node: TreeNode<"terminal"> }) {
   const { session, onExit } = node.val;
-  const { send, error } = useSend();
+  const { send, error } = useSend({ tells: true });
   const fills = useFills(node);
   return (
     <div data-part="terminal" className={cn("h-72 min-h-0", fills, fills && "flex h-auto flex-col")}>
@@ -51,7 +51,7 @@ function TranscriptPart({ node }: { node: TreeNode<"transcript"> }) {
 
 function MessageInputPart({ node }: { node: TreeNode<"message-input"> }) {
   const { session, placeholder, pickers, autofocus, onSent } = node.val;
-  const { send, error } = useSend();
+  const { send, error } = useSend({ tells: true });
   // Only when it appears, and not from another field the person types in.
   const [focus] = useState(() => autofocus && !typingIn(document.activeElement));
   return (
