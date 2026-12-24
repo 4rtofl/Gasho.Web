@@ -5,7 +5,7 @@
 // The parts that lay out the others: stack, split, scroll, section, card, divider.
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { ALIGN, FILL, GAP, OVERLAY, PRESSED_OVER, TONE_BOX } from "./looks";
+import { ALIGN, FILL, GAP, OVERLAY, PRESSED_OVER, TITLE, TITLE_TRAILING, TONE_BOX } from "./looks";
 import { ToneIcon } from "./icons";
 import { Nodes, NodeView, type Parts } from "./node";
 import type { TreeNode } from "./nodes";
@@ -135,15 +135,27 @@ function ScrollPart({ node }: { node: TreeNode<"scroll"> }) {
 function SectionPart({ node }: { node: TreeNode<"section"> }) {
   const v = node.val;
   const headingId = useId();
+  const { revision } = useScope();
+  const heading = (
+    <h3 id={headingId} className={cn("text-sm font-semibold tracking-tight", v.icon && "flex min-w-0 items-center gap-1.5")}>
+      <ToneIcon icon={v.icon} />
+      {v.title}
+    </h3>
+  );
+  // In revision 1, the trailing things stay beside the title however little room it has.
+  const wraps = revision >= 2 && v.trailing.length > 0;
   return (
     <section data-part="section" aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 id={headingId} className={cn("text-sm font-semibold tracking-tight", v.icon && "flex min-w-0 items-center gap-1.5")}>
-          <ToneIcon icon={v.icon} />
-          {v.title}
-        </h3>
+      <div className={cn("flex items-center justify-between", wraps ? "flex-wrap gap-x-2 gap-y-1" : "gap-2")}>
+        {wraps ? (
+          <div className={TITLE.around}>
+            <div className={TITLE.words}>{heading}</div>
+          </div>
+        ) : (
+          heading
+        )}
         {v.trailing.length > 0 && (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className={wraps ? TITLE_TRAILING : "flex shrink-0 items-center gap-1.5"}>
             <Nodes nodes={v.trailing} />
           </div>
         )}

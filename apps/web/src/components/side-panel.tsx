@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 export const PanelBarContext = createContext<HTMLElement | null>(null);
 
 /** The title and the actions, when these go on in the next line. */
-const WRAPS = "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1";
+const WRAPS = "flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-1";
 
 export function SidePanel({
   title,
@@ -86,7 +86,7 @@ export function SidePanel({
             </button>
             {before}
             {/* At least a few characters of the title stay; buttons that do not fit beside it scroll sideways, or wrap. */}
-            <div className={wraps ? WRAPS : "contents"}>
+            <div className={wraps ? cn(WRAPS, "items-center") : "contents"}>
               <div className={wraps ? "min-w-24 flex-1" : "min-w-16 flex-1"}>
                 <h1 className="truncate text-sm leading-tight font-semibold">{title}</h1>
                 {subtitle && <p className="truncate text-[11px] leading-tight text-muted-foreground">{subtitle}</p>}
@@ -101,7 +101,8 @@ export function SidePanel({
           {!docked && back}
           <div className="flex items-start gap-2">
             {before}
-            <div className={wraps ? WRAPS : "contents"}>
+            {/* Docked, the actions have their top where the × has it. */}
+            <div className={wraps ? cn(WRAPS, docked ? "items-start" : "items-center") : "contents"}>
               <div className={wraps ? "min-w-24 flex-1" : "min-w-0 flex-1"}>
                 <h2 className="truncate text-base font-semibold tracking-tight">{title}</h2>
                 {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}

@@ -169,6 +169,42 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     }
   });
 
+  test("ページの見出しは、短い題ならスマホの幅でもボタンを横に残し、長い題でもつぶさない", async ({ page, context }) => {
+    const button = (label: string): PluginNode2 => ({ part: { tag: "button", val: { label, style: "secondary", press: { tag: "action", val: "do" }, disabled: false, busy: false } } });
+    const headed = (title: string): PluginTree2 => ({ nodes: [button("名前を変える"), { part: text("中身") }], header: { title, back: { tag: "gasho", val: "home" }, actions: [0] }, fill: false });
+    await play(context, { page: [{ id: "plain", label: "ふつう" }, { id: "wide", label: "広い", layout: "full" }] }, (_, { title = "" }) => headed(title));
+    await page.setViewportSize({ width: NARROW_WIDTH, height: 800 });
+    for (const id of ["plain", "wide"]) {
+      for (const [title, below] of [["新しい会議", false], ["レビューを頼まれた Pull request と自分の Pull request", true]] as const) {
+        await page.goto(`/#/p/${PLUGIN}/${id}?title=${encodeURIComponent(title)}`);
+        const heading = page.getByRole("heading", { name: title });
+        await expect(heading).toBeVisible();
+        const [t, b] = [await box(heading), await box(page.getByRole("button", { name: "名前を変える" }))];
+        if (below) {
+          expect(b.y, `${id} ${title}`).toBeGreaterThanOrEqual(t.y + t.height);
+          expect(b.x, `${id} ${title}`).toBeLessThan(40);
+          // The title has the whole line, not 256px of it.
+          expect(t.width, `${id} ${title}`).toBeGreaterThan(300);
+        } else expect(Math.abs(b.y + b.height / 2 - (t.y + t.height / 2)), `${id} ${title}`).toBeLessThan(6);
+      }
+    }
+  });
+
+  test("セッションの横のパネルの見出しで、プラグインのボタンと「✕」の上がそろう", async ({ page, hub, context }) => {
+    const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })] });
+    const headed: PluginTree2 = {
+      nodes: [{ part: { tag: "button", val: { label: "読み直す", style: "secondary", press: { tag: "action", val: "do" }, disabled: false, busy: false } } }, { part: text("中身") }],
+      header: { title: "変更", subtitle: "feat/1-a", actions: [0] },
+      fill: false,
+    };
+    await play(context, { sessionPanel: [{ id: "list", label: "変更" }] }, () => headed, d.machineId);
+    await page.goto(`/#/s/${encodeURIComponent(d.machineId)}/${SESSION}/p/${PLUGIN}/list`);
+    const panel = page.getByRole("region", { name: "変更" });
+    await expect(panel.getByRole("button", { name: "読み直す" })).toBeVisible();
+    const [button, close] = [await box(panel.getByRole("button", { name: "読み直す" })), await box(panel.getByRole("button", { name: "閉じる" }))];
+    expect(Math.abs(button.y - close.y)).toBeLessThanOrEqual(1);
+  });
+
   test("fill の木は、パネルと worktree の画面でも高さいっぱいになる", async ({ page, hub, context }) => {
     const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })] });
     await play(context, { sessionPanel: [{ id: "list", label: "一覧" }], worktreeView: [{ id: "board", label: "板" }] }, (slot) => lines(slot, 120, true), d.machineId);
