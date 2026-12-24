@@ -301,7 +301,7 @@ test("which list shows: the grouping's categories once its plugin answered, Gash
     assert.equal(worktreeListMode(choice, loaded, published).kind, "pending");
   }
   // None came: Gasho's own list, naming the plugin.
-  assert.deepEqual(worktreeListMode(choice, loaded, { plugin: "better", version: "h1", grouping: "status", failed: true }), { kind: "flat", failed: "Better" });
+  assert.deepEqual(worktreeListMode(choice, loaded, { plugin: "better", version: "h1", grouping: "status", failed: "時間切れです。" }), { kind: "flat", failed: { name: "Better", reason: "時間切れです。" } });
   // The version that runs has no such grouping.
   assert.deepEqual(worktreeListMode({ plugin: "better", grouping: "gone" }, loaded, undefined), { kind: "flat" });
   // Before the list of plugins came: waiting. Disabled, removed, or its hub part does not run: Gasho's own list.

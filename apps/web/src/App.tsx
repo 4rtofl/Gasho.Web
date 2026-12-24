@@ -800,9 +800,9 @@ export function App() {
     })();
   };
   const notices = [
-    listMode.kind === "gasho" && listMode.failed ? `${listMode.failed} の一覧を出せないので、worktree を並べています（理由はプラグインの画面に）。` : undefined,
+    listMode.kind === "gasho" && listMode.failed ? `${listMode.failed.name} の一覧を出せないので、worktree を並べています：${listMode.failed.reason}` : undefined,
     groupings.mode.kind === "flat" && groupings.mode.failed
-      ? `${groupings.mode.failed} の分け方を使えないので、worktree を分けずに並べています（理由はプラグインの画面に）。`
+      ? `${groupings.mode.failed.name} の分け方を使えないので、worktree を分けずに並べています：${groupings.mode.failed.reason}`
       : undefined,
     groupings.mode.kind === "grouped" ? moveError : undefined,
   ].filter(Boolean);

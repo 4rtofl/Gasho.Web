@@ -206,9 +206,9 @@ test("the sidebar shows the plugin's list once its hub part answered, and Gasho'
   // What an older version published does not count.
   assert.equal(sessionListMode(known, { ...mine, version: "h1" }, undefined).kind, "pending");
   // None came: Gasho's list, naming the plugin; the plugin remembered is forgotten.
-  assert.deepEqual(sessionListMode(known, { plugin: "rewind", version: "h2", failed: true }, undefined), {
+  assert.deepEqual(sessionListMode(known, { plugin: "rewind", version: "h2", failed: "時間切れです。" }, undefined), {
     kind: "gasho",
-    failed: "Session List Rewind",
+    failed: { name: "Session List Rewind", reason: "時間切れです。" },
     forget: true,
   });
   // No plugin with a list.

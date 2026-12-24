@@ -159,7 +159,7 @@ function HubProbe({ info, ctx }: { info: PluginInfo; ctx: WorktreeListContext })
   const categories = useMemo(() => groups && normalizeWorktreeCategories(worktreeCategoriesOf(groups), ctx), [groups, ctx]);
   useLayoutEffect(() => {
     if (!categories) {
-      if (error !== undefined) publish({ plugin, version, grouping: HUB_GROUPING, failed: true });
+      if (error !== undefined) publish({ plugin, version, grouping: HUB_GROUPING, failed: error });
       return;
     }
     const json = JSON.stringify(categories);

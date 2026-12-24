@@ -248,7 +248,8 @@ export function rowAfterRemoval(shown: readonly ListedCategory[], key: string): 
 /** What the probe of the plugin's list last published (plugins/session-list.tsx). */
 export type PublishedList =
   | { plugin: string; version: string; hideTabs: boolean; categories: ListedCategory[]; json: string }
-  | { plugin: string; version: string; failed: true };
+  /** Why it gave none. */
+  | { plugin: string; version: string; failed: string };
 
 /** The plugin whose list this browser showed last, so that the sidebar waits for it when the page opens. */
 export interface RememberedList {
@@ -265,12 +266,12 @@ export interface ListPlugins {
 }
 
 /**
- * Which list the sidebar shows: Gasho's worktrees (`gasho`, with the name of a plugin whose list failed), the plugin's
+ * Which list the sidebar shows: Gasho's worktrees (`gasho`, with the plugin whose list failed, and why), the plugin's
  * categories (`plugin`), or nothing yet while waiting for the plugin (`pending`): its list was the last one shown here,
  * and the plugins are not known yet, or it has not answered yet. `forget`: the plugin remembered is no longer to wait for.
  */
 export type SessionListMode =
-  | { kind: "gasho"; failed?: string; forget: boolean }
+  | { kind: "gasho"; failed?: { name: string; reason: string }; forget: boolean }
   | { kind: "pending"; plugin: string; hideTabs: boolean }
   | { kind: "plugin"; plugin: string; hideTabs: boolean; categories: ListedCategory[] };
 
@@ -278,7 +279,7 @@ export function sessionListMode(plugins: ListPlugins, published: PublishedList |
   const { list } = plugins;
   if (list) {
     if (published?.plugin === list.id && published.version === list.version) {
-      if ("failed" in published) return { kind: "gasho", failed: list.name, forget: true };
+      if ("failed" in published) return { kind: "gasho", failed: { name: list.name, reason: published.failed }, forget: true };
       return { kind: "plugin", plugin: list.id, hideTabs: published.hideTabs, categories: published.categories };
     }
     return { kind: "pending", plugin: list.id, hideTabs: list.hideTabs };

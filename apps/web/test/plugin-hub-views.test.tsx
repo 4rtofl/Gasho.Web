@@ -439,3 +439,13 @@ test("the hub part's session-categories with no session are an empty list, not a
   await hub.say({ type: "plugin.view.tree", requestId: asked()[0]!.requestId, revision: 1, tree: t.tree() });
   await waitFor(() => expect(screen.queryByText(/一覧を出せないので/)).toBeNull());
 });
+
+test("when the hub part does not answer with its session-categories, Gasho's own list shows, and why is told by it", async () => {
+  render(<App />);
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
+  const asked = () => sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories");
+  await waitFor(() => expect(asked()).toHaveLength(1));
+  await hub.say({ type: "plugin.view.tree", requestId: asked()[0]!.requestId, error: "一覧を作れませんでした。" });
+  expect(await within(nav()).findByText("feat/s1")).toBeTruthy();
+  expect(within(nav()).getByText("Rewind の一覧を出せないので、worktree を並べています：一覧を作れませんでした。")).toBeTruthy();
+});

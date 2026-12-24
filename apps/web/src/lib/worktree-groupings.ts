@@ -346,7 +346,8 @@ function keepHeld(now: readonly ListedWorktreeCategory[], held: readonly ListedW
 /** What the probe of the picked grouping last published (plugins/worktree-groupings.tsx). */
 export type PublishedGrouping =
   | { plugin: string; version: string; grouping: string; categories: ListedWorktreeCategory[]; json: string }
-  | { plugin: string; version: string; grouping: string; failed: true };
+  /** Why it gave none. */
+  | { plugin: string; version: string; grouping: string; failed: string };
 
 /** What the plugins are, for worktreeListMode. */
 export interface GroupingPlugins {
@@ -363,7 +364,7 @@ export interface GroupingPlugins {
  * is picked, or when the plugin is disabled, removed, does not run, or has no such grouping.
  */
 export type WorktreeListMode =
-  | { kind: "flat"; failed?: string }
+  | { kind: "flat"; failed?: { name: string; reason: string } }
   | { kind: "pending"; plugin: string; grouping: string }
   | { kind: "grouped"; plugin: string; grouping: string; categories: ListedWorktreeCategory[] };
 
@@ -390,7 +391,7 @@ export function worktreeListMode(
   if (part) {
     if (!part.groupings.includes(grouping)) return { kind: "flat" };
     if (published?.plugin === plugin && published.version === part.version && published.grouping === grouping) {
-      if ("failed" in published) return { kind: "flat", failed: part.name };
+      if ("failed" in published) return { kind: "flat", failed: { name: part.name, reason: published.failed } };
       return { kind: "grouped", plugin, grouping, categories: published.categories };
     }
     return { kind: "pending", plugin, grouping };

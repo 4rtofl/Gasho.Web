@@ -89,8 +89,8 @@ function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) 
   }, [tree, revision, ctx]);
   useLayoutEffect(() => {
     if (!categories) {
-      // None came: the sidebar goes back to the worktrees, and the plugins screen can tell why.
-      if (error !== undefined) publish({ plugin, version, failed: true });
+      // None came: the sidebar goes back to the worktrees, and tells why.
+      if (error !== undefined) publish({ plugin, version, failed: error });
       return;
     }
     const json = JSON.stringify(categories);
