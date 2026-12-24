@@ -12,6 +12,7 @@ import { apiSupported } from "@/plugins/registry";
 /** The tabs: what is installed, the catalog (installed or not), and what can be updated now. */
 export type PluginTab = "installed" | "find" | "updates";
 
+/** In the same words as Gasho.GPUI's (`permission_name`). One of a newer plugin, not here, is shown as it is. */
 export const PERMISSION_NAMES: Record<PluginPermission, string> = {
   "session.input": "セッションに発言を送る",
   "session.launch": "セッションを起動する",
@@ -20,6 +21,11 @@ export const PERMISSION_NAMES: Record<PluginPermission, string> = {
   "session.notification": "セッションの通知を受け取る",
   terminal: "ターミナルを開く",
   process: "コマンドを動かす",
+  "github.read": "GitHub を読む",
+  "github.write": "GitHub に書き込む",
+  "files.read": "リポジトリのファイルを読む",
+  "session.read": "セッションの会話を読む",
+  "session.ask": "セッションの写しに質問する",
 };
 
 /** A plugin as its card shows it: installed (`info`), in the catalog (`catalog`), or both. */
