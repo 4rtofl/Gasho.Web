@@ -125,11 +125,13 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { useContext, type SVGProps } from "react";
 import type { PluginIcon } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { cn } from "@/lib/utils";
 import { MARK_NAMES, OTHER_NAMES, type LucideName } from "./icon-names";
 import { TONE_ICON } from "./looks";
+import { Scope } from "./scope";
 
 const LUCIDE: Record<LucideName, LucideIcon> = {
   archive: Archive,
@@ -257,6 +259,13 @@ const ICONS: Record<string, LucideIcon> = {
   ...Object.fromEntries(Object.entries(OTHER_NAMES).map(([other, name]) => [other, LUCIDE[name]])),
 };
 
+/** The icon "dot" of revision 2, half as large as the icon, for a state its colour tells: Lucide's is too small for that. */
+const FilledDot = (props: SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" width={24} height={24} {...props}>
+    <circle cx={12} cy={12} r={6} fill="currentColor" />
+  </svg>
+);
+
 const MARKS: ReadonlySet<string> = new Set(MARK_NAMES);
 
 /** Whether the screen draws an icon of this name. */
@@ -264,6 +273,7 @@ export const knownIcon = (name: string | undefined): name is string => name !== 
 
 /** The icon `name`, or nothing for a name Gasho does not know. An ornament, unless `label` says what it is. `part`: it is a node by itself. */
 export function TreeIcon({ name, className, label, part }: { name: string | undefined; className?: string; label?: string; part?: string }) {
+  const revision = useContext(Scope)?.revision ?? 1;
   if (!knownIcon(name)) return null;
   const look = className ?? "size-3.5 shrink-0";
   if (MARKS.has(name)) {
@@ -273,7 +283,7 @@ export function TreeIcon({ name, className, label, part }: { name: string | unde
       </span>
     );
   }
-  const Icon = ICONS[name]!;
+  const Icon = name === "dot" && revision >= 2 ? FilledDot : ICONS[name]!;
   if (label === undefined) return <Icon data-part={part} data-icon={name} aria-hidden className={look} />;
   return (
     <span data-part={part} role="img" aria-label={label} title={label} className="inline-flex shrink-0">
