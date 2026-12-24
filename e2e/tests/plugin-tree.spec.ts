@@ -285,18 +285,18 @@ test.describe("部品の 2 つめの組の配置", () => {
     const LONG_TITLE = "レビューを頼まれた Pull request と自分の Pull request";
     const titled = (title: string) =>
       tree((t) => {
-        const section = t.add({ tag: "section", val: { title, trailing: [t.button("節のボタン")], children: [t.text("中身")] } });
-        const disclosure = t.add({ tag: "disclosure", val: { summary: title, trailing: [t.button("開閉のボタン")], open: false, children: [] } });
+        const section = t.add({ tag: "section", val: { title, trailing: [t.button("節の長い名前のボタン")], children: [t.text("中身")] } });
+        const disclosure = t.add({ tag: "disclosure", val: { summary: title, trailing: [t.button("開閉の長い名前のボタン")], open: false, children: [] } });
         t.column([section, disclosure]);
       });
     const { place, draw } = await open(page, context, titled("題"));
     for (const [size, title, below] of [[NARROW, "チェック：", false], [NARROW, LONG_TITLE, true], [WIDE, LONG_TITLE, false]] as const) {
       await page.setViewportSize(size);
       await draw(titled(title));
-      for (const [words, button] of [[place.getByRole("heading", { name: title }), "節のボタン"], [place.getByRole("button", { name: title }), "開閉のボタン"]] as const) {
+      for (const [words, button] of [[place.getByRole("heading", { name: title }), "節の長い名前のボタン"], [place.getByRole("button", { name: title }), "開閉の長い名前のボタン"]] as const) {
         const what = `${button} ${size.width}px ${title}`;
         await expect(words, what).toBeVisible();
-        const [w, b, all] = [await box(words), await box(place.getByRole("button", { name: button })), await box(place)];
+        const [w, b, all] = [await box(words), await box(place.getByRole("button", { name: button })), await box(place.locator("[data-gasho-tree]"))];
         if (below) {
           expect(b.y, what).toBeGreaterThanOrEqual(w.y + w.height);
           expect(b.x - w.x, what).toBeLessThan(2);

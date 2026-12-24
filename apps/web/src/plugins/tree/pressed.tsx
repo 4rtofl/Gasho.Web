@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useGuard } from "./guard";
 import { knownIcon, ToneIcon, TreeIcon } from "./icons";
 import { useFills } from "./layout";
-import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE, EVEN } from "./looks";
+import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE, EVEN, TITLE, TITLE_TRAILING } from "./looks";
 import { Nodes, NodeView, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { MenuWindow, Opener, PopoverWindow, useMenu } from "./opened";
@@ -226,7 +226,7 @@ function TabsPart({ node }: { node: TreeNode<"tabs"> }) {
 
 function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
   const v = node.val;
-  const { state, offline } = useScope();
+  const { state, revision, offline } = useScope();
   const { send, error } = useSend({ tells: true });
   const [open, setOpen] = useLook(node, v.open);
   const tell = useTold(async (is: boolean) => {
@@ -238,6 +238,8 @@ function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
     if (open !== v.open) tell(open);
   });
   const inside = useId();
+  // In revision 1, the trailing things stay beside the summary however little room it has.
+  const wraps = revision >= 2;
   const Chevron = open ? ChevronDown : ChevronRight;
   const summary = (
     <button
@@ -261,9 +263,15 @@ function DisclosurePart({ node }: { node: TreeNode<"disclosure"> }) {
       {v.trailing.length === 0 ? (
         summary
       ) : (
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          {summary}
-          <div className="flex shrink-0 items-center gap-1.5">
+        <div className={cn("flex min-w-0 items-center justify-between", wraps ? "flex-wrap gap-x-2 gap-y-1" : "gap-2")}>
+          {wraps ? (
+            <div className={TITLE.around}>
+              <div className={cn("flex", TITLE.words)}>{summary}</div>
+            </div>
+          ) : (
+            summary
+          )}
+          <div className={wraps ? TITLE_TRAILING : "flex shrink-0 items-center gap-1.5"}>
             <Nodes nodes={v.trailing} />
           </div>
         </div>

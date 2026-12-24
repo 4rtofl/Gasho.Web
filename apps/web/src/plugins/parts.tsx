@@ -53,6 +53,7 @@ import { contributed } from "./contributed";
 import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews, whyNoHubView, type HubView } from "./hub-views";
 import { FullPage, TreeView, type ViewFrame } from "./tree";
 import { ToneIcon, TreeIcon } from "./tree/icons";
+import { TITLE } from "./tree/looks";
 import { readTree } from "./tree/read";
 import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useSessionLine, useTreePlugins, whyStill, type DaemonView } from "./views";
 
@@ -193,10 +194,10 @@ const beforeTitle = (head: ViewFrame["head"]) =>
   ) : undefined;
 
 /**
- * The buttons of a page's head go under its title when that would have less than 256px (w-64) beside them. The way back
- * and the icon stay beside the title.
+ * The buttons of a page's head go under its title when that would not have its own width beside them (TITLE). The way
+ * back and the icon stay beside the title.
  */
-const HEAD_TITLE = { around: "flex min-w-0 flex-auto gap-x-2", words: "w-64 min-w-0 flex-auto" };
+const HEAD_TITLE = cn("flex gap-x-2", TITLE.around);
 
 /**
  * A page drawn from a tree, under the head the tree has, or the page's label. With the layout "full" it takes all of the
@@ -212,11 +213,13 @@ function TreePage({ view, params }: { view: HubView; params: Params }) {
       <div data-gasho-page="full" className="flex h-full min-h-0 flex-col">
         {head ? (
           <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
-            <div className={cn(HEAD_TITLE.around, "items-center")}>
+            <div className={cn(HEAD_TITLE, "items-center")}>
               {beforeTitle(head)}
-              <div className={HEAD_TITLE.words}>
-                <h1 className="truncate text-sm font-semibold">{head.title}</h1>
-                {head.subtitle !== undefined && <p className="truncate text-xs text-muted-foreground">{head.subtitle}</p>}
+              <div className={TITLE.around}>
+                <div className={TITLE.words}>
+                  <h1 className="truncate text-sm font-semibold">{head.title}</h1>
+                  {head.subtitle !== undefined && <p className="truncate text-xs text-muted-foreground">{head.subtitle}</p>}
+                </div>
               </div>
             </div>
             {head.actions}
@@ -236,11 +239,13 @@ function TreePage({ view, params }: { view: HubView; params: Params }) {
     <div data-gasho-page="" className={cn("mx-auto flex max-w-5xl flex-col gap-6 p-4 md:p-6", frame?.fill && "h-full min-h-0")}>
       {head ? (
         <header className="flex shrink-0 flex-wrap items-start gap-x-2 gap-y-1">
-          <div className={cn(HEAD_TITLE.around, "items-start")}>
+          <div className={cn(HEAD_TITLE, "items-start")}>
             {beforeTitle(head)}
-            <div className={HEAD_TITLE.words}>
-              <h1 className="text-xl font-semibold tracking-tight break-words">{head.title}</h1>
-              {head.subtitle !== undefined && <p className="text-sm break-words text-muted-foreground">{head.subtitle}</p>}
+            <div className={TITLE.around}>
+              <div className={TITLE.words}>
+                <h1 className="text-xl font-semibold tracking-tight break-words">{head.title}</h1>
+                {head.subtitle !== undefined && <p className="text-sm break-words text-muted-foreground">{head.subtitle}</p>}
+              </div>
             </div>
           </div>
           {head.actions}

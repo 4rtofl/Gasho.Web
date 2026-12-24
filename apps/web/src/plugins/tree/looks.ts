@@ -106,3 +106,13 @@ export const touchTyped = (): boolean => {
     return false;
   }
 };
+
+/**
+ * A title in a line that wraps (flex-wrap), beside what goes on in the next line only when the title would have less
+ * than its own width, or than 256px when it is longer (a part of revision 2). `words` is in `around`: a percentage of
+ * min-width counts as 0 where the line is broken, so the title asks for 256px (max-w-64) at most there, and has all the
+ * room there is once laid out.
+ */
+export const TITLE = { around: "min-w-0 flex-auto", words: "max-w-64 min-w-full" };
+/** What is at the right of such a title. */
+export const TITLE_TRAILING = "flex max-w-full shrink-0 flex-wrap items-center gap-1.5";
