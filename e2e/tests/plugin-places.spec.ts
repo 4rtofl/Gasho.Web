@@ -18,6 +18,7 @@ const PLUGIN = "e2e-hub";
 const SESSION = "0c9d8e7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f";
 const FOLDER = "/work/app";
 const WIDE = { width: 1280, height: 800 };
+const NARROW_WIDTH = 390;
 
 const text = (t: string): PluginPart2 => ({ tag: "text", val: { text: t, style: "normal", tone: "neutral", selectable: false } });
 const column = (children: number[]): PluginPart2 => ({ tag: "stack", val: { direction: "column", gap: "small", align: "stretch", spread: false, children } });
@@ -139,5 +140,39 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
     // It is beside the tile that comes before both.
     const [before, tile] = [await box(main.getByRole("button", { name: "「確認待ち」を移動" }).locator("..")), await box(main.getByRole("button", { name: "「数のタイル」を移動" }).locator(".."))];
     expect(tile.width).toBeCloseTo(before.width, 0);
+  });
+
+  test("パネルの見出しのボタンは、入らなければ次の行に折り返し、題も残る", async ({ page, hub, context }) => {
+    const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })] });
+    const headed = (labels: string[]): PluginTree2 => ({
+      nodes: [
+        ...labels.map((label) => ({ part: { tag: "button" as const, val: { label, style: "secondary" as const, press: { tag: "action" as const, val: "do" }, disabled: false, busy: false } } })),
+        { part: { tag: "text", val: { text: "中身", style: "normal", tone: "neutral", selectable: false } } },
+      ],
+      header: { title: "Pull request の一覧", subtitle: "4rtofl/demo", actions: labels.map((_, i) => i) },
+      fill: false,
+    });
+    const many = ["見出しだけを出す", "5 秒だけ消す", "すべて読み直す", "閉じたものも出す"];
+    await play(context, { sessionPanel: [{ id: "list", label: "一覧" }] }, (_, params) => headed(many.slice(0, Number(params.n ?? "1"))), d.machineId);
+    for (const width of [NARROW_WIDTH, WIDE.width]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const n of [1, 2, 4]) {
+        await page.goto(`/#/s/${encodeURIComponent(d.machineId)}/${SESSION}/p/${PLUGIN}/list?n=${n}`);
+        const title = page.getByRole("heading", { name: "Pull request の一覧" });
+        await expect(page.getByRole("button", { name: many[n - 1]! })).toBeVisible();
+        await expect(page.getByRole("button", { name: many[n] ?? "無い" })).toHaveCount(0);
+        expect((await box(title)).width, `${width}px ${n}`).toBeGreaterThanOrEqual(90);
+        for (const name of many.slice(0, n)) {
+          const button = page.getByRole("button", { name });
+          const b = await box(button);
+          expect(b.x + b.width, `${width}px ${n} ${name}`).toBeLessThanOrEqual(width - 8);
+          await expect(button).toBeInViewport({ ratio: 1 });
+        }
+        // The text of the panel comes under the head, however many lines it has.
+        const last = await box(page.getByRole("button", { name: many[n - 1]! }));
+        expect((await box(page.getByText("中身", { exact: true }))).y).toBeGreaterThan(last.y + last.height);
+        if (n === 1) expect((await box(title)).y + 40).toBeGreaterThan(last.y + last.height);
+      }
+    }
   });
 });
