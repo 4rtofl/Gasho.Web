@@ -54,8 +54,11 @@ function MessageInputPart({ node }: { node: TreeNode<"message-input"> }) {
   const { send, error } = useSend({ tells: true });
   // Only when it appears, and not from another field the person types in.
   const [focus] = useState(() => autofocus && !typingIn(document.activeElement));
+  const { revision } = useScope();
   return (
-    <div data-part="message-input">
+    // As wide as the conversation gets (components/transcript.tsx), and under its middle; over what a column says of all
+    // that is in it.
+    <div data-part="message-input" className={revision >= 2 ? "mx-auto w-full max-w-3xl!" : undefined}>
       <MessageInput
         machine={session.machine}
         sessionId={session.sessionId}

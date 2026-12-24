@@ -9,7 +9,7 @@
 // The test plays gasho-hub's part, and those of the plugin's hub part and daemon part, as plugin-hub-views.spec.ts does.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { ClientToHub, HubToClient, PluginContribution, PluginInfo, PluginNode2, PluginPart2, PluginTree2 } from "@gasho/protocol";
-import { fakeSession } from "../harness/index.ts";
+import { fakeSession, textEntry } from "../harness/index.ts";
 import { expect, test } from "./fixtures.ts";
 import { plugin } from "./plugin-helpers.ts";
 import { CLIENT_SOCKET } from "./screen.ts";
@@ -217,7 +217,7 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
   });
 
   test("広い画面の入力欄は、会話と同じ 768px までの幅で中央に置き、狭い画面では幅いっぱいになる", async ({ page, hub, context }) => {
-    const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })] });
+    const d = await hub.fakeDaemon({ name: "mac", sessions: [fakeSession({ sessionId: SESSION, cwd: FOLDER, name: "作業" })], transcripts: { [SESSION]: [textEntry("user", "こんにちは"), textEntry("assistant", "はい、どうぞ。会話と入力欄の左右の端がそろいます。".repeat(8))] } });
     const session = { machine: d.machineId, sessionId: SESSION };
     await play(context, { page: [{ id: "chat", label: "会話", layout: "full" }] }, () => ({
       nodes: [{ part: { tag: "transcript", val: session } }, { part: { tag: "message-input", val: { session, pickers: false, autofocus: false } } }, { part: column([0, 1]) }],
@@ -232,8 +232,8 @@ test.describe("プラグインの API 2.2 の、画面を出す場所", () => {
       await expect.poll(async () => Math.round((await box(input)).width)).toBe(most);
       const [v, t, i] = [await box(view), await box(talk), await box(input)];
       expect(i.x + i.width / 2).toBeCloseTo(v.x + v.width / 2, 0);
-      // The conversation leaves its scrollbar out of its middle, where it has one.
-      expect(Math.abs(i.x - t.x)).toBeLessThanOrEqual(8);
+      // With no more room than that, the conversation has a margin of its own. It leaves its scrollbar out of its middle.
+      if (width > most + 100) expect(Math.abs(i.x - t.x)).toBeLessThanOrEqual(8);
       await page.screenshot({ path: test.info().outputPath(`chat-${width}.png`) });
     }
   });
