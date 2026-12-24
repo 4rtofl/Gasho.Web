@@ -112,7 +112,7 @@ func TestWellKnownSaysWhereTheGashoServerIs(t *testing.T) {
 
 func TestThePathsOfTheGashoServerAreNotTheScreen(t *testing.T) {
 	h := handler(config.Config{WebDist: webDist(t)})
-	for _, target := range []string{"/api", "/api/health", "/api/me", "/ws", "/ws/x", "/plugins/a/b/c.js", "/media/x", "/web/nothing", "/web"} {
+	for _, target := range []string{"/api", "/api/health", "/api/me", "/ws", "/ws/x", "/plugins/a/b/c.js", "/media/x", "/plugin-assets/m1/kit/0a", "/web/nothing", "/web"} {
 		for _, method := range []string{"GET", "POST"} {
 			w := do(h, method, target, "gasho.local:7740")
 			if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "application/json" {
@@ -129,7 +129,7 @@ func TestThePathsOfTheGashoServerAreNotTheScreen(t *testing.T) {
 			}
 		}
 	}
-	for _, target := range []string{"/", "/apix", "/websocket", "/sessions/1", "/mediax"} {
+	for _, target := range []string{"/", "/apix", "/websocket", "/sessions/1", "/mediax", "/plugin-assetsx"} {
 		if w := do(h, "GET", target, "gasho.local:7740"); w.Code != 200 || w.Body.String() != "<html>index</html>" {
 			t.Errorf("%s: %d %q", target, w.Code, w.Body.String())
 		}

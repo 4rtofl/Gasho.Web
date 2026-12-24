@@ -91,7 +91,7 @@ test("a page of the hub part with a label is an item of the sidebar, without run
   const open = rendered(hub, "page")[0]!;
   // No machine: gasho-hub sends it to the hub part.
   expect(open.machine).toBeUndefined();
-  expect(open).toMatchObject({ plugin: "rewind", view: { slot: "page", id: "list", params: {}, app: { kind: "web", revision: 1 } } });
+  expect(open).toMatchObject({ plugin: "rewind", view: { slot: "page", id: "list", params: {}, app: { kind: "web", revision: 2 } } });
   await hub.say({ type: "plugin.view.tree", requestId: open.requestId, revision: 1, tree: textTree("一覧のページの木") });
   expect(await screen.findByText("一覧のページの木")).toBeTruthy();
   expect(location.hash).toBe("#/p/rewind/list");
@@ -214,7 +214,7 @@ test("the hub part's session-categories are the sidebar's sessions, drawn as Gas
   await waitFor(() => expect(sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories")).toHaveLength(1));
   const asked = sentOf(hub, "plugin.view.contributions").find((m) => m.place === "session-categories")!;
   expect(asked.machine).toBeUndefined();
-  expect(asked).toMatchObject({ plugin: "rewind", app: { kind: "web", revision: 1 } });
+  expect(asked).toMatchObject({ plugin: "rewind", app: { kind: "web", revision: 2 } });
   await hub.say({ type: "plugin.view.tree", requestId: asked.requestId, revision: 1, tree: categoriesTree() });
   await within(nav()).findByText("リポ");
   // The web part's list (「すべて」) is not used: the hub part's is.

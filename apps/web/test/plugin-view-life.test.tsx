@@ -1,0 +1,270 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
+// How the screen goes on with a view of plugin API 2.2 while it shows (4rtofl/Gasho.Web#443, conditions 10 to 12): what
+// it tells of itself, when it asks for the tree again, and what is left while the working server is not connected.
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { MachineInfo, PluginInfo } from "@gasho/protocol";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "@/App";
+import { connectHub, machine, session, type Hub } from "./hub";
+import { daemonKit, give, hubKit, nth, open, rendersOf, sentOf, serverOf } from "./plugin-kit";
+import { submit, tree2 } from "./tree-build-2";
+
+let visibility: DocumentVisibilityState = "visible";
+const show = (v: DocumentVisibilityState) => {
+  visibility = v;
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+};
+
+beforeEach(() => {
+  location.hash = "#/";
+  localStorage.clear();
+  visibility = "visible";
+  Object.defineProperty(document, "visibilityState", { get: () => visibility, configurable: true });
+});
+afterEach(() => {
+  show("visible");
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  delete (document as { visibilityState?: unknown }).visibilityState;
+});
+
+const s1 = (extra = {}) => session("s1", { name: "作業", cwd: "/w/s1", worktree: { path: "/w/s1", repo: "/w/repo", branch: "b" }, ...extra });
+const m1 = (extra = {}, of = {}): MachineInfo => machine("m1", [s1(of)], { name: "Mac", ...extra });
+const PAGES = hubKit({ page: [{ id: "list", label: "一覧" }] });
+const PANEL = daemonKit({ sessionPanel: [{ id: "list", label: "PR" }] });
+
+async function start(hash: string, plugins: PluginInfo[], server = serverOf()): Promise<Hub> {
+  location.hash = hash;
+  render(<App />);
+  return connectHub({ plugins, machines: [m1()], server });
+}
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+// ---- 10. what the screen tells of itself ----
+
+const draftForm = tree2((t) => t.add("form", { children: [t.add("field", { name: "text", label: "コメント", keepDraft: true }, "comment")], submits: [submit("送る", "send")] }, "f"));
+
+test("10. the clock, what is kept and the drafts are told to a Gasho server of 2.2", async () => {
+  vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(-540);
+  const hub = await start("#/p/kit/list", [PAGES]);
+  const first = await open(hub, "page", draftForm);
+  expect(first.view.app).toMatchObject({ revision: 2, utcOffset: 540 });
+  expect(first.view.app).not.toHaveProperty("visible");
+  expect(first.view.app).not.toHaveProperty("kept");
+  expect(first.view).not.toHaveProperty("drafts");
+  await userEvent.type(await screen.findByRole("textbox", { name: "コメント" }), "書きかけ");
+  await hub.say({ type: "plugin.view.invalidate", plugin: "kit", instance: first.instance });
+  expect((await nth(() => rendersOf(hub, "page"), 2)).view.drafts).toEqual(["comment"]);
+});
+
+test.each(["2.1", undefined])("10. a Gasho server of %s is told none of them", async (wasmApi) => {
+  localStorage.setItem("gasho.pluginKept:kit", JSON.stringify({ a: "1" }));
+  const server = serverOf(wasmApi);
+  if (wasmApi === undefined) delete server.wasmApi;
+  const hub = await start("#/p/kit/list", [PAGES], server);
+  const { view } = await nth(() => rendersOf(hub, "page"));
+  for (const name of ["utcOffset", "visible", "kept"]) expect(view.app).not.toHaveProperty(name);
+  expect(view).not.toHaveProperty("drafts");
+});
+
+test("10. the open views are drawn again once the page is out of sight for 10 seconds, and at once when it is back", async () => {
+  const hub = await start("#/p/kit/list", [PAGES]);
+  const first = await open(hub, "page", tree2((t) => t.text("本文")));
+  await screen.findByText("本文");
+  vi.useFakeTimers();
+  show("hidden");
+  await pass(9_900);
+  // Back in time: nothing was told.
+  show("visible");
+  await pass(30_000);
+  expect(rendersOf(hub, "page")).toHaveLength(1);
+  show("hidden");
+  await pass(10_100);
+  expect(rendersOf(hub, "page")).toHaveLength(2);
+  expect(rendersOf(hub, "page")[1]).toMatchObject({ instance: first.instance, view: { app: { visible: false } } });
+  show("visible");
+  await pass(0);
+  expect(rendersOf(hub, "page")).toHaveLength(3);
+  expect(rendersOf(hub, "page")[2]!.view.app).not.toHaveProperty("visible");
+});
+
+// ---- 11. what a view shows for changed ----
+
+test("11. other params are told to the same view, which keeps what is open and where it is scrolled", async () => {
+  const tree = (n: number) => tree2((t) => t.column([t.text(`${n} 番`), t.add("disclosure", { summary: "くわしく", children: [t.text("中身")] }, "more")], "root"));
+  const hub = await start("#/p/kit/list?n=1", [PAGES]);
+  const first = await open(hub, "page", tree(1));
+  await userEvent.click(await screen.findByRole("button", { name: "くわしく" }));
+  const main = screen.getByRole("main");
+  main.scrollTop = 300;
+  fireEvent.scroll(main);
+  location.hash = "#/p/kit/list?n=2";
+  const second = await nth(() => rendersOf(hub, "page"), 2);
+  expect(second).toMatchObject({ instance: first.instance, view: { params: { n: "2" } } });
+  // The tree before is there until the new one comes.
+  expect(screen.getByText("1 番")).toBeTruthy();
+  await give(hub, second, tree(2));
+  expect(await screen.findByText("2 番")).toBeTruthy();
+  expect(screen.getByText("中身")).toBeTruthy();
+  expect(main.scrollTop).toBe(300);
+  expect(sentOf(hub, "plugin.view.close")).toEqual([]);
+  history.back();
+  expect(await nth(() => rendersOf(hub, "page"), 3)).toMatchObject({ instance: first.instance, view: { params: { n: "1" } } });
+});
+
+test("11. another page of the plugin starts at its top", async () => {
+  const hub = await start("#/p/kit/list", [hubKit({ page: [{ id: "list", label: "一覧" }, { id: "other", label: "ほか" }] })]);
+  await open(hub, "page", tree2((t) => t.text("本文")));
+  await screen.findByText("本文");
+  const main = screen.getByRole("main");
+  main.scrollTop = 300;
+  location.hash = "#/p/kit/other";
+  await nth(() => rendersOf(hub, "page"), 2);
+  expect(main.scrollTop).toBe(0);
+});
+
+test("11. the params of a panel and of a worktree's screen are told to the same view", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list?n=1", [daemonKit({ sessionPanel: [{ id: "list", label: "PR" }], worktreeView: [{ id: "board", label: "カンバン" }] })]);
+  const panel = await open(hub, "session-panel", tree2((t) => t.text("パネル")));
+  location.hash = "#/s/m1/s1/p/kit/list?n=2";
+  expect(await nth(() => rendersOf(hub, "session-panel"), 2)).toMatchObject({ instance: panel.instance, view: { params: { n: "2" } } });
+  location.hash = "#/w/m1/%2Fw%2Fs1/p/kit/board?n=1";
+  const board = await open(hub, "worktree-view", tree2((t) => t.text("板")));
+  location.hash = "#/w/m1/%2Fw%2Fs1/p/kit/board?n=2";
+  expect(await nth(() => rendersOf(hub, "worktree-view"), 2)).toMatchObject({ instance: board.instance, view: { params: { n: "2" } } });
+});
+
+test("11. the session's state, a narrow screen and a setting of the app are told to the open view", async () => {
+  const kit = daemonKit({ sessionPanel: [{ id: "list", label: "PR" }] }, {}, { settings: { dense: { label: "つめる", scope: "browser", type: "boolean", default: false } } });
+  const hub = await start("#/s/m1/s1/p/kit/list", [kit]);
+  const first = await open(hub, "session-panel", tree2((t) => t.text("パネル")));
+  const renders = () => rendersOf(hub, "session-panel");
+  await hub.say({ type: "machine", machine: m1({}, { lastActivityAt: 9 }) });
+  expect(renders()).toHaveLength(1);
+  await hub.say({ type: "machine", machine: m1({}, { status: "busy" }) });
+  expect((await nth(renders, 2)).instance).toBe(first.instance);
+
+  location.hash = "#/settings/p/kit";
+  const checkbox = await screen.findByRole("checkbox", { name: "つめる" });
+  location.hash = "#/s/m1/s1/p/kit/list";
+  await waitFor(() => expect(checkbox.isConnected).toBe(false));
+  const before = renders().length;
+  const { sdkSettings } = await import("./plugin-settings-probe");
+  act(() => sdkSettings("kit", "dense", true));
+  const told = await nth(renders, before + 1);
+  expect(told.view.app.settings).toEqual({ dense: true });
+  expect(told.instance).toBe(renders()[before - 1]!.instance);
+});
+
+test("11. a screen that became narrow is told to the open view", async () => {
+  const listeners = new Set<() => void>();
+  let narrow = false;
+  const real = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+    q.includes("min-width: 768px")
+      ? ({ media: q, matches: !narrow, addEventListener: (_: string, l: () => void) => listeners.add(l), removeEventListener: (_: string, l: () => void) => listeners.delete(l) } as unknown as MediaQueryList)
+      : real(q),
+  );
+  const hub = await start("#/p/kit/list", [PAGES]);
+  const first = await open(hub, "page", tree2((t) => t.text("本文")));
+  expect(first.view.app.narrow).toBe(false);
+  narrow = true;
+  act(() => listeners.forEach((l) => l()));
+  expect(await nth(() => rendersOf(hub, "page"), 2)).toMatchObject({ instance: first.instance, view: { app: { narrow: true } } });
+});
+
+test("11. once the page is connected again, the same view is asked for", async () => {
+  const hub = await start("#/p/kit/list", [PAGES]);
+  const first = await open(hub, "page", tree2((t) => t.text("本文")));
+  await screen.findByText("本文");
+  hub.drop();
+  expect(screen.getByText("本文")).toBeTruthy();
+  const sent = await hub.reopen();
+  expect((await nth(() => rendersOf({ sent }, "page"))).instance).toBe(first.instance);
+});
+
+// ---- 12. while the working server is not connected ----
+
+const offline = (info: PluginInfo, state: "offline" | "old" | "stopped" = "offline"): PluginInfo => ({ ...info, daemon: { m1: { state } } });
+
+const work = (title: string) =>
+  tree2((t) =>
+    t.column([
+      t.text(title),
+      t.add("disclosure", { summary: "くわしく", children: [t.text("中身")] }, "more"),
+      t.add("form", { children: [t.add("field", { name: "text", label: "コメント", onEdit: "edit" }, "comment")], submits: [submit("送る", "send")] }, "f"),
+      t.button("消す", "drop", {}, "d"),
+      t.add("select", { name: "s", label: "状態", value: "a", onChange: "pick", options: [{ value: "a", label: "a", disabled: false }, { value: "b", label: "b", disabled: false }] }, "s"),
+    ]),
+  );
+
+test("12. while the working server is away, the last tree and what was typed stay, marked offline, and nothing is pressed; then it goes on", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  const first = await open(hub, "session-panel", work("前の木"));
+  const panel = () => within(screen.getByRole("region", { name: "PR" }));
+  await userEvent.click(await panel().findByRole("button", { name: "くわしく" }));
+  await userEvent.type(panel().getByRole("textbox", { name: "コメント" }), "書きかけ");
+  const events = () => sentOf(hub, "plugin.view.event").length;
+  await nth(() => sentOf(hub, "plugin.view.event"));
+  const before = events();
+
+  await hub.say({ type: "machine", machine: m1({ connected: false }) });
+  await hub.say({ type: "plugins", plugins: [offline(PANEL)] });
+  expect(panel().getByText("前の木")).toBeTruthy();
+  expect(panel().getByText("中身")).toBeTruthy();
+  expect(panel().getByRole<HTMLInputElement>("textbox", { name: "コメント" }).value).toBe("書きかけ");
+  expect(panel().getByText(/オフライン/)).toBeTruthy();
+  expect(panel().getByRole<HTMLButtonElement>("button", { name: "消す" }).disabled).toBe(true);
+  expect(panel().getByRole<HTMLButtonElement>("button", { name: "送る" }).disabled).toBe(true);
+  expect(panel().getByRole<HTMLSelectElement>("combobox", { name: "状態" }).disabled).toBe(true);
+  // What is typed on stays with the rest, and is told to nobody.
+  await userEvent.type(panel().getByRole("textbox", { name: "コメント" }), "の続き{Enter}");
+  expect(events()).toBe(before);
+  expect(rendersOf(hub, "session-panel")).toHaveLength(1);
+
+  // gasho-daemon is back, and starts the plugin.
+  await hub.say({ type: "machine", machine: m1() });
+  await hub.say({ type: "plugins", plugins: [offline(PANEL, "old")] });
+  await hub.say({ type: "plugins", plugins: [offline(PANEL, "stopped")] });
+  expect(panel().getByText("前の木")).toBeTruthy();
+  expect(rendersOf(hub, "session-panel")).toHaveLength(1);
+  await hub.say({ type: "plugins", plugins: [PANEL] });
+  const again = await nth(() => rendersOf(hub, "session-panel"), 2);
+  expect(again.instance).toBe(first.instance);
+  // Until its tree is there, the view it would go to is not made.
+  expect(panel().getByRole<HTMLButtonElement>("button", { name: "消す" }).disabled).toBe(true);
+  await give(hub, again, work("新しい木"));
+  expect(await panel().findByText("新しい木")).toBeTruthy();
+  expect(panel().queryByText(/オフライン/)).toBeNull();
+  expect(panel().getByText("中身")).toBeTruthy();
+  expect(panel().getByRole<HTMLInputElement>("textbox", { name: "コメント" }).value).toBe("書きかけの続き");
+  expect(panel().getByRole<HTMLButtonElement>("button", { name: "消す" }).disabled).toBe(false);
+  // The new view is told that the person writes in the field.
+  await waitFor(() => expect(sentOf(hub, "plugin.view.event").slice(before)).toMatchObject([{ event: { action: "edit", value: { tag: "flag", val: true } } }]));
+});
+
+test("12. a dialog does not stand over the screen while the working server is away, and is there again after", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  const asks = tree2((t) => t.column([t.text("木"), t.add("dialog", { title: "消しますか", onClose: "close" }, "ask")]));
+  await open(hub, "session-panel", asks);
+  expect(await screen.findByRole("dialog", { name: "消しますか" })).toBeTruthy();
+  await hub.say({ type: "plugins", plugins: [offline(PANEL)] });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await hub.say({ type: "plugins", plugins: [PANEL] });
+  await give(hub, await nth(() => rendersOf(hub, "session-panel"), 2), asks);
+  expect(await screen.findByRole("dialog", { name: "消しますか" })).toBeTruthy();
+});
+
+test("12. a plugin whose daemon.js runs again after the connection was lost shows no tree of its component", async () => {
+  const hub = await start("#/s/m1/s1", [daemonKit({ conversationEnd: [{ id: "end" }] })]);
+  await open(hub, "conversation-end", tree2((t) => t.text("木")));
+  await screen.findByText("木");
+  await hub.say({ type: "plugins", plugins: [offline(daemonKit({ conversationEnd: [{ id: "end" }] }))] });
+  expect(screen.getByText("木")).toBeTruthy();
+  await hub.say({ type: "plugins", plugins: [{ ...daemonKit({ conversationEnd: [{ id: "end" }] }), daemon: { m1: { state: "running" } } }] });
+  await waitFor(() => expect(screen.queryByText("木")).toBeNull());
+});

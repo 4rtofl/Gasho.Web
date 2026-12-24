@@ -73,7 +73,7 @@ test("a view whose parts are app then daemon is the daemon part's tree; a view o
   render(<PluginConversationEnd machine={m1} session={s1} />);
   await waitFor(() => expect(sentOf(hub, "plugin.view.render")).toHaveLength(1));
   const open = sentOf(hub, "plugin.view.render")[0]!;
-  expect(open).toMatchObject({ plugin: "words", machine: "m1", view: { slot: "conversation-end", id: "summary", sessionId: "s1", app: { kind: "web", revision: 1 } } });
+  expect(open).toMatchObject({ plugin: "words", machine: "m1", view: { slot: "conversation-end", id: "summary", sessionId: "s1", app: { kind: "web", revision: 2 } } });
   await hub.say({ type: "plugin.view.tree", requestId: open.requestId, revision: 1, tree: textTree("まとめの木") });
   const shown = await screen.findByText("まとめの木");
   expect(shown.closest("[data-gasho-plugin]")?.getAttribute("data-gasho-plugin")).toBe("words");
