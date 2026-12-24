@@ -308,7 +308,7 @@ export function ViewDialog({ node }: { node: TreeNode<"dialog"> | undefined }) {
 function OpenDialog({ node }: { node: TreeNode<"dialog"> }) {
   const v = node.val;
   const guard = useGuard(node.id);
-  const closing = useSend({ tells: true });
+  const closing = useSend();
   const content = useRef<HTMLDivElement>(null);
   const close = () => {
     if (v.onClose !== undefined && !guard.shut()) void closing.send({ action: v.onClose, ...keyOf(node), value: NONE });

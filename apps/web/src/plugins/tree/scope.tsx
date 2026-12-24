@@ -53,15 +53,23 @@ export interface Sending {
   setError: (why: string | undefined) => void;
 }
 
+/** No answer came for what was sent: whether it was done is not known. */
+export class NoAnswer extends Error {
+  constructor() {
+    super("応答がありませんでした。");
+  }
+}
+
 /** Tells the person why what they did in a view of the plugin failed, when the part that would say so is gone. */
 function noticeFailure(plugin: string, why: string): void {
   const name = getAppState().plugins.find((p) => p.id === plugin)?.manifest.name ?? plugin;
-  addNotice({ message: `「${name}」での操作に失敗しました。`, detail: why, tone: "error" });
+  addNotice({ message: `${name}：${why}`, tone: "error" });
 }
 
 /**
  * What a part may send: one at a time, with why it failed. That is beside the part, or in a notice once the part is gone.
- * `tells`: it only tells the plugin what shows already (a tab, what is open), so that its failure is no matter by then.
+ * `tells`: it only tells the plugin what shows already (a tab, what is open), so that its failure is no matter by then;
+ * nor is that no answer came, which says nothing of what was done.
  */
 export function useSend({ tells = false } = {}): Sending {
   const scope = useScope();
@@ -99,7 +107,7 @@ export function useSend({ tells = false } = {}): Sending {
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         if (alive.current) setError(why);
-        else if (!tells) noticeFailure(scope.state.host.plugin, why);
+        else if (!tells && !(e instanceof NoAnswer)) noticeFailure(scope.state.host.plugin, why);
         return false;
       } finally {
         going.current = false;

@@ -17,6 +17,7 @@ import { endTerminal } from "@/lib/terminals";
 import { copyToClipboard } from "@/lib/utils";
 import { keep } from "./app-info";
 import { sendFromPlugin } from "./conversation";
+import { NoAnswer } from "./tree/scope";
 import { gashoRoute } from "./tree/target";
 
 /** How long gasho-hub may take to answer for an event (gasho-daemon ends a handler after 60 s). */
@@ -146,7 +147,7 @@ export class Origin {
         "plugin.view.result",
         EVENT_MS,
       );
-      if (!r) throw new Error("応答がありませんでした。");
+      if (!r) throw new NoAnswer();
       if (r.error !== undefined) throw new Error(r.error);
       if (r.screen) this.act(r.screen, since);
     } finally {
