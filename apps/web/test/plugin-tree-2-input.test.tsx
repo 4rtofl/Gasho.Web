@@ -129,6 +129,30 @@ test("7. on-search is told once the typing stops, what was checked stays through
   expect(sent.at(-1)).toEqual({ action: "pick", key: "p", value: { tag: "texts", val: ["bug", "rust-1"] } });
 });
 
+test("7. what was typed last and not told yet is forgotten once the picker closes", async () => {
+  const { sent } = draw2(picker({ onSearch: "search" }));
+  await press("選ぶ");
+  type(box(), "rust");
+  await tick(100);
+  fireEvent.keyDown(box(), { key: "Escape" });
+  await tick(1000);
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(sent).toEqual([]);
+});
+
+test("7. a search that failed is no answer: Enter does not pick one of the options from before", async () => {
+  const answer = later();
+  const { sent } = draw2(picker({ onSearch: "search" }), { handle: answer.handle });
+  await press("選ぶ");
+  type(box(), "rust");
+  await tick(400);
+  await answer.fail("読めませんでした。");
+  fireEvent.keyDown(box(), { key: "Enter" });
+  await tick(20);
+  expect(sent.map((e) => e.action)).toEqual(["search"]);
+  expect(screen.getByRole("listbox")).toBeTruthy();
+});
+
 test("7. on-open is told, the options read then count as they are checked, and busy, more and error are said", async () => {
   const { sent, again } = draw2(picker({ multiple: true, options: [], onOpen: "open" }));
   await press("選ぶ");
@@ -268,6 +292,77 @@ test("8. a popover stays when what is in it failed, and with stay-open", async (
   await press("くわしく");
   await press("決める");
   expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+const threeTabs = (selected: string) =>
+  tree2((t) => t.add("tabs", { tabs: ["a", "b", "c"].map((id) => ({ id, label: `札 ${id}` })), selected, onChange: "tab" }, "t"));
+const tabShown = () => screen.getByRole("tab", { selected: true }).textContent;
+const pickTab = (id: string) => fireEvent.click(screen.getByRole("tab", { name: `札 ${id}` }));
+const valuesOf = (sent: { value: unknown }[]) => sent.map((e) => (e.value as { val: unknown }).val);
+
+test("8. a tab picked while another is told shows at once, and the last one is told after it", async () => {
+  const answer = later();
+  const { sent } = draw2(threeTabs("a"), { handle: answer.handle });
+  pickTab("b");
+  pickTab("a");
+  pickTab("c");
+  expect(tabShown()).toBe("札 c");
+  expect(valuesOf(sent)).toEqual(["b"]);
+  await answer.ok();
+  expect(valuesOf(sent)).toEqual(["b", "c"]);
+  // Back at the one that is told: there is nothing more to tell.
+  pickTab("b");
+  pickTab("c");
+  await answer.ok();
+  expect(valuesOf(sent)).toEqual(["b", "c"]);
+  expect(tabShown()).toBe("札 c");
+});
+
+test("8. the last tab is told also when the one before failed, or the view went", async () => {
+  const answer = later();
+  const { sent, unmount } = draw2(threeTabs("a"), { handle: answer.handle });
+  pickTab("b");
+  pickTab("c");
+  await answer.fail("だめでした。");
+  expect(valuesOf(sent)).toEqual(["b", "c"]);
+  pickTab("a");
+  unmount();
+  await answer.ok();
+  expect(valuesOf(sent)).toEqual(["b", "c", "a"]);
+});
+
+test("8. a tab that on-change told may come back as the selected one without taking the one picked since; another takes its place", async () => {
+  const { again } = draw2(threeTabs("a"));
+  pickTab("b");
+  await tick();
+  pickTab("c");
+  await tick();
+  again(threeTabs("b"));
+  expect(tabShown()).toBe("札 c");
+  again(threeTabs("c"));
+  expect(tabShown()).toBe("札 c");
+  again(threeTabs("a"));
+  expect(tabShown()).toBe("札 a");
+});
+
+test("8. a disclosure closed while its opening is told stays closed, and that is told after it", async () => {
+  const answer = later();
+  const log = (open: boolean) => tree2((t) => t.add("disclosure", { summary: "ログ", open, children: [t.text("中身")], onToggle: "toggle" }, "d"));
+  const { sent, again } = draw2(log(false), { handle: answer.handle });
+  const toggle = () => fireEvent.click(screen.getByRole("button", { name: "ログ" }));
+  toggle();
+  toggle();
+  expect(valuesOf(sent)).toEqual([true]);
+  again(log(true));
+  expect(screen.queryByText("中身")).toBeNull();
+  await answer.ok();
+  expect(valuesOf(sent)).toEqual([true, false]);
+  again(log(false));
+  expect(screen.queryByText("中身")).toBeNull();
+  await answer.ok();
+  // Not the person's doing any more: as the plugin says.
+  again(log(true));
+  expect(screen.getByText("中身")).toBeTruthy();
 });
 
 test("8. a tab without its part yet tells on-change and shows it when it comes", async () => {

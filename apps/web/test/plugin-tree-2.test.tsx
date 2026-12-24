@@ -581,6 +581,32 @@ test("11. a card moves with Alt and the arrow keys", async () => {
   ]);
 });
 
+test("11. a card moved with the keys has the focus where it went, and takes it no more after", async () => {
+  const at = (todo: string[], done: string[], more = "") =>
+    tree2((t) => {
+      const card = (k: string) => t.add("card", { press: action("open"), children: [t.text(k + more)] }, k);
+      const columns = [{ id: "todo", title: "やること", trailing: [], cards: todo.map(card) }, { id: "done", title: "済んだ", trailing: [], cards: done.map(card) }];
+      t.add("board", { columns, onMove: "move" }, "board");
+    });
+  const { again } = draw2(at(["a", "b"], ["d"]));
+  const held = () => document.activeElement?.closest("[data-card]")?.getAttribute("data-card");
+  const focus = (k: string) => (cardOf(k).matches("[tabindex]") ? cardOf(k) : cardOf(k).querySelector<HTMLElement>("a, button")!).focus();
+  focus("b");
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowRight", altKey: true });
+  await tick();
+  again(at(["a"], ["d", "b"]));
+  expect(held()).toBe("b");
+
+  // Moved in its column, it never lost the focus.
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowUp", altKey: true });
+  await tick();
+  again(at(["a"], ["b", "d"]));
+  expect(held()).toBe("b");
+  (document.activeElement as HTMLElement).blur();
+  again(at(["a"], ["b", "d"], "！"));
+  expect(held()).toBeUndefined();
+});
+
 test("11. without on-move the cards stay", () => {
   draw2(board());
   expect(cardOf("a").getAttribute("draggable")).not.toBe("true");
