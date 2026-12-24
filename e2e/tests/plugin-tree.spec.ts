@@ -266,7 +266,7 @@ test.describe("部品の 2 つめの組の配置", () => {
       context,
       tree((t) => t.add({ tag: "rows", val: [row(t, "選んだ行", { selected: true }), row(t, "ほかの行", { trailing: [t.text("右の字")], inside: [row(t, "中の行")] })] })),
     );
-    const at = (title: string) => view.place.locator(`[data-part="row"]:has(> div > [data-overlay]:text("${title}"))`);
+    const at = (title: string) => view.place.locator(`[data-part="row"]:has(> div > [data-overlay]:has-text("${title}"))`);
     const clear = "rgba(0, 0, 0, 0)";
     await expect(at("選んだ行")).not.toHaveCSS("background-color", clear);
     await expect(at("ほかの行")).toHaveCSS("background-color", clear);
