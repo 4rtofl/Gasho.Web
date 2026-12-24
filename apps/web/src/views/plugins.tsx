@@ -451,7 +451,8 @@ function statusOf(e: PluginEntry, x: { missing: boolean; note?: string; machines
     if (e.catalog && !apiSupported(e.catalog.api)) out.push({ text: needsApi(e.catalog.api), tone: "warning" });
     return out;
   }
-  if (info.error) out.push({ text: info.error, tone: "error" });
+  // One that Gasho took in is to be removed, whatever the Gasho server says of it: there is no update of it.
+  if (info.error && !isAbsorbed(e.id)) out.push({ text: info.error, tone: "error" });
   if (info.enabled && e.daemon) {
     const states = x.machines.map((m) => info.daemon?.[m.id]?.state);
     if (states.includes("failed")) out.push({ text: "working server で動かせていません。", tone: "error" });
