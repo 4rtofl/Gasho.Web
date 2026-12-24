@@ -392,6 +392,87 @@ describe("the grid of cards", () => {
     expect(card("Agent").textContent).toContain("gasho-daemon が古い working server があります。");
   });
 
+  // 29. (4rtofl/Gasho.Web#443) A new version whose component an old gasho-daemon does not run.
+  describe("29. a version that the gasho-daemon of a working server is too old for", () => {
+    const v2 = (id: string, name: string, extra: Partial<CatalogPlugin> = {}) => listed(id, name, { version: "2.0.0", api: "2.2", daemon: true, wasm: { api: "2.2" }, ...extra });
+    const servers = [
+      machine("m1", [], { name: "mac", wasmApi: "2.0" }),
+      machine("m2", [], { name: "linux" }),
+      machine("m3", [], { name: "新しい", wasmApi: "2.10" }),
+      machine("m4", [], { name: "いない", connected: false }),
+    ];
+    const ONE = "mac・linux の gasho-daemon は古いので、このバージョンは、そこでは動きません。先に gasho-daemon を更新してください。";
+    const show = async (infos: PluginInfo[], offered: CatalogPlugin[], machines = servers) => {
+      const hub = await connectHub({ plugins: infos, machines });
+      render(<PluginsView />);
+      await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: offered } });
+      return hub;
+    };
+
+    test("is told of in what is asked before one that asks Gasho to do something is added, which can be added", async () => {
+      const user = userEvent.setup();
+      const hub = await show([], [v2("chat", "会話", { wasm: { api: "2.2", permissions: ["session.input"] } })]);
+      await user.click(within(card("会話")).getByRole("button", { name: "入れる" }));
+      const asked = screen.getByRole("dialog", { name: "会話 を入れますか？" });
+      expect(within(asked).getByText(ONE).className).toContain("text-amber-400");
+      await user.click(within(asked).getByRole("button", { name: "入れる" }));
+      expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "chat" }]);
+    });
+
+    test("has a card's 「入れる」 open the detail of one that asks Gasho for nothing, which tells of it and adds it", async () => {
+      const user = userEvent.setup();
+      const hub = await show([], [v2("timer", "タイマー")]);
+      await user.click(within(card("タイマー")).getByRole("button", { name: "入れる" }));
+      expect(sent(hub, "plugin.install")).toEqual([]);
+      const detail = screen.getByRole("dialog", { name: "タイマー" });
+      expect(within(detail).getByText(ONE).className).toContain("text-amber-400");
+      await user.click(within(detail).getByRole("button", { name: "入れる" }));
+      expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "timer" }]);
+    });
+
+    test("has a card's 「更新」 open the detail, which tells of it and updates to it", async () => {
+      const user = userEvent.setup();
+      const hub = await show([installed("timer", "タイマー")], [v2("timer", "タイマー")]);
+      await user.click(within(card("タイマー")).getByRole("button", { name: "更新" }));
+      expect(sent(hub, "plugin.update")).toEqual([]);
+      const detail = screen.getByRole("dialog", { name: "タイマー" });
+      expect(within(detail).getByText(ONE).className).toContain("text-amber-400");
+      await user.click(within(detail).getByRole("button", { name: "v2.0.0 に更新" }));
+      expect(sent(hub, "plugin.update")).toMatchObject([{ plugin: "timer" }]);
+    });
+
+    test("is named by 「すべて更新」, with the others of the same working servers, and none of a disabled plugin", async () => {
+      const user = userEvent.setup();
+      const hub = await show(
+        [installed("a", "A"), installed("b", "B"), installed("off", "Off", {}, { enabled: false }), installed("later", "Later"), installed("plain", "Plain")],
+        [v2("a", "A"), v2("b", "B"), v2("off", "Off"), v2("later", "Later", { wasm: { api: "2.1" } }), listed("plain", "Plain", { version: "1.1.0" })],
+      );
+      await user.click(screen.getByRole("button", { name: "すべて更新（5）" }));
+      const asked = screen.getByRole("alertdialog", { name: "5 個のプラグインを更新しますか？" });
+      const warned = within(asked).getByText(/の gasho-daemon は古いので/);
+      expect(warned.textContent).toBe("mac・linux の gasho-daemon は古いので、次のプラグインの新しいバージョンは、そこでは動きません：A、B。先に gasho-daemon を更新してください。");
+      expect(warned.className).toContain("text-amber-400");
+      await user.click(within(asked).getByRole("button", { name: "更新する" }));
+      expect(sent(hub, "plugin.update")).toHaveLength(1);
+    });
+
+    test.each<[string, Partial<CatalogPlugin>, Partial<PluginInfo>, typeof servers]>([
+      ["every gasho-daemon connected runs it", {}, {}, servers.slice(2)],
+      ["it has no part on the working servers", { daemon: false }, {}, servers],
+      ["its components are of an API before 2.2", { wasm: { api: "2.1" } }, {}, servers],
+      ["it has no components", { wasm: undefined }, {}, servers],
+      ["the plugin is disabled", {}, { enabled: false }, servers],
+    ])("is updated to at once, with nothing said, when %s", async (_, extra, info, machines) => {
+      const user = userEvent.setup();
+      const hub = await show([installed("timer", "タイマー", {}, info)], [v2("timer", "タイマー", extra)], machines);
+      await user.click(screen.getByRole("button", { name: "タイマー の詳細を開く" }));
+      expect(screen.getByRole("dialog", { name: "タイマー" }).textContent).not.toContain("gasho-daemon は古い");
+      await user.keyboard("{Escape}");
+      await user.click(within(card("タイマー")).getByRole("button", { name: "更新" }));
+      expect(sent(hub, "plugin.update")).toMatchObject([{ plugin: "timer" }]);
+    });
+  });
+
   test("on a phone, the detail opens as a sheet from the bottom", async () => {
     const media = window.matchMedia.bind(window);
     vi.stubGlobal("matchMedia", (query: string) =>

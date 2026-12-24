@@ -11,6 +11,7 @@ import type { MachineInfo, PluginInfo, PluginPress } from "@gasho/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/App";
 import { PluginConversationEnd, PluginReplyCardEnd } from "@/plugins/parts";
+import { whyStill } from "@/plugins/views";
 import { connectHub, machine, session, type Hub } from "./hub";
 import { daemonKit, give, hubKit, nth, open, readsOf, rendersOf, sentOf, serverOf } from "./plugin-kit";
 import { treeOf } from "./tree-build";
@@ -520,4 +521,10 @@ test("19. the buttons of the header switch the panel without a step, also those 
   await waitFor(() => expect(location.hash).toBe(`${SESSION}/p/kit/issues`));
   expect(replaced).toHaveBeenCalledTimes(2);
   replaced.mockRestore();
+});
+
+// ---- 29. where a gasho-daemon is too old for the plugin ----
+
+test("29. the place of a view says that the gasho-daemon of its working server is old, and what to do", () => {
+  expect(whyStill([{ state: "old" }])).toBe("この working server の gasho-daemon は古いので、このプラグインを動かせません。gasho-daemon を更新してください。");
 });
