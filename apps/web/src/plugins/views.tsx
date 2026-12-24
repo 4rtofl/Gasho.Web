@@ -15,14 +15,17 @@
 // plugin's daemon.js, the plugin's web part (web.js) draws those places, as before.
 import { WifiOff } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { PluginAnyTree, PluginContribution, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
+import type { PluginAnyTree, PluginContribution, PluginDaemonState, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
 import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
 import { contributed } from "./contributed";
+import { wasmApiSupported } from "./definition";
 import { ask, newId, onMachine, Origin, sessionNow } from "./origin";
 import { PluginScopeContext } from "./sdk";
 import { TreeView, type TreeHost, type ViewFrame } from "./tree";
 import { draftKeys } from "./tree/drafts";
+import { OVER_MARGINS, UNDER_MARGINS } from "./tree/looks";
 
 /** The places of the daemon part, by their key in gasho-plugin.json `wasm.contributes`, and their slot (view-context). */
 export const DAEMON_PLACES = {
@@ -52,9 +55,6 @@ export type DaemonList = keyof typeof DAEMON_LISTS;
 
 /** How long gasho-hub may take to answer for a tree (gasho-daemon cuts a render at 5 s). */
 export const TREE_MS = 15_000;
-
-/** The plugin APIs of components this screen knows: 2.x, whose views are trees of the parts of revision 1 and later. */
-export const wasmApiSupported = (api: string | undefined): boolean => /^2\.\d+$/.test(api ?? "");
 
 /** The part that draws a view on this screen: the first of its parts it can (it draws no app part). */
 const drawnBy = (c: PluginContribution, place: DaemonPlace | DaemonList): PluginPartKind | undefined => (c.parts ?? (place in DAEMON_PLACES || place in DAEMON_LISTS ? ["daemon"] : [])).find((p) => p !== "app");
@@ -87,6 +87,18 @@ export function treeViewsOf(info: PluginInfo, place: DaemonPlace | DaemonList, m
   if (!info.enabled || !wasm || !wasmApiSupported(wasm.api) || !wasm.daemon || !runsComponent(info, machine)) return [];
   const views = contributed(info, place).filter((c) => drawnBy(c, place) === "daemon");
   return place in DAEMON_LISTS ? views.slice(0, 1) : views;
+}
+
+const STARTING = "起動しています…";
+
+/** Why none of the parts that could draw a view does: one starts, or failed. undefined: there is no more to say. */
+export function whyStill(parts: readonly ({ state: PluginDaemonState; error?: string } | undefined)[]): string | undefined {
+  if (parts.some((p) => p?.state === "stopped")) return STARTING;
+  const failed = parts.filter((p) => p?.state === "failed");
+  if (failed.length > 0) return failed.find((p) => p?.error)?.error ?? "プラグインを動かせませんでした。";
+  if (parts.some((p) => p?.state === "old")) return "gasho-daemon が古いので、このプラグインを動かせません。";
+  if (parts.some((p) => p?.state === "offline")) return "working server がオフラインです。";
+  return undefined;
 }
 
 export interface DaemonView {
@@ -199,6 +211,7 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
   const full = useRelays22();
   const app = useAppInfoKey(info);
   const session = useSessionKey(machine, ofSession);
+  const connected = useAppSelector((s) => s.machines.find((m) => m.id === machine)?.connected === true);
   const there = useComponentThere(info, machine);
   // The view made when the working server came back answered: until then, there is none to tell anything.
   const [answers, setAnswers] = useState(there);
@@ -276,9 +289,10 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
     return () => onFrame(undefined);
   }, [onFrame, empty]);
 
+  const away = <Away starting={connected && machine !== undefined && info.daemon?.[machine]?.state === "stopped"} />;
   if (!drawn || nothing) {
     // In a place of its own (a page, a panel); one among others stays away.
-    if (!drawn && !there && onFrame) return <Offline />;
+    if (!drawn && !there && onFrame) return away;
     if (quiet || error === undefined || offline) return null;
     return <p className="px-2 py-1 text-xs text-muted-foreground">{error}</p>;
   }
@@ -293,18 +307,28 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
           offline={offline}
           onFrame={onFrame}
           ownHead={ownHead}
-          {...(!offline ? {} : quiet ? { className: "opacity-60" } : { note: <Offline /> })}
+          {...(!offline ? {} : quiet ? { className: "opacity-60" } : { note: away })}
         />
-        {error !== undefined && !quiet && !offline && <p className="px-2 pt-1 text-xs text-muted-foreground">{error}</p>}
+        {error !== undefined && !quiet && !offline && <p className={cn("px-2 pt-1 text-xs text-muted-foreground", UNDER_MARGINS)}>{error}</p>}
       </div>
     </PluginScopeContext.Provider>
   );
 }
 
-/** Over a tree left on the screen while its working server is away, or in place of one that did not come yet. */
-function Offline() {
+/**
+ * Over a tree left on the screen while its working server is away, or in place of one that did not come yet. `starting`:
+ * the working server is there, and starts the plugin (again).
+ */
+function Away({ starting }: { starting: boolean }) {
+  if (starting) {
+    return (
+      <p role="status" className={cn("mb-2 shrink-0 text-xs text-muted-foreground", OVER_MARGINS)}>
+        {STARTING}
+      </p>
+    );
+  }
   return (
-    <p role="status" className="mb-2 flex shrink-0 items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+    <p role="status" className={cn("mb-2 flex shrink-0 items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400", OVER_MARGINS)}>
       <WifiOff aria-hidden className="size-3.5 shrink-0" />
       working server がオフラインです。つながると、続きから使えます。
     </p>

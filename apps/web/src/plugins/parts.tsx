@@ -49,11 +49,12 @@ import { reportPluginError, usePluginRegistry, type PluginPart } from "./registr
 import { PanelScopeContext, PluginScopeContext, readiness, SessionScopeContext, Tile as TileFrame, usePluginInfo, useSettingOf } from "./sdk";
 import { wasmApiAtLeast } from "./app-info";
 import { useContribution } from "./contributions";
-import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews, type HubView } from "./hub-views";
-import { TreeView, type ViewFrame } from "./tree";
+import { contributed } from "./contributed";
+import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews, whyNoHubView, type HubView } from "./hub-views";
+import { FullPage, TreeView, type ViewFrame } from "./tree";
 import { ToneIcon, TreeIcon } from "./tree/icons";
 import { readTree } from "./tree/read";
-import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useSessionLine, useTreePlugins, type DaemonView } from "./views";
+import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useSessionLine, useTreePlugins, whyStill, type DaemonView } from "./views";
 
 // ---- scope and error boundary ----
 
@@ -151,14 +152,23 @@ const toPlugins = (
 );
 
 /** Why a plugin's part cannot be drawn (undefined when it can). */
-function unavailable(info: PluginInfo | undefined, part: PluginPart | undefined, errors: Record<string, string>, loading: Record<string, boolean>, synced: boolean): string | undefined {
+function unavailable(info: PluginInfo | undefined, part: PluginPart | undefined, errors: Record<string, string>, loading: Record<string, boolean>, synced: boolean, still?: string): string | undefined {
   if (!info) return synced ? "このプラグインは、Gasho サーバーに入っていません。" : "読み込み中…";
   if (!info.enabled) return `${info.manifest.name} は無効になっています。`;
   if (part) return undefined;
   if (errors[info.id]) return errors[info.id];
   if (info.error && !info.hash) return info.error;
   // A plugin without a web part (a daemon part alone) is never loaded (registry.ts).
-  return loading[info.id] || (info.hash && info.web) ? "読み込み中…" : "読み込めません。";
+  return loading[info.id] || (info.hash && info.web) ? "読み込み中…" : (still ?? "読み込めません。");
+}
+
+/** A view of a plugin without a web part, which nothing draws now: what its place is called, and why (undefined: not known). */
+function viewStill(info: PluginInfo | undefined, place: "page" | "pagePanel" | "sessionPanel" | "worktreeView", id: string, none: string, machine?: string): { title?: string; why?: string } {
+  if (!info || info.web || !info.manifest.wasm) return {};
+  const view = contributed(info, place).find((c) => c.id === id);
+  if (!view) return { why: none };
+  const why = place === "page" || place === "pagePanel" ? whyNoHubView(info, view) : whyStill([machine !== undefined ? info.daemon?.[machine] : undefined]);
+  return { ...(view.label !== undefined ? { title: view.label } : {}), ...(why !== undefined ? { why } : {}) };
 }
 
 export function PluginPageView({ plugin, page, params }: { plugin: string; page: string; params: Params }) {
@@ -183,8 +193,15 @@ const beforeTitle = (head: ViewFrame["head"]) =>
   ) : undefined;
 
 /**
+ * The buttons of a page's head go under its title when that would have less than 256px (w-64) beside them. The way back
+ * and the icon stay beside the title.
+ */
+const HEAD_TITLE = { around: "flex min-w-0 flex-auto gap-x-2", words: "w-64 min-w-0 flex-auto" };
+
+/**
  * A page drawn from a tree, under the head the tree has, or the page's label. With the layout "full" it takes all of the
- * screen, without margins: a head of the tree is a line at its top, and the label is only read out.
+ * screen: a head of the tree is a line at its top, from one side to the other, and the label is only read out. The
+ * margins around the view are those of another page, but for a split, which has its own (FullPage).
  */
 function TreePage({ view, params }: { view: HubView; params: Params }) {
   const [frame, setFrame] = useState<ViewFrame>();
@@ -195,18 +212,22 @@ function TreePage({ view, params }: { view: HubView; params: Params }) {
       <div data-gasho-page="full" className="flex h-full min-h-0 flex-col">
         {head ? (
           <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
-            {beforeTitle(head)}
-            <div className="min-w-24 flex-1">
-              <h1 className="truncate text-sm font-semibold">{head.title}</h1>
-              {head.subtitle !== undefined && <p className="truncate text-xs text-muted-foreground">{head.subtitle}</p>}
+            <div className={cn(HEAD_TITLE.around, "items-center")}>
+              {beforeTitle(head)}
+              <div className={HEAD_TITLE.words}>
+                <h1 className="truncate text-sm font-semibold">{head.title}</h1>
+                {head.subtitle !== undefined && <p className="truncate text-xs text-muted-foreground">{head.subtitle}</p>}
+              </div>
             </div>
             {head.actions}
           </header>
         ) : (
           <h1 className={frame?.empty ? "px-4 py-3 text-xl font-semibold tracking-tight" : "sr-only"}>{label}</h1>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <HubViewPart view={view} slot="page" params={params} onFrame={setFrame} full />
+        <div className="group/page min-h-0 flex-1 overflow-y-auto p-4 [container-type:size] md:p-6 has-[[data-margins]]:p-0">
+          <FullPage.Provider value="page">
+            <HubViewPart view={view} slot="page" params={params} onFrame={setFrame} />
+          </FullPage.Provider>
         </div>
       </div>
     );
@@ -215,10 +236,12 @@ function TreePage({ view, params }: { view: HubView; params: Params }) {
     <div data-gasho-page="" className={cn("mx-auto flex max-w-5xl flex-col gap-6 p-4 md:p-6", frame?.fill && "h-full min-h-0")}>
       {head ? (
         <header className="flex shrink-0 flex-wrap items-start gap-x-2 gap-y-1">
-          {beforeTitle(head)}
-          <div className="min-w-24 flex-1">
-            <h1 className="text-xl font-semibold tracking-tight break-words">{head.title}</h1>
-            {head.subtitle !== undefined && <p className="text-sm break-words text-muted-foreground">{head.subtitle}</p>}
+          <div className={cn(HEAD_TITLE.around, "items-start")}>
+            {beforeTitle(head)}
+            <div className={HEAD_TITLE.words}>
+              <h1 className="text-xl font-semibold tracking-tight break-words">{head.title}</h1>
+              {head.subtitle !== undefined && <p className="text-sm break-words text-muted-foreground">{head.subtitle}</p>}
+            </div>
           </div>
           {head.actions}
         </header>
@@ -256,10 +279,11 @@ function WebPageView({ plugin, page, params }: { plugin: string; page: string; p
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
-  const why = unavailable(info, part, errors, loading, synced);
+  const still = viewStill(info, "page", page, "このページはありません。");
+  const why = unavailable(info, part, errors, loading, synced, still.why);
   if (why || !part) {
     return (
-      <Notice title={info?.manifest.name ?? plugin}>
+      <Notice title={still.title ?? info?.manifest.name ?? plugin}>
         <p>{why}</p>
         <p className="mt-2">{toPlugins}で、入っているプラグインと、その状態を見られます。</p>
       </Notice>
@@ -293,13 +317,14 @@ function WebPagePanelView({ plugin, panel, docked, onClose }: { plugin: string; 
   const { infos, parts, errors, loading, synced } = usePluginRegistry();
   const info = infos.find((p) => p.id === plugin);
   const part = parts.find((p) => p.info.id === plugin);
-  const why = unavailable(info, part, errors, loading, synced);
+  const still = viewStill(info, "pagePanel", panel.id, "このパネルはありません。");
+  const why = unavailable(info, part, errors, loading, synced, still.why);
   const Panel = part && Object.hasOwn(part.def.pagePanels ?? {}, panel.id) ? part.def.pagePanels?.[panel.id] : undefined;
   const problem = why ?? (!Panel ? "このパネルはありません。" : undefined);
   const scope = { docked, onClose, backLabel: "戻る" };
   if (problem || !part || !Panel) {
     return (
-      <SidePanel title={info?.manifest.name ?? plugin} docked={docked} onClose={onClose} backLabel={scope.backLabel}>
+      <SidePanel title={still.title ?? info?.manifest.name ?? plugin} docked={docked} onClose={onClose} backLabel={scope.backLabel}>
         <p className="text-sm text-muted-foreground">{problem}</p>
       </SidePanel>
     );
@@ -332,7 +357,8 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
   const part = parts.find((p) => p.info.id === plugin);
   const s = m?.sessions.find((x) => x.sessionId === sessionId);
   const line = useSessionLine(machine, sessionId);
-  const why = unavailable(info, part, errors, loading, synced);
+  const still = viewStill(info, "sessionPanel", panel.id ?? "", "このパネルはありません。", machine);
+  const why = unavailable(info, part, errors, loading, synced, still.why);
   const Panel = part && Object.hasOwn(part.def.sessionPanels ?? {}, panel.id ?? "") ? part.def.sessionPanels?.[panel.id ?? ""] : undefined;
   const gone = !m || !s ? `このセッションは見つかりません。終了したか、${m?.name ?? "この working server"} の gasho-daemon が接続していません。` : undefined;
   if (tree) {
@@ -353,7 +379,7 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
   const problem = why ?? gone ?? (!Panel ? "このパネルはありません。" : undefined);
   if (problem || !part || !m || !s || !Panel) {
     return (
-      <SidePanel title={info?.manifest.name ?? plugin} docked={docked} onClose={onClose}>
+      <SidePanel title={still.title ?? info?.manifest.name ?? plugin} docked={docked} onClose={onClose}>
         <p className="text-sm text-muted-foreground">{problem}</p>
       </SidePanel>
     );
@@ -948,12 +974,13 @@ export function PluginWorktreeView({ worktree, view }: { worktree: WorktreeSessi
   const tree = useDaemonViews("worktreeView", worktree.machine.id).find((v) => v.info.id === view.plugin && v.view.id === view.id);
   const info = infos.find((p) => p.id === view.plugin);
   const part = parts.find((p) => p.info.id === view.plugin);
-  const why = unavailable(info, part, errors, loading, synced);
+  const still = viewStill(info, "worktreeView", view.id, "この画面はありません。", worktree.machine.id);
+  const why = unavailable(info, part, errors, loading, synced, still.why);
   const View = part && Object.hasOwn(part.def.worktreeViews ?? {}, view.id) ? part.def.worktreeViews?.[view.id] : undefined;
   if (tree) return <TreeWorktreeView key={JSON.stringify([worktree.id, view.plugin, view.id])} info={tree.info} worktree={worktree} view={view} />;
   if (why || !part || !View) {
     return (
-      <Notice title={info?.manifest.name ?? view.plugin}>
+      <Notice title={still.title ?? info?.manifest.name ?? view.plugin}>
         <p>{why ?? "この画面はありません。"}</p>
         {why && <p className="mt-2">{toPlugins}で、入っているプラグインと、その状態を見られます。</p>}
       </Notice>

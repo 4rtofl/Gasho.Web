@@ -19,6 +19,7 @@ import { parseHash, returnTo } from "@/lib/route";
 import { cn } from "@/lib/utils";
 import type { TreeHost } from "./drafts";
 import { ToneIcon } from "./icons";
+import { FullPage } from "./layout";
 import { EVEN } from "./looks";
 import { Nodes, NodeView, UNKNOWN_PART } from "./node";
 import type { TreeNode } from "./nodes";
@@ -31,7 +32,7 @@ import { usePlaceScrolled } from "./scrolled";
 import { ViewState } from "./state";
 import { destinationOf } from "./target";
 
-export { PART_TAGS, REVISION, UNKNOWN_PART };
+export { FullPage, PART_TAGS, REVISION, UNKNOWN_PART };
 
 /** What a view asks of the place it shows in, which has a head of its own (a page, a panel). */
 export interface ViewFrame {
@@ -89,7 +90,7 @@ export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, o
             head: {
               title: header.title,
               subtitle: header.subtitle,
-              ...(header.icon ? { icon: <ToneIcon icon={header.icon} /> } : {}),
+              ...(header.icon ? { icon: <Scope.Provider value={scope}><ToneIcon icon={header.icon} /></Scope.Provider> } : {}),
               ...(header.back ? { back: <Back header={header} state={state} /> } : {}),
               ...(actions.length > 0
                 ? {

@@ -18,7 +18,7 @@ import { hubUrl } from "@/lib/hub-url";
 import { getAppState, subscribeAppState, useAppSelector } from "@/lib/store";
 import { importModule } from "./load-module";
 import { ruleText } from "./part-selector";
-import { apiSupported, checkDefinition } from "./definition";
+import { apiSupported, checkDefinition, webApiSupported } from "./definition";
 import { installShared } from "./sdk";
 
 export { apiSupported };
@@ -119,7 +119,7 @@ async function load(info: PluginInfo): Promise<void> {
   set({ loading: { ...state.loading, [id]: true } });
   let sheet: CSSStyleSheet | undefined;
   try {
-    if (!apiSupported(info.manifest.api)) throw new Error(`プラグインの API ${info.manifest.api} に、この画面は対応していません。Gasho を更新してください。`);
+    if (!webApiSupported(info.manifest.api)) throw new Error(`プラグインの API ${info.manifest.api} に、この画面は対応していません。Gasho を更新してください。`);
     installShared();
     if (web.css) {
       sheet = await timeout(readSheet(hubUrl(web.css), id), "web.css ");

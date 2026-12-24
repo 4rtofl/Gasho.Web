@@ -9,13 +9,15 @@
 // (`machines`). A page with a label is an item of the sidebar, read from `contributes` without running any code. While
 // neither part runs (also with a Gasho server that runs no hub part, and says no PluginInfo.hub), the plugin's web part
 // (web.js) draws those places, as before. The sidebar's lists the hub part adds to are plugins/hub-lists.tsx.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PluginContribution, PluginInfo, PluginPartKind } from "@gasho/protocol";
 import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { contributed } from "./contributed";
-import type { ViewFrame } from "./tree";
-import { DaemonViewPart, runsComponent, wasmApiSupported, type ViewWhere } from "./views";
+import { wasmApiSupported } from "./definition";
+import { FullPage, type ViewFrame } from "./tree";
+import { OVER_MARGINS } from "./tree/looks";
+import { DaemonViewPart, runsComponent, whyStill, type ViewWhere } from "./views";
 
 /** The places of the hub part, by their key in gasho-plugin.json `wasm.contributes`, and their slot (view-context). */
 export const HUB_PLACES = {
@@ -60,6 +62,12 @@ export function drawerOf(info: PluginInfo, c: PluginContribution, machines: read
     if (p === "daemon" && wasm.daemon && componentMachines(info, machines).length > 0) return { part: "daemon", machines: c.machines ?? "pick" };
   }
   return undefined;
+}
+
+/** Why nothing draws `view` (of a page or a page's panel) now, of a plugin without a web part (views.tsx whyStill). */
+export function whyNoHubView(info: PluginInfo, view: PluginContribution): string | undefined {
+  const parts = view.parts ?? [info.manifest.wasm?.hub ? "hub" : "daemon"];
+  return whyStill([...(parts.includes("hub") ? [info.hub] : []), ...(parts.includes("daemon") ? Object.values(info.daemon ?? {}) : [])]);
 }
 
 export interface HubView {
@@ -108,24 +116,23 @@ interface HubViewPartProps {
   params: Record<string, string>;
   /** Told what the view asks of its place (TreeView); of a view on each working server, whether there is any. */
   onFrame?: (frame: ViewFrame | undefined) => void;
-  /** The place has no margins: what is beside the view keeps its own. */
-  full?: boolean;
 }
 
 /**
  * A view of a place of the hub part, drawn by its drawer: the hub part; or the daemon part on the working server picked
  * (one of those that run its component), or on each, under its name.
  */
-export function HubViewPart({ view, slot, params, onFrame, full = false }: HubViewPartProps) {
+export function HubViewPart({ view, slot, params, onFrame }: HubViewPartProps) {
   const { info, drawer } = view;
   const where = { slot, id: view.view.id, params };
   const machines = useAppSelector((s) => s.machines);
   const running = useMemo(() => componentMachines(info, machines), [info, machines]);
   const [picked, setPicked] = useState<string>();
   const shown = useRef<string>(undefined);
+  const full = useContext(FullPage);
   if (drawer.part === "hub") return <DaemonViewPart info={info} where={where} onFrame={onFrame} />;
   const nameOf = (id: string) => machines.find((m) => m.id === id)?.name ?? id;
-  if (drawer.machines === "each") return <OnEach info={info} machines={running} nameOf={nameOf} where={where} onFrame={onFrame} full={full} />;
+  if (drawer.machines === "each") return <OnEach info={info} machines={running} nameOf={nameOf} where={where} onFrame={onFrame} />;
   // Until one is picked, the first that is there; it stays the one shown when it goes away, or another comes.
   const stays = [picked, shown.current].find((m) => m !== undefined && running.includes(m));
   const machine = stays ?? running.find((m) => info.daemon?.[m]?.wasm === true) ?? running[0];
@@ -134,7 +141,7 @@ export function HubViewPart({ view, slot, params, onFrame, full = false }: HubVi
   return (
     <div className="flex min-h-0 flex-col gap-3 has-[[data-gasho-fill]]:h-full">
       {running.length > 1 && (
-        <label className={cn("flex shrink-0 items-center gap-2 text-xs text-muted-foreground", full && "px-4 pt-3")}>
+        <label className={cn("flex shrink-0 items-center gap-2 text-xs text-muted-foreground", OVER_MARGINS)}>
           working server
           <select
             aria-label="working server"
@@ -150,7 +157,9 @@ export function HubViewPart({ view, slot, params, onFrame, full = false }: HubVi
           </select>
         </label>
       )}
-      <Picked key={machine} info={info} machine={machine} where={where} onFrame={onFrame} alone={running.length === 1} />
+      <FullPage.Provider value={full && running.length > 1 ? "under" : full}>
+        <Picked key={machine} info={info} machine={machine} where={where} onFrame={onFrame} alone={running.length === 1} />
+      </FullPage.Provider>
     </div>
   );
 }
@@ -162,17 +171,20 @@ function Picked({ info, machine, where, onFrame, alone }: { info: PluginInfo; ma
 }
 
 /** The view on each of `machines`, under its name; one that has nothing to show there is left out. */
-function OnEach({ info, machines, nameOf, where, onFrame, full }: { info: PluginInfo; machines: string[]; nameOf: (id: string) => string; where: ViewWhere; onFrame: HubViewPartProps["onFrame"]; full: boolean }) {
+function OnEach({ info, machines, nameOf, where, onFrame }: { info: PluginInfo; machines: string[]; nameOf: (id: string) => string; where: ViewWhere; onFrame: HubViewPartProps["onFrame"] }) {
   const [empty, setEmpty] = useState<ReadonlySet<string>>(new Set());
   const none = machines.length > 0 && machines.every((m) => empty.has(m));
   useLayoutEffect(() => onFrame?.({ fill: false, empty: none }), [onFrame, none]);
   useLayoutEffect(() => () => onFrame?.(undefined), [onFrame]);
   return (
-    <div className={cn("flex flex-col gap-4", full && "p-4")}>
-      {machines.map((m) => (
-        <OnOne key={m} info={info} machine={m} name={nameOf(m)} where={where} empty={empty.has(m)} setEmpty={setEmpty} />
-      ))}
-    </div>
+    // Each is one of several in the page, whose margins stay around them all.
+    <FullPage.Provider value={undefined}>
+      <div className="flex flex-col gap-4">
+        {machines.map((m) => (
+          <OnOne key={m} info={info} machine={m} name={nameOf(m)} where={where} empty={empty.has(m)} setEmpty={setEmpty} />
+        ))}
+      </div>
+    </FullPage.Provider>
   );
 }
 

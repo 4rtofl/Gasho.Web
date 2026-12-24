@@ -86,6 +86,10 @@ export const OVERLAY = "absolute inset-0 z-0 rounded-[inherit] outline-none focu
 
 export const OVER_ROW = "after:absolute after:inset-0 after:rounded-[inherit]";
 
+/** Over and under a view that has the margins of its page itself (layout.tsx FullPage): what is said there has them too. */
+export const OVER_MARGINS = "group-has-[[data-margins]]/page:mx-4 group-has-[[data-margins]]/page:mt-4";
+export const UNDER_MARGINS = "group-has-[[data-margins]]/page:mx-4 group-has-[[data-margins]]/page:mb-4";
+
 /** What takes the height that is left in a view as high as its place (TreeNode `fills`). */
 export const FILL = "min-h-0 flex-1 self-stretch";
 

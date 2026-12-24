@@ -2,14 +2,20 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-// What a plugin's web part must be for this screen to load it: written for a plugin API it runs, and exporting a
-// definition of the right shape (registry.ts loads it).
+// The plugin APIs this screen runs, and what a plugin's web part must be for it to load it: written for one of them, and
+// exporting a definition of the right shape (registry.ts loads it).
 import type { PluginDefinition } from "@gasho/plugin-sdk";
 import { PLUGIN_API } from "@gasho/plugin-sdk/exports";
 import { checkWorktreeGroupings } from "../lib/worktree-groupings.ts";
 
-/** Whether this screen runs plugins written for `api` (the same major, a minor up to its own). */
-export function apiSupported(api: string): boolean {
+/** The plugin APIs of components this screen knows: 2.x, whose views are trees of the parts of revision 1 and later. */
+export const wasmApiSupported = (api: string | undefined): boolean => /^2\.\d+$/.test(api ?? "");
+
+/** Whether this screen runs plugins written for `api`: that of a web part, or, for one without any, that of components. */
+export const apiSupported = (api: string): boolean => webApiSupported(api) || wasmApiSupported(api);
+
+/** Whether this screen runs web parts written for `api` (the same major, a minor up to its own). */
+export function webApiSupported(api: string): boolean {
   const [major, minor] = PLUGIN_API.split(".").map(Number);
   const m = /^(\d+)\.(\d+)$/.exec(api);
   return Boolean(m && Number(m[1]) === major && Number(m[2]) <= (minor ?? 0));

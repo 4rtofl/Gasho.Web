@@ -17,6 +17,13 @@ import { useScrolled } from "./scrolled";
 /** Inside the parts of a split one above the other, which scroll together: nothing in them takes the height that is left. */
 const Together = createContext(false);
 
+/**
+ * In a page of the layout "full", whose margins are the page's own (parts.tsx TreePage). A split that is the whole tree
+ * has them instead, and says so to the page (data-margins): in each of its parts while they are beside each other, and
+ * around it while not. "under": something is over the view, which is then not as high as the page.
+ */
+export const FullPage = createContext<"page" | "under" | undefined>(undefined);
+
 /** The class of a node that takes the height that is left, or undefined. */
 export function useFills(node: TreeNode): string | undefined {
   const together = useContext(Together);
@@ -79,16 +86,20 @@ function SplitPart({ node }: { node: TreeNode<"split"> }) {
   const both = !narrow || v.narrow === "side-above" || v.narrow === "side-below";
   const stacked = narrow && both;
   const sideFirst = narrow ? v.narrow === "side-above" : v.sideFirst;
+  const { state } = useScope();
+  const page = useContext(FullPage);
+  const margins = page !== undefined && state.tree?.root?.id === node.id;
+  const paneMargins = (second: boolean) => margins && !narrow && cn("p-4", second && "border-l border-border");
   const mainScroll = useScrolled(`${node.id} main`);
   const sideScroll = useScrolled(`${node.id} side`);
   const pane = cn("flex min-w-0 flex-col", fills && !stacked && "min-h-0 overflow-y-auto");
   const main = (!narrow || v.narrow !== "side-only") && (
-    <div key="main" ref={mainScroll.ref} onScroll={mainScroll.onScroll} className={cn(pane, !stacked && "flex-1")}>
+    <div key="main" data-pane="main" ref={mainScroll.ref} onScroll={mainScroll.onScroll} className={cn(pane, !stacked && "flex-1", paneMargins(sideFirst))}>
       <NodeView node={v.main} />
     </div>
   );
   const aside = (!narrow || v.narrow !== "main-only") && (
-    <div key="side" ref={sideScroll.ref} onScroll={sideScroll.onScroll} className={cn(pane, narrow ? !stacked && "flex-1" : "shrink-0")} style={narrow ? undefined : { width: `${side}px` }}>
+    <div key="side" data-pane="side" ref={sideScroll.ref} onScroll={sideScroll.onScroll} className={cn(pane, narrow ? !stacked && "flex-1" : "shrink-0", paneMargins(!sideFirst))} style={narrow ? undefined : { width: `${side}px` }}>
       <NodeView node={v.side} />
     </div>
   );
@@ -97,7 +108,8 @@ function SplitPart({ node }: { node: TreeNode<"split"> }) {
       ref={ref}
       data-part="split"
       data-narrow={narrow ? v.narrow : undefined}
-      className={cn("flex w-full min-w-0 gap-4", stacked && "flex-col", fills && FILL, fills && stacked && "overflow-y-auto")}
+      {...(margins ? { "data-margins": "" } : {})}
+      className={cn("flex w-full min-w-0 gap-4", stacked && "flex-col", fills && FILL, fills && stacked && "overflow-y-auto", margins && (narrow ? "p-4 md:p-6" : cn("gap-0", !fills && page === "page" && "min-h-[100cqh]")))}
     >
       <Together.Provider value={together || stacked}>{sideFirst ? [aside, main] : [main, aside]}</Together.Provider>
     </div>
