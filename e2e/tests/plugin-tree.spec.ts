@@ -295,4 +295,50 @@ test.describe("部品の 2 つめの組の配置", () => {
     const [text, button] = [view.place.getByText("セルの文"), view.place.getByRole("button", { name: "消す" })];
     expect(Math.abs((await middle(text)) - (await middle(button)))).toBeLessThanOrEqual(2);
   });
+
+  test("form の子が 1 行の欄 1 つだけなら、ボタンが枠の横に枠の高さで並び、狭ければ枠の下に折り返す", async ({ page, context }) => {
+    const field = (t: Nodes, name: string, kind: "text" | "search" | "multiline") =>
+      t.add({ tag: "field", val: { name, label: `${name}の名前`, value: "", kind, hint: `${name}のヒント`, disabled: false, autofocus: false, keepDraft: false } }, name);
+    const form = (kinds: ("text" | "search" | "multiline")[]) =>
+      tree((t) => {
+        const children = kinds.map((k, i) => field(t, `欄${i + 1}`, k));
+        const trailing = [t.button("条件を消す")];
+        t.add({ tag: "form", val: { children, submits: [{ label: "探す", action: "find", style: "primary", disabled: false }], trailing, submitOn: "enter", disabled: false, busy: false, reset: false } }, "form");
+      });
+    await page.setViewportSize(WIDE);
+    const view = await open(page, context, form(["search"]));
+    const frame = view.place.locator('[data-part="field"] input').first();
+    const buttons = [view.place.getByRole("button", { name: "探す" }), view.place.getByRole("button", { name: "条件を消す" })];
+    const hint = view.place.getByText("欄1のヒント");
+    const [f, name] = [await box(frame), await box(view.place.getByText("欄1の名前"))];
+    expect(name.y + name.height).toBeLessThanOrEqual(f.y);
+    let x = f.x + f.width;
+    for (const button of buttons) {
+      const b = await box(button);
+      expect(b.x).toBeGreaterThanOrEqual(x);
+      expect(b.y).toBeCloseTo(f.y, 0);
+      expect(b.height).toBeCloseTo(f.height, 0);
+      x = b.x + b.width;
+    }
+    expect((await box(hint)).y).toBeGreaterThanOrEqual(f.y + f.height);
+
+    // Just enough beside the buttons, then a little less.
+    const [first, last] = [await box(buttons[0]!), await box(buttons[1]!)];
+    const besides = last.x + last.width - first.x + (first.x - (f.x + f.width));
+    const room = (width: number) => page.addStyleTag({ content: `[data-part="form"] { width: ${width}px !important; }` });
+    await room(besides + 162);
+    await expect.poll(async () => Math.round((await box(frame)).width)).toBe(162);
+    expect((await box(buttons[0]!)).y).toBeCloseTo((await box(frame)).y, 0);
+    await room(besides + 156);
+    await expect.poll(async () => (await box(buttons[0]!)).y).toBeGreaterThan((await box(frame)).y + 20);
+    expect((await box(frame)).width).toBeCloseTo(besides + 156, 0);
+    expect((await box(hint)).y).toBeGreaterThan((await box(buttons[0]!)).y);
+
+    for (const kinds of [["text", "text"], ["multiline"]] as const) {
+      await view.draw(form([...kinds]));
+      const under = view.place.getByText(`欄${kinds.length}のヒント`);
+      await expect(view.place.locator('[data-part="field"]')).toHaveCount(kinds.length);
+      await expect.poll(async () => (await box(buttons[0]!)).y).toBeGreaterThan((await box(under)).y);
+    }
+  });
 });
