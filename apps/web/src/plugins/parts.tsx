@@ -237,6 +237,7 @@ function TreePanel({ label, docked, onClose, backLabel, children }: { label: str
     <SidePanel
       title={head?.title ?? label}
       before={beforeTitle(head)}
+      inside={head?.back !== undefined}
       subtitle={head?.subtitle}
       actions={head?.actions}
       docked={docked}

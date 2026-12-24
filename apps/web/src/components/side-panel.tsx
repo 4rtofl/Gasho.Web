@@ -22,6 +22,7 @@ export const PanelBarContext = createContext<HTMLElement | null>(null);
 export function SidePanel({
   title,
   before,
+  inside = false,
   subtitle,
   actions,
   docked,
@@ -32,6 +33,8 @@ export function SidePanel({
   title: ReactNode;
   /** Before the title: an icon, a way back inside the panel. */
   before?: ReactNode;
+  /** There is a way back inside the panel: on a phone, the one out of it is then a ×, not a second arrow beside it. */
+  inside?: boolean;
   subtitle?: ReactNode;
   actions?: ReactNode;
   /** Beside the session (a computer), rather than in its place (a phone). */
@@ -73,7 +76,7 @@ export function SidePanel({
               title={backLabel}
               className="-ml-1 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-raised hover:text-foreground"
             >
-              <ArrowLeft className="size-4" />
+              {inside ? <X className="size-4" /> : <ArrowLeft className="size-4" />}
             </button>
             {before}
             {/* At least a few characters of the title stay; buttons that do not fit beside it scroll sideways. */}
