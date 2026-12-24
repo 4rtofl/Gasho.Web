@@ -47,7 +47,8 @@ export function useScrolled(id: string, follow = false): { ref: RefObject<HTMLDi
       const kept = state.scrolled.get(id);
       // The event comes later than the scroll, and its end may be further by then: only who went up from it left it.
       const stays = follow && kept?.end === true && top >= kept.top - 1;
-      state.scrolled.set(id, { top, end: stays || atEnd(e.currentTarget) });
+      // Told from where the end was, not from the last event: many small steps up leave it too.
+      state.scrolled.set(id, stays ? { top: Math.max(top, kept.top), end: true } : { top, end: atEnd(e.currentTarget) });
     },
     [state, id, follow],
   );
