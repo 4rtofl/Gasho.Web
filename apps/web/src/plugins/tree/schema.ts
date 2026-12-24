@@ -335,7 +335,7 @@ export const WIT_SHAPES_2 = {
     board: fieldsOf<PluginBoard2>()("columns", "onMove"),
     terminal: fieldsOf<PluginTerminal>()("session", "onExit"),
     "message-input": fieldsOf<PluginMessageInput2>()("session", "placeholder", "pickers", "autofocus", "onSent"),
-    group: fieldsOf<PluginGroup2>()("id", "title", "icon", "collapsed", "children", "onDrop"),
+    group: fieldsOf<PluginGroup2>()("id", "title", "subtitle", "tooltip", "icon", "collapsed", "children", "launch", "onDrop"),
     "worktree-tab": fieldsOf<PluginWorktreeTab>()("view", "params", "label", "icon", "badge", "tooltip"),
     "task-change": fieldsOf<PluginTaskChange>()("index", "checked"),
     "card-move": fieldsOf<PluginCardMove>()("card", "fromColumn", "toColumn", "index"),
