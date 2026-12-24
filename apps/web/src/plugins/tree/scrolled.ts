@@ -18,7 +18,9 @@ export function useScrolled(id: string, follow = false): { ref: RefObject<HTMLDi
   const ref = useRef<HTMLDivElement>(null);
   const toEnd = useCallback(() => {
     const el = ref.current;
-    if (el && (state.scrolled.get(id)?.end ?? true)) el.scrollTop = el.scrollHeight;
+    if (!el || !(state.scrolled.get(id)?.end ?? true)) return;
+    el.scrollTop = el.scrollHeight;
+    state.scrolled.set(id, { top: el.scrollTop, end: true });
   }, [state, id]);
   useLayoutEffect(() => {
     const kept = state.scrolled.get(id);
@@ -28,21 +30,26 @@ export function useScrolled(id: string, follow = false): { ref: RefObject<HTMLDi
   useLayoutEffect(() => {
     if (follow) toEnd();
   });
-  // And when it grows by itself (an image, a disclosure).
+  // And when that grows by itself (an image, a disclosure), or the room it has changes (a field under it, the window).
   useEffect(() => {
-    const inside = ref.current?.firstElementChild;
-    if (!follow || !inside) return;
+    const el = ref.current;
+    if (!follow || !el) return;
     const watch = new ResizeObserver(toEnd);
-    watch.observe(inside);
+    watch.observe(el);
+    if (el.firstElementChild) watch.observe(el.firstElementChild);
     return () => watch.disconnect();
   }, [follow, toEnd]);
   const onScroll = useCallback(
     (e: UIEvent<HTMLElement>) => {
       // Of a list in it, which tells its own.
       if (e.target !== e.currentTarget) return;
-      state.scrolled.set(id, { top: e.currentTarget.scrollTop, end: atEnd(e.currentTarget) });
+      const { scrollTop: top } = e.currentTarget;
+      const kept = state.scrolled.get(id);
+      // The event comes later than the scroll, and its end may be further by then: only who went up from it left it.
+      const stays = follow && kept?.end === true && top >= kept.top - 1;
+      state.scrolled.set(id, { top, end: stays || atEnd(e.currentTarget) });
     },
-    [state, id],
+    [state, id, follow],
   );
   return { ref, onScroll };
 }
