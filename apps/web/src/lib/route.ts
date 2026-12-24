@@ -269,13 +269,46 @@ export function backTo(r: Route): void {
 }
 
 /**
+ * What the history entry shown was come to from (an address), in the entry's own state, so that it goes with it as the
+ * person goes back and forth; "" for one that nothing is known of (the first one). `of`: the entry's address, by which
+ * a state left over from another one is told apart.
+ */
+interface CameFrom {
+  gashoFrom: { from: string; of: string };
+}
+function cameFrom(): string | undefined {
+  const at = (history.state as Partial<CameFrom> | null)?.gashoFrom;
+  return at?.of === location.hash ? at.from : undefined;
+}
+const keepFrom = (from: string) => history.replaceState({ ...(history.state as object | null), gashoFrom: { from, of: location.hash } } satisfies CameFrom, "");
+
+if (typeof window !== "undefined") {
+  if (cameFrom() === undefined) keepFrom("");
+  window.addEventListener("hashchange", (e) => {
+    // An entry that has one already was gone back or forth to, or replaced (go).
+    if (cameFrom() !== undefined || e.newURL !== location.href) return;
+    keepFrom(new URL(e.oldURL).hash || "#/");
+  });
+}
+
+/** To `r`: back through the history when the page shown was come to from it, otherwise as any other page. */
+export function returnTo(r: Route): void {
+  const from = cameFrom();
+  if (from && hrefOf(parseHash(from)) === hrefOf(r) && showsHere(r)) history.back();
+  else go(r);
+}
+
+/**
  * `replace` swaps the current history entry, for switching tabs without filling the back button's history. In a page's
  * own window (lib/popout.ts), anything but that page opens in Gasho's window.
  */
 export function go(r: Route, { replace = false } = {}): void {
   if (!showsHere(r)) return showInGasho(hrefOf(r));
-  if (replace) location.replace(hrefOf(r));
-  else location.hash = hrefOf(r);
+  if (replace) {
+    const from = cameFrom();
+    location.replace(hrefOf(r));
+    keepFrom(from ?? "");
+  } else location.hash = hrefOf(r);
 }
 
 function subscribe(l: () => void): () => void {

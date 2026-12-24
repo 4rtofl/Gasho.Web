@@ -108,12 +108,6 @@ import type {
 /** The newest revision of the parts this screen draws (WIT app-info.revision). */
 export const REVISION = 2;
 
-/**
- * The revision the screen tells the plugins it draws (PluginAppInfo `revision`). Behind REVISION until the places of
- * API 2.2 are there too (4rtofl/Gasho.Web#443): a plugin that hears 2 counts on both.
- */
-export const TOLD_REVISION: number = 1;
-
 /** Every key of T, each once, in any order: what a record's fields are written as here. */
 const fieldsOf =
   <T>() =>

@@ -53,7 +53,7 @@ const sameValues = (a: readonly string[], b: readonly string[]) => a.length === 
 
 function PickerPart({ node }: { node: TreeNode<"picker"> }) {
   const v = node.val;
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const chosen = useInput<string>(node);
   const picks = useSend();
   const opens = useSend();
@@ -94,11 +94,11 @@ function PickerPart({ node }: { node: TreeNode<"picker"> }) {
     setPicking(undefined);
     void send([value]);
   };
-  const shown = picking !== undefined && !v.disabled;
+  const shown = picking !== undefined && !v.disabled && !offline;
   return (
     <span data-part="picker" className="inline-flex flex-col items-start">
       <Popover.Root open={shown} onOpenChange={(next) => (next ? open() : void close(true))}>
-        <Popover.Trigger asChild disabled={picks.busy}>
+        <Popover.Trigger asChild disabled={picks.busy || offline}>
           <Opener look={v} fallback="選ぶ" open={shown} slow={picks.slow} />
         </Popover.Trigger>
         {shown && <PickerWindow node={node} picking={picking} pick={pick} close={(apply) => void close(apply)} create={(name) => void create(name)} />}
@@ -305,8 +305,9 @@ const optionText = (o: PluginSelectOption2) => (o.hint !== undefined ? `${o.labe
 
 function SelectPart({ node }: { node: TreeNode<"select"> }) {
   const v = node.val;
-  const { state, revision } = useScope();
+  const { state, revision, offline } = useScope();
   const { send, going, busy, error } = useSend();
+  const disabled = v.disabled || (offline && v.onChange !== undefined);
   const value = useInput<string>(node);
   const inputId = useId();
   const under = useUnder(v);
@@ -324,12 +325,12 @@ function SelectPart({ node }: { node: TreeNode<"select"> }) {
           id={inputId}
           name={v.name}
           value={value}
-          disabled={v.disabled}
+          disabled={disabled}
           aria-label={v.label === "" ? v.name : undefined}
           aria-busy={busy || undefined}
           {...under.props}
           onChange={(e) => void change(e.currentTarget.value)}
-          className={cn(FIELD, v.disabled && "opacity-50")}
+          className={cn(FIELD, disabled && "opacity-50")}
         >
           {none && (
             <option value={value} disabled hidden>
@@ -362,8 +363,9 @@ function SelectPart({ node }: { node: TreeNode<"select"> }) {
 
 function CheckboxPart({ node }: { node: TreeNode<"checkbox"> }) {
   const v = node.val;
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const { send, going, busy, error } = useSend();
+  const disabled = v.disabled || (offline && v.onChange !== undefined);
   const checked = useInput<boolean>(node);
   const inputId = useId();
   const hintId = useId();
@@ -378,9 +380,9 @@ function CheckboxPart({ node }: { node: TreeNode<"checkbox"> }) {
   useEffect(() => {
     if (box.current && box.current.checked !== checked) box.current.checked = checked;
   });
-  const common = { id: inputId, disabled: v.disabled, checked, "aria-describedby": v.hint !== undefined ? hintId : undefined, "aria-busy": busy || undefined };
+  const common = { id: inputId, disabled, checked, "aria-describedby": v.hint !== undefined ? hintId : undefined, "aria-busy": busy || undefined };
   const label = (
-    <label htmlFor={inputId} className={cn("text-sm", v.disabled && "opacity-50")}>
+    <label htmlFor={inputId} className={cn("text-sm", disabled && "opacity-50")}>
       {v.label}
     </label>
   );

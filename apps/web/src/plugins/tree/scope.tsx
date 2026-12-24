@@ -15,6 +15,8 @@ export interface ViewScope {
   revision: number;
   /** Rejects with why it failed, for the person. */
   send: (event: PluginUiEvent) => Promise<void>;
+  /** The view is not there to be told now (its working server is away): nothing is pressed or sent. */
+  offline: boolean;
 }
 
 export const Scope = createContext<ViewScope | undefined>(undefined);
@@ -34,7 +36,10 @@ export const NONE: PluginEventValue = { tag: "none" };
 const SLOW_MS = 300;
 
 export interface Sending {
-  /** Sends the event: true once the plugin handled it. While one is on its way, no other is sent (undefined). */
+  /**
+   * Sends the event: true once the plugin handled it. While one is on its way, no other is sent (undefined); nothing is
+   * while the view is offline (false).
+   */
   send: (event: PluginUiEvent) => Promise<boolean | undefined>;
   /** Whether one is on its way, now. */
   going: () => boolean;
@@ -71,6 +76,7 @@ export function useSend(): Sending {
   const send = useCallback(
     async (event: PluginUiEvent) => {
       if (going.current) return undefined;
+      if (scope.offline) return false;
       going.current = true;
       if (alive.current) {
         setBusy(true);

@@ -9,10 +9,13 @@
 // (`machines`). A page with a label is an item of the sidebar, read from `contributes` without running any code. While
 // neither part runs (also with a Gasho server that runs no hub part, and says no PluginInfo.hub), the plugin's web part
 // (web.js) draws those places, as before. The sidebar's lists the hub part adds to are plugins/hub-lists.tsx.
-import { useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { PluginContribution, PluginInfo, PluginPartKind } from "@gasho/protocol";
 import { useAppSelector } from "@/lib/store";
-import { DaemonViewPart, wasmApiSupported } from "./views";
+import { cn } from "@/lib/utils";
+import { contributed } from "./contributed";
+import type { ViewFrame } from "./tree";
+import { DaemonViewPart, runsComponent, wasmApiSupported, type ViewWhere } from "./views";
 
 /** The places of the hub part, by their key in gasho-plugin.json `wasm.contributes`, and their slot (view-context). */
 export const HUB_PLACES = {
@@ -37,7 +40,7 @@ export function hubRuns(info: PluginInfo): boolean {
 
 /** The working servers whose gasho-daemon runs the plugin's daemon part as its component, in the order of `machines`. */
 export function componentMachines(info: PluginInfo, machines: readonly { id: string }[]): string[] {
-  return machines.flatMap((m) => (info.daemon?.[m.id]?.wasm === true ? [m.id] : []));
+  return machines.flatMap((m) => (runsComponent(info, m.id) ? [m.id] : []));
 }
 
 /** Who draws a view of a place of the hub part on this screen. */
@@ -74,7 +77,7 @@ export function useHubViews(place: HubPlace): HubView[] {
       [...plugins]
         .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, "ja"))
         .flatMap((info) =>
-          (info.manifest.wasm?.contributes?.[place] ?? []).flatMap((view) => {
+          contributed(info, place).flatMap((view) => {
             const drawer = drawerOf(info, view, machines);
             return drawer ? [{ info, view, drawer }] : [];
           }),
@@ -99,36 +102,35 @@ export function useHubSidebarItems(): HubView[] {
   return useHubViews("page").filter((v) => v.view.label !== undefined);
 }
 
+interface HubViewPartProps {
+  view: HubView;
+  slot: (typeof HUB_PLACES)[HubPlace];
+  params: Record<string, string>;
+  /** Told what the view asks of its place (TreeView); of a view on each working server, whether there is any. */
+  onFrame?: (frame: ViewFrame | undefined) => void;
+  /** The place has no margins: what is beside the view keeps its own. */
+  full?: boolean;
+}
+
 /**
  * A view of a place of the hub part, drawn by its drawer: the hub part; or the daemon part on the working server picked
  * (one of those that run its component), or on each, under its name.
  */
-export function HubViewPart({ view, slot, params }: { view: HubView; slot: (typeof HUB_PLACES)[HubPlace]; params: Record<string, string> }) {
+export function HubViewPart({ view, slot, params, onFrame, full = false }: HubViewPartProps) {
   const { info, drawer } = view;
   const where = { slot, id: view.view.id, params };
   const machines = useAppSelector((s) => s.machines);
   const running = useMemo(() => componentMachines(info, machines), [info, machines]);
   const [picked, setPicked] = useState<string>();
-  if (drawer.part === "hub") return <DaemonViewPart key={JSON.stringify([slot, view.view.id, params])} info={info} where={where} />;
+  if (drawer.part === "hub") return <DaemonViewPart info={info} where={where} onFrame={onFrame} />;
   const nameOf = (id: string) => machines.find((m) => m.id === id)?.name ?? id;
-  if (drawer.machines === "each") {
-    return (
-      <div className="flex flex-col gap-4">
-        {running.map((m) => (
-          <section key={m} className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-muted-foreground">{nameOf(m)}</h2>
-            <DaemonViewPart key={JSON.stringify([m, slot, view.view.id, params])} info={info} machine={m} where={where} />
-          </section>
-        ))}
-      </div>
-    );
-  }
+  if (drawer.machines === "each") return <OnEach info={info} machines={running} nameOf={nameOf} where={where} onFrame={onFrame} full={full} />;
   const machine = picked !== undefined && running.includes(picked) ? picked : running[0];
   if (machine === undefined) return null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-col gap-3 has-[[data-gasho-fill]]:h-full">
       {running.length > 1 && (
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <label className={cn("flex shrink-0 items-center gap-2 text-xs text-muted-foreground", full && "px-4 pt-3")}>
           working server
           <select
             aria-label="working server"
@@ -144,7 +146,63 @@ export function HubViewPart({ view, slot, params }: { view: HubView; slot: (type
           </select>
         </label>
       )}
-      <DaemonViewPart key={JSON.stringify([machine, slot, view.view.id, params])} info={info} machine={machine} where={where} />
+      <Picked key={machine} info={info} machine={machine} where={where} onFrame={onFrame} alone={running.length === 1} />
     </div>
+  );
+}
+
+/** The view on the working server picked. With others to pick (not `alone`), the place is not empty. */
+function Picked({ info, machine, where, onFrame, alone }: { info: PluginInfo; machine: string; where: ViewWhere; onFrame: HubViewPartProps["onFrame"]; alone: boolean }) {
+  const tell = useCallback((frame: ViewFrame | undefined) => onFrame?.(frame && !alone ? { ...frame, empty: false } : frame), [onFrame, alone]);
+  return <DaemonViewPart info={info} machine={machine} where={where} onFrame={onFrame && tell} />;
+}
+
+/** The view on each of `machines`, under its name; one that has nothing to show there is left out. */
+function OnEach({ info, machines, nameOf, where, onFrame, full }: { info: PluginInfo; machines: string[]; nameOf: (id: string) => string; where: ViewWhere; onFrame: HubViewPartProps["onFrame"]; full: boolean }) {
+  const [empty, setEmpty] = useState<ReadonlySet<string>>(new Set());
+  const none = machines.length > 0 && machines.every((m) => empty.has(m));
+  useLayoutEffect(() => onFrame?.({ fill: false, empty: none }), [onFrame, none]);
+  useLayoutEffect(() => () => onFrame?.(undefined), [onFrame]);
+  return (
+    <div className={cn("flex flex-col gap-4", full && "p-4")}>
+      {machines.map((m) => (
+        <OnOne key={m} info={info} machine={m} name={nameOf(m)} where={where} empty={empty.has(m)} setEmpty={setEmpty} />
+      ))}
+    </div>
+  );
+}
+
+function OnOne({
+  info,
+  machine,
+  name,
+  where,
+  empty,
+  setEmpty,
+}: {
+  info: PluginInfo;
+  machine: string;
+  name: string;
+  where: ViewWhere;
+  empty: boolean;
+  setEmpty: (change: (now: ReadonlySet<string>) => ReadonlySet<string>) => void;
+}) {
+  const onFrame = useCallback(
+    (frame: ViewFrame | undefined) =>
+      setEmpty((now) => {
+        const is = frame?.empty === true;
+        if (now.has(machine) === is) return now;
+        const next = new Set(now);
+        if (is) next.add(machine);
+        else next.delete(machine);
+        return next;
+      }),
+    [machine, setEmpty],
+  );
+  return (
+    <section hidden={empty} className={empty ? undefined : "flex flex-col gap-2"}>
+      <h2 className="text-sm font-medium text-muted-foreground">{name}</h2>
+      <DaemonViewPart info={info} machine={machine} where={where} onFrame={onFrame} ownHead />
+    </section>
   );
 }

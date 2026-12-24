@@ -65,7 +65,7 @@ function sends(e: KeyboardEvent, on: TreeNode<"form">["val"]["submitOn"], revisi
 
 function FormPart({ node }: { node: TreeNode<"form"> }) {
   const v = node.val;
-  const { state, revision } = useScope();
+  const { state, revision, offline } = useScope();
   const within = useContext(Within);
   const { send, going, busy, slow, error } = useSend();
   const [asking, setAsking] = useState<PluginSubmit>();
@@ -73,7 +73,7 @@ function FormPart({ node }: { node: TreeNode<"form"> }) {
 
   const act = async (submit: PluginSubmit) => {
     const controls = controlsOf(node);
-    if (going() || findProblems(state, controls)) return;
+    if (offline || going() || findProblems(state, controls)) return;
     // What a field still waits to tell comes before the form it is in.
     for (const c of controls) state.flushes.get(c.id)?.();
     const sent = controls.map((c) => ({ node: c as TreeNode, value: state.input<string | boolean>(c) }));
@@ -88,7 +88,7 @@ function FormPart({ node }: { node: TreeNode<"form"> }) {
     }
   };
   const press = (submit: PluginSubmit | undefined) => {
-    if (!submit || submit.disabled || v.disabled || v.busy || going()) return;
+    if (!submit || submit.disabled || v.disabled || v.busy || offline || going()) return;
     if (submit.confirm) {
       if (!findProblems(state, controlsOf(node))) setAsking(submit);
     } else void act(submit);
@@ -119,7 +119,7 @@ function FormPart({ node }: { node: TreeNode<"form"> }) {
     <button
       key={i}
       type="submit"
-      disabled={s.disabled || v.disabled || waits}
+      disabled={s.disabled || v.disabled || waits || offline}
       onClick={(e) => {
         e.preventDefault();
         press(s);
@@ -191,7 +191,7 @@ const sizesItself = () => typeof CSS !== "undefined" && CSS.supports?.("field-si
 
 function FieldPart({ node }: { node: TreeNode<"field"> }) {
   const v = node.val;
-  const { state, revision, send } = useScope();
+  const { state, revision, send, offline } = useScope();
   const text = useInput<string>(node);
   const problem = useProblem(node);
   const [error, setError] = useState<string>();
@@ -203,6 +203,7 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
 
   /** Tells the plugin; why it failed shows under the field, which keeps what was typed. */
   const tell = async (action: string, value: Parameters<typeof send>[0]["value"]) => {
+    if (offline) return;
     try {
       await send({ action, ...keyOf(node), value });
       setError(undefined);
@@ -221,6 +222,15 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
       if (state.flushes.get(node.id) === typed.flush) state.flushes.delete(node.id);
     };
   }, [state, node.id, typed]);
+  // The view that comes once the working server is back knows nothing of what was typed in the one before.
+  const away = useRef(offline);
+  useEffect(() => {
+    const back = away.current && !offline;
+    away.current = offline;
+    if (!back || text === v.value) return;
+    if (v.onEdit !== undefined && state.editing.has(node.id)) void tell(v.onEdit, { tag: "flag", val: true });
+    if (v.onChange !== undefined) typed.type(text);
+  }, [offline]);
   useEffect(() => {
     if (!v.autofocus) return;
     const el = ref.current;

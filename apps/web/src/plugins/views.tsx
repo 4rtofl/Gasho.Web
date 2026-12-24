@@ -9,18 +9,20 @@
 // a worktree's view, the popup by selected text, the file and attachment viewers), when the first part of its `parts`
 // the screen draws (it draws no "app") is "daemon". The screen asks for its tree (plugin.view.render), again when the
 // part says it changed (plugin.view.invalidate), when the plugin's views changed (plugin.view.refresh) and when the
-// connection comes back; what the person does goes to its
-// handle (plugin.view.event), whose answer may ask the screen to open something. On a working server whose
-// gasho-daemon runs the plugin's daemon.js, the plugin's web part (web.js) draws those places, as before.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ClientToHub, PluginAnyTree, PluginContribution, PluginInfo, PluginPartKind, PluginScreenAction, PluginUiEvent, PluginViewContext } from "@gasho/protocol";
-import { isDesktop } from "@/lib/media";
-import { showNotice } from "@/lib/notice";
-import { go, parseHash } from "@/lib/route";
+// connection comes back, and when what the view is told changed (its params, the session, the app: plugins/app-info.ts);
+// what the person does goes to its handle (plugins/origin.ts), whose answer may ask the screen to open something. While
+// the working server is away, the last tree stays, and takes no press. On a working server whose gasho-daemon runs the
+// plugin's daemon.js, the plugin's web part (web.js) draws those places, as before.
+import { WifiOff } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { PluginAnyTree, PluginContribution, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
 import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
-import { copyToClipboard } from "@/lib/utils";
-import { browserSettings, PluginScopeContext } from "./sdk";
-import { TOLD_REVISION, TreeView, type TreeHost } from "./tree";
+import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
+import { contributed } from "./contributed";
+import { ask, newId, onMachine, Origin } from "./origin";
+import { PluginScopeContext } from "./sdk";
+import { TreeView, type TreeHost, type ViewFrame } from "./tree";
+import { draftKeys } from "./tree/drafts";
 
 /** The places of the daemon part, by their key in gasho-plugin.json `wasm.contributes`, and their slot (view-context). */
 export const DAEMON_PLACES = {
@@ -37,23 +39,52 @@ export const DAEMON_PLACES = {
 
 export type DaemonPlace = keyof typeof DAEMON_PLACES;
 
-/** How long gasho-hub may take to answer for a tree (gasho-daemon cuts a render at 5 s), and for an event (60 s). */
-const TREE_MS = 15_000;
-const EVENT_MS = 75_000;
+/**
+ * The places of Gasho's own that a daemon part adds to (WIT ui-2.contributions, plugin API 2.2), by their key in
+ * `wasm.contributes`; each has one item there, whose id is the place's.
+ */
+export const DAEMON_LISTS = {
+  sessionHeader: "session-header",
+  worktreeTabs: "worktree-tabs",
+} as const;
+
+export type DaemonList = keyof typeof DAEMON_LISTS;
+
+/** How long gasho-hub may take to answer for a tree (gasho-daemon cuts a render at 5 s). */
+export const TREE_MS = 15_000;
 
 /** The plugin APIs of components this screen knows: 2.x, whose views are trees of the parts of revision 1 and later. */
 export const wasmApiSupported = (api: string | undefined): boolean => /^2\.\d+$/.test(api ?? "");
 
 /** The part that draws a view on this screen: the first of its parts it can (it draws no app part). */
-const drawnBy = (c: PluginContribution, place: DaemonPlace): PluginPartKind | undefined => (c.parts ?? (place in DAEMON_PLACES ? ["daemon"] : [])).find((p) => p !== "app");
+const drawnBy = (c: PluginContribution, place: DaemonPlace | DaemonList): PluginPartKind | undefined => (c.parts ?? (place in DAEMON_PLACES || place in DAEMON_LISTS ? ["daemon"] : [])).find((p) => p !== "app");
+
+/** The working servers seen to run a plugin's component, by the plugin's and their ids. */
+const ran = new Set<string>();
+
+/**
+ * Whether what runs of the plugin on `machine` is its component, not daemon.js (which the web part goes with). While
+ * the working server is away, and until gasho-daemon has started its plugins again, gasho-hub does not say: it is then
+ * as it was before, so that its views stay on the screen.
+ */
+export function runsComponent(info: PluginInfo, machine: string): boolean {
+  const d = info.daemon?.[machine];
+  const at = JSON.stringify([info.id, machine]);
+  if (d?.wasm === true) {
+    ran.add(at);
+    return true;
+  }
+  if (d?.state === "offline" || d?.state === "old" || d?.state === "stopped") return ran.has(at);
+  ran.delete(at);
+  return false;
+}
 
 /** The views a plugin draws as trees in `place` on the working server `machine`; none while its web part draws there. */
-export function treeViewsOf(info: PluginInfo, place: DaemonPlace, machine: string): PluginContribution[] {
+export function treeViewsOf(info: PluginInfo, place: DaemonPlace | DaemonList, machine: string): PluginContribution[] {
   const wasm = info.manifest.wasm;
-  if (!info.enabled || !wasm || !wasmApiSupported(wasm.api) || !wasm.daemon) return [];
-  // gasho-daemon says what runs there: the component, or daemon.js (which the web part goes with).
-  if (info.daemon?.[machine]?.wasm !== true) return [];
-  return (wasm.contributes?.[place] ?? []).filter((c) => drawnBy(c, place) === "daemon");
+  if (!info.enabled || !wasm || !wasmApiSupported(wasm.api) || !wasm.daemon || !runsComponent(info, machine)) return [];
+  const views = contributed(info, place).filter((c) => drawnBy(c, place) === "daemon");
+  return place in DAEMON_LISTS ? views.slice(0, 1) : views;
 }
 
 export interface DaemonView {
@@ -62,7 +93,7 @@ export interface DaemonView {
 }
 
 /** The plugins' views drawn as trees in `place` on `machine`, in the plugins' order (by name, as their web parts). */
-export function useDaemonViews(place: DaemonPlace, machine: string): DaemonView[] {
+export function useDaemonViews(place: DaemonPlace | DaemonList, machine: string): DaemonView[] {
   const plugins = useAppSelector((s) => s.plugins);
   return useMemo(
     () =>
@@ -79,166 +110,185 @@ export function useAnyDaemonViews(place: DaemonPlace): boolean {
 }
 
 /** The plugins whose web parts leave `place` on `machine` to their trees. */
-export function useTreePlugins(place: DaemonPlace, machine: string): ReadonlySet<string> {
+export function useTreePlugins(place: DaemonPlace | DaemonList, machine: string): ReadonlySet<string> {
   const views = useDaemonViews(place, machine);
   return useMemo(() => new Set(views.map((v) => v.info.id)), [views]);
 }
 
-let seq = 0;
-export const newId = (what: string) => `${what}${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
-/** Sends `msg` and waits for the answer of its requestId, of the type `answer`; undefined when none came in `ms`. */
-export function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: ClientToHub & { requestId: string }, answer: T, ms: number) {
-  type Answer = Extract<Parameters<Parameters<typeof onHubMessage>[0]>[0], { type: T }>;
-  return new Promise<Answer | undefined>((resolve) => {
-    const stop = onHubMessage((m) => {
-      if (m.type !== answer || (m as { requestId?: string }).requestId !== msg.requestId) return;
-      stop();
-      clearTimeout(timer);
-      resolve(m as Answer);
-    });
-    const timer = setTimeout(() => {
-      stop();
-      resolve(undefined);
-    }, ms);
-    if (!sendToHub(msg)) {
-      stop();
-      clearTimeout(timer);
-      resolve(undefined);
-    }
-  });
-}
-
-/** Does on the screen what a view's handler asked, in order. `machine`: the daemon part's; none for the hub part's. */
-export function doOnScreen(plugin: string, machine: string | undefined, sessionId: string | undefined, actions: PluginScreenAction[]): void {
-  for (const a of actions) {
-    switch (a.type) {
-      case "open-page":
-        go({ name: "plugin", plugin, page: a.page, params: a.params });
-        break;
-      case "open-panel":
-      case "replace-panel":
-        if (sessionId && machine) go({ name: "session", machine, sessionId, panel: { kind: "plugin", plugin, id: a.panel, params: a.params } }, { replace: a.type === "replace-panel" });
-        else if (!sessionId) openPagePanel(plugin, a.panel, a.params, a.type === "replace-panel");
-        break;
-      case "close-panel":
-        if (sessionId && machine) go({ name: "session", machine, sessionId });
-        else if (!sessionId) closePagePanel();
-        break;
-      case "open-session":
-        go({ name: "session", machine: a.machine, sessionId: a.sessionId });
-        break;
-      case "open-worktree-view":
-        go({ name: "worktree", machine: a.machine, path: a.path, view: { plugin, id: a.view, params: a.params } });
-        break;
-      case "open-url":
-        if (/^https:\/\//i.test(a.url)) window.open(a.url, "_blank", "noopener,noreferrer");
-        break;
-      case "toast":
-        showNotice(a.message);
-        break;
-      case "copy-text":
-        void copyToClipboard(a.text);
-        break;
-    }
-  }
-}
-
-/** The `machine` of a plugin.view.* message: the daemon part's working server; none for the hub part. */
-export const onMachine = (machine: string | undefined): { machine?: string } => (machine === undefined ? {} : { machine });
-
 /** Where a view shows, without what the screen adds (the app). */
 export type ViewWhere = Omit<PluginViewContext, "app">;
 
-/** Opens a panel of the plugin's page shown now (P19's route): beside it, or in its place on a phone. */
-function openPagePanel(plugin: string, panel: string, params: Record<string, string>, replace: boolean): void {
-  const r = parseHash(location.hash);
-  if (r.name !== "plugin" || r.plugin !== plugin) return;
-  go({ name: "plugin", plugin, page: r.page, params: r.params, panel: { id: panel, params } }, { replace: replace || r.panel !== undefined });
+/** Whether `machine` is there with the plugin's component running, which is told what is done in its views. */
+export function useComponentThere(info: PluginInfo, machine: string | undefined): boolean {
+  const connected = useAppSelector((s) => machine === undefined || s.machines.find((m) => m.id === machine)?.connected !== false);
+  return connected && (machine === undefined || info.daemon?.[machine]?.wasm === true);
 }
 
-function closePagePanel(): void {
-  const r = parseHash(location.hash);
-  if (r.name === "plugin" && r.panel) go({ name: "plugin", plugin: r.plugin, page: r.page, params: r.params });
+/** What a view may tell a plugin of a session: the open views of the session are drawn again when it changes. */
+const sessionKey = (s: SessionInfo | undefined): string =>
+  s
+    ? JSON.stringify([s.status, s.waitingFor, s.awaiting, s.name, s.title, s.gitBranch, s.github, s.repos, s.worktree, s.prLinks, s.model, s.effort, s.pendingInputs, s.background?.map((b) => b.id), s.hibernation, s.previousSessionIds])
+    : "";
+
+export function useSessionKey(machine: string | undefined, sessionId: string | undefined): string {
+  return useAppSelector((st) => (sessionId === undefined ? "" : sessionKey(st.machines.find((m) => m.id === machine)?.sessions.find((x) => x.sessionId === sessionId))));
+}
+
+interface DaemonViewProps {
+  info: PluginInfo;
+  /** The working server whose daemon part draws it; none for the hub part. */
+  machine?: string;
+  where: ViewWhere;
+  /** While it has no tree, and when it cannot be drawn, nothing shows: for places too small for a notice (the line under the chat box, the footer). */
+  quiet?: boolean;
+  /** Told what the view asks of its place (TreeView). */
+  onFrame?: ((frame: ViewFrame | undefined) => void) | undefined;
+  ownHead?: boolean;
 }
 
 /**
- * A view of a plugin's daemon part on `machine`, or of its hub part when `machine` is left out, drawn from its tree.
- * `quiet`: while it has no tree, and when it cannot be drawn, nothing shows (places too small for a notice: the line
- * under the chat box, the footer).
+ * A view of a plugin's daemon part on `machine`, or of its hub part when `machine` is left out, drawn from its tree. It
+ * stays the same view as what it shows for changes (its params), but for one of the first parts, which is told of its
+ * params only when it is made.
  */
-export function DaemonViewPart({ info, machine, where, quiet = false }: { info: PluginInfo; machine?: string; where: ViewWhere; quiet?: boolean }) {
+export function DaemonViewPart(props: DaemonViewProps) {
+  const shows = JSON.stringify(props.where);
+  const revision = useRef<number>(undefined);
+  const [made, setMade] = useState({ shows, n: 0 });
+  if (made.shows !== shows) {
+    const anew = revision.current === 1;
+    if (anew) revision.current = undefined;
+    setMade({ shows, n: made.n + (anew ? 1 : 0) });
+  }
+  return <MadeView key={made.n} {...props} shows={shows} drawnIn={revision} />;
+}
+
+/** `shows`: `where` as text. `drawnIn`: the revision of the parts its last tree is of. */
+function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = false, shows, drawnIn }: DaemonViewProps & { shows: string; drawnIn: RefObject<number | undefined> }) {
   const plugin = info.id;
-  const instance = useMemo(() => newId("v"), []);
+  const { slot, id, sessionId: ofSession, worktree } = where;
+  const origin = useMemo(
+    () => new Origin({ plugin, ...onMachine(machine), instance: newId("v"), ...(ofSession !== undefined ? { sessionId: ofSession } : {}) }),
+    [plugin, machine, ofSession],
+  );
+  const instance = origin.at.instance!;
   const [drawn, setDrawn] = useState<{ tree: PluginAnyTree; revision: number }>();
   const [error, setError] = useState<string>();
-  // The latest context, for the renders after the first (a view is made once; what it shows for changes its instance).
-  const view = useRef<PluginViewContext>(undefined);
-  view.current = { ...where, app: { kind: "web", revision: TOLD_REVISION, narrow: !isDesktop(), settings: browserSettings(info) } };
-  const asked = useRef(0);
-  const { slot, id, sessionId: ofSession, worktree } = where;
   const host = useMemo<TreeHost>(
     () => ({ plugin, view: id, slot, ...onMachine(machine), ...(ofSession !== undefined ? { sessionId: ofSession } : {}), ...(worktree !== undefined ? { worktree } : {}) }),
     [plugin, id, slot, machine, ofSession, worktree],
   );
+  const full = useRelays22();
+  const app = useAppInfoKey(info);
+  const session = useSessionKey(machine, ofSession);
+  const there = useComponentThere(info, machine);
+  // The view made when the working server came back answered: until then, there is none to tell anything.
+  const [answers, setAnswers] = useState(there);
+  if (!there && answers) setAnswers(false);
+  const offline = !answers && drawn !== undefined;
 
+  // The latest context, for every render: the plugin is told when it is another than before.
+  const context = useRef<() => PluginViewContext>(undefined);
+  context.current = () => {
+    const drafts = full ? draftKeys(host) : [];
+    return { ...where, ...(drafts.length > 0 ? { drafts } : {}), app: appInfoOf(app, full) };
+  };
+  const asked = useRef(0);
   const render = useCallback(async () => {
     const n = ++asked.current;
-    const r = await ask({ type: "plugin.view.render", requestId: newId("r"), plugin, ...onMachine(machine), instance, view: view.current! }, "plugin.view.tree", TREE_MS);
+    const r = await ask({ type: "plugin.view.render", requestId: newId("r"), plugin, ...onMachine(machine), instance, view: context.current!() }, "plugin.view.tree", TREE_MS);
     // An answer to an older render than the last one asked is left.
     if (n !== asked.current) return;
-    if (!r) {
-      setError("プラグインの画面が届きませんでした。");
-      return;
-    }
-    if (r.tree) {
+    setAnswers(true);
+    if (r?.tree) {
+      drawnIn.current = r.revision ?? 1;
       setDrawn({ tree: r.tree, revision: r.revision ?? 1 });
       setError(undefined);
-    } else setError(r.error ?? "プラグインの画面を描けませんでした。");
-  }, [plugin, machine, instance]);
+    } else setError(r ? (r.error ?? "プラグインの画面を描けませんでした。") : "プラグインの画面が届きませんでした。");
+  }, [plugin, machine, instance, drawnIn]);
+  // What was asked of a working server that went away is not waited for.
+  useEffect(() => {
+    if (!there) asked.current++;
+  }, [there]);
 
   useEffect(() => {
-    void render();
+    const hide = origin.show();
+    return () => {
+      hide();
+      sendToHub({ type: "plugin.view.close", plugin, ...onMachine(machine), instance });
+    };
+  }, [origin, plugin, machine, instance]);
+  useEffect(() => {
+    if (!there) return;
     const stopNotice = onHubMessage((m) => {
       if (m.type === "plugin.view.invalidate" && m.plugin === plugin && m.machine === machine && m.instance === instance) void render();
       // What the plugin puts on the screen changed (as after an update of it): its open views of that part are drawn
       // anew too (without `machine`: the hub part's).
       if (m.type === "plugin.view.refresh" && m.plugin === plugin && m.machine === machine) void render();
     });
-    // gasho-hub forgets the views of a connection that closed: the render makes it again.
+    // The Gasho server keeps the views of a connection that closed for a while: the same one goes on.
     const stopConnected = onConnected(() => void render());
     return () => {
       stopNotice();
       stopConnected();
-      sendToHub({ type: "plugin.view.close", plugin, ...onMachine(machine), instance });
     };
-  }, [render, plugin, machine, instance]);
+  }, [render, there, plugin, machine, instance]);
+  // At first, once its working server is back, and when what the view is told changed; a view of the first parts is
+  // told only as it is made.
+  const told = `${app}\n${session}\n${shows}`;
+  const back = useRef(false);
+  useEffect(() => {
+    if (!there) {
+      back.current = true;
+      return;
+    }
+    if (drawnIn.current === 1 && !back.current) return;
+    back.current = false;
+    void render();
+  }, [render, there, told, drawnIn]);
 
-  const onEvent = useCallback(
-    async (event: PluginUiEvent) => {
-      const sessionId = view.current?.sessionId;
-      const r = await ask(
-        { type: "plugin.view.event", requestId: newId("e"), plugin, ...onMachine(machine), instance, ...(sessionId ? { sessionId } : {}), event },
-        "plugin.view.result",
-        EVENT_MS,
-      );
-      if (!r) throw new Error("応答がありませんでした。");
-      if (r.error !== undefined) throw new Error(r.error);
-      if (r.screen?.length) doOnScreen(plugin, machine, sessionId, r.screen);
-    },
-    [plugin, machine, instance],
-  );
+  const onEvent = useCallback((event: PluginUiEvent) => origin.send(event), [origin]);
 
-  if (!drawn || drawn.tree.nodes.length === 0) {
-    if (quiet || error === undefined) return null;
+  const nothing = drawn !== undefined && drawn.tree.nodes.length === 0 && !("header" in drawn.tree && drawn.tree.header);
+  const empty = nothing && error === undefined;
+  // The tree tells the frame itself, while there is one.
+  useLayoutEffect(() => {
+    if (!onFrame || !empty) return;
+    onFrame({ fill: false, empty: true });
+    return () => onFrame(undefined);
+  }, [onFrame, empty]);
+
+  if (!drawn || nothing) {
+    // In a place of its own (a page, a panel); one among others stays away.
+    if (!drawn && !there && onFrame) return <Offline />;
+    if (quiet || error === undefined || offline) return null;
     return <p className="px-2 py-1 text-xs text-muted-foreground">{error}</p>;
   }
   return (
     <PluginScopeContext.Provider value={plugin}>
       <div data-gasho-plugin={plugin} data-gasho-view={where.id} className="contents">
-        <TreeView tree={drawn.tree} revision={drawn.revision} host={host} onEvent={onEvent} />
-        {error !== undefined && !quiet && <p className="px-2 pt-1 text-xs text-muted-foreground">{error}</p>}
+        <TreeView
+          tree={drawn.tree}
+          revision={drawn.revision}
+          host={host}
+          onEvent={onEvent}
+          offline={offline}
+          onFrame={onFrame}
+          ownHead={ownHead}
+          {...(!offline ? {} : quiet ? { className: "opacity-60" } : { note: <Offline /> })}
+        />
+        {error !== undefined && !quiet && !offline && <p className="px-2 pt-1 text-xs text-muted-foreground">{error}</p>}
       </div>
     </PluginScopeContext.Provider>
+  );
+}
+
+/** Over a tree left on the screen while its working server is away, or in place of one that did not come yet. */
+function Offline() {
+  return (
+    <p role="status" className="mb-2 flex shrink-0 items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+      <WifiOff aria-hidden className="size-3.5 shrink-0" />
+      working server がオフラインです。つながると、続きから使えます。
+    </p>
   );
 }

@@ -25,12 +25,13 @@ const Spinner = () => <LoaderCircle data-icon="loader-circle" aria-hidden classN
 
 function ButtonPart({ node }: { node: TreeNode<"button"> }) {
   const v = node.val;
+  const { offline } = useScope();
   const presser = usePress(node, v.press);
   const to = useDestination(v.press);
   const ref = useRef<HTMLElement>(null);
   const alone = v.label === "";
   const danger = v.style === "danger";
-  const ready = !v.disabled && !v.busy && !presser.busy;
+  const ready = !v.disabled && !v.busy && !presser.busy && !offline;
   const held = useShortcut(ref, v.shortcut, JSON.stringify([v.label, v.press]), ready, () => presser.run({ press: v.press, confirm: v.confirm, label: v.label, danger }));
   // A name this screen has no icon for: what the button is, in words.
   const words = alone && !(v.icon !== undefined && knownIcon(v.icon)) ? (v.tooltip ?? v.icon) : v.label;

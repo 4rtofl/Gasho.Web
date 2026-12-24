@@ -440,7 +440,7 @@ export function HomeView() {
           }
           const t = pluginById.get(id);
           return t ? (
-            <BentoItem key={id} id={id} name={t.name} sort={sort} className={tileClass(t.size, t.tall)}>
+            <BentoItem key={id} id={id} name={t.name} sort={sort} className={tileClass(t.size, t.tall)} hidden={t.hidden === true}>
               {t.content}
             </BentoItem>
           ) : null;
@@ -467,7 +467,7 @@ function keyMove(key: string, index: number, count: number): number | undefined 
  * the pointer is over the tile, and always on a touch screen), or moved with the arrow keys once the handle has the
  * focus. The others make room while it is dragged.
  */
-function BentoItem({ id, name, sort, className, children }: { id: string; name: string; sort: Sortable; className?: string; children: ReactNode }) {
+function BentoItem({ id, name, sort, className, hidden = false, children }: { id: string; name: string; sort: Sortable; className?: string; hidden?: boolean; children: ReactNode }) {
   const p = sort.item(id);
   const lifted = sort.dragging && sort.active === id;
   // The place the tile will be dropped into stays where it is while the tile moves.
@@ -481,6 +481,7 @@ function BentoItem({ id, name, sort, className, children }: { id: string; name: 
   return (
     <motion.div
       ref={p.ref}
+      hidden={hidden}
       layout={p.layout}
       transition={p.transition}
       style={p.style}

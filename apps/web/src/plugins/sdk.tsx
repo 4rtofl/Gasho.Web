@@ -126,6 +126,12 @@ function writeLocal(key: string, value: unknown): void {
   for (const l of localListeners) l();
 }
 
+/** Calls `l` when a setting of a plugin with scope "browser" changed. */
+export function onBrowserSettings(l: () => void): () => void {
+  localListeners.add(l);
+  return () => void localListeners.delete(l);
+}
+
 /** Whether a value fits a setting (as the Gasho server checks the ones it keeps). */
 export function fits(spec: PluginSettingSpec, v: unknown): boolean {
   switch (spec.type) {

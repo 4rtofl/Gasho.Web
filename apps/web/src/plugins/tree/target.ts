@@ -6,7 +6,7 @@
 // others (an issue's), so a URL is opened only when it is http or https; the others are the plugin's own screens, a
 // session, a worktree and Gasho's screens of the names here.
 import type { PluginTarget } from "@gasho/protocol";
-import { hrefOf, go, noteOpenedFrom, type Route } from "@/lib/route";
+import { hrefOf, go, type Route } from "@/lib/route";
 import type { TreeHost } from "./drafts";
 
 export interface Destination {
@@ -47,10 +47,7 @@ export function destinationOf(target: PluginTarget, host: TreeHost, route: Route
     route: r,
     external: false,
     current,
-    open: () => {
-      if (!replace) noteOpenedFrom(route);
-      go(r, { replace });
-    },
+    open: () => go(r, { replace }),
   });
   /** A panel of a session: another one open there gives it its place. */
   const sessionPanel = (machine: string, sessionId: string, id: string, params: Pairs): Destination => {

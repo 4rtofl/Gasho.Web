@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
+// What plugins put in the lists of Gasho's own (WIT ui.contributions): asked for by its place, with the session or the
+// worktree it is for, again when the plugin says that it changed (plugin.view.refresh), when what it is told changed,
+// and when the connection, or the working server, comes back. While the working server is away, the last one stays.
+import { useEffect, useMemo, useState } from "react";
+import type { PluginAnyTree, PluginInfo } from "@gasho/protocol";
+import { onConnected, onHubMessage } from "@/lib/store";
+import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
+import { ask, newId, onMachine, Origin } from "./origin";
+import { TREE_MS, useComponentThere, useSessionKey } from "./views";
+
+export interface ContributionPlace {
+  place: string;
+  /** The working server whose daemon part gives it; none for the hub part. */
+  machine?: string;
+  sessionId?: string;
+  worktree?: string;
+}
+
+/** A tree of the plugin for the place, and the revision of its parts; `error` when none came. */
+export interface Contribution {
+  tree?: PluginAnyTree;
+  revision?: number;
+  error?: string;
+}
+
+export function useContribution(info: PluginInfo, { place, machine, sessionId, worktree }: ContributionPlace): Contribution & { origin: Origin; offline: boolean } {
+  const plugin = info.id;
+  const full = useRelays22();
+  const app = useAppInfoKey(info);
+  const session = useSessionKey(machine, sessionId);
+  const there = useComponentThere(info, machine);
+  const origin = useMemo(
+    () => new Origin({ plugin, place, ...onMachine(machine), ...(sessionId !== undefined ? { sessionId } : {}), ...(worktree !== undefined ? { worktree } : {}) }),
+    [plugin, place, machine, sessionId, worktree],
+  );
+  const [got, setGot] = useState<Contribution>({});
+  useEffect(() => origin.show(), [origin]);
+  useEffect(() => {
+    if (!there) return;
+    let asked = 0;
+    let live = true;
+    const read = async () => {
+      const n = ++asked;
+      const { plugin: _, instance: __, ...at } = origin.at;
+      const r = await ask({ type: "plugin.view.contributions", requestId: newId("c"), plugin, ...at, place: origin.at.place!, app: appInfoOf(app, full) }, "plugin.view.tree", TREE_MS);
+      if (!live || n !== asked) return;
+      if (r?.tree) setGot({ tree: r.tree, revision: r.revision ?? 1 });
+      else setGot({ error: r?.error ?? "プラグインの一覧が届きませんでした。" });
+    };
+    void read();
+    const stop = onHubMessage((m) => {
+      if (m.type === "plugin.view.refresh" && m.plugin === plugin && m.machine === machine) void read();
+    });
+    const stopConnected = onConnected(() => void read());
+    return () => {
+      live = false;
+      stop();
+      stopConnected();
+    };
+  }, [origin, plugin, machine, there, app, full, session]);
+  return { ...got, origin, offline: !there };
+}

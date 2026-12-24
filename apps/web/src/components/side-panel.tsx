@@ -21,6 +21,8 @@ export const PanelBarContext = createContext<HTMLElement | null>(null);
 
 export function SidePanel({
   title,
+  label,
+  before,
   subtitle,
   actions,
   docked,
@@ -29,6 +31,10 @@ export function SidePanel({
   children,
 }: {
   title: ReactNode;
+  /** The panel's name, when the title is no text. */
+  label?: string;
+  /** Before the title: an icon, a way back inside the panel. */
+  before?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
   /** Beside the session (a computer), rather than in its place (a phone). */
@@ -51,7 +57,7 @@ export function SidePanel({
   );
   return (
     <section
-      aria-label={typeof title === "string" ? title : undefined}
+      aria-label={label ?? (typeof title === "string" ? title : undefined)}
       className="flex h-full min-h-0 flex-col"
       onKeyDown={(e) => {
         if (!docked || !closesPanel(e)) return;
@@ -72,6 +78,7 @@ export function SidePanel({
             >
               <ArrowLeft className="size-4" />
             </button>
+            {before}
             {/* At least a few characters of the title stay; buttons that do not fit beside it scroll sideways. */}
             <div className="min-w-16 flex-1">
               <h1 className="truncate text-sm leading-tight font-semibold">{title}</h1>
@@ -85,6 +92,7 @@ export function SidePanel({
         <header className="shrink-0 space-y-2 border-b border-border px-4 py-3">
           {!docked && back}
           <div className="flex items-start gap-2">
+            {before}
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-base font-semibold tracking-tight">{title}</h2>
               {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}

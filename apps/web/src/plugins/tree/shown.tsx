@@ -63,13 +63,13 @@ const byUrl = <T,>(pairs: readonly [string, T][]) => new Map(pairs.map(([url, v]
 
 function MarkdownPart({ node }: { node: TreeNode<"markdown"> }) {
   const v = node.val;
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const text = useInput<string>(node);
   const tasks = useSend();
   const presses = useMemo(() => v.links.map(([, press]) => press), [v.links]);
   const presser = usePresser(node, presses);
   const { run } = presser;
-  const { onTask } = v;
+  const onTask = offline ? undefined : v.onTask;
   const onTaskToggle = useMemo(() => {
     if (onTask === undefined) return undefined;
     return async ({ index, checked, text: next }: { index: number; checked: boolean; text: string }) => {
@@ -228,6 +228,7 @@ export function onColor(color: string | undefined): { backgroundColor: string; c
 
 function BadgePart({ node }: { node: TreeNode<"badge"> }) {
   const v: PluginBadge2 = node.val;
+  const { offline } = useScope();
   const presser = usePress(node, v.press);
   const removing = useSend();
   const words = (
@@ -263,7 +264,7 @@ function BadgePart({ node }: { node: TreeNode<"badge"> }) {
             type="button"
             aria-label={`${v.label} を外す`}
             title={`${v.label} を外す`}
-            disabled={removing.busy}
+            disabled={removing.busy || offline}
             onClick={() => void removing.send({ action: v.onRemove!, ...keyOf(node), value: NONE })}
             className="-mr-1 grid size-4 place-items-center rounded opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           >

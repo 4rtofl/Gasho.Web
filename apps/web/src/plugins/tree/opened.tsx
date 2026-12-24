@@ -17,7 +17,7 @@ import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE, EVEN, ICON_OPENER, TONE_TEXT, WIN
 import { Nodes } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { forBrowser, useDestination, usePresser, type Presser } from "./press";
-import { Failure, NONE, useSend, Within } from "./scope";
+import { Failure, NONE, useScope, useSend, Within } from "./scope";
 
 /** What the element that opens something is given: a click opens it, and closes it when it was open. */
 export interface OpenerProps extends Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "onPointerDown"> {
@@ -150,6 +150,8 @@ function Entry({ entry, presser, close }: { entry: PluginMenuEntry; presser: Pre
 }
 
 function Item({ item, presser, close }: { item: PluginMenuItem2; presser: Presser; close: () => void }) {
+  const { offline } = useScope();
+  const disabled = item.disabled || offline;
   const to = useDestination(item.press);
   const run = () => presser.run({ press: item.press, confirm: item.confirm, label: item.label, danger: item.danger });
   const className = cn(MENU_ITEM, item.danger && "text-red-600 dark:text-red-400", item.hint !== undefined && "data-[disabled]:opacity-100");
@@ -169,7 +171,7 @@ function Item({ item, presser, close }: { item: PluginMenuItem2; presser: Presse
   );
   if (item.checked !== undefined) {
     return (
-      <DropdownMenu.CheckboxItem checked={item.checked} disabled={item.disabled} onSelect={run} className={className}>
+      <DropdownMenu.CheckboxItem checked={item.checked} disabled={disabled} onSelect={run} className={className}>
         <span className="grid size-4 shrink-0 place-items-center">
           <DropdownMenu.ItemIndicator>
             <Check aria-hidden className="size-4" />
@@ -179,7 +181,7 @@ function Item({ item, presser, close }: { item: PluginMenuItem2; presser: Presse
       </DropdownMenu.CheckboxItem>
     );
   }
-  if (to && !item.disabled) {
+  if (to && !disabled) {
     return (
       <DropdownMenu.Item asChild className={className}>
         <a
@@ -199,7 +201,7 @@ function Item({ item, presser, close }: { item: PluginMenuItem2; presser: Presse
     );
   }
   return (
-    <DropdownMenu.Item disabled={item.disabled || item.press.tag === "open"} onSelect={run} className={className}>
+    <DropdownMenu.Item disabled={disabled || item.press.tag === "open"} onSelect={run} className={className}>
       {words}
     </DropdownMenu.Item>
   );

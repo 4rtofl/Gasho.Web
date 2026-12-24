@@ -20,6 +20,7 @@ import { SessionActionDialog, SessionContextMenu, sessionActionsUnavailable, typ
 import { RepoActionDialog, RepoContextMenu, type RepoActionRequest } from "@/components/repo-menu";
 import { WorktreeActionDialog, WorktreeContextMenu, type WorktreeActionRequest } from "@/components/worktree-menu";
 import { showNotice, useNotice } from "@/lib/notice";
+import { PluginNotices } from "@/components/plugin-notices";
 import { AccountMark, AgentMark } from "@/components/agent-mark";
 import { LaunchMenu, launchMenuKey } from "@/components/launch-menu";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
@@ -104,7 +105,7 @@ import {
 import { launchFolders, nestCategories, nestWorktrees, shownWhileFolded, worktreeParents } from "@/lib/worktree-nesting";
 import { useRemovingWorktrees } from "@/lib/worktree-remove";
 import { PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, clampPanelWidth, defaultPanelWidth, panelOverlays, usePanelWidth } from "@/lib/widths";
-import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView, usePluginBadges } from "@/plugins/parts";
+import { PluginBadgeProbes, PluginPagePanelView, PluginPageView, PluginPanelView, usePageKey, usePluginBadges } from "@/plugins/parts";
 import { PluginSessionListProbe, useSessionListMode } from "@/plugins/session-list";
 import { PluginWorktreeGroupingProbe, useWorktreeGroupings } from "@/plugins/worktree-groupings";
 import { AutomationsView } from "@/views/automations";
@@ -294,7 +295,7 @@ export function App() {
   // The pages scroll in `main`, which stays as they change: another page starts at its top. A layout effect, so that it
   // runs before the pages' own effects, which scroll to a section of theirs (#/devices/updates).
   const main = useRef<HTMLElement>(null);
-  const page = pageOf(route);
+  const page = usePageKey(route);
   useLayoutEffect(() => {
     if (main.current) main.current.scrollTop = 0;
   }, [page]);
@@ -1336,6 +1337,7 @@ export function App() {
       </Keyed>
       {/* Out of the sidebar: its events do not reach the drawer, and closing the drawer does not take it away. */}
       {gassho && <GasshoOverlay from={gassho} logo={LOGO} href={SITE_URL} onClose={() => setGassho(null)} />}
+      <PluginNotices />
     </div>
   );
 }

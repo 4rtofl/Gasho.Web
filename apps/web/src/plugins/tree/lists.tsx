@@ -189,7 +189,7 @@ function spotAt(column: Column, element: Element, target: EventTarget | null, y:
 
 function BoardPart({ node }: { node: TreeNode<"board"> }) {
   const v = node.val;
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const { send, going, busy, error } = useSend();
   const [over, setOver] = useState<Spot>();
   const [moving, setMoving] = useState<string>();
@@ -222,7 +222,8 @@ function BoardPart({ node }: { node: TreeNode<"board"> }) {
     (el?.matches("[tabindex]") ? el : el?.querySelector<HTMLElement>("a, button"))?.focus();
   }, [node]);
 
-  const { onMove } = v;
+  // Without it, no card is moved.
+  const onMove = offline ? undefined : v.onMove;
   const move = async (card: string, from: string, to: string, index: number) => {
     if (onMove === undefined || busy) return;
     const at = v.columns.find((c) => c.id === from)?.cards.findIndex((c) => c.key === card);

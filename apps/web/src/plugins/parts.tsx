@@ -10,7 +10,7 @@
 // there) and inside an error boundary of its own, so that a plugin that throws shows an error in its place while the
 // rest of Gasho goes on.
 import { Popover as RadixPopover } from "radix-ui";
-import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type {
   AnswerSelection,
   AnswerSelectionItem,
@@ -33,11 +33,11 @@ import type {
   WorktreeTab,
   WorktreeTabItem,
 } from "@gasho/plugin-sdk";
-import type { MachineInfo, PluginInfo, PluginSettingSpec, SessionInfo } from "@gasho/protocol";
+import type { MachineInfo, PluginInfo, PluginSettingSpec, PluginUiEvent, SessionInfo } from "@gasho/protocol";
 import { SidePanel } from "@/components/side-panel";
 import { AccordionSection } from "@/components/ui/unfold-accordion";
 import { SELECTION_POPUP_ATTR, type TrackedSelection } from "@/lib/answer-selection";
-import { go, hrefOf, useRoute, type PagePanel, type Route, type SessionPanel, type WorktreeView } from "@/lib/route";
+import { go, hrefOf, pageOf, useRoute, type PagePanel, type Route, type SessionPanel, type WorktreeView } from "@/lib/route";
 import type { WorktreeSessions } from "@/lib/sessions";
 import { setSettingsSectionOpen, useSettingsSectionOpen } from "@/lib/settings-sections";
 import { useAppSelector } from "@/lib/store";
@@ -46,9 +46,13 @@ import { cn } from "@/lib/utils";
 import { viewerShows } from "./definition";
 import { reportPluginError, usePluginRegistry, type PluginPart } from "./registry";
 import { PanelScopeContext, PluginScopeContext, readiness, SessionScopeContext, Tile as TileFrame, usePluginInfo, useSettingOf } from "./sdk";
-import { TreeIcon } from "./tree/icons";
-import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews } from "./hub-views";
-import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useTreePlugins, type DaemonPlace, type DaemonView } from "./views";
+import { wasmApiAtLeast } from "./app-info";
+import { useContribution } from "./contributions";
+import { hubRuns, HubViewPart, useHubTreePlugins, useHubView, useHubViews, type HubView } from "./hub-views";
+import { TreeView, type ViewFrame } from "./tree";
+import { ToneIcon, TreeIcon } from "./tree/icons";
+import { readTree } from "./tree/read";
+import { DaemonViewPart, useAnyDaemonViews, useDaemonViews, useTreePlugins, type DaemonView } from "./views";
 
 // ---- scope and error boundary ----
 
@@ -158,15 +162,90 @@ function unavailable(info: PluginInfo | undefined, part: PluginPart | undefined,
 
 export function PluginPageView({ plugin, page, params }: { plugin: string; page: string; params: Params }) {
   const tree = useHubView("page", plugin, page);
-  if (tree) {
+  if (tree) return <TreePage key={`${plugin}/${page}`} view={tree} params={params} />;
+  return <WebPageView plugin={plugin} page={page} params={params} />;
+}
+
+/** What the page `route` shows is known by: a page drawn from a tree stays the same one with other params. */
+export function usePageKey(route: Route): string {
+  const tree = useHubView("page", route.name === "plugin" ? route.plugin : "", route.name === "plugin" ? route.page : "");
+  return tree && route.name === "plugin" ? pageOf({ name: "plugin", plugin: route.plugin, page: route.page, params: {} }) : pageOf(route);
+}
+
+/** What is before the title of a head: the way back, and the icon. */
+const beforeTitle = (head: ViewFrame["head"]) =>
+  head?.back || head?.icon ? (
+    <span className="flex h-7 shrink-0 items-center gap-1.5">
+      {head.back}
+      {head.icon}
+    </span>
+  ) : undefined;
+
+/**
+ * A page drawn from a tree, under the head the tree has, or the page's label. With the layout "full" it takes all of the
+ * screen, without margins: a head of the tree is a line at its top, and the label is only read out.
+ */
+function TreePage({ view, params }: { view: HubView; params: Params }) {
+  const [frame, setFrame] = useState<ViewFrame>();
+  const head = frame?.head;
+  const label = view.view.label ?? view.info.manifest.name;
+  if (view.view.layout === "full") {
     return (
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 p-4 md:p-6">
-        <h1 className="text-xl font-semibold tracking-tight">{tree.view.label ?? tree.info.manifest.name}</h1>
-        <HubViewPart view={tree} slot="page" params={params} />
+      <div data-gasho-page="full" className="flex h-full min-h-0 flex-col">
+        {head ? (
+          <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
+            {beforeTitle(head)}
+            <div className="min-w-24 flex-1">
+              <h1 className="truncate text-sm font-semibold">{head.title}</h1>
+              {head.subtitle !== undefined && <p className="truncate text-xs text-muted-foreground">{head.subtitle}</p>}
+            </div>
+            {head.actions}
+          </header>
+        ) : (
+          <h1 className={frame?.empty ? "px-4 py-3 text-xl font-semibold tracking-tight" : "sr-only"}>{label}</h1>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <HubViewPart view={view} slot="page" params={params} onFrame={setFrame} full />
+        </div>
       </div>
     );
   }
-  return <WebPageView plugin={plugin} page={page} params={params} />;
+  return (
+    <div data-gasho-page="" className={cn("mx-auto flex max-w-5xl flex-col gap-6 p-4 md:p-6", frame?.fill && "h-full min-h-0")}>
+      {head ? (
+        <header className="flex shrink-0 flex-wrap items-start gap-x-2 gap-y-1">
+          {beforeTitle(head)}
+          <div className="min-w-24 flex-1">
+            <h1 className="text-xl font-semibold tracking-tight break-words">{head.title}</h1>
+            {head.subtitle !== undefined && <p className="text-sm break-words text-muted-foreground">{head.subtitle}</p>}
+          </div>
+          {head.actions}
+        </header>
+      ) : (
+        <h1 className="text-xl font-semibold tracking-tight">{label}</h1>
+      )}
+      <HubViewPart view={view} slot="page" params={params} onFrame={setFrame} />
+    </div>
+  );
+}
+
+/** A panel whose view is drawn from a tree: the head the tree has, or `label`, is the panel's. */
+function TreePanel({ label, docked, onClose, backLabel, children }: { label: string; docked: boolean; onClose: () => void; backLabel?: string; children: (onFrame: (frame: ViewFrame | undefined) => void) => ReactNode }) {
+  const [frame, setFrame] = useState<ViewFrame>();
+  const head = frame?.head;
+  return (
+    <SidePanel
+      title={head?.title ?? label}
+      before={beforeTitle(head)}
+      subtitle={head?.subtitle}
+      actions={head?.actions}
+      docked={docked}
+      onClose={onClose}
+      {...(backLabel !== undefined ? { backLabel } : {})}
+    >
+      {children(setFrame)}
+    </SidePanel>
+  );
 }
 
 /** A page of a plugin's web part (web.js). */
@@ -199,9 +278,9 @@ export function PluginPagePanelView({ plugin, panel, docked, onClose }: { plugin
   const tree = useHubView("pagePanel", plugin, panel.id);
   if (tree) {
     return (
-      <SidePanel title={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose} backLabel="戻る">
-        <HubViewPart view={tree} slot="page-panel" params={panel.params} />
-      </SidePanel>
+      <TreePanel key={`${plugin}/${panel.id}`} label={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose} backLabel="戻る">
+        {(onFrame) => <HubViewPart view={tree} slot="page-panel" params={panel.params} onFrame={onFrame} />}
+      </TreePanel>
     );
   }
   return <WebPagePanelView plugin={plugin} panel={panel} docked={docked} onClose={onClose} />;
@@ -253,19 +332,18 @@ export function PluginPanelView({ machine, sessionId, panel, docked, onClose }: 
   const Panel = part && Object.hasOwn(part.def.sessionPanels ?? {}, panel.id ?? "") ? part.def.sessionPanels?.[panel.id ?? ""] : undefined;
   const gone = !m || !s ? `このセッションは見つかりません。終了したか、${m?.name ?? "この working server"} の gasho-daemon が接続していません。` : undefined;
   if (tree) {
+    // While the working server is away, the view stays as it was, and says so itself.
+    const away = m !== undefined && !m.connected;
     return (
-      <SidePanel title={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose}>
-        {gone ? (
-          <p className="text-sm text-muted-foreground">{gone}</p>
-        ) : (
-          <DaemonViewPart
-            key={JSON.stringify([machine, sessionId, panel.id, panel.params])}
-            info={tree.info}
-            machine={machine}
-            where={{ slot: "session-panel", id: tree.view.id, sessionId, params: panel.params ?? {} }}
-          />
-        )}
-      </SidePanel>
+      <TreePanel key={JSON.stringify([plugin, machine, sessionId, panel.id])} label={tree.view.label ?? tree.info.manifest.name} docked={docked} onClose={onClose}>
+        {(onFrame) =>
+          gone && !away ? (
+            <p className="text-sm text-muted-foreground">{gone}</p>
+          ) : (
+            <DaemonViewPart info={tree.info} machine={machine} where={{ slot: "session-panel", id: tree.view.id, sessionId, params: panel.params ?? {} }} onFrame={onFrame} />
+          )
+        }
+      </TreePanel>
     );
   }
   const problem = why ?? gone ?? (!Panel ? "このパネルはありません。" : undefined);
@@ -355,36 +433,70 @@ export function PluginHeaderItems({
   to: number;
 }) {
   const { parts } = usePluginRegistry();
-  const panels = useDaemonViews("sessionPanel", machine.id);
-  const trees = to === Infinity ? panels.filter((v) => v.view.label !== undefined) : [];
-  const items = ordered(parts, (def) => def.sessionHeader, from, to, useTreePlugins("sessionPanel", machine.id));
+  const onGitHub = session.github !== undefined || session.repos?.some((r) => r.github !== undefined) === true;
+  // A session panel of a daemon part with a label opens from an item of its own: by its order, or, of a plugin of an
+  // API before 2.2, at the end of the header.
+  const buttons = useDaemonViews("sessionPanel", machine.id).flatMap(({ info, view }) => {
+    if (view.label === undefined || (view.when === "github" && !onGitHub)) return [];
+    const order = wasmApiAtLeast(info.manifest.wasm?.api, 2) ? (view.order ?? DEFAULT_ORDER) : undefined;
+    return (order === undefined ? to === Infinity : order >= from && order < to) ? [{ info, view, order: order ?? Infinity }] : [];
+  });
+  const headers = useDaemonViews("sessionHeader", machine.id);
+  const inPanels = useTreePlugins("sessionPanel", machine.id);
+  const inHeader = useTreePlugins("sessionHeader", machine.id);
+  const items = ordered(parts, (def) => def.sessionHeader, from, to, new Set([...inPanels, ...inHeader]));
   const latest = useLatestMachine(machine, items.length > 0);
-  return (
-    <>
-      {items.map(({ part, item }) => (
+  const shown = [
+    ...items.map(({ part, item, rank }) => ({
+      order: rank[0],
+      node: (
         <Part key={`${part.info.id}.${item.id}`} part={part} fallback={null} bare>
           <HeaderItem part={part} item={item} machine={latest} session={session} panel={panel} />
         </Part>
-      ))}
-      {/* A session panel of a daemon part with a label opens from an item of its own, at the end of the header. */}
-      {trees.map(({ info, view }) => {
-        const pressed = panel?.kind === "plugin" && panel.plugin === info.id && panel.id === view.id;
-        return (
-          <button
-            key={`${info.id}.${view.id}`}
-            type="button"
-            aria-pressed={pressed}
-            onClick={() =>
-              go({ name: "session", machine: machine.id, sessionId: session.sessionId, panel: { kind: "plugin", plugin: info.id, id: view.id, params: {} } }, { replace: panel !== undefined })
-            }
-            className={cn("inline-flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline", pressed && "text-foreground")}
-          >
-            <TreeIcon name={view.icon} />
-            {view.label}
-          </button>
-        );
-      })}
+      ),
+    })),
+    ...buttons.map(({ info, view, order }) => ({
+      order,
+      node: <PanelButton key={`${info.id}.${view.id}`} view={{ info, view }} machine={machine.id} sessionId={session.sessionId} panel={panel} />,
+    })),
+  ].sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
+  return (
+    <>
+      {shown.map(({ node }) => node)}
+      {to === Infinity && headers.map(({ info }) => <HeaderTree key={info.id} info={info} machine={machine.id} sessionId={session.sessionId} />)}
     </>
+  );
+}
+
+/** The button that opens a session panel drawn from a tree. */
+function PanelButton({ view: { info, view }, machine, sessionId, panel }: { view: DaemonView; machine: string; sessionId: string; panel: SessionPanel | undefined }) {
+  const pressed = panel?.kind === "plugin" && panel.plugin === info.id && (panel.id === view.id || (view.opens !== undefined && panel.id === view.opens));
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      title={view.title}
+      onClick={() => go({ name: "session", machine, sessionId, panel: { kind: "plugin", plugin: info.id, id: view.id, params: {} } }, { replace: panel !== undefined })}
+      className={cn("inline-flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline", pressed && "text-foreground")}
+    >
+      <TreeIcon name={view.icon} />
+      {view.label}
+    </button>
+  );
+}
+
+/** What a plugin's daemon part puts in the header over a session's conversation (place "session-header"). */
+function HeaderTree({ info, machine, sessionId }: { info: PluginInfo; machine: string; sessionId: string }) {
+  const { tree, revision, origin, offline } = useContribution(info, { place: "session-header", machine, sessionId });
+  const host = useMemo(() => ({ plugin: info.id, view: "session-header", slot: "session-header", machine, sessionId }), [info.id, machine, sessionId]);
+  const onEvent = useCallback((event: PluginUiEvent) => origin.send(event), [origin]);
+  if (!tree || tree.nodes.length === 0) return null;
+  return (
+    <PluginScope id={info.id}>
+      <div data-gasho-plugin={info.id} data-gasho-view="session-header" className="contents">
+        <TreeView tree={tree} revision={revision} host={host} onEvent={onEvent} offline={offline} className="text-xs" />
+      </div>
+    </PluginScope>
   );
 }
 
@@ -739,7 +851,10 @@ function worktreeInfo(w: WorktreeSessions): WorktreeInfo {
 export function PluginWorktreeTabs({ worktree, open }: { worktree: WorktreeSessions; open?: WorktreeView }) {
   const { parts } = usePluginRegistry();
   const trees = useDaemonViews("worktreeView", worktree.machine.id).filter((v) => v.view.label !== undefined);
-  const items = ordered(parts, (def) => def.worktreeTabs, -Infinity, Infinity, useTreePlugins("worktreeView", worktree.machine.id));
+  const lists = useDaemonViews("worktreeTabs", worktree.machine.id);
+  const inViews = useTreePlugins("worktreeView", worktree.machine.id);
+  const inTabs = useTreePlugins("worktreeTabs", worktree.machine.id);
+  const items = ordered(parts, (def) => def.worktreeTabs, -Infinity, Infinity, new Set([...inViews, ...inTabs]));
   const machine = useLatestMachine(worktree.machine, items.length > 0);
   const shown = machine === worktree.machine ? worktree : { ...worktree, machine };
   return (
@@ -755,7 +870,26 @@ export function PluginWorktreeTabs({ worktree, open }: { worktree: WorktreeSessi
       {trees.map(({ info, view }) => (
         <WorktreeTabButton key={`${info.id}.${view.id}`} plugin={info.id} tab={{ label: view.label ?? view.id, view: view.id }} worktree={worktree} open={open} />
       ))}
+      {lists.map(({ info }) => (
+        <TreeTabs key={info.id} info={info} worktree={worktree} open={open} />
+      ))}
     </div>
+  );
+}
+
+/** The tabs a plugin's daemon part adds to a worktree's (place "worktree-tabs"). */
+function TreeTabs({ info, worktree, open }: { info: PluginInfo; worktree: WorktreeSessions; open?: WorktreeView }) {
+  const { tree, revision = 1 } = useContribution(info, { place: "worktree-tabs", machine: worktree.machine.id, worktree: worktree.path });
+  const nodes = useMemo(() => (tree && tree.nodes.length > 0 ? readTree(tree, revision).tree?.nodes : undefined), [tree, revision]);
+  return (
+    <>
+      {[...(nodes?.values() ?? [])].map((node) => {
+        if (!node.is("worktree-tab")) return null;
+        const { view, params, label, icon, badge, tooltip } = node.val;
+        const tab = { label, view, params: Object.fromEntries(params), ...(badge !== undefined ? { badge } : {}), ...(tooltip !== undefined ? { title: tooltip } : {}) };
+        return <WorktreeTabButton key={node.id} plugin={info.id} tab={tab} icon={icon && <ToneIcon icon={icon} plain className="size-3.5 shrink-0" />} worktree={worktree} open={open} />;
+      })}
+    </>
   );
 }
 
@@ -771,7 +905,7 @@ function WorktreeTabs({ part, item, worktree, open }: { part: PluginPart; item: 
   );
 }
 
-function WorktreeTabButton({ plugin, tab, worktree, open }: { plugin: string; tab: WorktreeTab; worktree: WorktreeSessions; open?: WorktreeView }) {
+function WorktreeTabButton({ plugin, tab, icon, worktree, open }: { plugin: string; tab: WorktreeTab; icon?: ReactNode; worktree: WorktreeSessions; open?: WorktreeView }) {
   const params = tab.params ?? {};
   // As a header item's panel: the same screen, with every param the tab has.
   const pressed = open?.plugin === plugin && open.id === tab.view && Object.entries(params).every(([k, v]) => open.params[k] === v);
@@ -796,6 +930,7 @@ function WorktreeTabButton({ plugin, tab, worktree, open }: { plugin: string; ta
         pressed ? "text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >
+      {icon}
       {Icon && <Icon className="size-3.5 shrink-0" />}
       <span className="truncate">{tab.label}</span>
       {tab.badge !== undefined && <span className="rounded bg-surface-raised px-1 text-[10px] tabular-nums">{tab.badge}</span>}
@@ -811,18 +946,7 @@ export function PluginWorktreeView({ worktree, view }: { worktree: WorktreeSessi
   const part = parts.find((p) => p.info.id === view.plugin);
   const why = unavailable(info, part, errors, loading, synced);
   const View = part && Object.hasOwn(part.def.worktreeViews ?? {}, view.id) ? part.def.worktreeViews?.[view.id] : undefined;
-  if (tree) {
-    return (
-      <div className="min-h-0 p-4">
-        <DaemonViewPart
-          key={JSON.stringify([worktree.id, view.id, view.params])}
-          info={tree.info}
-          machine={worktree.machine.id}
-          where={{ slot: "worktree-view", id: view.id, worktree: worktree.path, params: view.params }}
-        />
-      </div>
-    );
-  }
+  if (tree) return <TreeWorktreeView key={JSON.stringify([worktree.id, view.plugin, view.id])} info={tree.info} worktree={worktree} view={view} />;
   if (why || !part || !View) {
     return (
       <Notice title={info?.manifest.name ?? view.plugin}>
@@ -835,6 +959,15 @@ export function PluginWorktreeView({ worktree, view }: { worktree: WorktreeSessi
     <Part part={part} shows={JSON.stringify([worktree.id, view.id, view.params])}>
       <View machine={worktree.machine} worktree={worktreeInfo(worktree)} params={view.params} />
     </Part>
+  );
+}
+
+function TreeWorktreeView({ info, worktree, view }: { info: PluginInfo; worktree: WorktreeSessions; view: WorktreeView }) {
+  const [frame, setFrame] = useState<ViewFrame>();
+  return (
+    <div className={cn("min-h-0 p-4", frame?.fill && "h-full")}>
+      <DaemonViewPart info={info} machine={worktree.machine.id} where={{ slot: "worktree-view", id: view.id, worktree: worktree.path, params: view.params }} onFrame={setFrame} ownHead />
+    </div>
   );
 }
 
@@ -919,6 +1052,8 @@ export interface PluginTile {
   after?: string;
   size: TileSize;
   tall: boolean;
+  /** It has nothing to show now, and takes no room; it is drawn all the same, so that it can tell when it has. */
+  hidden?: boolean;
   content: ReactNode;
 }
 
@@ -927,19 +1062,19 @@ export function usePluginTiles(): PluginTile[] {
   const { parts } = usePluginRegistry();
   const trees = useHubViews("homeTile");
   const drawn = new Set(trees.map((t) => t.info.id));
-  const treeTiles = trees.map(
-    (t): PluginTile => ({
-      id: `${t.info.id}.${t.view.id}`,
+  const [empty, setEmpty] = useState<ReadonlySet<string>>(NONE);
+  const treeTiles = trees.map((t): PluginTile => {
+    const id = `${t.info.id}.${t.view.id}`;
+    return {
+      id,
       name: t.view.label ?? t.info.manifest.name,
-      size: "small",
-      tall: false,
-      content: (
-        <TileFrame title={t.view.label ?? t.info.manifest.name} icon={t.view.icon ? <TreeIcon name={t.view.icon} /> : undefined}>
-          <HubViewPart view={t} slot="home-tile" params={{}} />
-        </TileFrame>
-      ),
-    }),
-  );
+      ...(t.view.after !== undefined ? { after: t.view.after } : {}),
+      size: t.view.size ?? "small",
+      tall: t.view.tall === true,
+      ...(empty.has(id) ? { hidden: true } : {}),
+      content: <TreeTile id={id} view={t} setEmpty={setEmpty} />,
+    };
+  });
   const webTiles = parts.filter((part) => !drawn.has(part.info.id)).flatMap((part) =>
     (part.def.homeTiles ?? []).map((t) => {
       const Tile = t.component;
@@ -959,6 +1094,26 @@ export function usePluginTiles(): PluginTile[] {
   );
   return [...webTiles, ...treeTiles];
 }
+
+function TreeTile({ id, view, setEmpty }: { id: string; view: HubView; setEmpty: (change: (now: ReadonlySet<string>) => ReadonlySet<string>) => void }) {
+  const [frame, setFrame] = useState<ViewFrame>();
+  const empty = frame?.empty === true;
+  const head = frame?.head;
+  useLayoutEffect(() => {
+    if (!empty) return;
+    setEmpty((now) => new Set([...now, id]));
+    return () => setEmpty((now) => new Set([...now].filter((x) => x !== id)));
+  }, [empty, id, setEmpty]);
+  const icon = head?.icon ?? (view.view.icon ? <TreeIcon name={view.view.icon} /> : undefined);
+  return (
+    <TileFrame title={head?.title ?? view.view.label ?? view.info.manifest.name} icon={icon}>
+      {head?.subtitle !== undefined && <p className="mb-2 text-xs text-muted-foreground">{head.subtitle}</p>}
+      <HubViewPart view={view} slot="home-tile" params={NO_PARAMS} onFrame={setFrame} />
+      {head?.actions && <div className="mt-3">{head.actions}</div>}
+    </TileFrame>
+  );
+}
+const NO_PARAMS: Params = {};
 
 // ---- sidebar badges (P1) ----
 

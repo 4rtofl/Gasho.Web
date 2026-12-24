@@ -54,7 +54,7 @@ const COPIED_MS = 1500;
  * them closes without an answer.
  */
 export function usePresser(node: TreeNode, has: readonly (PluginPress | undefined)[]): Presser {
-  const { state } = useScope();
+  const { state, offline } = useScope();
   const within = useContext(Within);
   const sending = useSend();
   const [asking, setAsking] = useState<Asked>();
@@ -63,6 +63,7 @@ export function usePresser(node: TreeNode, has: readonly (PluginPress | undefine
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const act = async ({ press }: Asked) => {
+    if (offline) return;
     if (press.tag === "action") {
       if (await sending.send({ action: press.val, ...keyOf(node), value: NONE })) within.done();
     } else if (press.tag === "open") {
@@ -89,11 +90,11 @@ export function usePresser(node: TreeNode, has: readonly (PluginPress | undefine
   const { going } = sending;
   const run = useCallback(
     (asked: Asked) => {
-      if (going()) return;
+      if (going() || offline) return;
       if (asked.confirm) setAsking(asked);
       else void latest.current(asked);
     },
-    [going],
+    [going, offline],
   );
   return {
     ...sending,
@@ -179,11 +180,13 @@ export interface PressableProps extends AriaAttributes {
 }
 
 /** The element of a press: a link to what it opens (words alone when it opens nothing), else a button. */
-export function Pressable({ presser, press, confirm, label, danger = false, disabled = false, on, className, title, children, ref, ...rest }: PressableProps) {
+export function Pressable({ presser, press, confirm, label, danger = false, disabled: off = false, on, className, title, children, ref, ...rest }: PressableProps) {
+  const { offline } = useScope();
+  const disabled = off || offline;
   const to = useDestination(press);
   const run = () => presser.run({ press, confirm, label, danger });
   // It says why it is disabled: it stays where the pointer and the keyboard reach it.
-  const says = disabled && title !== undefined;
+  const says = off && title !== undefined;
   if (press.tag === "open" && !disabled) {
     if (!to) {
       return (
