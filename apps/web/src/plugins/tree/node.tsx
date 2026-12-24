@@ -7,11 +7,12 @@
 import { memo, type ComponentType } from "react";
 import { layoutParts } from "./layout";
 import type { PartTag, TreeNode } from "./nodes";
+import { shownParts } from "./shown";
 
 export type Parts = { [T in PartTag]?: ComponentType<{ node: TreeNode<T> }> };
 
 let made: Parts | undefined;
-const parts = (): Parts => (made ??= { ...layoutParts });
+const parts = (): Parts => (made ??= { ...layoutParts, ...shownParts });
 
 /** What a node of a part of a newer revision shows. */
 export const UNKNOWN_PART = "この部品は、この版の Gasho では出せません";

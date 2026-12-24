@@ -46,6 +46,16 @@ function ImageLink({ src, alt }: ComponentProps<"img">) {
 /** The plugin's copies of a body's images, by their addresses in the body (GitHubMarkdown's `images`). */
 const ImageCopies = createContext<Readonly<Record<string, string>> | undefined>(undefined);
 
+/** What a view of a plugin puts in place of the images and the links of a body (plugins/tree's markdown). */
+export interface BodyInPlace {
+  /** The address to load in place of the image at `src`, checked by the caller; undefined: as the text has it. */
+  image?: (src: string) => string | undefined;
+  /** What shows in place of the link to `href`; undefined: the link. */
+  link?: (href: string, children: ReactNode) => ReactNode | undefined;
+}
+
+const BodyParts = createContext<BodyInPlace | undefined>(undefined);
+
 /**
  * An image of a GitHub body, from the plugin's copy of it when there is one; a link to its address, as in the
  * conversation, when it is not on the web or does not load.
@@ -53,7 +63,10 @@ const ImageCopies = createContext<Readonly<Record<string, string>> | undefined>(
 function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
   const copies = useContext(ImageCopies);
   const [failed, setFailed] = useState<string>();
-  const url = localImageSrc(typeof src === "string" ? copies?.[src] : undefined) ?? webImageSrc(src);
+  const shown = useContext(BodyParts)?.image?.(typeof src === "string" ? src : "");
+  const url = shown ?? localImageSrc(typeof src === "string" ? copies?.[src] : undefined) ?? webImageSrc(src);
+  // One shown in place of another that does not load: its words, and no link to what it is not.
+  if (shown !== undefined && failed === shown) return <span className="text-muted-foreground">{alt}</span>;
   if (!url || failed === url) return <ImageLink src={src} alt={alt} />;
   return (
     <img
@@ -157,8 +170,18 @@ function ClaudeImage({ src, alt }: ComponentProps<"img">) {
 
 const claudeComponents: Components = { ...components, img: ClaudeImage };
 
+type Anchor = Extract<NonNullable<Components["a"]>, (...args: never[]) => unknown>;
+
+/** A link of a GitHub body, or what shows in its place. */
+function BodyLink(props: Parameters<Anchor>[0]) {
+  const parts = useContext(BodyParts);
+  const inPlace = props.href !== undefined ? parts?.link?.(props.href, props.children) : undefined;
+  return inPlace ?? (components.a as (p: typeof props) => ReactNode)(props);
+}
+
 const githubComponents: Components = {
   ...components,
+  a: BodyLink,
   img: WebImage,
   input: TaskCheckbox,
   details: ({ children, open }) => <details open={open} className="my-2 rounded-lg border border-border px-3 py-1.5">{children}</details>,
@@ -201,16 +224,18 @@ export const UserMarkdown = memo(function UserMarkdown({ text }: { text: string 
 const GITHUB_TASKS: NonNullable<Options["rehypePlugins"]> = [...GITHUB_HTML, rehypeTaskItems];
 
 /** The body of an issue, a pull request or a comment on GitHub (plugins' Markdown). */
-export function GitHubMarkdown({ text, images, onTaskToggle }: MarkdownProps) {
+export function GitHubMarkdown({ text, images, onTaskToggle, inPlace }: MarkdownProps & { inPlace?: BodyInPlace }) {
   return (
     // An <img> on a line of its own is not in a paragraph; the margin keeps screenshots one under another apart.
     <div className={`${BODY} [&>img]:my-2`}>
       <ImageCopies.Provider value={images}>
-        <TaskToggles.Provider value={onTaskToggle && { text, onToggle: onTaskToggle }}>
-          <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={onTaskToggle ? GITHUB_TASKS : GITHUB_HTML} components={githubComponents}>
-            {text}
-          </Markdown>
-        </TaskToggles.Provider>
+        <BodyParts.Provider value={inPlace}>
+          <TaskToggles.Provider value={onTaskToggle && { text, onToggle: onTaskToggle }}>
+            <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={onTaskToggle ? GITHUB_TASKS : GITHUB_HTML} components={githubComponents}>
+              {text}
+            </Markdown>
+          </TaskToggles.Provider>
+        </BodyParts.Provider>
       </ImageCopies.Provider>
     </div>
   );
