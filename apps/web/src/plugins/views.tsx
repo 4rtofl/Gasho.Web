@@ -74,6 +74,8 @@ export function runsComponent(info: PluginInfo, machine: string): boolean {
     ran.add(at);
     return true;
   }
+  // Of a plugin without a web part, nothing else than its component could run there.
+  if (d?.state === "offline" && !info.web) ran.add(at);
   if (d?.state === "offline" || d?.state === "old" || d?.state === "stopped") return ran.has(at);
   ran.delete(at);
   return false;
