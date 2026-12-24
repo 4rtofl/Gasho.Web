@@ -1825,7 +1825,7 @@ export type HubToSenju =
   /** A call of a session's screen tool, allowed by the Senju's policy or a grant of the person's: `session` makes it. */
   | { type: "screen.request"; requestId: string; session: ScreenSession; command: ScreenCommand };
 
-// ---- plugins (docs/plugins.md) ----
+// ---- plugins (how to write one: the README of 4rtofl/Gasho.Plugins) ----
 
 /**
  * What a plugin may do besides reading and showing: send messages to sessions, start them, remove worktrees
@@ -1854,7 +1854,7 @@ export type PluginPermission =
   | "session.read"
   | "session.ask";
 
-/** A method of a plugin's daemon part, which its web part can call. */
+/** A method of a plugin's daemon part, which its other parts can call. */
 export interface PluginMethodSpec {
   /** read: only reads. write: changes something; the operations log records the call. */
   kind: "read" | "write";
@@ -2081,13 +2081,13 @@ export interface PluginInfo {
   hash?: string;
   /** The values of its settings that the Gasho server keeps (scope "server"), defaults included. */
   values: Record<string, unknown>;
-  /** The JSON values its web part keeps on the Gasho server for every browser (useSharedState, plugin API 1.9), by key. */
+  /** The JSON values the plugin keeps on the Gasho server for every browser (the `shared` interface), by key. */
   shared: Record<string, unknown>;
   /** Why the plugin, or its newest files, cannot be used. */
   error?: string;
   /**
    * Plugins with a daemon part: its state on each working server, by machine id. `wasm`: what runs there is its
-   * component (plugin API 2), whose views the screen draws from their trees; absent: daemon.js.
+   * component (plugin API 2), whose views the screen draws from their trees; absent: no component runs.
    */
   daemon?: Record<string, { state: PluginDaemonState; error?: string; wasm?: boolean }>;
   /**
@@ -2105,7 +2105,7 @@ export interface PluginInfo {
  * Managing the plugins from a browser (answered with plugin.result). plugin.install: adds a plugin of the catalog and
  * enables it. plugin.update: replaces an installed plugin with the catalog's newer version. plugin.remove: removes its
  * files (only the link, for one being developed) and the settings the Gasho server keeps for it. plugin.shared: keeps a
- * JSON value of the plugin's web part for every browser (useSharedState).
+ * JSON value of the plugin for every browser (PluginInfo.shared).
  */
 export type PluginCommand =
   | { type: "plugin.enable"; plugin: string; enabled: boolean }
@@ -2175,9 +2175,8 @@ export interface DaemonPluginEntry {
   /** It has the permission "session.notification": its onSessionStop is asked when a session stops (plugin API 1.15). */
   sessionStop?: boolean;
   /**
-   * Its daemon part of plugin API 2, from a Gasho server that knows it. gasho-daemon runs it in place of daemon.js while
-   * the Beta feature wasm-plugins is enabled for it and it serves `wasm.api` (MachineInfo.wasmApi); daemon.js otherwise,
-   * as before. Absent for a plugin with no daemon component.
+   * Its daemon part of plugin API 2, which gasho-daemon runs when it serves `wasm.api` (MachineInfo.wasmApi). Absent for
+   * a plugin with no daemon component: nothing of it runs there, but on an older gasho-daemon.
    */
   wasm?: DaemonPluginWasm;
   /**
@@ -2220,119 +2219,11 @@ export interface DaemonPluginStatus {
   id: string;
   /** The version that runs. */
   hash?: string;
-  /** What runs is its component (DaemonPluginEntry.wasm, plugin API 2): its SHA-256. Absent: daemon.js. */
+  /** What runs is its component (DaemonPluginEntry.wasm, plugin API 2): its SHA-256. Absent: no component runs. */
   sha256?: string;
   state: "running" | "stopped" | "off" | "failed";
   error?: string;
 }
-
-// ---- a plugin's daemon part <-> gasho-daemon (docs/plugins.md) ----
-// gasho-daemon (plugins.ts) and the process of a daemon part say these to each other: over Node.js's IPC channel with
-// the TS gasho-daemon's plugin-host, which imports daemon.js; one message per line of JSON over the Unix socket at fd 3
-// when daemon.js runs as `node daemon.js` (what gasho-plugin build puts into it, plugin SDK 1.32).
-
-/** The session a call is about, as gasho-daemon tracks it. */
-export interface SessionWire {
-  sessionId: string;
-  /** The agent that runs it (plugin API 1.16). */
-  agent?: AgentKind;
-  cwd: string;
-  name?: string;
-  managed: boolean;
-  github?: GitHubRepo;
-  gitBranch?: string;
-  /** Repositories gasho-daemon found inside the folder (when it is not itself in one). */
-  repos: { path: string; github?: GitHubRepo; branch?: string }[];
-  /**
-   * Whether the daemon part may run the session's agent with the session's account and connection (ctx.session.run,
-   * plugin API 1.31), and why not. Absent from an older gasho-daemon.
-   */
-  run?: SessionRunWire;
-}
-
-/** Whether a session's agent can be run for a daemon part (SessionWire.run). `reason`: why not, for the person. */
-export interface SessionRunWire {
-  ok: boolean;
-  reason?: string;
-}
-
-/**
- * What a daemon part asks to run (ctx.session.run, plugin API 1.31): the agent of the session `sessionId` (claude,
- * codex or agy, as gasho-daemon finds it), with `args`, in the environment of the session's account and connection,
- * which the daemon part never sees. `cwd`: an absolute folder; the plugin's own data folder when absent. `stdin`: kept
- * open for run.input, else closed at once. `timeoutMs`: stopped after this long (10 minutes when absent, at most 1
- * hour).
- */
-export interface SessionRunAsk {
-  sessionId: string;
-  args: string[];
-  cwd?: string;
-  stdin: boolean;
-  timeoutMs?: number;
-}
-
-export interface MachineWire {
-  id: string;
-  name: string;
-}
-
-/** What a daemon part may read of its working server (plugin API 1.1). */
-export interface LocalWire {
-  /** The folders Gasho offers to start sessions in (MachineInfo.folders). */
-  folders: string[];
-  /** A folder of the plugin's own on this working server, kept across versions (made before the process starts). */
-  dataDir: string;
-}
-
-/** What a daemon part asks gh for (ctx.github, plugin API 1.3). gasho-daemon runs gh itself (github.ts). */
-export interface GitHubAsk {
-  args: string[];
-  /** owner/name. */
-  repo?: string;
-  maxAgeSeconds?: number;
-  timeoutMs?: number;
-  maxBuffer?: number;
-}
-
-/** How gh answered: its output, or why it failed (as exec throws, so that a plugin reads it as from ctx.exec). */
-export type GitHubAnswer =
-  | { ok: true; stdout: string; stderr: string }
-  | { ok: false; error: string; code?: number | string; killed?: boolean; stdout: string; stderr: string; user?: boolean };
-
-/** gasho-daemon -> the plugin's process. */
-export type ToHost =
-  | { t: "init"; plugin: string; machine: MachineWire; settings: Record<string, unknown>; local: LocalWire }
-  /** `hook`: not a method of the web part, but the daemon part's onSessionStop (plugin API 1.15). */
-  | { t: "call"; id: number; method: string; params: unknown; session?: SessionWire; settings: Record<string, unknown>; hook?: "sessionStop" }
-  | { t: "abort"; id: number }
-  | { t: "settings"; settings: Record<string, unknown> }
-  | { t: "folders"; folders: string[] }
-  | ({ t: "github.result"; id: number } & GitHubAnswer)
-  /** What a process of ctx.session.run wrote (plugin API 1.31), as text (UTF-8; a character is never cut in two). */
-  | { t: "run.output"; id: number; stream: "stdout" | "stderr"; data: string }
-  /**
-   * A process of ctx.session.run ended, once all it wrote was sent: its exit code, none when a signal ended it. `error`:
-   * it did not start, and why, for the person (the session is not found, its account is logged out, …).
-   */
-  | { t: "run.exit"; id: number; code?: number; error?: string }
-  | { t: "stop" };
-
-/** The plugin's process -> gasho-daemon. `user`: the message is for the person (a PluginError). */
-export type FromHost =
-  | { t: "ready" }
-  | { t: "failed"; error: string }
-  | { t: "result"; id: number; ok: true; data?: unknown }
-  | { t: "result"; id: number; ok: false; error: string; user: boolean }
-  /** `call`: the call it is made in (none from `start`); a write is allowed only in a call of a write method. */
-  | ({ t: "github"; id: number; call?: number; write: boolean } & GitHubAsk)
-  /** An event for the plugin's web parts (ctx.emit, plugin API 1.5), checked here already (topic, size). */
-  | { t: "event"; topic: string; data: unknown; retain: boolean }
-  /** Runs a session's agent (ctx.session.run, plugin API 1.31): answered with run.output and, at its end, run.exit. */
-  | ({ t: "run"; id: number } & SessionRunAsk)
-  /** Writes `data` to the stdin of the run `id`, and closes it with `end`. */
-  | { t: "run.input"; id: number; data?: string; end?: boolean }
-  /** Stops the run `id`: SIGTERM to its process group, SIGKILL 5 s later. */
-  | { t: "run.stop"; id: number };
 
 // gasho-daemon -> gasho-hub
 export type DaemonToHub =
