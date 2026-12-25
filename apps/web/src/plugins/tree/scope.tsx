@@ -64,8 +64,8 @@ export class NoAnswer extends Error {
   }
 }
 
-/** Tells the person why what they did in a view of the plugin failed, when the part that would say so is gone. */
-function noticeFailure(plugin: string, why: string): void {
+/** Tells the person why something of the plugin failed, where no part of a view says so: whose it is comes first. */
+export function noticeFailure(plugin: string, why: string): void {
   const name = getAppState().plugins.find((p) => p.id === plugin)?.manifest.name ?? plugin;
   addNotice({ message: `${name}：${why}`, tone: "error" });
 }

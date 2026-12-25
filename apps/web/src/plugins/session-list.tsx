@@ -16,7 +16,7 @@ import { countChange, MAX_CHANGES, normalizeCategories, sessionKey, sessionListM
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
 import { useAppSelector } from "@/lib/store";
 import { contributed } from "./contributed";
-import { hubVersion, useHubContribution, useHubListPlugins } from "./hub-lists";
+import { HUB_VERSION, useHubContribution, useHubListPlugins } from "./hub-lists";
 import { Part } from "./parts";
 import { usePluginRegistry, type PluginPart } from "./registry";
 
@@ -58,7 +58,7 @@ export function useSessionListMode(): SessionListMode {
       infos: infos.map((i) => ({ id: i.id, enabled: i.enabled, hash: i.hash, web: i.web, name: i.manifest.name })),
       // The hub parts' lists come first; the web part of a plugin whose hub part gives its list is not used for it.
       parts: [
-        ...hubs.map((h) => ({ id: h.id, version: hubVersion(h), hasList: true, hideTabs: hidesTabs(h) })),
+        ...hubs.map((h) => ({ id: h.id, version: HUB_VERSION, hasList: true, hideTabs: hidesTabs(h) })),
         ...parts
           .filter((p) => !byHub.has(p.info.id))
           .map((p) => ({ id: p.info.id, version: p.version, hasList: p.def.sessionList !== undefined, hideTabs: p.def.sessionList?.hideSessionTabs === true })),
@@ -87,7 +87,7 @@ export function PluginSessionListProbe({ ctx }: { ctx: SessionListContext }) {
     if (shown) rememberList({ plugin: shown, hideTabs });
     else if (forget) rememberList(undefined);
   }, [shown, hideTabs, forget]);
-  if (hub) return <HubProbe key={hubVersion(hub)} info={hub} ctx={ctx} />;
+  if (hub) return <HubProbe key={hub.id} info={hub} ctx={ctx} />;
   if (!part) return null;
   return (
     <Part part={part} bare fallback={<Failed part={part} />}>
@@ -130,7 +130,7 @@ const hidesTabs = (info: PluginInfo) => contributed(info, "sessionCategories")[0
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) {
   const { tree, revision, error } = useHubContribution(info, "sessionCategories");
   const plugin = info.id;
-  const version = hubVersion(info);
+  const version = HUB_VERSION;
   const categories = useMemo(() => {
     if (!tree) return undefined;
     const worktrees = new Map(ctx.worktrees.map((w) => [w.key, w]));

@@ -39,7 +39,7 @@ import {
   type PublishedGrouping,
   type WorktreeListMode,
 } from "@/lib/worktree-groupings";
-import { HUB_LISTS, hubListLabel, hubVersion, sendHubListEvent, useHubContribution, useHubListPlugins } from "./hub-lists";
+import { HUB_LISTS, HUB_VERSION, hubListLabel, sendHubListEvent, useHubContribution, useHubListPlugins } from "./hub-lists";
 import { Part } from "./parts";
 import { usePluginRegistry, type PluginPart } from "./registry";
 
@@ -125,7 +125,7 @@ export function useWorktreeGroupings(): WorktreeGroupings {
       known: synced,
       infos: infos.map((i) => ({ id: i.id, enabled: i.enabled, hash: i.hash, web: i.web, name: i.manifest.name })),
       parts: [
-        ...hubs.map((h) => ({ id: h.id, version: hubVersion(h), name: h.manifest.name, groupings: [HUB_GROUPING] })),
+        ...hubs.map((h) => ({ id: h.id, version: HUB_VERSION, name: h.manifest.name, groupings: [HUB_GROUPING] })),
         ...parts
           .filter((p) => !byHub.has(p.info.id))
           .map((p) => ({ id: p.info.id, version: p.version, name: p.info.manifest.name, groupings: (p.def.worktreeGroupings ?? []).map((g) => g.id) })),
@@ -181,7 +181,7 @@ export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListCon
     return own && isOffered(own, data) ? <BuiltinProbe key={own.id} grouping={own} ctx={ctx} data={data} /> : null;
   }
   const hub = hubs.find((h) => h.id === choice.plugin);
-  if (hub) return choice.grouping === HUB_GROUPING ? <HubProbe key={hubVersion(hub)} info={hub} ctx={ctx} /> : null;
+  if (hub) return choice.grouping === HUB_GROUPING ? <HubProbe key={hub.id} info={hub} ctx={ctx} /> : null;
   const part = parts.find((p) => p.info.id === choice.plugin);
   const grouping = part?.def.worktreeGroupings?.find((g) => g.id === choice.grouping);
   if (!part || !grouping) return null;
@@ -235,7 +235,7 @@ function Probe({ part, grouping, ctx }: { part: PluginPart; grouping: WorktreeGr
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: WorktreeListContext }) {
   const { tree, revision, error } = useHubContribution(info, "worktreeGroupings");
   const plugin = info.id;
-  const version = hubVersion(info);
+  const version = HUB_VERSION;
   const groups = useMemo(() => (tree ? treeGroups(tree, revision) : undefined), [tree, revision]);
   const categories = useMemo(() => groups && normalizeWorktreeCategories(worktreeCategoriesOf(groups), ctx), [groups, ctx]);
   useLayoutEffect(() => {

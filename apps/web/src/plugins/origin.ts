@@ -17,7 +17,7 @@ import { endTerminal } from "@/lib/terminals";
 import { copyToClipboard } from "@/lib/utils";
 import { keep } from "./app-info";
 import { sendFromPlugin } from "./conversation";
-import { NoAnswer } from "./tree/scope";
+import { NoAnswer, noticeFailure } from "./tree/scope";
 import { gashoRoute } from "./tree/target";
 
 /** How long gasho-hub may take to answer for an event (gasho-daemon ends a handler after 60 s). */
@@ -281,7 +281,7 @@ export class Origin {
 
   /** Tells the person what went wrong: the plugin does not hear of it. */
   private failed(why: string): void {
-    addNotice({ message: why, tone: "error" });
+    noticeFailure(this.at.plugin, why);
   }
 }
 
