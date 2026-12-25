@@ -12,7 +12,7 @@ import { addNotice } from "@/lib/notices";
 import { showNotice } from "@/lib/notice";
 import { go, hrefOf, pageOf, parseHash, type Route } from "@/lib/route";
 import { movedSession } from "@/lib/sessions";
-import { getAppState, onHubMessage, sendToHub } from "@/lib/store";
+import { getAppState, LOST, onDisconnected, onHubMessage, sendToHub } from "@/lib/store";
 import { endTerminal } from "@/lib/terminals";
 import { copyToClipboard } from "@/lib/utils";
 import { keep } from "./app-info";
@@ -26,24 +26,34 @@ const EVENT_MS = 75_000;
 let seq = 0;
 export const newId = (what: string) => `${what}${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** Sends `msg` and waits for the answer of its requestId, of the type `answer`; undefined when none came in `ms`. */
+/**
+ * Sends `msg` and waits for the answer of its requestId, of the type `answer`; undefined when none came in `ms`. Rejects
+ * (NoAnswer) when none can come: there is no connection to the Gasho server, or it was lost, and the answer with it.
+ */
 export function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: ClientToHub & { requestId: string }, answer: T, ms: number) {
   type Answer = Extract<Parameters<Parameters<typeof onHubMessage>[0]>[0], { type: T }>;
-  return new Promise<Answer | undefined>((resolve) => {
-    const stop = onHubMessage((m) => {
+  return new Promise<Answer | undefined>((resolve, reject) => {
+    const stopAnswers = onHubMessage((m) => {
       if (m.type !== answer || (m as { requestId?: string }).requestId !== msg.requestId) return;
       stop();
-      clearTimeout(timer);
       resolve(m as Answer);
+    });
+    const stopLost = onDisconnected(() => {
+      stop();
+      reject(new NoAnswer(LOST));
     });
     const timer = setTimeout(() => {
       stop();
       resolve(undefined);
     }, ms);
+    const stop = () => {
+      stopAnswers();
+      stopLost();
+      clearTimeout(timer);
+    };
     if (!sendToHub(msg)) {
       stop();
-      clearTimeout(timer);
-      resolve(undefined);
+      reject(new NoAnswer());
     }
   });
 }

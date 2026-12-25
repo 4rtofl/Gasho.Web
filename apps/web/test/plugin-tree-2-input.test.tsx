@@ -7,7 +7,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { PluginField2, PluginForm2, PluginPicker } from "@gasho/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { draftKeys } from "@/plugins/tree/drafts";
+import { draftKeys, readDraft } from "@/plugins/tree/drafts";
 import { draw2, HOST, later, tick } from "./draw-tree-2";
 import { option, submit, Tree2, tree2 } from "./tree-build-2";
 
@@ -507,6 +507,42 @@ test("9. while a form is sent its fields can be typed in, and reset takes only w
   await answer.ok();
   expect(field("語").value).toBe("二つめ");
   expect(field("別").value).toBe("元");
+});
+
+test("9. a word being converted when the answer comes is left alone, and what was sent goes once it is converted", async () => {
+  const answer = later();
+  const { sent } = draw2(form({ reset: true, submitOn: "enter" }, [{ name: "q", label: "語", keepDraft: true, onEdit: "edit" }]), { handle: (e) => (e.action === "edit" ? undefined : answer.handle(e)) });
+  type(field("語"), "一つめ");
+  enter(field("語"));
+  await tick();
+  fireEvent.compositionStart(field("語"));
+  type(field("語"), "一つめに");
+  await answer.ok();
+  expect(field("語").value).toBe("一つめに");
+  type(field("語"), "一つめに番");
+  expect(field("語").value).toBe("一つめに番");
+  fireEvent.compositionEnd(field("語"));
+  await tick();
+  expect(field("語").value).toBe("に番");
+  expect(readDraft(HOST, "q")).toBe("に番");
+  expect(sent.filter((e) => e.action === "edit").at(-1)?.value).toEqual({ tag: "flag", val: true });
+});
+
+test("9. a conversion given up after the answer leaves nothing of what was sent", async () => {
+  const answer = later();
+  const { sent } = draw2(form({ reset: true, submitOn: "enter" }, [{ name: "q", label: "語", keepDraft: true, onEdit: "edit" }]), { handle: (e) => (e.action === "edit" ? undefined : answer.handle(e)) });
+  type(field("語"), "一つめ");
+  enter(field("語"));
+  await tick();
+  fireEvent.compositionStart(field("語"));
+  type(field("語"), "一つめに");
+  await answer.ok();
+  type(field("語"), "一つめ");
+  fireEvent.compositionEnd(field("語"));
+  await tick();
+  expect(field("語").value).toBe("");
+  expect(readDraft(HOST, "q")).toBeUndefined();
+  expect(sent.filter((e) => e.action === "edit").at(-1)?.value).toEqual({ tag: "flag", val: false });
 });
 
 test("9. a form that failed keeps what was typed and says why", async () => {

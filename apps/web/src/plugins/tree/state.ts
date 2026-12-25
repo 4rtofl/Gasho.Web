@@ -62,6 +62,8 @@ export class ViewState {
   readonly editing = new Set<string>();
   /** The fields a word is being converted in (Japanese): nothing is put in one meanwhile. */
   readonly composing = new Set<string>();
+  /** What a form sent of those fields: it goes from them once the word is converted. */
+  private readonly toLeave = new Map<string, string>();
   /** The fields whose form is being sent from this view, which sees to them itself (formSent). */
   readonly sending = new Set<string>();
   /** Sends at once what a field waits to send with on-change. */
@@ -120,11 +122,20 @@ export class ViewState {
     if (node.is("field") && node.val.keepDraft && node.key !== undefined) writeDraft(this.host, node.key, undefined);
   }
 
-  /** A word was converted in the field: a value that came meanwhile takes its place now. */
+  /** What is left of the field's `text` without what its form sent while a word was converted in it. */
+  unsent(id: string, text: string): string | undefined {
+    const sent = this.toLeave.get(id);
+    this.toLeave.delete(id);
+    return sent === undefined ? text : leftOf(text, sent);
+  }
+
+  /** No word is converted in the field any more: a value that came meanwhile takes its place now. */
   composed(id: string): void {
-    this.composing.delete(id);
+    if (!this.composing.delete(id)) return;
     const node = this.tree?.nodes.get(id);
-    if (!node) return;
+    if (!node) return void this.toLeave.delete(id);
+    // The field went in the middle of the word.
+    if (this.toLeave.has(id)) this.setInput(node, this.unsent(id, this.input<string>(node)));
     this.settle(node);
     this.tell(id);
   }
@@ -147,13 +158,15 @@ export class ViewState {
 
   /**
    * The values of a form were sent, and the plugin took them. `reset`: they go from the controls; what was typed after
-   * they were sent stays. The drafts of what was sent go in any case, also when the view is gone by now.
+   * they were sent stays, and all of a field a word is being converted in until it is (`unsent`): the browser would take
+   * the word apart. The drafts of what was sent go in any case, also when the view is gone by now.
    */
   formSent(sent: readonly { node: TreeNode; value: string | boolean }[], reset: boolean): void {
     for (const { node: then, value } of sent) {
       const node = this.tree?.nodes.get(then.id) ?? then;
       this.editing.delete(node.id);
-      if (reset && this.inputs.has(node.id)) {
+      if (reset && this.composing.has(node.id) && typeof value === "string") this.toLeave.set(node.id, value);
+      else if (reset && this.inputs.has(node.id)) {
         const now = this.input<string | boolean>(node);
         const left = typeof now === "string" && typeof value === "string" && node.is("field") ? leftOf(now, value) : now === value ? undefined : now;
         if (left === undefined) this.inputs.delete(node.id);

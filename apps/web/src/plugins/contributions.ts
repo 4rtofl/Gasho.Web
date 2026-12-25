@@ -12,7 +12,7 @@ import type { PluginAnyTree, PluginInfo } from "@gasho/protocol";
 import { onConnected, onHubMessage } from "@/lib/store";
 import { appInfoOf, useAppInfoKey, usePageSeen, useRelays22 } from "./app-info";
 import { ask, newId, onMachine, Origin } from "./origin";
-import { TREE_MS, useComponentThere, useSessionKey } from "./views";
+import { TREE_MS, useComponentThere, useReturns, useSessionKey, useWhyAway } from "./views";
 
 export interface ContributionPlace {
   place: string;
@@ -29,12 +29,14 @@ export interface Contribution {
   error?: string;
 }
 
-export function useContribution(info: PluginInfo, { place, machine, sessionId, worktree }: ContributionPlace): Contribution & { origin: Origin; offline: boolean } {
+export function useContribution(info: PluginInfo, { place, machine, sessionId, worktree }: ContributionPlace): Contribution & { origin: Origin; offline: boolean; away: string; returns: number } {
   const plugin = info.id;
   const full = useRelays22();
   const app = useAppInfoKey(info);
   const session = useSessionKey(machine, sessionId);
   const there = useComponentThere(info, machine);
+  const away = useWhyAway(info, machine);
+  const { returns, came } = useReturns();
   const seen = usePageSeen();
   const origin = useMemo(
     () => new Origin({ plugin, place, ...onMachine(machine), ...(sessionId !== undefined ? { sessionId } : {}), ...(worktree !== undefined ? { worktree } : {}) }),
@@ -49,10 +51,14 @@ export function useContribution(info: PluginInfo, { place, machine, sessionId, w
     const read = async () => {
       const n = ++asked;
       const { plugin: _, instance: __, ...at } = origin.at;
-      const r = await ask({ type: "plugin.view.contributions", requestId: newId("c"), plugin, ...at, place: origin.at.place!, app: appInfoOf(app, full) }, "plugin.view.tree", TREE_MS);
-      if (!live || n !== asked) return;
-      if (r?.tree) setGot({ tree: r.tree, revision: r.revision ?? 1 });
-      else setGot({ error: r?.error ?? "プラグインの一覧が届きませんでした。" });
+      // Without the connection the last one stays: it is asked for again once there is one.
+      const lost = Symbol();
+      const r = await ask({ type: "plugin.view.contributions", requestId: newId("c"), plugin, ...at, place: origin.at.place!, app: appInfoOf(app, full) }, "plugin.view.tree", TREE_MS).catch(() => lost);
+      if (typeof r === "symbol" || !live || n !== asked) return;
+      if (r?.tree) {
+        setGot({ tree: r.tree, revision: r.revision ?? 1 });
+        came();
+      } else setGot({ error: r?.error ?? "プラグインの一覧が届きませんでした。" });
     };
     void read();
     const stop = onHubMessage((m) => {
@@ -64,6 +70,6 @@ export function useContribution(info: PluginInfo, { place, machine, sessionId, w
       stop();
       stopConnected();
     };
-  }, [origin, plugin, machine, there, seen, app, full, session]);
-  return { ...got, origin, offline: !there };
+  }, [origin, plugin, machine, there, seen, app, full, session, came]);
+  return { ...got, origin, offline: !there, away, returns };
 }

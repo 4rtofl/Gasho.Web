@@ -12,7 +12,7 @@ import { parseHash } from "@/lib/route";
 import { cn, copyToClipboard } from "@/lib/utils";
 import { useGuard } from "./guard";
 import { keyOf, type TreeNode } from "./nodes";
-import { NONE, useScope, useSend, Within, type Sending } from "./scope";
+import { NONE, notSent, useScope, useSend, Within, type Sending } from "./scope";
 import { destinationOf, type Destination } from "./target";
 
 /** A press as it was asked for: by what is called `label`. */
@@ -54,7 +54,7 @@ const COPIED_MS = 1500;
  * them closes without an answer.
  */
 export function usePresser(node: TreeNode, has: readonly (PluginPress | undefined)[]): Presser {
-  const { state, offline } = useScope();
+  const { state, offline, away } = useScope();
   const within = useContext(Within);
   const sending = useSend();
   const [asking, setAsking] = useState<Asked>();
@@ -63,7 +63,8 @@ export function usePresser(node: TreeNode, has: readonly (PluginPress | undefine
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const act = async ({ press }: Asked) => {
-    if (offline) return;
+    // It went away while the question was open.
+    if (offline) return sending.setError(notSent(away));
     if (press.tag === "action") {
       if (await sending.send({ action: press.val, ...keyOf(node), value: NONE })) within.done();
     } else if (press.tag === "open") {

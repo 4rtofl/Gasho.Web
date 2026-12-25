@@ -19,6 +19,10 @@ export interface ViewScope {
   send: (event: PluginUiEvent) => Promise<void>;
   /** The view is not there to be told now (its working server is away): nothing is pressed or sent. */
   offline: boolean;
+  /** Why it is not, while it is offline. */
+  away: string | undefined;
+  /** How many times the connection the view is told over was lost, and a new tree came over the next one. */
+  returns: number;
 }
 
 export const Scope = createContext<ViewScope | undefined>(undefined);
@@ -55,8 +59,8 @@ export interface Sending {
 
 /** No answer came for what was sent: whether it was done is not known. */
 export class NoAnswer extends Error {
-  constructor() {
-    super("応答がありませんでした。");
+  constructor(why = "応答がありませんでした。") {
+    super(why);
   }
 }
 
@@ -145,16 +149,23 @@ export function useTold<T>(tell: (value: T) => Promise<unknown>): (value: T) => 
   }, []);
 }
 
-/** Calls `then` when the view may be told again, after it was offline: it knows nothing of what was done meanwhile. */
+/**
+ * Calls `then` when the view may be told again, after it was offline or the connection was lost: it may know nothing of
+ * what was done meanwhile, or just before.
+ */
 export function useBack(then: () => void): void {
-  const { offline } = useScope();
-  const away = useRef(offline);
+  const { offline, returns } = useScope();
+  const last = useRef({ offline, returns });
   useEffect(() => {
-    const back = away.current && !offline;
-    away.current = offline;
+    const back = !offline && (last.current.offline || last.current.returns !== returns);
+    if (!offline) last.current = { offline, returns };
+    else last.current.offline = true;
     if (back) then();
-  }, [offline]);
+  }, [offline, returns]);
 }
+
+/** Why what the person confirmed while the view went offline was not sent. */
+export const notSent = (away: string | undefined): string => `送れませんでした。${away ?? ""}`;
 
 /** The value of a node that is the person's to change, as it shows (state.ts). */
 export function useInput<T extends string | boolean>(node: TreeNode): T {

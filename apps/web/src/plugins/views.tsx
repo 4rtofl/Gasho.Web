@@ -12,10 +12,10 @@
 // connection comes back, and when what the view is told changed (its params, the session, the app: plugins/app-info.ts);
 // what the person does goes to its handle (plugins/origin.ts), whose answer may ask the screen to open something. While
 // the working server is away, the last tree stays, and takes no press.
-import { WifiOff } from "lucide-react";
+import { TriangleAlert, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { PluginAnyTree, PluginContribution, PluginDaemonState, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
-import { onConnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
+import type { MachineInfo, PluginAnyTree, PluginContribution, PluginDaemonState, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
+import { onConnected, onDisconnected, onHubMessage, sendToHub, useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { appInfoOf, useAppInfoKey, useRelays22 } from "./app-info";
 import { contributed } from "./contributed";
@@ -88,15 +88,47 @@ export function treeViewsOf(info: PluginInfo, place: DaemonPlace | DaemonList, m
 }
 
 const STARTING = "起動しています…";
+const OLD = "この working server の gasho-daemon は古いので、このプラグインを動かせません。gasho-daemon を更新してください。";
+const OFFLINE = "working server がオフラインです。";
 
 /** Why none of the parts that could draw a view does: one starts, or failed. undefined: there is no more to say. */
 export function whyStill(parts: readonly ({ state: PluginDaemonState; error?: string } | undefined)[]): string | undefined {
   if (parts.some((p) => p?.state === "stopped")) return STARTING;
   const failed = parts.filter((p) => p?.state === "failed");
   if (failed.length > 0) return failed.find((p) => p?.error)?.error ?? "プラグインを動かせませんでした。";
-  if (parts.some((p) => p?.state === "old")) return "この working server の gasho-daemon は古いので、このプラグインを動かせません。gasho-daemon を更新してください。";
-  if (parts.some((p) => p?.state === "offline")) return "working server がオフラインです。";
+  if (parts.some((p) => p?.state === "old")) return OLD;
+  if (parts.some((p) => p?.state === "offline")) return OFFLINE;
   return undefined;
+}
+
+/**
+ * Why the plugin's component on `m` cannot be told anything now: the working server is not connected; it is, and starts
+ * the plugin; or its gasho-daemon is too old for it. gasho-hub says "old" too until gasho-daemon has said which plugins
+ * it runs (MachineInfo.pluginApi).
+ */
+function whyAway(m: MachineInfo | undefined, state: PluginDaemonState | undefined): string {
+  if (m?.connected !== true || state === "offline") return OFFLINE;
+  return state === "old" && m.pluginApi !== undefined ? OLD : STARTING;
+}
+
+/** Why the part of the plugin on `machine` cannot be told anything, while it cannot (useComponentThere). */
+export function useWhyAway(info: PluginInfo, machine: string | undefined): string {
+  return useAppSelector((s) => whyAway(s.machines.find((m) => m.id === machine), machine === undefined ? undefined : info.daemon?.[machine]?.state));
+}
+
+/**
+ * How many times the connection to the Gasho server was lost and a new tree came after that; `came` is called with each
+ * tree that comes.
+ */
+export function useReturns(): { returns: number; came: () => void } {
+  const lost = useRef(false);
+  const [returns, setReturns] = useState(0);
+  useEffect(() => onDisconnected(() => void (lost.current = true)), []);
+  const came = useCallback(() => {
+    if (lost.current) setReturns((n) => n + 1);
+    lost.current = false;
+  }, []);
+  return { returns, came };
 }
 
 export interface DaemonView {
@@ -207,12 +239,13 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
   const full = useRelays22();
   const app = useAppInfoKey(info);
   const session = useSessionKey(machine, ofSession);
-  const connected = useAppSelector((s) => s.machines.find((m) => m.id === machine)?.connected === true);
+  const why = useWhyAway(info, machine);
   const there = useComponentThere(info, machine);
   // The view made when the working server came back answered: until then, there is none to tell anything.
   const [answers, setAnswers] = useState(there);
   if (!there && answers) setAnswers(false);
   const offline = !answers && drawn !== undefined;
+  const { returns, came } = useReturns();
 
   // The latest context, for every render: the plugin is told when it is another than before.
   const context = useRef<() => PluginViewContext>(undefined);
@@ -223,16 +256,18 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
   const asked = useRef(0);
   const render = useCallback(async () => {
     const n = ++asked.current;
-    const r = await ask({ type: "plugin.view.render", requestId: newId("r"), plugin, ...onMachine(machine), instance, view: context.current!() }, "plugin.view.tree", TREE_MS);
-    // An answer to an older render than the last one asked is left.
-    if (n !== asked.current) return;
+    const none = Symbol();
+    const r = await ask({ type: "plugin.view.render", requestId: newId("r"), plugin, ...onMachine(machine), instance, view: context.current!() }, "plugin.view.tree", TREE_MS).catch(() => none);
+    // Without the connection it is asked again once there is one; an answer to an older render than the last is left.
+    if (typeof r === "symbol" || n !== asked.current) return;
     setAnswers(true);
     if (r?.tree) {
       drawnIn.current = r.revision ?? 1;
       setDrawn({ tree: r.tree, revision: r.revision ?? 1 });
       setError(undefined);
+      came();
     } else setError(r ? (r.error ?? "プラグインの画面を描けませんでした。") : "プラグインの画面が届きませんでした。");
-  }, [plugin, machine, instance, drawnIn]);
+  }, [plugin, machine, instance, drawnIn, came]);
   // What was asked of a working server that went away is not waited for.
   useEffect(() => {
     if (!there) asked.current++;
@@ -285,7 +320,7 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
     return () => onFrame(undefined);
   }, [onFrame, empty]);
 
-  const away = <Away starting={connected && machine !== undefined && info.daemon?.[machine]?.state === "stopped"} />;
+  const away = <Away why={why} />;
   if (!drawn || nothing) {
     // In a place of its own (a page, a panel); one among others stays away.
     if (!drawn && !there && onFrame) return away;
@@ -301,6 +336,8 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
           host={host}
           onEvent={onEvent}
           offline={offline}
+          away={why}
+          returns={returns}
           onFrame={onFrame}
           ownHead={ownHead}
           {...(!offline ? {} : quiet ? { className: "opacity-60" } : { note: away })}
@@ -311,22 +348,13 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
   );
 }
 
-/**
- * Over a tree left on the screen while its working server is away, or in place of one that did not come yet. `starting`:
- * the working server is there, and starts the plugin (again).
- */
-function Away({ starting }: { starting: boolean }) {
-  if (starting) {
-    return (
-      <p role="status" className={cn("mb-2 shrink-0 text-xs text-muted-foreground", OVER_MARGINS)}>
-        {STARTING}
-      </p>
-    );
-  }
+/** Over a tree left on the screen while it cannot be told anything, or in place of one that did not come yet. */
+function Away({ why }: { why: string }) {
+  const Icon = why === OFFLINE ? WifiOff : why === OLD ? TriangleAlert : undefined;
   return (
-    <p role="status" className={cn("mb-2 flex shrink-0 items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400", OVER_MARGINS)}>
-      <WifiOff aria-hidden className="size-3.5 shrink-0" />
-      working server がオフラインです。つながると、続きから使えます。
+    <p role="status" className={cn("mb-2 flex shrink-0 items-center gap-1.5 text-xs", Icon ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground", OVER_MARGINS)}>
+      {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+      {why === OFFLINE ? `${OFFLINE}つながると、続きから使えます。` : why}
     </p>
   );
 }

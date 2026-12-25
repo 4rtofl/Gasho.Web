@@ -755,6 +755,35 @@ test("12. message-input takes the focus, and tells when a message was sent, not 
   expect(sent).toEqual([{ action: "sent", key: "input", value: { tag: "none" } }]);
 });
 
+test("12. messages sent while on-sent is on its way are told after it, all at once", async () => {
+  const s = session("s1", { name: "作業", managed: true, status: "idle" });
+  const hub = await connectHub({ machines: [machine("m1", [s])], plugins: [plugin(["session.input"])] });
+  const first = later();
+  const { sent, answer } = draw2(FIXTURES["./fixtures/parts-2/message-input.json"]!, { scoped: true, handle: first.handle });
+  await tick(50);
+  const box = within(partOf("message-input")).getByRole("textbox");
+  const editor = EditorView.findFromDOM(box)!;
+  act(() => box.blur());
+  const say = async (text: string) => {
+    act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: text } }));
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await tick();
+    await hub.answer({ ok: true });
+    await tick();
+  };
+  await say("一");
+  expect(sent).toHaveLength(1);
+  await say("二");
+  await say("三");
+  expect(sent).toHaveLength(1);
+  answer(undefined);
+  await first.fail("だめでした。");
+  await tick();
+  expect(sent.map((e) => e.action)).toEqual(["sent", "sent"]);
+  await say("四");
+  expect(sent).toHaveLength(3);
+});
+
 test("12. a terminal tells when its shell ended, and not when its connection did", async () => {
   const hub = await connectHub({ machines: [machine("m1", [session("s1")], { canTerminal: true })], plugins: [plugin()] });
   const { sent } = draw2(FIXTURES["./fixtures/parts-2/terminal.json"]!, { scoped: true });

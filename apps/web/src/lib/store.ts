@@ -546,9 +546,10 @@ function connect(): void {
   };
 }
 
-/** Listeners of every message from the Gasho server (the plugins' calls listen to theirs), and of each connection. */
+/** Listeners of every message from the Gasho server (the plugins' calls listen to theirs), and of each connection and its end. */
 const messageListeners = new Set<(m: HubToClient) => void>();
 const connectedListeners = new Set<() => void>();
+const disconnectedListeners = new Set<() => void>();
 
 export function onHubMessage(l: (m: HubToClient) => void): () => void {
   messageListeners.add(l);
@@ -559,6 +560,12 @@ export function onHubMessage(l: (m: HubToClient) => void): () => void {
 export function onConnected(l: () => void): () => void {
   connectedListeners.add(l);
   return () => connectedListeners.delete(l);
+}
+
+/** Called once the connection to the Gasho server is closed: what was asked on it is not answered any more. */
+export function onDisconnected(l: () => void): () => void {
+  disconnectedListeners.add(l);
+  return () => disconnectedListeners.delete(l);
 }
 
 /** Sends a message to the Gasho server; false when it is not connected. */
@@ -776,17 +783,21 @@ export type SentResult = CommandResult & { unknown?: true };
 
 const pendingCommands = new Map<string, (r: SentResult) => void>();
 
+/** Why nothing is known of what was sent on a connection that closed before its answer came. */
+export const LOST = "Gasho サーバーとの接続が切れたので、結果が分かりません。";
+
 /**
  * Ends the waits for results once the connection is closed: the Gasho server answers on the connection a command came
  * on, and forgets it with that connection.
  */
 function endWaits(): void {
-  const lost: SentResult = { ok: false, error: "Gasho サーバーとの接続が切れたので、結果が分かりません。", unknown: true };
+  const lost: SentResult = { ok: false, error: LOST, unknown: true };
   for (const waits of [pendingCommands, pluginResults, serverResults]) {
     const done = [...waits.values()];
     waits.clear();
     for (const d of done) d(lost);
   }
+  for (const l of [...disconnectedListeners]) l();
 }
 
 /** crypto.randomUUID() is unavailable over plain HTTP on the LAN (it needs a secure context). */
