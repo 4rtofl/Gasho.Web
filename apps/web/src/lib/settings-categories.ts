@@ -7,7 +7,7 @@
 // are open.
 import { useSyncExternalStore } from "react";
 
-export type SettingsCategoryId = "general" | "display" | "notify" | "claude" | "codex" | "antigravity" | "qwen" | "sidebar" | "plugins" | "about";
+export type SettingsCategoryId = "general" | "display" | "notify" | "claude" | "codex" | "antigravity" | "qwen" | "sidebar" | "plugins" | "about" | "retirement";
 
 /** The names of the settings in each category, which it is found by besides its own name and what its row says. */
 export const CATEGORY_WORDS: Record<SettingsCategoryId, string> = {
@@ -21,6 +21,7 @@ export const CATEGORY_WORDS: Record<SettingsCategoryId, string> = {
   sidebar: "worktree の見出し 手で決めた状態",
   plugins: "プラグインの設定",
   about: "バージョン gasho-hub gasho-daemon gasho-web プラグインの API コピー 更新",
+  retirement: "撤退 アプリ Gasho Canary 移り方 止め方",
 };
 
 const fold = (text: string) => text.normalize("NFKC").toLowerCase();

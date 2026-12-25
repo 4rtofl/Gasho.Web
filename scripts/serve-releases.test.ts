@@ -34,7 +34,8 @@ test("each path is answered as gasho.4rtofl.org/web/ answers it, the tarballs th
   assert.deepEqual(route(o, "/web/install.sh"), { status: 404 });
   const latest = { dir, latest: "0.1.2" };
   assert.deepEqual(route(latest, "/web/latest.json"), { file: path.join(dir, "0.1.2", "manifest.json") });
-  assert.deepEqual(route(latest, "/web/install.sh"), { file: path.join(dir, "0.1.2", "install.sh") });
+  // gasho-web is retired: the install.sh without a version installs nothing (infra/install), so it is not served here.
+  assert.deepEqual(route(latest, "/web/install.sh"), { status: 404 });
   for (const missing of ["/web/0.1.3/manifest.json", "/web/0.1.1/nothing", "/web/0.1.1/../../etc/passwd", "/web/..%2f/x", "/", "/web/0.1.1"]) {
     assert.deepEqual(route(o, missing), { status: 404 }, missing);
   }

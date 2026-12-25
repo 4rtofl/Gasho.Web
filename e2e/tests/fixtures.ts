@@ -29,6 +29,14 @@ export const test = base.extend<{ hub: GashoHub; hubOptions: HubOptions; groupin
   baseURL: async ({ hub }, use) => use(hub.screenUrl),
   context: async ({ context, hub, grouping }, use) => {
     await context.addCookies([await hub.browserCookie()]);
+    // The notice that Gasho.Web is retired is closed, so that the tests see the screen without it.
+    await context.addInitScript(() => {
+      try {
+        localStorage.setItem("gasho.retirementClosed", "1");
+      } catch {
+        // a page without storage (about:blank)
+      }
+    });
     // Before the page's own scripts, unless one was picked since (in an earlier page of the test).
     if (grouping !== null) {
       await context.addInitScript((value) => {

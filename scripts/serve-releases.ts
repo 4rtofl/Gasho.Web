@@ -13,7 +13,7 @@
 //   /web/<version>/manifest.json, /web/<version>/install.sh     the file
 //   /web/<version>/<tarball>                                       302 to /github/…, which is 302 to /assets/… (the
 //                                                                     two redirects of the real one), the file at last
-//   /web/latest.json, /web/install.sh                           the --latest version's, else 404 (pre-releases only)
+//   /web/latest.json                                            the --latest version's, else 404 (pre-releases only)
 //
 //   node scripts/serve-releases.ts <dir> [--port N] [--host H] [--latest VERSION]
 //
@@ -39,8 +39,8 @@ export function route(o: Options, url: string): { file: string } | { redirect: s
     return fs.existsSync(f) && fs.statSync(f).isFile() ? f : undefined;
   };
   const [top, a = "", b = ""] = parts;
-  if (parts.length === 2 && top === "web" && (a === "latest.json" || a === "install.sh") && o.latest) {
-    const f = file(o.latest, a === "latest.json" ? "manifest.json" : a);
+  if (parts.length === 2 && top === "web" && a === "latest.json" && o.latest) {
+    const f = file(o.latest, "manifest.json");
     if (f) return { file: f };
   }
   if (parts.length === 3 && top === "web") {

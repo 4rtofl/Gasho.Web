@@ -16,6 +16,8 @@
 #     (/.well-known/gasho-hub), and serves the screen (its JS gzipped to a request that accepts it)
 #   - install.sh again: it is installed already (0), and the service that runs is not restarted; one stopped and disabled
 #     is started; `gasho-web service install` restarts it
+#   - the commands of README.md that stop gasho-web (「gasho-web の止め方」, those of this system), run as they are there:
+#     the port is free, and the service's file and everything installed are gone, but not web.env
 #
 #   sh scripts/check-install.sh [dist/release]
 #
@@ -188,4 +190,38 @@ before=$(starts)
 "$bin" service install || fail "gasho-web service install failed"
 started_after "$before"
 echo "✓ gasho-web service install restarted the service"
+
+echo "--- the commands of README.md that stop gasho-web"
+case $(uname -s) in
+  Darwin) system=Mac ;;
+  *) system=Linux ;;
+esac
+# The first sh block under 「### <system>」 of 「## gasho-web の止め方」.
+awk -v heading="### $system" '
+  /^## / { here = ($0 == "## gasho-web の止め方") }
+  here && $0 == heading { found = 1; next }
+  found && $0 == "```sh" { inside = 1; next }
+  inside && $0 == "```" { exit }
+  inside { print }
+' "$here/../README.md" >"$work/stop.sh"
+[ -s "$work/stop.sh" ] || fail "README.md has no commands that stop gasho-web on $system"
+cp "$service" "$service.bak"
+cat "$work/stop.sh"
+sh "$work/stop.sh" || fail "the commands of README.md that stop gasho-web failed"
+i=0
+while node -e 'const s = require("node:net").connect(Number(process.argv[1]), "127.0.0.1"); s.on("connect", () => process.exit(0)); s.on("error", () => process.exit(1));' "$port"; do
+  i=$((i + 1))
+  [ "$i" -lt 60 ] || fail "port $port is still in use"
+  sleep 1
+done
+if [ "$system" = Mac ]; then
+  if launchctl print "gui/$(id -u)/local.gasho.web" >/dev/null 2>&1; then fail "launchd still has the service"; fi
+else
+  if systemctl --user is-active --quiet gasho-web; then fail "the service still runs"; fi
+fi
+for f in "$service" "$service.bak" "$root" "$bin"; do
+  if [ -e "$f" ] || [ -L "$f" ]; then fail "$f is left"; fi
+done
+[ -e "$config_dir/web.env" ] || fail "web.env, which the user wrote, is gone"
+echo "✓ README.md's commands stopped gasho-web and removed it"
 echo "✓ gasho-web $version"

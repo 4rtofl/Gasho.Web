@@ -9,7 +9,7 @@
 // in WorkingDirectory, its output in <FAKE_SYSTEMD_DIR>/<unit>.log, started again RestartSec after it fails
 // (Restart=on-failure), and not after it ends with 0.
 //
-//   systemctl --user daemon-reload | enable U | disable U | start U | restart U | stop U | is-active [--quiet] U
+//   systemctl --user daemon-reload | enable U | disable [--now] U | start U | restart U | stop U | is-active [--quiet] U
 //
 // FAKE_SYSTEMD_DIR (required) keeps the pid of each unit's supervisor and the log.
 import { spawn } from "node:child_process";
@@ -150,12 +150,14 @@ async function main(argv: string[]): Promise<number> {
     await supervise(argv[1] ?? "");
     return 0;
   }
-  const args = argv.filter((a) => a !== "--user" && a !== "--quiet" && a !== "--no-pager");
+  const args = argv.filter((a) => !["--user", "--quiet", "--no-pager", "--now"].includes(a));
   const [command, name = ""] = args;
   switch (command) {
     case "daemon-reload":
     case "enable":
+      return 0;
     case "disable":
+      if (argv.includes("--now")) await stop(name);
       return 0;
     case "start":
       start(name);

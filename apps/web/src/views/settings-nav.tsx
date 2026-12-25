@@ -9,12 +9,13 @@
 // back to the list with 「設定」. Where a category's settings are kept shows beside its heading, or beside each of its
 // sections when they are kept in different places. The plugins' settings are in the category 「プラグイン」, one section
 // each that folds, and the plugins screen's 「設定」 opens one of them there (#/settings/p/<plugin>).
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Settings, SquareTerminal, Type, type LucideIcon } from "lucide-react";
+import { Bell, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Code2, Info, PanelLeft, Puzzle, Settings, SquareTerminal, Type, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { AgentKind, EffortLevel, SessionModel } from "@gasho/protocol";
 import { HeadingSettingsSection } from "@/components/heading-settings";
 import { SidebarItemsSection, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PushSettingsSection } from "@/components/push-settings";
+import { RetirementGuide } from "@/components/retirement";
 import { EFFORTS } from "@/components/session-controls";
 import { CategoryScopes, ScopeChip, SettingsCard, type SettingsScope } from "@/components/settings-section";
 import { AnimatedTabs } from "@/components/ui/animated-tabs";
@@ -152,6 +153,7 @@ export function useSettingsCategories(): SettingsCategory[] {
         ]
       : []),
     { id: "about", name: "バージョン", icon: Info, tile: "bg-neutral-600", value: `画面 ${OWN_BUILD}` },
+    { id: "retirement", name: "Gasho.Web の終了", icon: CalendarX2, tile: "bg-amber-700", value: "アプリへの移り方" },
   ];
 }
 
@@ -165,7 +167,7 @@ const GROUPS: { title?: string; ids: readonly SettingsCategoryId[] }[] = [
   { ids: ["general", "display", "notify"] },
   { title: AGENTS_HEADING, ids: AGENTS },
   { ids: ["sidebar", "plugins"] },
-  { ids: ["about"] },
+  { ids: ["about", "retirement"] },
 ];
 
 /** The categories in the groups they are listed in. One group while searched for. */
@@ -315,6 +317,8 @@ function CategoryContent({ id }: { id: SettingsCategoryId }) {
       return <PluginSettingsSections />;
     case "about":
       return <VersionsSection />;
+    case "retirement":
+      return <RetirementGuide />;
   }
 }
 
