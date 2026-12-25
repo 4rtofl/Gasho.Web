@@ -14,7 +14,7 @@ import { BUTTON_BASE, BUTTON_STYLE, FIELD, touchTyped } from "./looks";
 import { Nodes, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { Question } from "./press";
-import { Failure, useBack, useInput, useProblem, useScope, useSend, Within } from "./scope";
+import { Failure, notSent, useBack, useInput, useProblem, useScope, useSend, Within } from "./scope";
 import type { ViewState } from "./state";
 import { useTyped } from "./typed";
 
@@ -74,15 +74,17 @@ function sends(e: KeyboardEvent, on: TreeNode<"form">["val"]["submitOn"], revisi
 
 function FormPart({ node }: { node: TreeNode<"form"> }) {
   const v = node.val;
-  const { state, revision, offline } = useScope();
+  const { state, revision, offline, away } = useScope();
   const within = useContext(Within);
-  const { send, going, busy, slow, error } = useSend();
+  const { send, going, busy, slow, error, setError } = useSend();
   const [asking, setAsking] = useState<PluginSubmit>();
   const waits = v.busy || busy;
 
   const act = async (submit: PluginSubmit) => {
     const controls = controlsOf(node);
-    if (offline || going() || findProblems(state, controls)) return;
+    // It went away while the question was open.
+    if (offline) return setError(notSent(away));
+    if (going() || findProblems(state, controls)) return;
     // What a field still waits to tell comes before the form it is in.
     for (const c of controls) state.flushes.get(c.id)?.();
     const sent = controls.map((c) => ({ node: c as TreeNode, value: state.input<string | boolean>(c) }));
@@ -261,19 +263,20 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [grows, text]);
-  // The conversion ends with the field: a value that waits for it is not kept back for good.
-  useEffect(() => () => void state.composing.delete(node.id), [state, node.id]);
+  // The conversion ends with the field: what waits for it is not kept back for good.
+  useEffect(() => () => state.composed(node.id), [state, node.id]);
 
-  const change = (typedText: string) => {
-    const next = state.composing.has(node.id) ? typedText : cut(typedText, v.maxLength);
+  /** undefined: the plugin's value is back. */
+  const change = (typedText: string | undefined) => {
+    const next = typedText === undefined || state.composing.has(node.id) ? typedText : cut(typedText, v.maxLength);
     state.setInput(node, next);
-    const writes = next !== "";
+    const writes = next !== undefined && next !== "";
     if (writes !== state.editing.has(node.id)) {
       if (writes) state.editing.add(node.id);
       else state.editing.delete(node.id);
       if (v.onEdit !== undefined) void tell(v.onEdit, { tag: "flag", val: writes });
     }
-    if (v.onChange !== undefined) typed.type(next);
+    if (v.onChange !== undefined) typed.type(next ?? v.value);
   };
   const common = {
     ref,
@@ -291,8 +294,10 @@ function FieldPart({ node }: { node: TreeNode<"field"> }) {
     onCompositionStart: () => void state.composing.add(node.id),
     onCompositionEnd: (e: { currentTarget: { value: string } }) => {
       const said = e.currentTarget.value;
-      state.composing.delete(node.id);
-      if (said !== cut(said, v.maxLength)) change(said);
+      // Without what its form sent meanwhile.
+      const left = state.unsent(node.id, said);
+      const next = left === undefined ? undefined : cut(left, v.maxLength);
+      if (next !== said) change(next);
       state.composed(node.id);
     },
   };

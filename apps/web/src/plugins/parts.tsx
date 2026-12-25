@@ -328,14 +328,14 @@ function PanelButton({ view: { info, view }, machine, sessionId, panel }: { view
 
 /** What a plugin's daemon part puts in the header over a session's conversation (place "session-header"). */
 function HeaderTree({ info, machine, sessionId }: { info: PluginInfo; machine: string; sessionId: string }) {
-  const { tree, revision, origin, offline } = useContribution(info, { place: "session-header", machine, sessionId });
+  const { tree, revision, origin, offline, away, returns } = useContribution(info, { place: "session-header", machine, sessionId });
   const host = useMemo(() => ({ plugin: info.id, view: "session-header", slot: "session-header", machine, sessionId }), [info.id, machine, sessionId]);
   const onEvent = useCallback((event: PluginUiEvent) => origin.send(event), [origin]);
   if (!tree || tree.nodes.length === 0) return null;
   return (
     <PluginScope id={info.id}>
       <div data-gasho-plugin={info.id} data-gasho-view="session-header" className="contents">
-        <TreeView tree={tree} revision={revision} host={host} onEvent={onEvent} offline={offline} className="text-xs" />
+        <TreeView tree={tree} revision={revision} host={host} onEvent={onEvent} offline={offline} away={away} returns={returns} className="text-xs" />
       </div>
     </PluginScope>
   );

@@ -16,7 +16,7 @@ import { BUTTON_BASE, BUTTON_STYLE, FIELD, itemOf, touchTyped, WINDOW } from "./
 import type { Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { Opener } from "./opened";
-import { Failure, NONE, useInput, useScope, useSend } from "./scope";
+import { Failure, NONE, useBack, useInput, useScope, useSend } from "./scope";
 import { onColor, SmallPicture } from "./shown";
 import { useTyped } from "./typed";
 
@@ -318,6 +318,9 @@ function SelectPart({ node }: { node: TreeNode<"select"> }) {
     state.setInput(node, next);
     if ((await send({ action: v.onChange, ...keyOf(node), value: { tag: "text", val: next } })) === false) state.setInput(node, undefined);
   };
+  useBack(() => {
+    if (v.onChange !== undefined && value !== v.value) void change(value);
+  });
   return (
     <div data-part="select">
       <Labelled id={inputId} label={v.label}>
@@ -376,6 +379,9 @@ function CheckboxPart({ node }: { node: TreeNode<"checkbox"> }) {
     state.setInput(node, next);
     if ((await send({ action: v.onChange, ...keyOf(node), value: { tag: "flag", val: next } })) === false) state.setInput(node, undefined);
   };
+  useBack(() => {
+    if (v.onChange !== undefined && checked !== v.checked) void change(checked);
+  });
   // The browser has turned the box already when a press of it was not taken.
   useEffect(() => {
     if (box.current && box.current.checked !== checked) box.current.checked = checked;

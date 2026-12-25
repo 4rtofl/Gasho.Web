@@ -54,6 +54,10 @@ export interface TreeViewProps {
   onEvent: (event: PluginUiEvent) => void | Promise<void>;
   /** The view cannot be told now what is done in it (its working server is away): it stays as it was, and takes no press. */
   offline?: boolean;
+  /** Why it cannot, for what was confirmed just then. */
+  away?: string | undefined;
+  /** How many times a new tree came after the connection was lost: what the person made of the view is told again. */
+  returns?: number;
   /** Something said over the view. */
   note?: ReactNode;
   /** Told what the view asks of its place, which then draws the head, unless `ownHead`; without it, the head is over the view. */
@@ -65,7 +69,7 @@ export interface TreeViewProps {
 const NO_HOST: TreeHost = { plugin: "", view: "" };
 
 /** A plugin's view, from its tree. */
-export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, offline = false, note, onFrame, ownHead = false, className }: TreeViewProps) {
+export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, offline = false, away, returns = 0, note, onFrame, ownHead = false, className }: TreeViewProps) {
   const [state] = useState(() => new ViewState(host));
   const { tree, header, fill, problem } = useMemo(() => readTree(given, revision, state.tree), [given, revision, state]);
   state.host = host;
@@ -73,7 +77,7 @@ export function TreeView({ tree: given, revision = 1, host = NO_HOST, onEvent, o
   if (tree) state.adopt(tree);
   const latest = useRef(onEvent);
   latest.current = onEvent;
-  const scope = useMemo<ViewScope>(() => ({ state, revision, offline, send: async (e) => latest.current(e) }), [state, revision, offline]);
+  const scope = useMemo<ViewScope>(() => ({ state, revision, offline, away, returns, send: async (e) => latest.current(e) }), [state, revision, offline, away, returns]);
   const view = useRef<HTMLDivElement>(null);
   const shows = tree !== undefined && (tree.root !== undefined || header !== undefined);
   usePlaceScrolled(view, state, shows ? (tree.root?.key ?? "") : undefined, revision >= 2 && !fill);

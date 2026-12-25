@@ -5,7 +5,7 @@
 // Gasho's own parts: the terminal, the conversation and the chat box of a session, and the groups and the items of
 // Gasho's lists.
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useId, useState, type DragEvent } from "react";
+import { useId, useRef, useState, type DragEvent } from "react";
 import type { PluginDropped } from "@gasho/protocol";
 import { useAppSelector } from "@/lib/store";
 import { typingIn } from "@/lib/text-input";
@@ -18,7 +18,7 @@ import { BUTTON_BASE, BUTTON_ON, BUTTON_STYLE } from "./looks";
 import { Nodes, type Parts } from "./node";
 import { keyOf, type TreeNode } from "./nodes";
 import { Pressable, usePress } from "./press";
-import { Failure, NONE, useLook, useScope, useSend } from "./scope";
+import { Failure, NONE, useLook, useScope, useSend, useTold } from "./scope";
 
 function TerminalPart({ node }: { node: TreeNode<"terminal"> }) {
   const { session, onExit } = node.val;
@@ -52,6 +52,11 @@ function TranscriptPart({ node }: { node: TreeNode<"transcript"> }) {
 function MessageInputPart({ node }: { node: TreeNode<"message-input"> }) {
   const { session, placeholder, pickers, autofocus, onSent } = node.val;
   const { send, error } = useSend({ tells: true });
+  // What is sent while the plugin is told of one before is told after it, all at once.
+  const messages = useRef(0);
+  const tell = useTold(async (_message: number) => {
+    if (onSent !== undefined) await send({ action: onSent, ...keyOf(node), value: NONE });
+  });
   // Only when it appears, and not from another field the person types in.
   const [focus] = useState(() => autofocus && !typingIn(document.activeElement));
   const { revision } = useScope();
@@ -66,7 +71,7 @@ function MessageInputPart({ node }: { node: TreeNode<"message-input"> }) {
         pickers={pickers}
         autoFocus={focus}
         onSent={(r) => {
-          if (r.ok && onSent !== undefined) void send({ action: onSent, ...keyOf(node), value: NONE });
+          if (r.ok) tell(++messages.current);
         }}
       />
       <Failure error={error} />
