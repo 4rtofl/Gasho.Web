@@ -85,6 +85,12 @@ test("「移り方を見る」 opens the guide in the notice, and folds it again
   expect(screen.getByRole("main")).toBeTruthy();
   await user.click(within(shown).getByRole("button", { name: "移り方をたたむ" }));
   expect(within(shown).queryAllByRole("link")).toEqual([]);
+
+  // Its button to the 端末 screen folds it, so that it does not cover the screen it opened.
+  await user.click(within(shown).getByRole("button", { name: "移り方を見る" }));
+  await user.click(within(shown).getAllByRole("button", { name: "「端末」の画面" })[0]!);
+  expect(location.hash).toBe("#/devices");
+  expect(within(shown).queryAllByRole("link")).toEqual([]);
 });
 
 test("the commands that stop gasho-web are README.md's", () => {

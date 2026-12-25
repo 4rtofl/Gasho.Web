@@ -17,8 +17,12 @@ import { cn } from "@/lib/utils";
 
 const LINK = "font-medium text-foreground underline underline-offset-2 hover:no-underline";
 
-/** How to move to the app, and how to stop gasho-web after that. */
-export function RetirementGuide() {
+/** How to move to the app, and how to stop gasho-web after that. `onLeave`: one of its buttons opened the 端末 screen. */
+export function RetirementGuide({ onLeave }: { onLeave?: () => void }) {
+  const openDevices = (section?: "updates") => {
+    go({ name: "devices", section });
+    onLeave?.();
+  };
   return (
     <>
       <SettingsCard title="1. アプリを入れる" bodyClassName="space-y-3 text-[13px]">
@@ -46,7 +50,7 @@ export function RetirementGuide() {
           </li>
           <li>
             登録コード：
-            <button type="button" onClick={() => go({ name: "devices" })} className={LINK}>
+            <button type="button" onClick={() => openDevices()} className={LINK}>
               「端末」の画面
             </button>
             で、「ブラウザ」の「＋」を押すと出ます。
@@ -57,7 +61,7 @@ export function RetirementGuide() {
         <p>アプリで使えるのを確かめてから止めます。止めると、この画面は開けなくなります。</p>
         <p>
           先に Gasho サーバーを最新の版に更新してください（
-          <button type="button" onClick={() => go({ name: "devices", section: "updates" })} className={LINK}>
+          <button type="button" onClick={() => openDevices("updates")} className={LINK}>
             「端末」の画面
           </button>
           から）。古い版のまま止めると、working server やアプリがつながらなくなることがあります。
@@ -111,7 +115,7 @@ export function RetirementNotice() {
       <div id={guide} hidden={!open} className="max-h-[60dvh] overflow-y-auto border-t border-amber-500/30 bg-background">
         {open && (
           <div className="mx-auto flex max-w-3xl flex-col gap-3 p-3 md:p-4">
-            <RetirementGuide />
+            <RetirementGuide onLeave={() => setOpen(false)} />
           </div>
         )}
       </div>
