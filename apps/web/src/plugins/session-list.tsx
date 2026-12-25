@@ -11,7 +11,7 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { SessionListContext } from "@gasho/plugin-sdk";
 import type { PluginInfo } from "@gasho/protocol";
-import { sessionCategoriesOf, treeGroups } from "@/lib/hub-lists";
+import { followMoved, sessionCategoriesOf, treeGroups } from "@/lib/hub-lists";
 import { countChange, MAX_CHANGES, normalizeCategories, sessionKey, sessionListMode, type PublishedList, type SessionListMode } from "@/lib/session-list";
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
 import { useAppSelector } from "@/lib/store";
@@ -136,7 +136,7 @@ function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) 
     const worktrees = new Map(ctx.worktrees.map((w) => [w.key, w]));
     const placed = new Map(ctx.sessions.map((s) => [sessionKey(s.machine.id, s.session.sessionId), worktrees.get(s.worktree)]));
     return normalizeCategories(
-      sessionCategoriesOf(treeGroups(tree, revision), (machine, sessionId) => placed.get(sessionKey(machine, sessionId))),
+      sessionCategoriesOf(followMoved(treeGroups(tree, revision), ctx.machines), (machine, sessionId) => placed.get(sessionKey(machine, sessionId))),
       ctx,
     );
   }, [tree, revision, ctx]);
