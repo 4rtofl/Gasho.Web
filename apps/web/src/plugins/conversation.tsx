@@ -6,15 +6,16 @@
 // it (components/transcript.tsx), and a chat box that sends messages to it. A plugin can show a session on a page of its
 // own with them, such as a chat that belongs to no folder (Just Chat, 4rtofl/Gasho.Epic#176), which the lists of
 // sessions leave out.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CallResult, MessageInputProps, SendInput, SendInputResult, TranscriptProps } from "@gasho/plugin-sdk";
 import type { InputFile, PluginInfo } from "@gasho/protocol";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { Transcript as TranscriptView } from "@/components/transcript";
-import { PromptInput } from "@/components/ui/prompt-input";
+import { PromptInput, type PromptInputHandle } from "@/components/ui/prompt-input";
+import { UnsentMessages } from "@/components/unsent-messages";
 import { canDo } from "@/lib/agents";
 import { useEnterToSend } from "@/lib/ctrl-enter-send";
-import { promptDraft } from "@/lib/drafts";
+import { promptDraft, type Unsent, useUnsent } from "@/lib/drafts";
 import { encodeFiles, filesProblem } from "@/lib/input-files";
 import { addPending, noneWaiting, pendingShown, removePending, sessionWorking, settlePending, usePending } from "@/lib/pending";
 import { inputFeatures } from "@/lib/session-models";
@@ -29,15 +30,23 @@ const noInput = (info: PluginInfo) => `${info.manifest.name} には、セッシ�
 /**
  * Sends a message from a plugin to a session (useSendInput, MessageInput): it shows at the end of the conversation at
  * once (lib/pending), and the operations log says which plugin sent it (`via`). `files` are those attached in
- * MessageInput's box; a plugin's own call (SendInput) has none.
+ * MessageInput's box; a plugin's own call (SendInput) has none. `onLost`: given the message when the connection closed
+ * before its result came, for the box to keep; a plugin's own call is only told so (`unknown`).
  */
-export async function sendFromPlugin(info: PluginInfo, input: SendInput, files: readonly File[] = []): Promise<CallResult<SendInputResult>> {
+export async function sendFromPlugin(
+  info: PluginInfo,
+  input: SendInput,
+  files: readonly File[] = [],
+  onLost?: (message: Unsent) => void,
+): Promise<CallResult<SendInputResult>> {
   const { machine, sessionId, text, model, effort, ultracode, agentModel, agentEffort } = input;
   if (!info.manifest.permissions?.includes("session.input")) return { ok: false, error: noInput(info) };
   const tooLarge = filesProblem(files);
   if (tooLarge) return { ok: false, error: tooLarge };
   const key = transcriptKey(machine, sessionId);
-  const pending = addPending(key, { text: text.trim(), files: files.map((f) => f.name), after: getAppState().transcripts[key]?.total ?? 0 });
+  const message = { text: text.trim(), files: files.map((f) => f.name), after: getAppState().transcripts[key]?.total ?? 0 };
+  const sentAt = Date.now();
+  const pending = addPending(key, message);
   let encoded: InputFile[];
   try {
     encoded = await encodeFiles(files);
@@ -63,7 +72,9 @@ export async function sendFromPlugin(info: PluginInfo, input: SendInput, files: 
     160_000,
   );
   if (!r.ok) {
-    removePending(key, pending);
+    // After /clear, it is looked for in the new conversation, from its first entry (see movePending).
+    const after = removePending(key, pending)?.after ?? message.after;
+    if (r.unknown) onLost?.({ id: pending, text: message.text, files: [...files], sent: { ...message, after, at: sentAt } });
     return { ok: false, error: r.error ?? "送れませんでした。", ...(r.unknown ? { unknown: true } : {}) };
   }
   settlePending(key, pending, r.queued ? "queued" : "sent");
@@ -146,6 +157,8 @@ export function MessageInput({
   });
   const key = transcriptKey(machine, sessionId);
   const [said, setSaid] = useState<{ text: string; error: boolean }>();
+  const input = useRef<PromptInputHandle>(null);
+  const [, setUnsent] = useUnsent(key);
   const permitted = info.manifest.permissions?.includes("session.input") === true;
   // Messages that waited on the working server have been typed into the session once it has none waiting, and a message
   // typed while the session works waits in its agent until it is done (lib/pending).
@@ -190,14 +203,15 @@ export function MessageInput({
           const switchTo = picked
             ? picked.switch
             : { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(agentModel ? { agentModel } : {}), ...(agentEffort ? { agentEffort } : {}) };
-          const r = await sendFromPlugin(info, { machine, sessionId, text, ...switchTo }, files);
+          // Not put back in the box at once when its result never came: it may have been typed into the session, and could
+          // be sent twice (UnsentMessages).
+          const r = await sendFromPlugin(info, { machine, sessionId, text, ...switchTo }, files, (lost) => setUnsent((list) => [...list, lost]));
           if (!r.ok && !r.unknown) {
             setSaid({ text: r.error, error: true });
             // Back in the box, to be sent again.
             throw new Error(r.error);
           }
-          if (!r.ok) setSaid({ text: `送れたかが分かりません：${r.error}`, error: true });
-          else if (r.data.warning) setSaid({ text: r.data.warning, error: false });
+          if (r.ok && r.data.warning) setSaid({ text: r.data.warning, error: false });
           if (r.ok && r.data.unapplied?.length) picked?.unapplied(r.data.unapplied, switchTo);
           onSent?.(r);
         }}
@@ -211,12 +225,14 @@ export function MessageInput({
         maxLength={20_000}
         placeholder={placeholder ?? "メッセージを入力…"}
         hint={false}
+        ref={input}
       />
       {(said || status || picked?.note) && (
         <p className={cn("mt-1.5 px-3 text-xs", said?.error ? "text-red-400" : said ? "text-amber-400" : "text-muted-foreground")}>
           {said?.text ?? status ?? picked?.note}
         </p>
       )}
+      <UnsentMessages session={key} input={input} takesFiles={takesFiles && problem === undefined && !offline} />
     </div>
   );
 }

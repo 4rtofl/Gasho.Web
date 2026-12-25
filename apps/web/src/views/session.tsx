@@ -20,6 +20,7 @@ import { Pondering } from "@/components/pondering";
 import { LiveTurn, type LiveTurnInfo, type ReplyCards, Transcript } from "@/components/transcript";
 import { PromptInput, type PromptInputHandle, type PromptModel } from "@/components/ui/prompt-input";
 import { useSwitchAccount } from "@/components/switch-account";
+import { UnsentMessages } from "@/components/unsent-messages";
 import { accountName, otherAccount } from "@/lib/accounts";
 import { adjustsEffort, AGENT_SPEAKER, canDo, nextModel, ownModels, ownModelSwitch, sessionAgent, showsAgents } from "@/lib/agents";
 import {
@@ -36,7 +37,6 @@ import { promptDraft, useDraftBox, usePicks, useUnsent } from "@/lib/drafts";
 import {
   addPending,
   noneWaiting,
-  notRecordedYet,
   type PendingMessage,
   pendingShown,
   removePending,
@@ -436,16 +436,6 @@ export function SessionState({ connected, session }: { connected: boolean; sessi
 }
 
 /**
- * The connection closed before a message's result came. A message that comes while Claude works waits on the working
- * server until it is done; this page may not know yet that the session works (it sends nothing while it knows).
- */
-const UNKNOWN_SENT_HEAD =
-  "Gasho サーバーとの接続が切れたので、送れたか分かりません。Claude の作業中に届いた指示は、作業が終わってから会話に出ます。";
-const UNKNOWN_SENT = `${UNKNOWN_SENT_HEAD}出なければ、入力欄に戻して、もう一度送ってください。`;
-/** When the page read again less of the conversation than came after the message was sent: it may show in the rest. */
-const UNKNOWN_SENT_UNREAD = `${UNKNOWN_SENT_HEAD}切れているあいだに進んだ会話は、上に遡ると読み込みます。そこにも出ていなければ、入力欄に戻して、もう一度送ってください。`;
-
-/**
  * The chat box. It floats over the bottom of the conversation (see the footer of Transcript). What is typed and picked
  * in it is kept per session (see lib/drafts), and a message sent shows in the conversation at once (see lib/pending).
  * `transcript`: what is loaded of the conversation. `paging`: the pages' (4rtofl/Gasho.Epic#312) row of
@@ -475,36 +465,8 @@ function Composer({
   const input = useRef<PromptInputHandle>(null);
   const phone = !useMediaQuery(DESKTOP);
   const composerParts = useComposerFooterParts();
-  // Sent when the connection closed before their results came: put back in the box only when asked (see UNKNOWN_SENT).
-  const [unsent, setUnsent] = useUnsent(key);
-  // One the conversation shows as it was sent was typed into the session after all.
-  useEffect(() => {
-    if (!transcript) return;
-    setUnsent((list) => notRecordedYet(list, transcript.entries, transcript.start));
-  }, [transcript, setUnsent]);
-  // Puts back the oldest one: each goes back as it was sent, to be sent again on its own.
-  const putBack = () => {
-    const first = unsent[0];
-    if (!first) return;
-    const draft = promptDraft(key);
-    if (first.text) {
-      // What was typed since stays, before it.
-      const typed = draft.get().text.trimEnd();
-      input.current?.setValue(typed ? `${typed}\n${first.text}` : first.text);
-    }
-    input.current?.attach(first.files);
-    // The box takes no files while the working server is offline, nor more than it holds: those stay to put back.
-    const taken = draft.get().attachments;
-    const left = first.files.filter(
-      (f) => !taken.some((a) => a.name === f.name && a.size === f.size && a.file.lastModified === f.lastModified),
-    );
-    setUnsent((list) =>
-      left.length > 0
-        ? list.map((u) => (u.id === first.id ? { ...u, text: "", files: left } : u))
-        : list.filter((u) => u.id !== first.id),
-    );
-    input.current?.focus();
-  };
+  // Sent when the connection closed before their results came: UnsentMessages puts them back in the box when asked.
+  const [, setUnsent] = useUnsent(key);
   const [picks, setPicks] = usePicks(key);
   const {
     model: pickedModel,
@@ -891,29 +853,7 @@ function Composer({
           {error ?? warning ?? status}
         </p>
       )}
-      {unsent.length > 0 && (
-        <p className="mt-1.5 px-3 text-xs text-amber-400">
-          {transcript && (unsent[0]?.sent.after ?? 0) < transcript.start ? UNKNOWN_SENT_UNREAD : UNKNOWN_SENT}
-          <button
-            type="button"
-            onClick={putBack}
-            // Only files are left, and the box takes none now.
-            disabled={!unsent[0]?.text && (offline || !features.includes("files"))}
-            className="ml-1.5 font-medium underline decoration-amber-400/50 underline-offset-4 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-          >
-            {unsent.length > 1 ? `入力欄に戻す（残り ${unsent.length} 件）` : "入力欄に戻す"}
-          </button>
-          {/* For one that reached the session but shows in the conversation otherwise (a slash command's note). The
-              oldest only, as 入力欄に戻す takes it: the next ones may not have reached it. */}
-          <button
-            type="button"
-            onClick={() => setUnsent((list) => list.slice(1))}
-            className="ml-3 font-medium underline decoration-amber-400/50 underline-offset-4 hover:text-foreground"
-          >
-            閉じる
-          </button>
-        </p>
-      )}
+      <UnsentMessages session={key} input={input} takesFiles={!offline && features.includes("files")} />
     </div>
   );
 }
