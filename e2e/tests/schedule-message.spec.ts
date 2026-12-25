@@ -150,6 +150,9 @@ test("予約の日時を変更すると schedule.edit、取り消すと schedule
   const rows = page.getByRole("list", { name: "予約したメッセージ" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(`${tokyoLabel(sendAt)}に送信`);
+  // How long until then (4rtofl/Gasho.Epic#1783), which a failed one does not say.
+  await expect(rows.nth(0)).toContainText(/に送信（(2時間\d+分|3時間)後）/);
+  await expect(rows.nth(1)).not.toContainText(/後）|まもなく/);
   await expect(rows.nth(1)).toContainText("gasho-daemon が止まっていたあいだに送る時刻を過ぎたので、送りませんでした");
   await page.screenshot({ path: test.info().outputPath("schedule-list.png") });
 

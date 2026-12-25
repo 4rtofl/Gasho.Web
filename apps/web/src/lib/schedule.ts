@@ -5,7 +5,7 @@
 // The times of a message to be sent later (4rtofl/Gasho.Epic#849). A time is one
 // instant, ms since the epoch (UTC), as gasho-daemon keeps it; the screen shows it, and cuts it into 15-minute slots, in
 // this device's time zone (Date's local time), so that a gasho-daemon in another time zone sends it when chosen here.
-import type { CodexLimitWindow, SessionInfo } from "@gasho/protocol";
+import { shownPercent, type LimitRow } from "./plan-usage.ts";
 
 /** How long a slot of the picker is. */
 export const SLOT_MINUTES = 15;
@@ -18,31 +18,54 @@ export function nextSlot(at: number): number {
   return d.getTime();
 }
 
-/** When the session's plan's usage starts again: the 5-hour limit's, else the weekly one's, if one is told. */
-export function resetTime(session: SessionInfo): number | undefined {
-  const claude = session.limits;
-  if (claude) return claude.fiveHour?.resetsAt ?? claude.sevenDay?.resetsAt;
-  const codex = session.codexLimits;
-  if (!codex) return undefined;
-  const windows = [codex.primary, codex.secondary].filter((w): w is CodexLimitWindow => w !== undefined);
-  // Codex tells how long each window is: 300 minutes is the 5-hour one, 10080 the week.
-  const byLength = (minutes: number) => windows.find((w) => w.minutes === minutes)?.resetsAt;
-  return byLength(300) ?? byLength(10_080);
+/** The model a limit is of alone, as Claude.ai names it ("Fable"); undefined for one of all models. */
+const limitModel = (row: LimitRow): string | undefined => (row.kind === "seven-day-sonnet" ? "Sonnet" : row.model);
+
+/**
+ * When the session can go on, by its limits (`rows`): when the last of those used up starts again, else the 5-hour one,
+ * else the weekly one, if one is told. A single model's limit counts only used up, and when `model` (the session's, as
+ * Claude Code names it) is that model.
+ */
+function resetTime(rows: readonly LimitRow[], model: string | undefined, now: number): number | undefined {
+  const told = rows.flatMap((row) => {
+    const percent = shownPercent(row.window, now);
+    const { resetsAt } = row.window;
+    // Not one reset since it was read; nor one named with its group of Antigravity's models: which group is the session's
+    // is not known then.
+    return percent === undefined || resetsAt === undefined || row.group !== undefined ? [] : [{ row, percent, resetsAt }];
+  });
+  const usedUp = told.filter(({ row, percent }) => {
+    const only = limitModel(row);
+    return percent === 100 && (only === undefined || model?.toLowerCase().includes(only.toLowerCase()));
+  });
+  if (usedUp.length > 0) return Math.max(...usedUp.map((l) => l.resetsAt));
+  const fiveHour = told.find(({ row }) => row.kind === "five-hour");
+  const week = told.find(({ row }) => row.kind === "seven-day" || row.span === "週");
+  return (fiveHour ?? week)?.resetsAt;
 }
 
 /**
- * The time the picker starts on: the slot after the session's plan's usage starts again (5 hours first, else the
- * week), or after `now` when neither is told or it has passed.
+ * The time the picker starts on: the slot after the session's usage starts again (resetTime), by the limits its footer
+ * shows (`rows`, sessionLimits), or after `now` when none is told.
  */
-export function defaultSendAt(session: SessionInfo, now: number): number {
-  const reset = resetTime(session);
-  return nextSlot(reset !== undefined && reset > now ? reset : now);
+export function defaultSendAt(rows: readonly LimitRow[], model: string | undefined, now: number): number {
+  return nextSlot(resetTime(rows, model, now) ?? now);
 }
 
 /** "12月18日 9時00分", in this device's time zone. */
 export function sendAtLabel(at: number): string {
   const d = new Date(at);
   return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}時${String(d.getMinutes()).padStart(2, "0")}分`;
+}
+
+/** How long until `at`: "3時間10分後", "2日3時間後" from a day on, "まもなく" within a minute (and once it has passed). */
+export function untilLabel(at: number, now: number): string {
+  const minutes = Math.floor((at - now) / 60_000);
+  if (minutes < 1) return "まもなく";
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor(minutes / 60) % 24;
+  const units = days > 0 ? [[days, "日"], [hours, "時間"]] : [[hours, "時間"], [minutes % 60, "分"]];
+  return `${units.map(([n, unit]) => (n ? `${n}${unit}` : "")).join("")}後`;
 }
 
 /** The slots of the day of `day` (its local midnight onwards), as their times. */

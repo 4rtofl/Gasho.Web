@@ -11,8 +11,9 @@ import { Dialog } from "radix-ui";
 import { CalendarClock, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { MachineInfo, ScheduledMessage, SessionInfo } from "@gasho/protocol";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, DIALOG_OVERLAY, DIALOG_PANEL } from "@/components/dialog-styles";
-import { monthWeeks, nextSlot, onDay, sameDay, sendAtLabel, slotsOfDay } from "@/lib/schedule";
+import { monthWeeks, nextSlot, onDay, sameDay, sendAtLabel, slotsOfDay, untilLabel } from "@/lib/schedule";
 import { sendCommand } from "@/lib/store";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
@@ -22,6 +23,20 @@ const slotLabel = (at: number) => {
   const d = new Date(at);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+
+/**
+ * "12月26日 2時45分に送信（3時間10分後）" (4rtofl/Gasho.Epic#1783). How long until then goes on as time passes, which a
+ * screen reader is not to read out each time (the texts are in regions it reads out).
+ */
+function SendAt({ at }: { at: number }) {
+  const now = useNow();
+  return (
+    <>
+      {`${sendAtLabel(at)}に送信`}
+      <span aria-live="off">{`（${untilLabel(at, now)}）`}</span>
+    </>
+  );
+}
 
 /**
  * The dialog that picks when to send: a calendar of days and the 15-minute slots of the day picked, starting on
@@ -152,7 +167,7 @@ export function SchedulePicker({
             </select>
           </label>
           <p className="text-sm" aria-live="polite">
-            {past ? "過ぎた日時は選べません。" : `${sendAtLabel(at)}に送信`}
+            {past ? "過ぎた日時は選べません。" : <SendAt at={at} />}
           </p>
           <div className="flex justify-end gap-2">
             <Dialog.Close asChild>
@@ -182,7 +197,9 @@ export function ChosenSendAt({ at, onChange, onClear }: { at: number; onChange: 
   return (
     <div role="status" className="mb-1.5 flex items-center gap-2 rounded-xl bg-sky-500/10 px-3 py-1.5 text-xs text-sky-700 dark:text-sky-300">
       <CalendarClock className="size-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1 truncate">{`${sendAtLabel(at)}に送信`}</span>
+      <span className="min-w-0 flex-1 truncate">
+        <SendAt at={at} />
+      </span>
       <button type="button" onClick={onChange} className="rounded-md px-1.5 py-0.5 hover:bg-sky-500/15">
         変更
       </button>
@@ -232,7 +249,7 @@ export function ScheduledMessages({
             <CalendarClock className="mt-px size-3.5 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block">
-                {m.state === "failed" ? `${sendAtLabel(m.sendAt)}の予約は失敗しました` : `${sendAtLabel(m.sendAt)}に送信`}
+                {m.state === "failed" ? `${sendAtLabel(m.sendAt)}の予約は失敗しました` : <SendAt at={m.sendAt} />}
               </span>
               {m.state === "failed" && m.error && <span className="block">{m.error}</span>}
               <span className="block truncate text-muted-foreground">{m.text}</span>

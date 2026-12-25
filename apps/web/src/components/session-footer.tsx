@@ -23,21 +23,17 @@
 // usage tells them (4rtofl/Gasho.Epic#1053), read as Claude Code's are.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "radix-ui";
-import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, PlanLimits, SessionInfo } from "@gasho/protocol";
+import type { ContextWindow, MachineInfo, MachineMemory, MachineUsage, SessionInfo } from "@gasho/protocol";
 import { MEMORY_LEVELS, memoryAmount, memoryLevel, memoryPercent } from "@/components/memory-meters";
-import { accountStatusLineLimits, accountUsageOf, namedAccount, readsAccountUsage, readsAntigravityUsage, sessionAccount } from "@/lib/account-usage";
-import { otherAccount } from "@/lib/accounts";
+import { namedAccount, sessionLimits, type SessionLimits } from "@/lib/account-usage";
 import { sessionAgent } from "@/lib/agents";
 import { relativeTime } from "@/lib/format";
 import { DESKTOP, useMediaQuery, usePageVisible } from "@/lib/media";
 import {
-  antigravityRows,
   clampPercent,
   codexLimitRows,
   codexPlanName,
   footerRows,
-  latestStatusLineLimits,
-  limitsView,
   resetLabel,
   shortLabel,
   shortReset,
@@ -98,35 +94,16 @@ function useUsageReads(machine: MachineInfo, asked: Asked | undefined, open: boo
   }, [can, visible, open, tick, machine.id, fields]);
 }
 
-/** The name of the model a session of Antigravity runs on, as agy names it (as its groups of models name it too). */
-const agyModelName = (machine: MachineInfo, session: SessionInfo) =>
-  session.model !== undefined ? (machine.agents?.antigravity?.models?.find((m) => m.id === session.model)?.name ?? session.model) : undefined;
-
 /** The limits of the plan Codex uses, in a session of Codex. */
 const codexLimitsOf = (session: SessionInfo) => (sessionAgent(session) === "codex" ? session.codexLimits : undefined);
 
 /** The same limits, told again (each message of a session brings its limits anew). */
-const sameLimits = (a: PlanLimits | undefined, b: PlanLimits | undefined): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+const sameLimits = (a: SessionLimits, b: SessionLimits): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 export function SessionFooter({ machine, session }: { machine: MachineInfo; session: SessionInfo }) {
-  // A session of an API connection (4rtofl/Gasho.Epic#715) has no Claude.ai plan to show the limits of.
-  const api = otherAccount(machine, session)?.api !== undefined;
-  const claude = sessionAgent(session) === "claude" && !api;
-  const agy = sessionAgent(session) === "antigravity" && readsAntigravityUsage(machine);
-  // The limits of the session's own account, where they are read per account; else the working server's, as before.
-  const perAccount = claude && readsAccountUsage(machine);
-  const account = perAccount || agy ? sessionAccount(machine, session) : undefined;
+  const { connected, me, memory } = useAppSelector((s) => ({ connected: s.connected, me: s.me, memory: s.memory[machine.id] }));
+  const { api, claude, agy, account, known, view, rows: limits } = useAppSelector((s) => sessionLimits(s, machine, session), sameLimits);
   const named = namedAccount(machine, account);
-  const { connected, me, memory, known } = useAppSelector((s) => ({
-    connected: s.connected,
-    me: s.me,
-    memory: s.memory[machine.id],
-    known: agy
-      ? accountUsageOf(s.usage, s.accountUsage, machine, "antigravity", account)
-      : perAccount
-        ? accountUsageOf(s.usage, s.accountUsage, machine, "claude", account)
-        : s.usage[machine.id],
-  }));
   const phone = !useMediaQuery(DESKTOP);
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
@@ -134,20 +111,9 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
   const asked: Asked | undefined = agy ? { agent: "antigravity", account } : claude ? { agent: "claude", account: named } : undefined;
   useUsageReads(machine, asked, open);
 
-  // From the working server as the store has it: the limits are the latest that any of its sessions reported, and the
-  // session's screen keeps its working server while only the sessions of other worktrees change (views/session.tsx).
-  const reported = useAppSelector(
-    (st) => {
-      const now = st.machines.find((x) => x.id === machine.id) ?? machine;
-      return perAccount ? accountStatusLineLimits(now, account) : latestStatusLineLimits(now);
-    },
-    sameLimits,
-  );
-  const view = claude ? limitsView(known?.usage, reported) : undefined;
   const mem = machine.connected ? memory : undefined;
   const context = session.context;
-  const agyRows = agy ? antigravityRows(known?.antigravity, agyModelName(machine, session)) : [];
-  const rows = (claude ? footerRows(view) : agy ? agyRows : codexLimitRows(codexLimitsOf(session))).flatMap((row) => {
+  const rows = (claude ? footerRows(view) : limits).flatMap((row) => {
     const percent = shownPercent(row.window, now);
     return percent === undefined ? [] : [{ row, percent }];
   });
@@ -271,7 +237,7 @@ export function SessionFooter({ machine, session }: { machine: MachineInfo; sess
               known={known}
               named={named}
               api={api}
-              {...(agy ? { antigravity: { rows: agyRows, account } } : {})}
+              {...(agy ? { antigravity: { rows: limits, account } } : {})}
               {...(phone ? { phone: { connected, deviceName: me?.name, memory: mem } } : {})}
             />
           </div>
