@@ -53,7 +53,7 @@ export function ask<T extends "plugin.view.tree" | "plugin.view.result">(msg: Cl
     };
     if (!sendToHub(msg)) {
       stop();
-      reject(new NoAnswer());
+      reject(new NoAnswer("Gasho サーバーにつながっていません。"));
     }
   });
 }
