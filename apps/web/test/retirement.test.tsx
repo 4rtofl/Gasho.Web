@@ -17,6 +17,8 @@ import { connectHub, machine, session } from "./hub";
 const notice = () => screen.queryByRole("region", { name: "Gasho.Web の終了のお知らせ" });
 const APPS = ["gasho-gpui-darwin-arm64.zip", "gasho-gpui-windows-x64.zip", "gasho-gpui-linux-x64.tar.gz"];
 
+const NO_WAY_BACK = "Gasho サーバーを 1.128.0 以前の版に戻せなくなります";
+
 /** The guide's links to the apps, how to connect, and the commands that stop gasho-web, all in `at`. */
 function expectGuide(at: HTMLElement): void {
   const links = within(at)
@@ -35,6 +37,9 @@ function expectGuide(at: HTMLElement): void {
   const text = at.textContent ?? "";
   expect(text).toContain("先に Gasho サーバーを最新の版に更新");
   expect(text.indexOf("先に Gasho サーバーを最新の版に更新")).toBeLessThan(text.indexOf(STOP_COMMANDS.linux));
+  // Without gasho-web's files, gasho-hub cannot go back to a version that needs it: said before the commands.
+  expect(text).toContain(NO_WAY_BACK);
+  expect(text.indexOf(NO_WAY_BACK)).toBeLessThan(text.indexOf(STOP_COMMANDS.linux));
   for (const command of Object.values(STOP_COMMANDS)) expect(command).not.toContain("web.env");
 }
 
@@ -99,4 +104,5 @@ test("the commands that stop gasho-web are README.md's", () => {
   const block = (system: string) => new RegExp(`^### ${system}\\n[\\s\\S]*?^\`\`\`sh\\n([\\s\\S]*?)\\n\`\`\`$`, "m").exec(section)?.[1];
   expect(block("Linux")).toBe(STOP_COMMANDS.linux);
   expect(block("Mac")).toBe(STOP_COMMANDS.mac);
+  expect(section).toContain("1.128.0 以前の版に戻せなくなります");
 });
