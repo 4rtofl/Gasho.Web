@@ -30,8 +30,8 @@ test("the effort picked is told, and the button says it is switched when sending
 
   await user.click(screen.getByRole("button", { name: "Effort：Medium" }));
   expect(screen.getByRole("menu", { name: "Effort" })).toBeTruthy();
-  // The level the session uses now is marked in the menu.
-  expect(screen.getByRole("menuitemradio", { name: /Medium.*いま/ })).toBeTruthy();
+  // The level the session uses now is the one checked.
+  expect(screen.getByRole("menuitemradio", { name: "Medium" }).getAttribute("aria-checked")).toBe("true");
   await user.click(screen.getByRole("menuitemradio", { name: /^High/ }));
   expect(onChange).toHaveBeenCalledWith("high");
 
@@ -179,7 +179,7 @@ test("a session already using Fable on Pro still shows its current model", async
   await connectHub({ machines: [m] });
   render(<SessionView machine={m.id} sessionId="s" onSessionAction={() => {}} onAskTrust={() => {}} />);
   await userEvent.setup().click(screen.getByRole("button", { name: /^モデル：Fable 5.2/ }));
-  expect(screen.getByRole("option", { name: /^Fable 5.2.*いま/ })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Fable 5.2" }).getAttribute("aria-selected")).toBe("true");
 });
 
 const CODEX_MODELS = [
@@ -197,9 +197,9 @@ test("a session of Codex picks among Codex's models, and only the effort levels 
   render(<SessionView machine="codex" sessionId="c" onSessionAction={() => {}} onAskTrust={() => {}} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /^モデル：GPT-A/ }));
-  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringMatching(/^GPT-A.*いま/), expect.stringMatching(/^GPT-B/)]);
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["GPT-A", "GPT-B"]);
   await user.click(screen.getByRole("button", { name: "Effort：High" }));
-  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([expect.stringMatching(/^Low/), expect.stringMatching(/^High.*いま/)]);
+  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual(["Low", "High"]);
   await user.keyboard("{Escape}");
 
   // A model without the session's effort level: its default is switched to with it.

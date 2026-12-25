@@ -26,7 +26,7 @@ export const MODELS: { id: SessionModel; name: string; description: string }[] =
   { id: "haiku", name: "Haiku", description: "短い質問に、いちばん速く答える" },
 ];
 
-/** An effort level in the effort menu. */
+/** An effort level to pick: its name, and what it is for (the settings say it; the chat boxes do not). */
 export interface EffortChoice {
   id: string;
   name: string;
@@ -145,13 +145,7 @@ export function EffortPicker({
           <DropdownMenu.RadioGroup value={value ?? ""} onValueChange={onChange}>
             {levels.map((e) => (
               <DropdownMenu.RadioItem key={e.id} value={e.id} className={ITEM}>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium text-neutral-100">{e.name}</span>
-                    {e.id === current && <NowBadge />}
-                  </span>
-                  {e.description && <span className="block text-[12px] text-neutral-500">{e.description}</span>}
-                </span>
+                <span className="min-w-0 flex-1 font-medium text-neutral-100">{e.name}</span>
                 <DropdownMenu.ItemIndicator>
                   <Check className="size-4 shrink-0 text-neutral-100" />
                 </DropdownMenu.ItemIndicator>
@@ -164,14 +158,13 @@ export function EffortPicker({
   );
 }
 
-/** A tool of the tools menu: its name, icon and color while on, and what it does. */
+/** A tool of the tools menu: its name, icon and color while on. */
 interface Tool {
   name: string;
   icon: LucideIcon;
   /** The icon's color while on (on the button and in the menu), and the switch's. */
   iconOn: string;
   switchOn: string;
-  description: string;
 }
 
 const ULTRACODE: Tool = {
@@ -179,7 +172,6 @@ const ULTRACODE: Tool = {
   icon: Workflow,
   iconOn: "text-violet-300",
   switchOn: "bg-violet-500",
-  description: "どの作業も複数のエージェントで進める（このセッションだけ）",
 };
 
 const FAST: Tool = {
@@ -187,7 +179,6 @@ const FAST: Tool = {
   icon: Zap,
   iconOn: "text-cyan-300",
   switchOn: "bg-cyan-500",
-  description: "出力を速くする（このセッションだけ。使用量のクレジットを使う）",
 };
 
 /** A tool's switch in a menu, which stays open when it is turned over. */
@@ -201,13 +192,7 @@ function ToolItem({ tool, choice }: { tool: Tool; choice: ToggleChoice }) {
       className={ITEM}
     >
       <Icon aria-hidden className={cn("size-4 shrink-0", choice.value ? tool.iconOn : "text-neutral-500")} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="font-medium text-neutral-100">{tool.name}</span>
-          {choice.current && <NowBadge on />}
-        </span>
-        <span className="block text-[12px] text-neutral-500">{choice.value !== choice.current ? "送るときに切り替えます" : tool.description}</span>
-      </span>
+      <span className="min-w-0 flex-1 font-medium text-neutral-100">{tool.name}</span>
       <SwitchLook on={choice.value} color={tool.switchOn} />
     </DropdownMenu.CheckboxItem>
   );
@@ -272,7 +257,7 @@ export function ToolsPicker({ ultracode, fast, disabled }: { ultracode?: ToggleC
 
 /**
  * The effort level, picked on a slider that opens over the button (the SDK's MessageInput, 4rtofl/Gasho.Epic#649):
- * `levels` lowest first, from left to right, with a short word of the one picked under them. The slider takes the
+ * `levels` lowest first, from left to right with their names under it. The slider takes the
  * keyboard as a slider does (←→↑↓, Home, End) and a tap on a level's name.
  */
 export function EffortSlider({
@@ -328,10 +313,7 @@ export function EffortSlider({
             <span id={titleId} className="text-xs text-neutral-500">
               Effort
             </span>
-            <span className="flex items-center gap-2">
-              {selected && selected.id === current && <NowBadge />}
-              <span className="font-medium text-neutral-100">{selected?.name ?? "不明"}</span>
-            </span>
+            <span className="font-medium text-neutral-100">{selected?.name ?? "不明"}</span>
           </div>
           <Slider.Root
             min={0}
@@ -372,7 +354,6 @@ export function EffortSlider({
               </button>
             ))}
           </div>
-          {selected?.description && <p className="mt-2 px-0.5 text-[12px] text-neutral-400">{selected.description}</p>}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -380,12 +361,7 @@ export function EffortSlider({
 }
 
 const ITEM =
-  "flex w-full cursor-default items-center gap-2 rounded-xl px-2.5 py-2 text-left outline-none select-none data-[highlighted]:bg-white/[0.06]";
-
-/** Marks what the session uses now. */
-function NowBadge({ on }: { on?: boolean }) {
-  return <span className="rounded-full bg-white/[0.08] px-1.5 py-px text-[10.5px] text-neutral-400">{on ? "いまオン" : "いま"}</span>;
-}
+  "flex min-h-10 w-full cursor-default items-center gap-2 rounded-xl px-2.5 py-2 text-left outline-none select-none data-[highlighted]:bg-white/[0.06]";
 
 /** A switch drawn in a menu item, which itself is the checkbox (menuitemcheckbox), in `color` while on. */
 function SwitchLook({ on, color }: { on: boolean; color: string }) {

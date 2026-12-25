@@ -46,8 +46,8 @@ test("the tools menu turns ultracode and fast mode over, stays open, and the but
   await user.click(screen.getByRole("button", { name: "ツール" }));
   expect(screen.getByRole("menu", { name: "ツール" })).toBeTruthy();
   expect(screen.getAllByRole("menuitemcheckbox").map((i) => i.textContent)).toEqual([
-    expect.stringMatching(/^Ultracode.*このセッションだけ/),
-    expect.stringMatching(/^Fast.*このセッションだけ.*使用量のクレジット/),
+    "Ultracode",
+    "Fast",
   ]);
   await user.click(item("Fast"));
   expect(onFast).toHaveBeenCalledWith(true);
@@ -59,14 +59,13 @@ test("the tools menu turns ultracode and fast mode over, stays open, and the but
   rerender(<ToolsPicker ultracode={{ value: true, current: false, onChange: onUltra }} fast={{ value: true, current: false, onChange: onFast }} />);
   expect(screen.getByRole("button", { name: "ツール：Ultracode・Fast オン（送るときに切り替えます）" })).toBeTruthy();
   expect(checked(item("Fast"))).toBe(true);
-  expect(item("Fast").textContent).toContain("送るときに切り替えます");
   expect(document.querySelector("button .bg-amber-400")).toBeTruthy();
 
-  // Once the session uses them: marked as on now, and the dot goes.
+  // Once the session uses them, the dot goes.
   rerender(<ToolsPicker ultracode={{ value: false, current: false, onChange: onUltra }} fast={{ value: true, current: true, onChange: onFast }} />);
   expect(screen.getByRole("button", { name: "ツール：Fast オン" })).toBeTruthy();
-  expect(item("Fast").textContent).toContain("いまオン");
-  expect(item("Ultracode").textContent).not.toContain("いまオン");
+  expect(checked(item("Fast"))).toBe(true);
+  expect(checked(item("Ultracode"))).toBe(false);
   expect(document.querySelector("button .bg-amber-400")).toBeNull();
 });
 
@@ -106,7 +105,6 @@ test("the button is right of the effort level, the effort menu has no ultracode,
   await hub.say({ type: "machine", machine: claudeMachine({ fast: true }) });
   expect(screen.getByRole("button", { name: "ツール：Fast オン" })).toBeTruthy();
   await user.click(tools());
-  expect(item("Fast").textContent).toContain("いまオン");
   expect(checked(item("Fast"))).toBe(true);
 });
 

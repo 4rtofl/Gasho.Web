@@ -54,7 +54,7 @@ test("Effort の右のツールのボタンで Ultracode を切り替え、Effor
   await item(page, "Ultracode").click();
   // Stays open.
   await expect(item(page, "Ultracode")).toHaveAttribute("aria-checked", "true");
-  await expect(item(page, "Ultracode")).toContainText("送るときに切り替えます");
+  await expect(item(page, "Ultracode")).toHaveText("Ultracode");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "ツール：Ultracode オン（送るときに切り替えます）" })).toBeVisible();
   await expect(dot(tools(page))).toBeVisible();
@@ -67,10 +67,11 @@ test("Effort の右のツールのボタンで Ultracode を切り替え、Effor
   await expect(page.getByRole("button", { name: "ツール：Ultracode オン" })).toBeVisible();
   await expect(dot(tools(page))).toHaveCount(0);
   await tools(page).click();
-  await expect(item(page, "Ultracode")).toContainText("いまオン");
+  await expect(item(page, "Ultracode")).toHaveAttribute("aria-checked", "true");
+  await expect(item(page, "Ultracode")).toHaveText("Ultracode");
 });
 
-test("Fast をオンにして送ると fast が付き、いまオンになる。切り替えられなければ Fast の選択だけが消え、Sonnet では出さない", async ({ page, hub, context }) => {
+test("Fast をオンにして送ると fast が付き、オンになる。切り替えられなければ Fast の選択だけが消え、Sonnet では出さない", async ({ page, hub, context }) => {
   const relaysFast = await followFast(context);
   const daemon = await openSession(page, hub, {
     session: { model: "Opus 5.5", effort: "high", ultracode: false },
@@ -95,7 +96,7 @@ test("Fast をオンにして送ると fast が付き、いまオンになる。
     test.skip(true, "features の fast を画面に伝える gasho-hub（4rtofl/Gasho.Hub#202）が要る");
   }
 
-  await test.step("Fast をオンにして送ると fast: true が付き、セッションが Fast になると「いまオン」とボタンのアイコンが出る", async () => {
+  await test.step("Fast をオンにして送ると fast: true が付き、セッションが Fast になるとスイッチがオンで、ボタンにアイコンが出る", async () => {
     await item(page, "Fast").click();
     await expect(item(page, "Fast")).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
@@ -107,7 +108,8 @@ test("Fast をオンにして送ると fast が付き、いまオンになる。
     await expect(page.getByRole("button", { name: "ツール：Fast オン" })).toBeVisible();
     await expect(tools(page).locator(".lucide-zap")).toBeVisible();
     await tools(page).click();
-    await expect(item(page, "Fast")).toContainText("いまオン");
+    await expect(item(page, "Fast")).toHaveAttribute("aria-checked", "true");
+    await expect(item(page, "Fast")).toHaveText("Fast");
     await page.keyboard.press("Escape");
   });
 

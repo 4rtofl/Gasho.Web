@@ -278,12 +278,12 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
     await page.getByRole("button", { name: /^モデル：Gemini 4 Neon/ }).click();
     const models = page.getByRole("listbox", { name: "モデル" });
-    await expect(models.getByRole("option")).toHaveText([/Gemini 4 Neon.*いま/, /Gemini 4 Carbon/, /Gemini Pro Orchestrator/, /Claude Sonnet 5.5/]);
+    await expect(models.getByRole("option")).toHaveText(["Gemini 4 Neon", /Gemini 4 Carbon/, /Gemini Pro Orchestrator/, /Claude Sonnet 5.5/]);
     await page.keyboard.press("Escape");
 
     // xHigh, which Neon has.
     await page.getByRole("button", { name: "Effort：High" }).click();
-    await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, /High.*いま/, /xHigh/]);
+    await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, "High", /xHigh/]);
     await page.getByRole("menuitemradio", { name: /xHigh/ }).click();
     await say(page, "上げて");
     await expect(replyText(page, "応答：上げて")).toBeVisible();
@@ -301,7 +301,7 @@ test.describe("本物の gasho-daemon と偽の agy", () => {
     await expect(page.getByRole("button", { name: "Effort：High" })).toBeVisible();
     expect((await configured(hub)).slice(before)).toEqual([["model", "claude-sonnet-5-5"]]);
     await page.getByRole("button", { name: "Effort：High" }).click();
-    await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, /High.*いま/]);
+    await expect(page.getByRole("menuitemradio")).toHaveText([/Low/, /Medium/, "High"]);
     await page.keyboard.press("Escape");
 
     // An Orchestrator model has no Effort.

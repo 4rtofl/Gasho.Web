@@ -116,13 +116,14 @@ test("a Claude Code chat offers the working server's models without the default,
   expect(screen.queryByText(/送るときに/)).toBeNull();
 });
 
-test("a session on Claude Code's default shows the model it stands for, and Fable is not offered on Pro", async () => {
+test("a session on Claude Code's default is on the row of the model it stands for, and Fable is not offered on Pro", async () => {
   const user = userEvent.setup();
   await open(claudeMachine([claudeChat({ model: "Sonnet 5.5 (default)" })], { claudeSubscriptionType: "pro" }), { pickers: "1" });
   await user.click(screen.getByRole("button", { name: "モデル：Sonnet 5.5（選び直す）" }));
   const options = within(screen.getByRole("listbox", { name: "モデル" })).getAllByRole("option");
-  expect(options[0]?.textContent).toContain("いま");
-  expect(options.map((o) => o.textContent).join()).not.toContain("Fable");
+  // Not a row of the session's own before them.
+  expect(options.map((o) => o.textContent)).toEqual(["Opus 5.5", "Sonnet 5.5既定", "Haiku 5.5"]);
+  expect(options[1]?.getAttribute("aria-selected")).toBe("true");
 });
 
 test("the effort level opens on a slider that the keyboard and a tap move", async () => {
@@ -131,11 +132,9 @@ test("the effort level opens on a slider that the keyboard and a tap move", asyn
   await user.click(screen.getByRole("button", { name: "Effort：High" }));
   const slider = await screen.findByRole("slider");
   expect(slider.getAttribute("aria-valuetext")).toBe("High");
-  expect(screen.getByText("じっくり考える")).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(slider));
   await user.keyboard("{ArrowRight}");
   expect(slider.getAttribute("aria-valuetext")).toBe("xHigh");
-  expect(screen.getByText("さらにじっくり考える")).toBeTruthy();
   await user.keyboard("{Home}");
   expect(slider.getAttribute("aria-valuetext")).toBe("Low");
   await user.click(screen.getByRole("button", { name: "Max" }));

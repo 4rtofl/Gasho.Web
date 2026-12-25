@@ -295,7 +295,7 @@ test("添付は 5 個・1 個 10MB・合計 10MB まで。超えると文を出�
   expect(daemon.received.filter((m) => m.type === "session.input")).toHaveLength(0);
 });
 
-test("モデル（既定・「いま」の札）・Effort・Ultracode は、いまと違うものを選ぶと次に送るときに切り替わり、Effort とツールのボタンには切り替わるまで琥珀色の点が付く", async ({ page, hub }) => {
+test("モデル（「既定」の札）・Effort・Ultracode は、いまと違うものを選ぶと次に送るときに切り替わり、Effort とツールのボタンには切り替わるまで琥珀色の点が付く", async ({ page, hub }) => {
   const daemon = await openSession(page, hub, {
     session: { model: "Opus 5.5", effort: "medium", ultracode: false },
     daemon: {
@@ -313,17 +313,18 @@ test("モデル（既定・「いま」の札）・Effort・Ultracode は、い�
   });
   await page.getByRole("button", { name: "モデル：Opus 5.5（選び直す）" }).click();
   const models = page.getByRole("listbox", { name: "モデル" });
-  await expect(models.getByRole("option", { name: /Opus 5\.5/ })).toContainText("いま");
-  await expect(models.getByRole("option", { name: /既定（Sonnet 5\.5）/ })).not.toContainText("いま");
-  await models.getByRole("option", { name: /既定（Sonnet 5\.5）/ }).click();
-  await expect(page.getByRole("button", { name: "モデル：既定（Sonnet 5.5）（選び直す）" })).toBeVisible();
+  // The model the default stands for wears 「既定」, in place of a row of its own; the one in use is checked.
+  await expect(models.getByRole("option")).toHaveText(["Opus 5.5", "Fable 5.2", "Sonnet 5.5既定", "Haiku 5.5"]);
+  await expect(models.getByRole("option", { name: /Opus 5\.5/ })).toHaveAttribute("aria-selected", "true");
+  await models.getByRole("option", { name: /Sonnet 5\.5/ }).click();
+  await expect(page.getByRole("button", { name: "モデル：Sonnet 5.5（選び直す）" })).toBeVisible();
 
   // The amber dot on the button, while what is picked differs from what the session runs with.
   const dot = (button: Locator) => button.locator(".bg-amber-400");
   const effort = page.getByRole("button", { name: /^Effort：/ });
   await expect(dot(effort)).toHaveCount(0);
   await page.getByRole("button", { name: "Effort：Medium" }).click();
-  await expect(page.getByRole("menuitemradio", { name: /Medium/ })).toContainText("いま");
+  await expect(page.getByRole("menuitemradio", { name: /Medium/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("menuitemradio", { name: /High/ }).first().click();
   await expect(page.getByRole("button", { name: "Effort：High（送るときに切り替えます）" })).toBeVisible();
   await expect(dot(effort)).toBeVisible();
@@ -335,14 +336,14 @@ test("モデル（既定・「いま」の札）・Effort・Ultracode は、い�
   await expect(ultracode).toHaveAttribute("aria-checked", "false");
   await ultracode.click();
   await expect(ultracode).toHaveAttribute("aria-checked", "true");
-  await expect(ultracode).toContainText("送るときに切り替えます");
+  await expect(ultracode).toHaveText("Ultracode");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "ツール：Ultracode オン（送るときに切り替えます）" })).toBeVisible();
   await expect(dot(tools)).toBeVisible();
 
   await chatBox(page).fill("切り替えて続けて");
   await sendButton(page).click();
-  expect(await daemon.waitFor("session.input")).toMatchObject({ text: "切り替えて続けて", model: "default", effort: "high", ultracode: true });
+  expect(await daemon.waitFor("session.input")).toMatchObject({ text: "切り替えて続けて", model: "sonnet", effort: "high", ultracode: true });
 
   // Once the session runs with them, the dots go.
   daemon.updateSession(SESSION_ID, { model: "Sonnet 5.5 (default)", effort: "high", ultracode: true });
@@ -356,7 +357,7 @@ test("モデル（既定・「いま」の札）・Effort・Ultracode は、い�
     commandResult(msg, { ok: true, unapplied: ["effort", "ultracode"], warning: "Effort と Ultracode を切り替えられませんでした" }),
   );
   await tools.click();
-  await expect(ultracode).toContainText("いまオン");
+  await expect(ultracode).toHaveAttribute("aria-checked", "true");
   await ultracode.click();
   await expect(ultracode).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Escape");
@@ -413,7 +414,7 @@ test("Codex のセッションでは、Codex のモデルと、そのモデル�
   });
   await page.getByRole("button", { name: /^モデル：GPT-A/ }).click();
   const models = page.getByRole("listbox", { name: "モデル" });
-  await expect(models.getByRole("option")).toHaveText([/GPT-A.*いま/, /GPT-B/]);
+  await expect(models.getByRole("option")).toHaveText(["GPT-A", "GPT-B"]);
   await models.getByRole("option", { name: /GPT-B/ }).click();
   // GPT-B has no High: its default goes with it.
   await page.getByRole("button", { name: "Effort：Medium（送るときに切り替えます）" }).click();

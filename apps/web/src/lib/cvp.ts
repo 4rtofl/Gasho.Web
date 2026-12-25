@@ -58,7 +58,7 @@ export function cvpModelName(name: string, cvp: SessionCvp | undefined): CvpMode
   return { name: `${name} ${CVP_MARK}`, title: cvpTitle(cvp) };
 }
 
-/** The picker's default, named by the model it stands for (views/session.tsx): 「既定（Sonnet 5.5）」. */
+/** The picker's default, named by the model it stands for (lib/session-models.ts): 「既定（Sonnet 5.5）」. */
 const DEFAULT_OPTION = /^既定（(.+)）$/;
 
 /**
