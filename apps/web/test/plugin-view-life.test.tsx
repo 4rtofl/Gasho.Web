@@ -392,13 +392,16 @@ test("29. of a plugin of components alone, a working server that came back with 
   render(<App />);
   const hub = await connectHub({ plugins: [offline(kit)], machines: [m1({ connected: false })], server: serverOf() });
   const said = () => within(screen.getByRole("region", { name: "PR" })).getByRole("status").textContent;
+  const icon = () => within(screen.getByRole("region", { name: "PR" })).getByRole("status").querySelector("svg");
   await waitFor(() => expect(said()).toBe("working server がオフラインです。つながると、続きから使えます。"));
   // gasho-hub calls it old until gasho-daemon has said which plugins it runs.
   await hub.say({ type: "machine", machine: m1() });
   await hub.say({ type: "plugins", plugins: [offline(kit, "old")] });
   expect(said()).toBe("起動しています…");
+  expect(icon()).toBeNull();
   await hub.say({ type: "machine", machine: m1({ pluginApi: "1.23" }) });
   expect(said()).toBe(OLD);
+  expect(icon()?.classList.contains("lucide-triangle-alert")).toBe(true);
 });
 
 // ---- 32. while the Gasho server is not connected ----

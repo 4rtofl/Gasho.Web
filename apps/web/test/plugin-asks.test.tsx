@@ -107,7 +107,9 @@ test.each(HOWS)("7. (%s) a notice shows its words, and its button does its actio
   expect(within(notice).getByText("feat/x")).toBeTruthy();
   const instance = rendersOf(hub, "session-footer")[0]!.instance;
   await userEvent.click(within(notice).getByRole("button", { name: "元に戻す" }));
-  expect(await nth(() => sentOf(hub, "plugin.view.event"), 2)).toMatchObject({ plugin: "kit", machine: "m1", instance, sessionId: "s1", event: { action: "undo", value: { tag: "none" } } });
+  const undo = await nth(() => sentOf(hub, "plugin.view.event"), 2);
+  expect(undo).toMatchObject({ plugin: "kit", machine: "m1", instance, sessionId: "s1", event: { action: "undo", value: { tag: "none" } } });
+  await hub.say({ type: "plugin.view.result", requestId: undo.requestId });
   await waitFor(() => expect(screen.queryByText("消しました")).toBeNull());
 });
 

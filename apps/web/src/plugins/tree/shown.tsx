@@ -4,9 +4,10 @@
 
 // The parts that show something: text, markdown, code, diff, image, badge, icon, time, progress, empty, callout.
 import { LoaderCircle, X } from "lucide-react";
-import { memo, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { PluginBadge2, PluginPress, PluginTime2 } from "@gasho/protocol";
 import { GitHubMarkdown } from "@/components/markdown";
+import { useFailedImage } from "@/lib/failed-image";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { lengthOf, useClock } from "./clock";
@@ -171,11 +172,11 @@ function ImagePart({ node }: { node: TreeNode<"image"> }) {
   const v = node.val;
   const { state } = useScope();
   const presser = usePress(node, v.press);
-  const [failed, setFailed] = useState<string>();
   const src = imageSrc(v.src, state.host.plugin);
+  const [failed, onError] = useFailedImage(src);
   const attributes = v.press ? {} : { "data-part": "image" };
   const picture =
-    src === undefined || failed === src ? (
+    src === undefined || failed ? (
       <span {...attributes} className="text-xs text-muted-foreground">
         {v.alt}
       </span>
@@ -185,7 +186,7 @@ function ImagePart({ node }: { node: TreeNode<"image"> }) {
         src={src}
         alt={v.alt}
         loading="lazy"
-        onError={() => setFailed(src)}
+        onError={onError}
         className={cn("h-auto max-w-full", v.round ? "aspect-square rounded-full object-cover" : "rounded-lg")}
         style={v.maxWidth !== undefined ? { maxWidth: `${v.maxWidth}px` } : undefined}
       />
@@ -205,10 +206,10 @@ function ImagePart({ node }: { node: TreeNode<"image"> }) {
 /** A small round picture before a word (a badge's, an option's); nothing when it cannot be loaded. */
 export function SmallPicture({ src, className }: { src: string | undefined; className?: string }) {
   const { state } = useScope();
-  const [failed, setFailed] = useState<string>();
   const url = imageSrc(src, state.host.plugin);
-  if (url === undefined || failed === url) return null;
-  return <img src={url} alt="" loading="lazy" onError={() => setFailed(url)} className={cn("size-3.5 shrink-0 rounded-full object-cover", className)} />;
+  const [failed, onError] = useFailedImage(url);
+  if (url === undefined || failed) return null;
+  return <img src={url} alt="" loading="lazy" onError={onError} className={cn("size-3.5 shrink-0 rounded-full object-cover", className)} />;
 }
 
 /** "#d73a4a", as three numbers from 0 to 255; undefined for any other text. */

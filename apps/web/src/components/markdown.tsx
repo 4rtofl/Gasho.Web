@@ -10,7 +10,7 @@
 // everywhere else it is code.
 // GitHubMarkdown, which plugins draw GitHub's bodies with, also renders the HTML GitHub shows and loads images, or the
 // plugin's copies of them, and lets its task lists' checkboxes be pressed when the plugin says what a press does.
-import { Children, createContext, isValidElement, memo, useContext, useState, type ComponentProps, type ReactNode } from "react";
+import { Children, createContext, isValidElement, memo, useContext, type ComponentProps, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -18,6 +18,7 @@ import { ReplyImage } from "@/components/reply-image";
 import { FenceView } from "@/components/reply-visuals/fence-view";
 import { safeHref } from "@/components/ui/ai-response";
 import type { MarkdownProps, TaskToggle } from "@gasho/plugin-sdk";
+import { useFailedImage } from "@/lib/failed-image";
 import { GITHUB_HTML, localImageSrc, webImageSrc } from "@/lib/github-html";
 import { rehypeTaskItems, withTask } from "@/lib/task-list";
 
@@ -62,12 +63,12 @@ const BodyParts = createContext<BodyInPlace | undefined>(undefined);
  */
 function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
   const copies = useContext(ImageCopies);
-  const [failed, setFailed] = useState<string>();
   const shown = useContext(BodyParts)?.image?.(typeof src === "string" ? src : "");
   const url = shown ?? localImageSrc(typeof src === "string" ? copies?.[src] : undefined) ?? webImageSrc(src);
+  const [failed, onError] = useFailedImage(url);
   // One shown in place of another that does not load: its words, and no link to what it is not.
-  if (shown !== undefined && failed === shown) return <span className="text-muted-foreground">{alt}</span>;
-  if (!url || failed === url) return <ImageLink src={src} alt={alt} />;
+  if (shown !== undefined && failed) return <span className="text-muted-foreground">{alt}</span>;
+  if (!url || failed) return <ImageLink src={src} alt={alt} />;
   return (
     <img
       src={url}
@@ -76,7 +77,7 @@ function WebImage({ src, alt, width, height }: ComponentProps<"img">) {
       height={height}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(url)}
+      onError={onError}
       className="inline-block h-auto max-w-full rounded-md align-middle"
     />
   );
