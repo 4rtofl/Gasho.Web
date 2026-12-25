@@ -424,6 +424,17 @@ test("32. what waited for an answer when the connection was lost says so, and ca
   expect(panel().queryByText(/オフライン/)).toBeNull();
 });
 
+test("32. what is pressed while there is no connection to the Gasho server says that there is none", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  await open(hub, "session-panel", work("木"));
+  await screen.findByText("木");
+  hub.drop();
+  await userEvent.click(screen.getByRole("button", { name: "消す" }));
+  await waitFor(() => expect(errors().map((e) => e.textContent)).toEqual(["Gasho サーバーにつながっていません。"]));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "消す" }).disabled).toBe(false);
+  expect(sentOf(hub, "plugin.view.event")).toEqual([]);
+});
+
 test("32. a tree that was on its way when the connection was lost is asked for again, and nothing is said of it", async () => {
   const hub = await start("#/s/m1/s1", [daemonKit({ sessionPanel: [{ id: "list", label: "PR" }], sessionHeader: [{ id: "session-header" }] })]);
   await give(hub, await nth(() => readsOf(hub, "session-header")), tree2((t) => t.row([t.button("前", "a")])));
