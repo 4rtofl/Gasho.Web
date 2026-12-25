@@ -20,9 +20,9 @@ export type SessionStatus = "busy" | "waiting" | "idle" | "unknown";
 export type BackgroundTaskKind = "shell" | "monitor" | "agent" | "workflow";
 
 /**
- * Where a session's state of the Cyber Verification Program comes from (4rtofl/Gasho.Epic#1069). account: the setting
- * of its account (AgentAccount.cvp); refusal: the latest refusal of the API its transcript records with the program's
- * state (Claude Code's stop_details.cyber_verification), which goes before the setting for this session only and never
+ * Where a session's state of the Cyber Verification Program comes from (4rtofl/Gasho.Epic#1069). account: its
+ * account's (AgentAccount.cvp); refusal: the latest refusal of the API its transcript records with the program's
+ * state (Claude Code's stop_details.cyber_verification), which goes before the account's for this session only and never
  * changes it. "refusal" and SessionCvp.tier are sent from 4rtofl/Gasho.Epic#1080 on: gasho-daemon sends only "account"
  * for now, without a tier.
  */
@@ -214,7 +214,7 @@ export interface SessionInfo {
   /**
    * Sessions of Claude Code: whether the Cyber Verification Program (CVP) is on for the session (4rtofl/Gasho.Epic#1069).
    * Present when the session's account has it on (AgentAccount.cvp; sessions started from Gasho); absent otherwise, and
-   * from a gasho-daemon before it was added (canSetAccountCvp). The state read from a refusal of the API (source
+   * from a gasho-daemon before it was added. The state read from a refusal of the API (source
    * "refusal", with its tier) comes with 4rtofl/Gasho.Epic#1080.
    */
   cvp?: SessionCvp;
@@ -889,9 +889,10 @@ export interface AgentAccount {
    */
   modelCatalog?: CatalogModel[];
   /**
-   * An account of Claude Code (not an API connection): whether the person set it as one that the Cyber Verification
-   * Program (CVP) is on for (account.cvp.set, 4rtofl/Gasho.Epic#1069), from a gasho-daemon that keeps it
-   * (canSetAccountCvp). Its sessions are then CVP from their start (SessionInfo.cvp).
+   * An account of Claude Code (not an API connection): whether the Cyber Verification Program (CVP) is on for it
+   * (4rtofl/Gasho.Epic#1069). gasho-daemon tells it by itself: on when the models Claude Code offers the account
+   * (modelCatalog) have a Claude Mythos (4rtofl/Gasho.Epic#1442); until it reads them, and when it cannot, what it told
+   * last. An older one sends what the person set. Its sessions are then CVP from their start (SessionInfo.cvp).
    */
   cvp?: boolean;
 }
@@ -1034,11 +1035,6 @@ export interface MachineInfo {
   canPickAntigravityAccount?: boolean;
   /** Whether gasho-daemon adds an API connection sent from Gasho (account.api.add, 4rtofl/Gasho.Epic#777). Absent from an older one. */
   canAddApiAccount?: boolean;
-  /**
-   * Whether gasho-daemon keeps whether CVP is on for an account of Claude Code (account.cvp.set, AgentAccount.cvp,
-   * 4rtofl/Gasho.Epic#1069) and sends SessionInfo.cvp. Absent from an older one.
-   */
-  canSetAccountCvp?: boolean;
   /**
    * Whether gasho-daemon reads the usage limits of each saved account of Claude Code and Codex (usage.get's agent,
    * account, 4rtofl/Gasho.Epic#500). Absent from an older one: the Gasho server refuses
@@ -2395,8 +2391,6 @@ export type DaemonToHub =
       canPickAntigravityAccount?: boolean;
       /** Answers account.api.add. */
       canAddApiAccount?: boolean;
-      /** Answers account.cvp.set, and sends AgentAccount.cvp and SessionInfo.cvp. */
-      canSetAccountCvp?: boolean;
       /** Answers usage.get with agent and account. */
       canReadAccountUsage?: boolean;
       /** Answers usage.get with agent antigravity. */
@@ -3156,12 +3150,6 @@ export type SessionCommand =
    * the next capabilities (accounts.claude).
    */
   | { type: "account.api.add"; name: string; url: string; model: string; contextTokens?: number; key: string }
-  /**
-   * Sets whether CVP is on for an account of Claude Code (canSetAccountCvp, 4rtofl/Gasho.Epic#1069), kept on the working
-   * server: sent with `agent: "claude"`; another agent's account, and an API connection, are refused. Answered as account.default.set: the next capabilities list the accounts
-   * again (AgentAccount.cvp). Its sessions running and those started from now on show it (SessionInfo.cvp).
-   */
-  | { type: "account.cvp.set"; agent: AgentKind; account: string; enabled: boolean }
   /**
    * Pauses an automation (`enabled: false`) or resumes it (canAutomations). Resumed, it starts on the events from then
    * on only (Automation.activeSince).
