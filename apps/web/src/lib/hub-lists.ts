@@ -7,10 +7,10 @@
 // worktrees (worktree-groupings) in it, in the shape of the categories (of P17, and of P18) that
 // the sidebar checks and draws them as Gasho's own rows (lib/session-list, lib/worktree-groupings). Pure, so that it can
 // be tested; plugins/hub-lists.tsx asks for the trees.
-import type { PluginAnyTree } from "@gasho/protocol";
+import type { MachineInfo, PluginAnyTree } from "@gasho/protocol";
 import { heldBy, knownPart2 } from "../plugins/tree/schema.ts";
 import { upgradeTree } from "../plugins/tree/upgrade.ts";
-import { worktreeKey } from "./sessions.ts";
+import { movedSession, worktreeKey } from "./sessions.ts";
 
 /** A group of the tree: its id, what its heading tells, its on-drop and node key, and what it holds, in order. */
 export interface TreeGroup {
@@ -87,6 +87,18 @@ const headingOf = ({ id, title, subtitle, tooltip, launch }: TreeGroup) => ({
   ...(tooltip !== undefined ? { hint: tooltip } : {}),
   ...(launch ? { launch: worktreeKey(launch.machine, launch.path) } : {}),
 });
+
+/**
+ * The groups with each session that /clear gave a new id since (see movedSession) under the id it runs under now: the
+ * hub part answers a moment after the list of sessions changed, and until then its tree has the id of before.
+ */
+export function followMoved(groups: readonly TreeGroup[], machines: readonly MachineInfo[]): TreeGroup[] {
+  const byId = new Map(machines.map((m) => [m.id, m]));
+  return groups.map((g) => ({
+    ...g,
+    sessions: g.sessions.map((s) => ({ ...s, sessionId: movedSession(byId.get(s.machine), s.sessionId)?.sessionId ?? s.sessionId })),
+  }));
+}
 
 /**
  * The groups as P17's categories. Under a session, as in the list of plugin
