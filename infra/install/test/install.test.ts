@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { type CacheLike, type Env, handle, route, stableVersion } from "../src/install.ts";
 
@@ -89,7 +93,7 @@ function assertSentToGitHub({ res, logs, cached }: Awaited<ReturnType<typeof ask
 }
 
 test("routes the paths of the table in the issue", () => {
-	assert.deepEqual(route("/web/install.sh", RELEASES), { kind: "fetch", url: `${RELEASES}/latest/download/install.sh`, type: "text/plain; charset=utf-8" });
+	assert.deepEqual(route("/web/install.sh", RELEASES), { kind: "retired" });
 	assert.deepEqual(route("/web/latest.json", RELEASES), { kind: "fetch", url: `${RELEASES}/latest/download/manifest.json`, type: "application/json" });
 	assert.deepEqual(route("/web/1.0.0/install.sh", RELEASES), { kind: "fetch", url: `${RELEASES}/download/web-v1.0.0/install.sh`, type: "text/plain; charset=utf-8" });
 	assert.deepEqual(route("/web/1.2.3/manifest.json", RELEASES), { kind: "fetch", url: `${RELEASES}/download/web-v1.2.3/manifest.json`, type: "application/json" });
@@ -150,13 +154,11 @@ test("install.sh and the JSON are fetched from GitHub and answered with their ty
 	const gh = github({
 		[`${RELEASES}/download/web-v1.0.0/install.sh`]: "#!/bin/sh\necho 1.0.0\n",
 		[`${RELEASES}/download/web-v1.0.0/manifest.json`]: '{"version":"1.0.0"}',
-		[`${RELEASES}/latest/download/install.sh`]: "#!/bin/sh\necho latest\n",
 		[`${RELEASES}/latest/download/manifest.json`]: '{"version":"1.1.0"}',
 	});
 	const cases: [string, string, string][] = [
 		["/web/1.0.0/install.sh", "text/plain; charset=utf-8", "#!/bin/sh\necho 1.0.0\n"],
 		["/web/1.0.0/manifest.json", "application/json", '{"version":"1.0.0"}'],
-		["/web/install.sh", "text/plain; charset=utf-8", "#!/bin/sh\necho latest\n"],
 		["/web/latest.json", "application/json", '{"version":"1.1.0"}'],
 	];
 	for (const [path, type, body] of cases) {
@@ -167,7 +169,7 @@ test("install.sh and the JSON are fetched from GitHub and answered with their ty
 		assert.equal(await res.text(), body, path);
 	}
 	// Each was fetched once, and GitHub's own Content-Type (application/octet-stream) was not passed on.
-	assert.equal(gh.urls.length, 4);
+	assert.equal(gh.urls.length, 3);
 });
 
 test("GitHub follows its redirects, with a User-Agent", async () => {
@@ -184,7 +186,7 @@ test("GitHub follows its redirects, with a User-Agent", async () => {
 
 test("a file GitHub has not got is 404: the latest while there are only pre-releases, a version not published", async () => {
 	const gh = github({ [`${RELEASES}/download/web-v1.0.0/manifest.json`]: "{}" });
-	for (const path of ["/web/install.sh", "/web/latest.json", "/web/1.0.0/install.sh", "/web/9.9.9/manifest.json"]) {
+	for (const path of ["/web/latest.json", "/web/1.0.0/install.sh", "/web/9.9.9/manifest.json"]) {
 		const res = await handle(get(path), env, { fetcher: gh.fetcher });
 		assert.equal(res.status, 404, path);
 		assert.equal(res.headers.get("Cache-Control"), "public, max-age=60", path);
@@ -213,7 +215,6 @@ test("the tarballs are a 302 to GitHub's releases/download, without asking GitHu
 
 test("when GitHub fails, its files are a 302 to GitHub, not cached: the next request asks GitHub again", async () => {
 	const files: [string, string][] = [
-		["/web/install.sh", `${RELEASES}/latest/download/install.sh`],
 		["/web/latest.json", `${RELEASES}/latest/download/manifest.json`],
 		["/web/1.0.0/install.sh", `${RELEASES}/download/web-v1.0.0/install.sh`],
 		["/web/1.0.0/manifest.json", `${RELEASES}/download/web-v1.0.0/manifest.json`],
@@ -275,22 +276,18 @@ test("a trailing slash on RELEASES makes no difference", async () => {
 
 // ---- the Stable channel (Gasho.Epic#261) ----
 
-const INSTALL_SH = "#!/bin/sh\n# install.sh of 1.40.0\nset -eu\nVERSION=\"1.40.0\"\n";
-
 /** stable.json naming web 1.40.0, and the files of that release and of the latest (1.42.0). */
 function stableGitHub(stable: string | number = '{"epic":"abc","daemon":"1.41.0","hub":"1.39.0","web":"1.40.0"}') {
 	return github({
 		[STABLE]: stable,
-		[`${RELEASES}/download/web-v1.40.0/install.sh`]: INSTALL_SH,
 		[`${RELEASES}/download/web-v1.40.0/manifest.json`]: '{"version":"1.40.0"}',
-		[`${RELEASES}/latest/download/install.sh`]: "#!/bin/sh\necho 1.42.0\n",
 		[`${RELEASES}/latest/download/manifest.json`]: '{"version":"1.42.0"}',
 	});
 }
 
-test("the Stable paths are routed to the release stable.json names", () => {
-	assert.deepEqual(route("/web/stable/latest.json", RELEASES), { kind: "stable", file: "manifest.json", type: "application/json" });
-	assert.deepEqual(route("/web/stable/install.sh", RELEASES), { kind: "stable", file: "install.sh", type: "text/plain; charset=utf-8" });
+test("the Stable latest.json is routed to the release stable.json names, its install.sh to the retired one", () => {
+	assert.deepEqual(route("/web/stable/latest.json", RELEASES), { kind: "stable" });
+	assert.deepEqual(route("/web/stable/install.sh", RELEASES), { kind: "retired" });
 });
 
 test("stable.json's web is read only when it is a version", () => {
@@ -312,16 +309,6 @@ test("/web/stable/latest.json is the manifest.json of stable.json's version; /we
 
 	const beta = await handle(get("/web/latest.json"), env, { fetcher: gh.fetcher });
 	assert.equal(await beta.text(), '{"version":"1.42.0"}');
-	const betaSh = await handle(get("/web/install.sh"), env, { fetcher: gh.fetcher });
-	assert.equal(await betaSh.text(), "#!/bin/sh\necho 1.42.0\n");
-});
-
-test("/web/stable/install.sh is that release's install.sh, as it is", async () => {
-	const gh = stableGitHub();
-	const res = await handle(get("/web/stable/install.sh"), env, { fetcher: gh.fetcher });
-	assert.equal(res.status, 200);
-	assert.equal(res.headers.get("Content-Type"), "text/plain; charset=utf-8");
-	assert.equal(await res.text(), INSTALL_SH);
 });
 
 test("when stable.json changes, /web/stable/latest.json follows once the cache lets it", async () => {
@@ -342,8 +329,8 @@ test("when stable.json changes, /web/stable/latest.json follows once the cache l
 	assert.equal(await (await handle(get("/web/stable/latest.json"), env, { fetcher })).text(), '{"version":"1.41.0"}');
 });
 
-test("while stable.json is not there, /web/stable/* are 404 for a minute", async () => {
-	for (const path of ["/web/stable/latest.json", "/web/stable/install.sh"]) {
+test("while stable.json is not there, /web/stable/latest.json is 404 for a minute", async () => {
+	for (const path of ["/web/stable/latest.json"]) {
 		const gh = stableGitHub(404);
 		const c = memoryCache();
 		const res = await handle(get(path), env, { fetcher: gh.fetcher, cache: c.cache, waitUntil: c.waitUntil });
@@ -381,9 +368,9 @@ test("a stable.json that cannot be read, or names no version of gasho-web, is 50
 	assert.equal(res.status, 502);
 });
 
-test("stable.json is waited for 5 seconds too: then /web/stable/* are 502", async (t) => {
+test("stable.json is waited for 5 seconds too: then /web/stable/latest.json is 502", async (t) => {
 	const waits = noWaiting(t);
-	for (const path of ["/web/stable/latest.json", "/web/stable/install.sh"]) {
+	for (const path of ["/web/stable/latest.json"]) {
 		for (const part of ["answer", "file"] as const) {
 			const { res, logs, cached } = await ask(path, stalledGitHub(part));
 			assert.equal(res.status, 502, path);
@@ -391,12 +378,11 @@ test("stable.json is waited for 5 seconds too: then /web/stable/* are 502", asyn
 			assert.equal(logs.length, 1, path);
 		}
 	}
-	assert.deepEqual(waits, [5000, 5000, 5000, 5000]);
+	assert.deepEqual(waits, [5000, 5000]);
 });
 
-test("when the release stable.json names cannot be fetched, /web/stable/* are a 302 to its files on GitHub", async (t) => {
+test("when the release stable.json names cannot be fetched, /web/stable/latest.json is a 302 to its file on GitHub", async (t) => {
 	const files: [string, string][] = [
-		["/web/stable/install.sh", `${RELEASES}/download/web-v1.40.0/install.sh`],
 		["/web/stable/latest.json", `${RELEASES}/download/web-v1.40.0/manifest.json`],
 	];
 	noWaiting(t);
@@ -409,7 +395,7 @@ test("when the release stable.json names cannot be fetched, /web/stable/* are a 
 
 test("stable.json naming a version without a release is 404", async () => {
 	const gh = stableGitHub('{"web":"9.9.9"}');
-	for (const path of ["/web/stable/latest.json", "/web/stable/install.sh"]) {
+	for (const path of ["/web/stable/latest.json"]) {
 		const res = await handle(get(path), env, { fetcher: gh.fetcher });
 		assert.equal(res.status, 404, path);
 	}
@@ -426,4 +412,61 @@ test("stable.json is read without a token", async () => {
 	const headers = init?.headers as Record<string, string>;
 	assert.ok(headers["User-Agent"]);
 	assert.equal(headers.Authorization, undefined);
+});
+
+// ---- gasho-web is retired (Gasho.Epic#1020): install.sh installs nothing, and the releases stay for the updates ----
+
+const RETIRED = ["/web/install.sh", "/web/stable/install.sh"];
+
+test("the install.sh of both channels is answered without asking GitHub, also while GitHub is down", async () => {
+	for (const path of RETIRED) {
+		const gh = github();
+		const res = await handle(get(path), env, { fetcher: gh.fetcher });
+		assert.equal(res.status, 200, path);
+		assert.equal(res.headers.get("Content-Type"), "text/plain; charset=utf-8", path);
+		assert.equal(res.headers.get("Cache-Control"), "public, max-age=300", path);
+		assert.deepEqual(gh.urls, [], path);
+		const head = await handle(get(path, "HEAD"), env, { fetcher: unreachable });
+		assert.equal(head.status, 200, path);
+		assert.equal(head.body, null, path);
+	}
+});
+
+test("the retired install.sh, piped into sh, installs nothing, says what to use instead, and ends with 1", async (t) => {
+	for (const p of RETIRED) {
+		const script = await (await handle(get(p), env, { fetcher: unreachable })).text();
+		const home = fs.mkdtempSync(path.join(os.tmpdir(), "gasho-web-retired-"));
+		t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+		// No PATH: it runs no program at all, so it can neither download nor put anything in place.
+		const ran = spawnSync("/bin/sh", ["-s"], { input: script, cwd: home, env: { HOME: home, PATH: "/nonexistent" }, encoding: "utf8" });
+		assert.equal(ran.status, 1, ran.stderr);
+		assert.equal(ran.stdout, "", p);
+		assert.deepEqual(fs.readdirSync(home), [], p);
+		assert.match(ran.stderr, /Gasho\.Web は終了しました/);
+		assert.match(ran.stderr, /何も入れていません/);
+		assert.match(ran.stderr, /Gasho Canary/);
+		for (const file of ["gasho-gpui-darwin-arm64.zip", "gasho-gpui-windows-x64.zip", "gasho-gpui-linux-x64.tar.gz"]) {
+			assert.ok(ran.stderr.includes(`https://github.com/4rtofl/Gasho.GPUI/releases/latest/download/${file}`), file);
+		}
+		assert.ok(ran.stderr.includes("https://github.com/4rtofl/Gasho.Web#gasho-web-の止め方"));
+		assert.doesNotMatch(ran.stderr, /not found/);
+	}
+});
+
+test("what an update of an installed gasho-web reads is answered as before: latest.json, the version's manifest.json and tarball", async () => {
+	const gh = github({
+		[`${RELEASES}/latest/download/manifest.json`]: '{"version":"1.129.0"}',
+		[`${RELEASES}/download/web-v1.129.0/manifest.json`]: '{"version":"1.129.0"}',
+		[`${RELEASES}/download/web-v1.129.0/install.sh`]: "#!/bin/sh\necho 1.129.0\n",
+	});
+	const ask = (path: string) => handle(get(path), env, { fetcher: gh.fetcher });
+	for (const path of ["/web/latest.json", "/web/1.129.0/manifest.json"]) {
+		const res = await ask(path);
+		assert.equal(res.status, 200, path);
+		assert.equal(await res.text(), '{"version":"1.129.0"}', path);
+	}
+	assert.equal(await (await ask("/web/1.129.0/install.sh")).text(), "#!/bin/sh\necho 1.129.0\n");
+	const tarball = await ask("/web/1.129.0/gasho-web-linux-x64.tar.gz");
+	assert.equal(tarball.status, 302);
+	assert.equal(tarball.headers.get("Location"), `${RELEASES}/download/web-v1.129.0/gasho-web-linux-x64.tar.gz`);
 });
