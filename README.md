@@ -30,7 +30,8 @@ SPDX-License-Identifier: MPL-2.0
 アプリで使えるのを確かめてから、次の順に止めます。
 
 1. 先に、Gasho サーバー（gasho-hub）を最新の版に更新します（gasho-web の「端末」の画面から）。古い版のまま gasho-web を止めると、ポート 7740 で登録した gasho-daemon やアプリがつながらなくなります。新しい gasho-hub は、空いた 7740 を引き取ります
-2. gasho-web を動かしているマシンで、下のコマンドを流します。gasho-web が止まり、マシンを起動し直しても始まらなくなり、置いたファイルが消えます
+2. 新しい gasho-hub で問題が無いのを確かめます。次のコマンドは gasho-web のファイルも消すので、流すと、gasho-hub を 1.128.0 以前の版に戻せなくなります（その版は、gasho-web が無いと起動を確定できません）
+3. gasho-web を動かしているマシンで、下のコマンドを流します。gasho-web が止まり、マシンを起動し直しても始まらなくなり、置いたファイルが消えます
 
 `~/.config/gasho/web.env` は消しません。`GASHO_HUB_URL` を書いてあると、gasho-hub がそれを読むためです。消したいときは、先に `GASHO_HUB_URL` の行を `~/.config/gasho/hub.env` に写してください。
 

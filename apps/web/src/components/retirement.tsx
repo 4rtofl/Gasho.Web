@@ -67,6 +67,7 @@ export function RetirementGuide({ onLeave }: { onLeave?: () => void }) {
           から）。古い版のまま止めると、working server やアプリがつながらなくなることがあります。
         </p>
         <p>gasho-web を動かしているマシン（ふつうは Gasho サーバーと同じマシン）で、次のコマンドを実行します。</p>
+        <p>コマンドは、gasho-web のファイルも消します。消すと、Gasho サーバーを 1.128.0 以前の版に戻せなくなります。新しい Gasho サーバーで問題が無いのを確かめてから実行してください。</p>
         <Commands system="Linux" command={STOP_COMMANDS.linux} />
         <Commands system="Mac" command={STOP_COMMANDS.mac} />
         <p className="text-xs text-muted-foreground">
