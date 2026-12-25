@@ -541,7 +541,7 @@ function ModelPicker({
                   onClick={() => choose(i)}
                   className={cx(
                     "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-100",
-                    r.kind === "back" ? "min-h-[40px]" : "min-h-[48px]",
+                    note ? "min-h-[48px]" : "min-h-[40px]",
                     i === active && "bg-black/[0.05] dark:bg-white/[0.07]",
                   )}
                 >

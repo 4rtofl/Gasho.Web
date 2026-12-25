@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -254,6 +255,110 @@ func TestAnUpdateDownloadsChecksSwitchesAndEnds(t *testing.T) {
 	}
 	if _, err := os.Stat(install.VersionDir(l, "0.0.9")); err == nil {
 		t.Error("0.0.9, no longer needed, is kept")
+	}
+}
+
+// unwritable is the ways update.json cannot be written: by itself (trial.json can), and with every new file of its
+// folder, as on a full disk (a file there already can still be written over). Each returns what makes it writable.
+var unwritable = map[string]func(t *testing.T, l install.Layout) func(){
+	"update.json": func(t *testing.T, l install.Layout) func() {
+		if err := os.MkdirAll(filepath.Join(l.UpdateFile, "x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return func() { _ = os.RemoveAll(l.UpdateFile) }
+	},
+	"any new file": func(t *testing.T, l install.Layout) func() {
+		if os.Geteuid() == 0 {
+			t.Skip("root writes in any folder")
+		}
+		if err := os.Chmod(l.Root, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		writable := func() { _ = os.Chmod(l.Root, 0o755) }
+		// The temporary folder is removed whatever happens.
+		t.Cleanup(writable)
+		return writable
+	},
+}
+
+// trialOf020 is the update from 0.1.0 to 0.2.0, just switched.
+func trialOf020(t *testing.T) install.Layout {
+	t.Helper()
+	l := install.LayoutIn(t.TempDir())
+	put(t, l, "0.1.0", -1)
+	put(t, l, "0.2.0", -1)
+	if err := BeginTrial(l, "0.1.0", "0.2.0", NowMs()); err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+// started is 0.2.0 as its service starts it, on trial after 0.1.0.
+func started(t *testing.T, l install.Layout) *Updater {
+	t.Helper()
+	if back := StartOnTrial(l, "0.2.0", func(string) {}, NowMs()); back != "" {
+		t.Fatalf("went back to %s", back)
+	}
+	u := updater(l, "0.2.0", "http://unused", &exits{})
+	u.Load()
+	if !u.OnTrial() {
+		t.Fatal("not on trial")
+	}
+	return u
+}
+
+func TestAConfirmThatCannotBeWrittenKeepsTheVersionBefore(t *testing.T) {
+	for name, breaks := range unwritable {
+		t.Run(name, func(t *testing.T) {
+			l := trialOf020(t)
+			u := started(t, l)
+			breaks(t, l)
+			u.Confirm()
+			if got := install.InstalledVersions(l); !slices.Contains(got, "0.1.0") {
+				t.Errorf("installed: %v", got)
+			}
+			// 「前の版に戻す」, by the trial on record.
+			if info := u.Info(); info["previous"] != "0.1.0" {
+				t.Errorf("%v", info)
+			}
+			if tr, _ := ReadTrial(l.TrialFile); tr.From != "0.1.0" || tr.To != "0.2.0" {
+				t.Errorf("%+v", tr)
+			}
+			// Nothing of the write that failed is left.
+			if left, _ := filepath.Glob(filepath.Join(l.Root, "*.tmp")); left != nil {
+				t.Errorf("left: %v", left)
+			}
+		})
+	}
+}
+
+func TestAConfirmThatCouldNotBeWrittenIsDoneByALaterStart(t *testing.T) {
+	for name, breaks := range unwritable {
+		t.Run(name, func(t *testing.T) {
+			l := trialOf020(t)
+			u := started(t, l)
+			writable := breaks(t, l)
+			u.Confirm()
+			// Killed (no StoppedOnTrial), and started again while it still cannot be written: neither goes back.
+			started(t, l).Confirm()
+			writable()
+			u = started(t, l)
+			u.Confirm()
+			if u.OnTrial() || install.CurrentVersion(l) != "0.2.0" {
+				t.Errorf("on trial: %v, current: %s", u.OnTrial(), install.CurrentVersion(l))
+			}
+			for _, f := range []string{l.TrialFile, l.RollbackFile} {
+				if _, err := os.Stat(f); err == nil {
+					t.Errorf("%s is there", f)
+				}
+			}
+			if r, _ := ReadRecord(l.UpdateFile); r.From != "0.1.0" || r.To != "0.2.0" {
+				t.Errorf("%+v", r)
+			}
+			if info := u.Info(); info["previous"] != "0.1.0" || fmt.Sprint(info["installed"]) != "[0.1.0]" {
+				t.Errorf("%v", info)
+			}
+		})
 	}
 }
 

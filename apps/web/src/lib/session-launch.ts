@@ -66,15 +66,15 @@ export function resumeSession(machine: string, sessionId: string, account?: stri
 export const useSessionLauncher = () => launchSession;
 
 /**
- * A launch under way from a worktree's "＋" (useWorktreeLaunch) or from that of a heading of the sidebar (App's
- * launchIn), with the page it was begun on (pageOf): the session it starts opens only while that page is shown. Once
- * another page opens, the launch is dropped: the worktree's "＋" no longer spins, and the session it starts does not
- * open. When the page goes because the session open on it, or its worktree, was removed (leaveRemovedSession), the
- * launch moves to the page shown in its place, and goes on there.
+ * A launch under way from a worktree's "＋" (useWorktreeLaunch), from that of a heading of the sidebar (App's
+ * launchIn) or from the launch form (views/launch.tsx), with the page it was begun on (pageOf): the session it starts
+ * opens only while that page is shown. Once another page opens, the launch is dropped: the worktree's "＋" no longer
+ * spins, and the session it starts does not open. When the page goes because the session open on it, or its worktree,
+ * was removed (leaveRemovedSession), the launch moves to the page shown in its place, and goes on there.
  */
 interface WorktreeLaunch {
   id: number;
-  /** The worktree whose "＋" spins (its id): absent for a heading's, which tells itself that it is under way. */
+  /** The worktree whose "＋" spins (its id): absent for a heading's and the form's, which tell themselves that it is under way. */
   worktree?: string;
   page: string;
 }

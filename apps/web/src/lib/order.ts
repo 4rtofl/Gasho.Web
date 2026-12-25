@@ -50,6 +50,18 @@ export function arrangeTiles(defaults: readonly string[], saved: readonly string
 }
 
 /**
+ * What to save after the tiles shown were put in the order `ids`: a saved id that is no tile now (its plugin is still
+ * loading, is off or failed to load) keeps its place. Back in the default order, nothing (undefined), so that a tile
+ * Gasho adds later goes where it belongs; not while such an id is kept.
+ */
+export function rememberTiles(ids: readonly string[], defaults: readonly string[], saved: readonly string[] | undefined): string[] | undefined {
+  const known = new Set(defaults);
+  const hidden = (saved ?? []).filter((id) => !known.has(id));
+  if (hidden.length === 0) return sameOrder(ids, defaults) ? undefined : [...ids];
+  return reorderShown(arrangeTiles([...defaults, ...hidden], saved), ids);
+}
+
+/**
  * The sessions in the saved order. Sessions missing from it (started or forked since) come first, in the order
  * given (the one used last first).
  */

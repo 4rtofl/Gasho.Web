@@ -17,8 +17,9 @@ import { accountUsageLine, accountUsageOf, useAccountUsageReads, usageTargets } 
 import { AGENT_NAME, agentProblem, agentUsable, launchAgentFor, offersChoice, otherAgentsOffered } from "@/lib/agents";
 import { useFocusBack } from "@/lib/focus-back";
 import { childPath, CLONE_WAIT_MS, folderChoices, folderNameProblem, repoFolderName, repoProblem } from "@/lib/folders";
-import { go } from "@/lib/route";
-import { useSessionLauncher } from "@/lib/session-launch";
+import { showNotice } from "@/lib/notice";
+import { go, pageOf, parseHash, type Route } from "@/lib/route";
+import { beginWorktreeLaunch, endWorktreeLaunch, useSessionLauncher } from "@/lib/session-launch";
 import { daemonAtLeast } from "@/lib/sessions";
 import { sendCommand, useAppSelector, useAppState } from "@/lib/store";
 import { composing, keepOpenWhileComposing } from "@/lib/text-input";
@@ -69,8 +70,8 @@ const onEnter = (run: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
 
 /**
  * The form: working server, name and folder, with the tools that make a folder or clone a repository into the chosen
- * one. Once the session has started, `onLaunched` is called and the session opens. `onBusyChange` tells whether
- * something waits for its answer.
+ * one. Once the session has started, `onLaunched` is called and the session opens; when another page was opened
+ * meanwhile, it does not (`opens` false). `onBusyChange` tells whether something waits for its answer.
  */
 function LaunchForm({
   header,
@@ -82,7 +83,7 @@ function LaunchForm({
   header: ReactNode;
   className?: string;
   initial?: LaunchInitial;
-  onLaunched: () => void;
+  onLaunched: (opens: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
   const { machines, server } = useAppState();
@@ -175,24 +176,46 @@ function LaunchForm({
   }, [pending, onBusyChange]);
 
   const open = (machine: string, sessionId: string) => {
-    onLaunched();
+    onLaunched(true);
     go({ name: "session", machine, sessionId });
   };
+  // The home's form goes with its page; the dialog stays over any page.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const launch = async (dir: string, trust: boolean) => {
     if (!machine || !dir || pending) return;
     setBusy(true);
     setError(undefined);
     setTrustAsk(undefined);
+    const id = beginWorktreeLaunch();
     const r = await launchSession(machine.id, { cwd: dir, name: name.trim() || undefined, trust, agent, ...accountField(account, defaultAccount) });
+    const shown = endWorktreeLaunch(id);
     setBusy(false);
+    // What the form, gone, cannot say, the top of the screen does.
+    const tell = (text: string) => showNotice(`「${dir}」の新しいセッション：${text}`);
     if (!r.ok || !r.sessionId) {
-      if (r.needsTrust) setTrustAsk({ machine: machine.id, cwd: dir, warnings: r.trustWarnings ?? [] });
-      else setError(r.error ?? "起動できませんでした。");
+      const why = r.error ?? "起動できませんでした。";
+      if (!mounted.current) tell(why);
+      else if (r.needsTrust) setTrustAsk({ machine: machine.id, cwd: dir, warnings: r.trustWarnings ?? [] });
+      else setError(why);
       return;
     }
-    if (r.warning) setStarted({ machine: machine.id, sessionId: r.sessionId, warning: r.warning });
-    else open(machine.id, r.sessionId);
+    const to: Route = { name: "session", machine: machine.id, sessionId: r.sessionId };
+    // The page of a worktree without sessions goes to the one started there by itself, before the answer (WorktreeView).
+    const opens = shown || pageOf(parseHash(location.hash)) === pageOf(to);
+    if (r.warning && opens && mounted.current) {
+      setStarted({ machine: machine.id, sessionId: r.sessionId, warning: r.warning });
+      return;
+    }
+    if (r.warning) tell(r.warning);
+    onLaunched(opens);
+    if (shown) go(to);
   };
 
   const remember = (machine: string, dir: string) => setMade((m) => ({ ...m, [machine]: [...(m[machine] ?? []), dir] }));
@@ -668,8 +691,8 @@ export function LaunchPanel({ onClose }: { onClose: () => void }) {
 
 /**
  * The form in a dialog, from any page (the sidebar's "＋"). While something waits for its answer (a launch, a new
- * folder, a clone), the dialog stays open to show it: a launch's answer opens the new session. `onLaunched` is called
- * once it has started.
+ * folder, a clone), the dialog stays open to show it, also over another page opened under it meanwhile: a launch's
+ * answer then closes it, and the page shown stays. `onLaunched` is called once the session has started and opens.
  */
 /** `initial`: the working server and folder it opens for, and why starting there did not work (see LaunchInitial). */
 export function LaunchDialog({ open, onClose, onLaunched, initial }: { open: boolean; onClose: () => void; onLaunched?: () => void; initial?: LaunchInitial }) {
@@ -707,10 +730,10 @@ export function LaunchDialog({ open, onClose, onLaunched, initial }: { open: boo
           <LaunchForm
             initial={initial}
             onBusyChange={setBusy}
-            onLaunched={() => {
-              launched.current = true;
+            onLaunched={(opens) => {
+              launched.current = opens;
               onClose();
-              onLaunched?.();
+              if (opens) onLaunched?.();
             }}
             header={
               <div className="flex items-start justify-between gap-3">

@@ -186,21 +186,12 @@ test("a session of Antigravity picks among Antigravity's models, and the effort 
   render(<SessionView machine="m" sessionId="a" onSessionAction={() => {}} onAskTrust={() => {}} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /^モデル：Gemini 4 Neon/ }));
-  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-    expect.stringMatching(/^Gemini 4 Neon.*いま/),
-    expect.stringMatching(/^Claude Sonnet 5.5/),
-    expect.stringMatching(/^Gemini Pro Orchestrator/),
-  ]);
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Gemini 4 Neon", "Claude Sonnet 5.5", "Gemini Pro Orchestrator"]);
   // Not Claude Code's.
   expect(screen.queryByRole("option", { name: /^Opus/ })).toBeNull();
   await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: /^Effort：/ }));
-  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([
-    expect.stringMatching(/^Low/),
-    expect.stringMatching(/^Medium/),
-    expect.stringMatching(/^High/),
-    expect.stringMatching(/いま/),
-  ]);
+  expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual(["Low", "Medium", "High", "xHigh"]);
   await user.keyboard("{Escape}");
   // Ultracode is Claude Code's.
   expect(screen.queryByText(/Ultracode/)).toBeNull();

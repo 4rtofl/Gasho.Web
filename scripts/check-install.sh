@@ -14,7 +14,8 @@
 #   - the release: versions/<version>/ (gasho-web and web/), `current`, ~/.local/bin/gasho-web, the service's file (which
 #     runs current's gasho-web); the service's gasho-web says its version (/web/config.json), says where gasho-hub is
 #     (/.well-known/gasho-hub), and serves the screen (its JS gzipped to a request that accepts it)
-#   - install.sh again: it is installed already (0)
+#   - install.sh again: it is installed already (0), and the service that runs is not restarted; one stopped and disabled
+#     is started; `gasho-web service install` restarts it
 #
 #   sh scripts/check-install.sh [dist/release]
 #
@@ -83,6 +84,21 @@ answers() {
   done
 }
 
+# How many times the service's gasho-web took its port, by its log.
+starts() {
+  grep -c "gasho-web $version listening on" "$log" || true
+}
+# Until it did once more than $1 times, and answers.
+started_after() {
+  i=0
+  until [ "$(starts)" -gt "$1" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 60 ] || fail "the service was not started again"
+    sleep 1
+  done
+  answers "$version"
+}
+
 echo "--- a tarball that does not match"
 if GASHO_WEB_RELEASES="file://$work/bad" sh <"$dist/install.sh"; then
   fail "install.sh went on with a tarball that does not match"
@@ -136,7 +152,40 @@ gzip -dc <"$work/js.gz" | cmp -s - "$root/current/web/$js" || fail "$js sent gzi
 echo "✓ the service runs gasho-web $version and serves the screen, its JS gzipped"
 
 echo "--- install.sh again"
+before=$(starts)
 GASHO_WEB_RELEASES="file://$work/good" sh <"$dist/install.sh" | tee "$work/again.log" || fail "install.sh again failed"
 grep -q "installed already" "$work/again.log" || fail "install.sh again did not say it is installed already"
 answers "$version"
+[ "$(starts)" -eq "$before" ] || fail "install.sh again restarted the service that runs"
+
+echo "--- install.sh again, with the service stopped and disabled"
+case $(uname -s) in
+  Darwin)
+    target="gui/$(id -u)/local.gasho.web"
+    # It may end with an error while the service is still ending.
+    launchctl bootout "$target" || true
+    launchctl disable "$target" || fail "launchctl disable failed"
+    i=0
+    while launchctl print "$target" >/dev/null 2>&1; do
+      i=$((i + 1))
+      [ "$i" -lt 100 ] || fail "launchd did not let the service go"
+      sleep 0.2
+    done
+    ;;
+  *)
+    systemctl --user stop gasho-web || fail "systemctl --user stop gasho-web failed"
+    systemctl --user disable gasho-web || fail "systemctl --user disable gasho-web failed"
+    ;;
+esac
+before=$(starts)
+GASHO_WEB_RELEASES="file://$work/good" sh <"$dist/install.sh" | tee "$work/stopped.log" || fail "install.sh with the service stopped failed"
+grep -q "gasho-web $version was installed already, but did not run; started it" "$work/stopped.log" || fail "install.sh did not say it started the service"
+started_after "$before"
+echo "✓ install.sh again started the service that was stopped"
+
+echo "--- gasho-web service install, with the service running"
+before=$(starts)
+"$bin" service install || fail "gasho-web service install failed"
+started_after "$before"
+echo "✓ gasho-web service install restarted the service"
 echo "✓ gasho-web $version"

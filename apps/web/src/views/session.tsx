@@ -4,13 +4,13 @@
 
 import { ArrowLeft, CalendarClock, CircleUserRound, ExternalLink, FolderOpen, GitBranch, GitPullRequest, LoaderCircle } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentModel, CatalogModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
+import type { AgentModel, EffortLevel, MachineInfo, SessionInfo, SessionModel } from "@gasho/protocol";
 import { AgentMark } from "@/components/agent-mark";
 import { BackgroundInConversation, BackgroundTasks, useBackgroundInConversation, useBackgroundListOpen } from "@/components/background-tasks";
 import { HibernationNotice } from "@/components/hibernation-notice";
 import { RepoPicker } from "@/components/repo-picker";
 import { ChosenSendAt, ScheduledMessages, SchedulePicker } from "@/components/schedule-message";
-import { BackgroundToggle, EFFORTS, EffortPicker, effortChoices, MODELS, ToolsPicker } from "@/components/session-controls";
+import { BackgroundToggle, EFFORTS, EffortPicker, effortChoices, ToolsPicker } from "@/components/session-controls";
 import type { SessionActionRequest } from "@/components/session-menu";
 import { SessionTabs } from "@/components/session-tabs";
 import { StatusBadge } from "@/components/status-badge";
@@ -67,9 +67,10 @@ import {
   canBeFast,
   catalogEfforts,
   catalogOptions,
-  currentModel,
+  claudeModelOptions,
   inputFeatures,
   KEEP_MODEL,
+  modelUse,
   ownModelOptions,
   sendableModel,
   useModelCatalog,
@@ -435,56 +436,6 @@ export function SessionState({ connected, session }: { connected: boolean; sessi
 }
 
 /**
- * How long after the working server read the picker the name of the model that the default stands for is shown
- * ("既定（Sonnet 5.5）"): the default can move to another model, the other names hardly change. After an hour, the
- * option says when it was read.
- */
-const DEFAULT_NAME_MAX_AGE_MS = 24 * 3600_000;
-const DEFAULT_NAME_AGE_NOTE_MS = 3600_000;
-
-
-/**
- * The picker's options with the names the working server read ("既定（Sonnet 5.5）", "Opus 5.5"). The session's
- * model and the picked one are always among them; a model that is not one of the picker's comes first. With the
- * account's list (`catalog`), its models, the others under 「その他のモデル」.
- */
-function modelOptions(
-  machine: MachineInfo,
-  current: SessionModel | typeof KEEP_MODEL | undefined,
-  label: string | undefined,
-  canPickFable: boolean,
-  picked?: SessionModel,
-  catalog?: readonly CatalogModel[],
-): PromptModel[] {
-  if (catalog) return catalogOptions(catalog, current, label, true);
-  const now = Date.now();
-  const named = new Map(machine.models?.map((m) => [m.id, m.name]));
-  // The session's own name for the default ("Sonnet 5.5 (default)") is the surest; the picker's is from when it was read.
-  const ownDefault = current === "default" ? label?.replace(/\s*\(default\)\s*$/i, "").trim() : undefined;
-  const readAt = machine.modelsAt;
-  const fresh = readAt !== undefined && now - readAt < DEFAULT_NAME_MAX_AGE_MS;
-  const options: PromptModel[] = MODELS.filter(
-    (m) => (canPickFable || m.id !== "fable") && (!machine.models || named.has(m.id) || m.id === current || m.id === picked),
-  ).map(
-    (m) => {
-      const name = named.get(m.id);
-      let shown = name ?? m.name;
-      let description = m.description;
-      if (m.id === "default") {
-        shown = ownDefault ? `既定（${ownDefault}）` : name && fresh ? `既定（${name}）` : m.name;
-        if (!ownDefault && name && fresh && readAt !== undefined && now - readAt > DEFAULT_NAME_AGE_NOTE_MS) {
-          description = `${m.description}（${relativeTime(readAt, now)}に確認）`;
-        }
-      }
-      return { id: m.id, name: shown, description, ...(m.id === current ? { badge: "いま" } : {}) };
-    },
-  );
-  if (current === KEEP_MODEL && label) {
-    options.unshift({ id: KEEP_MODEL, name: label, description: "このセッションがいま使っているモデル", badge: "いま" });
-  }
-  return options;
-}
-/**
  * The chat box. It floats over the bottom of the conversation (see the footer of Transcript). What is typed and picked
  * in it is kept per session (see lib/drafts), and a message sent shows in the conversation at once (see lib/pending).
  * `transcript`: what is loaded of the conversation. `paging`: the pages' (4rtofl/Gasho.Epic#312) row of
@@ -540,9 +491,13 @@ function Composer({
   const canPickFable = catalog !== undefined || sessionAgent(s) !== "claude" || machine.claudeSubscriptionType !== "pro";
   // A session of an API connection runs its model: Claude Code's are not offered, and none is switched to.
   const api = otherAccount(machine, s)?.api;
-  const picked = api || (!canPickFable && pickedModel === "fable") ? undefined : sendableModel(catalog, pickedModel);
-  const reportedModel = currentModel(machine, s.model, catalog);
-  const current = !canPickFable && reportedModel === "fable" ? KEEP_MODEL : reportedModel;
+  const use = modelUse(machine, s.model, catalog, canPickFable);
+  const { current } = use;
+  const sendable = api || (!canPickFable && pickedModel === "fable") ? undefined : sendableModel(catalog, pickedModel);
+  // The default, picked before the model it stands for was known, is that model.
+  const picked = sendable === "default" ? (use.standsFor ?? sendable) : sendable;
+  // Claude Code's models, the default told by its badge, or by an option of its own while its model is not known.
+  const modelOptions = () => (catalog ? catalogOptions(catalog, use, s.model, true) : claudeModelOptions(machine, use, s.model, canPickFable, true, picked));
   // The effort levels of the model the next message runs on, by the list (undefined: all of Claude Code's).
   const efforts = catalogEfforts(catalog, picked ?? current);
   const ultracode = Boolean(s.ultracode);
@@ -567,8 +522,8 @@ function Composer({
   const showsBackground = canDo(machine, s, "background") && !inConversation;
   // Once the session runs with what was picked, follow the session again.
   useEffect(() => {
-    if (picked && picked === current) setPicks((p) => (p.model === current ? { ...p, model: undefined } : p));
-  }, [picked, current, setPicks]);
+    if (picked && picked === current) setPicks((p) => (p.model === pickedModel ? { ...p, model: undefined } : p));
+  }, [picked, pickedModel, current, setPicks]);
   useEffect(() => {
     if (pickedEffort && pickedEffort === s.effort) setPicks((p) => (p.effort === s.effort ? { ...p, effort: undefined } : p));
   }, [pickedEffort, s.effort, setPicks]);
@@ -610,8 +565,8 @@ function Composer({
         <PromptInput
           onSend={() => undefined}
           disabled
-          models={marked(modelOptions(machine, current, s.model, canPickFable, undefined, catalog))}
-          model={current ?? "default"}
+          models={marked(modelOptions())}
+          model={current ?? use.standsFor ?? "default"}
           placeholder="Gasho からは入力できません"
           hint={false}
           footer={<PluginComposerFooter machine={machine} session={s} />}
@@ -785,7 +740,7 @@ function Composer({
           // What could not be switched stays as the session has it: drop the pick, so the control shows that again.
           // A pick changed while this was being sent is for the next message, and stays.
           for (const field of r.unapplied ?? []) {
-            if (field === "model") setPicks((p) => (p.model === switchTo ? { ...p, model: undefined } : p));
+            if (field === "model") setPicks((p) => (p.model === pickedModel ? { ...p, model: undefined } : p));
             else if (field === "effort") setPicks((p) => (p.effort === effort ? { ...p, effort: undefined } : p));
             else if (field === "ultracode") setPicks((p) => (p.ultracode === ultra ? { ...p, ultracode: undefined } : p));
             else if (field === "fast") setPicks((p) => (p.fast === fastTo ? { ...p, fast: undefined } : p));
@@ -817,10 +772,10 @@ function Composer({
             : own
               ? ownModelOptions(own, s.model)
               : claudeModels
-                ? modelOptions(machine, current, s.model, canPickFable, picked, catalog)
+                ? modelOptions()
                 : [],
         )}
-        model={api ? KEEP_MODEL : next ? (next.model ?? "") : (picked ?? current ?? "default")}
+        model={api ? KEEP_MODEL : next ? (next.model ?? "") : (picked ?? current ?? use.standsFor ?? "default")}
         onModelChange={(id) =>
           setPicks((p) =>
             own ? { ...p, agentModel: id === s.model ? undefined : id } : { ...p, model: id === KEEP_MODEL ? undefined : (id as SessionModel) },

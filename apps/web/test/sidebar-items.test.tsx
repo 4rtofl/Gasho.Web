@@ -257,3 +257,30 @@ test("on a phone, 「その他のツール」 is in the drawer, and what is pick
   expect(location.hash).toBe("#/p/kit/chat");
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "サイドバー" })).toBeNull());
 });
+
+// 「worktree の見出し」, in the same category (4rtofl/Gasho.Epic#1633).
+test("a heading's name typed stays in its field until the Gasho server has added it, and one typed meanwhile stays", async () => {
+  const user = userEvent.setup();
+  location.hash = "#/settings/sidebar";
+  render(<App />);
+  const hub = await connectHub({ server: server() });
+  const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "新しい見出しの名前" });
+  const added = () => hub.sent.filter((m) => m.type === "heading.add").map((m) => m.title);
+
+  // Refused: the name can be sent again. Enter pressed again before the answer does not add it twice.
+  await user.type(field, "レビュー待ち{Enter}{Enter}");
+  expect(added()).toEqual(["レビュー待ち"]);
+  await hub.answer({ ok: false, error: "多すぎます" });
+  expect(field.value).toBe("レビュー待ち");
+  expect(screen.getByText("保存できませんでした：多すぎます")).toBeTruthy();
+  await user.type(field, "{Enter}");
+  expect(added()).toEqual(["レビュー待ち", "レビュー待ち"]);
+  await hub.answer({ ok: true, headingId: "h1" });
+  expect(field.value).toBe("");
+
+  await user.type(field, "保留{Enter}");
+  await user.clear(field);
+  await user.type(field, "次の版");
+  await hub.answer({ ok: true, headingId: "h2" });
+  expect(field.value).toBe("次の版");
+});

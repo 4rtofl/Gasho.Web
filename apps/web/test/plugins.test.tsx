@@ -179,6 +179,7 @@ test("a plugin's read on its way when the connection dropped is asked again once
 
   act(() => void window.dispatchEvent(new Event("online")));
   const asked = reads(await hub.reopen());
+  await hub.say({ type: "snapshot", machines: [m1], notifications: [], events: [], plugins: [info()] });
   expect(asked).toEqual(reads(hub.sent));
   // Its time counts from when it was asked again.
   await act(() => vi.advanceTimersByTimeAsync(129_000));

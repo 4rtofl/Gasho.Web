@@ -311,6 +311,8 @@ const asked = (one?: PermissionRequestInfo, two?: PermissionRequestInfo) =>
 /** Opens "s1" waiting on `r`, beside "s2" waiting on a request of the same id. */
 async function openAsking(r: PermissionRequestInfo) {
   const hub = await open();
+  // Without a question first: what the test before this one wrote is forgotten.
+  await hub.say({ type: "machine", machine: asked() });
   await hub.say({ type: "machine", machine: asked(r, r) });
   return hub;
 }
@@ -408,11 +410,94 @@ test.each([
   expect(document.activeElement).not.toBe(words());
 });
 
-const gone: { how: string; says: HubToClient }[] = [
-  { how: "is answered elsewhere", says: { type: "machine.sessions", machine: "m1", seq: 2, ids: ["s1", "s2"], sessions: asked().sessions.slice(0, 1) } },
-  { how: "can be answered in the terminal only", says: { type: "machine", machine: asked(question({ unanswerable: "expired" })) } },
-  { how: "goes with its session", says: { type: "machine", machine: machine("m1", [session("s2")]) } },
-  { how: "goes with its working server", says: { type: "machine.removed", id: "m1" } },
+/** The question as gasho-daemon shows it from the conversation once it has started again: under another id. */
+const askedAgain = (extra: Partial<PermissionRequestInfo> = {}) => question({ id: "question:toolu_1", answerAsMessage: true, ...extra });
+/** The working server while gasho-daemon reads the conversation of "s1" for the first time: without it. */
+const withoutS1 = machine("m1", [session("s2", { name: "作業 2", status: "busy" })]);
+
+test.each<{ how: string; says: HubToClient[] }>([
+  { how: "comes back under another id", says: [{ type: "machine", machine: asked(askedAgain(), question()) }] },
+  { how: "leaves with its session and comes back", says: [{ type: "machine", machine: withoutS1 }, { type: "machine", machine: asked(question(), question()) }] },
+  { how: "leaves with its session and comes back under another id", says: [{ type: "machine", machine: withoutS1 }, { type: "machine", machine: asked(askedAgain(), question()) }] },
+])("an answer being written is as it was left once its question $how, and is sent to it", async ({ says }) => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+  for (const m of says) await hub.say(m);
+
+  expect(screen.getByText("2 / 2 問に答えました")).toBeTruthy();
+  expect(ownWords().value).toBe("C 案");
+  expect(checkbox("文書").checked).toBe(true);
+  expect(hasDrafts()).toBe(true);
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  const last = says.at(-1);
+  const id = last?.type === "machine" ? last.machine.sessions[0]?.permissionRequests?.[0]?.id : undefined;
+  expect(hub.commands().at(-1)).toMatchObject({ type: "permission.answer", sessionId: "s1", permissionId: id, answers: [{ picked: [], text: "C 案" }, { picked: [1] }] });
+});
+
+test("the answer to a session that its working server does not list does not hold back a reload; once listed again, it does", async () => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+  await hub.say({ type: "machine", machine: withoutS1 });
+  expect(hasDrafts()).toBe(false);
+  await hub.say({ type: "machine", machine: asked(question(), question()) });
+  expect(hasDrafts()).toBe(true);
+});
+
+const [which, more] = question().questions!;
+test.each<{ how: string; next: PermissionRequestInfo }>([
+  { how: "asks something else", next: askedAgain({ questions: [{ ...which!, question: "どちらを消しますか？" }, more!] }) },
+  { how: "offers other options", next: askedAgain({ questions: [{ ...which!, options: [{ label: "B 案" }, { label: "A 案" }] }, more!] }) },
+  { how: "can be answered in the terminal only", next: askedAgain({ unanswerable: "expired" }) },
+])("an answer being written is not taken to a new question that $how", async ({ next }) => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+  await hub.say({ type: "machine", machine: asked(next, question()) });
+  expect(hasDrafts()).toBe(false);
+  // Nor is it kept for later.
+  await hub.say({ type: "machine", machine: asked(question(), question()) });
+  expect(ownWords().value).toBe("");
+});
+
+// gasho-daemon lets go of the question answered, and shows it from the conversation until Claude goes on: that list comes
+// before the result.
+test("an answer on its way is not taken to its question shown under another id: it is once it was not taken", async () => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  await hub.say({ type: "machine", machine: asked(askedAgain(), question()) });
+  expect(screen.getByText("0 / 2 問に答えました")).toBeTruthy();
+  expect(ownWords().value).toBe("");
+
+  await hub.answer({ ok: false, error: "gasho-daemon との接続が切れました。" });
+  await hub.say({ type: "machine", machine: asked(askedAgain(), question()) });
+  expect(screen.getByText("2 / 2 問に答えました")).toBeTruthy();
+  expect(ownWords().value).toBe("C 案");
+});
+
+test("an answer that was taken is not in its question shown under another id, nor in the same one asked again", async () => {
+  const user = userEvent.setup();
+  const hub = await openAsking(question());
+  await writeAnswer(user, "C 案");
+  await user.click(screen.getByRole("button", { name: "回答する" }));
+  await hub.say({ type: "machine", machine: asked(askedAgain(), question()) });
+  await hub.answer({ ok: true });
+  expect(hasDrafts()).toBe(false);
+  for (const id of ["question:toolu_1", "ask-2"]) {
+    await hub.say({ type: "machine", machine: asked(askedAgain({ id }), question()) });
+    expect(screen.getByText("0 / 2 問に答えました")).toBeTruthy();
+    expect(ownWords().value).toBe("");
+  }
+});
+
+const gone: { how: string; says: HubToClient[] }[] = [
+  { how: "is answered elsewhere", says: [{ type: "machine.sessions", machine: "m1", seq: 2, ids: ["s1", "s2"], sessions: asked().sessions.slice(0, 1) }] },
+  { how: "can be answered in the terminal only", says: [{ type: "machine", machine: asked(question({ unanswerable: "expired" })) }] },
+  { how: "is gone when its session, away for a moment, comes back", says: [{ type: "machine", machine: withoutS1 }, { type: "machine", machine: asked(undefined, question()) }] },
+  { how: "goes with its working server", says: [{ type: "machine.removed", id: "m1" }] },
 ];
 test.each(gone)("an answer being written is forgotten once its question $how, also while another session is open", async ({ says }) => {
   const user = userEvent.setup();
@@ -423,7 +508,7 @@ test.each(gone)("an answer being written is forgotten once its question $how, al
   await hub.say({ type: "machine", machine: { ...asked(question(), question()), connected: false } });
   expect(hasDrafts()).toBe(true);
 
-  await hub.say(says);
+  for (const m of says) await hub.say(m);
   expect(hasDrafts()).toBe(false);
   await hub.say({ type: "machine", machine: asked(question(), question()) });
   goTo("s1");

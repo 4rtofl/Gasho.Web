@@ -1837,7 +1837,17 @@ export type PluginPermission =
    * Runs the commands gasho-plugin.json `wasm.commands` names (the `process` interface of a daemon part of plugin API
    * 2). Only in `wasm.permissions`, which a Gasho server that knows no plugin API 2 does not read.
    */
-  | "process";
+  | "process"
+  /**
+   * Of plugin API 2.1 (4rtofl/Gasho.Epic#1673), only in `wasm.permissions` of a plugin whose `wasm.api` is "2.1" or
+   * newer: reads GitHub, writes to it, reads the files of repositories, reads the conversations of sessions, and asks a
+   * copy (a fork) of a session one question.
+   */
+  | "github.read"
+  | "github.write"
+  | "files.read"
+  | "session.read"
+  | "session.ask";
 
 /** A method of a plugin's daemon part, which its web part can call. */
 export interface PluginMethodSpec {
@@ -1911,7 +1921,7 @@ export interface PluginWasmSpec {
   daemon?: string;
   hub?: string;
   app?: string;
-  /** The permissions of plugin API 2 only ("process"), besides `permissions`. */
+  /** The permissions of plugin API 2 only ("process", and those of 2.1), besides `permissions`. */
   permissions?: PluginPermission[];
   /** The commands the permission "process" may run (names, found on the working server's PATH). */
   commands?: string[];
@@ -2161,7 +2171,7 @@ export interface DaemonPluginWasm {
   components: PluginComponent[];
   /**
    * All its permissions: those of gasho-plugin.json `permissions` (session.input, …, which the interfaces sessions and
-   * worktrees need) and of wasm.permissions (process).
+   * worktrees need) and of wasm.permissions (process, github.read, …).
    */
   permissions?: PluginPermission[];
   /** wasm.commands: what the permission "process" may run. */

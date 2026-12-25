@@ -6,7 +6,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginManifest } from "@gasho/protocol";
+import type { CatalogPlugin, PluginCatalog, PluginInfo, PluginManifest, PluginPermission } from "@gasho/protocol";
 import { DESKTOP } from "@/lib/media";
 import { monogram } from "@/lib/plugins-grid";
 import { PluginsView } from "@/views/plugins";
@@ -163,6 +163,35 @@ describe("the grid of cards", () => {
     expect(sent(hub, "plugin.install")).toHaveLength(0);
     await user.click(within(asked).getByRole("button", { name: "入れる" }));
     expect(sent(hub, "plugin.install")).toMatchObject([{ plugin: "words" }]);
+  });
+
+  // 4rtofl/Gasho.Web#440, in the same words as Gasho.GPUI's.
+  test("the permissions of plugin API 2.1 are said in words before the plugin is added and on its card, and one the screen does not know as it is", async () => {
+    const user = userEvent.setup();
+    const wasm = {
+      api: "2.1",
+      permissions: ["github.read", "github.write", "files.read", "session.read", "session.ask", "future.permission"] as PluginPermission[],
+    };
+    const said = ["GitHub を読む", "GitHub に書き込む", "リポジトリのファイルを読む", "セッションの会話を読む", "セッションの写しに質問する", "future.permission"];
+    const items = (within_: HTMLElement) =>
+      within(within(within_).getByRole("list", { name: "Gasho に頼む操作" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+    const hub = await open();
+    await hub.say({ type: "plugin.catalog", catalog: { ...catalog, plugins: [...catalog.plugins, listed("reader", "読む人", { daemon: true, wasm })] } });
+
+    await user.click(within(card("読む人")).getByRole("button", { name: "入れる" }));
+    const asked = screen.getByRole("dialog", { name: "読む人 を入れますか？" });
+    expect(items(asked)).toEqual(said);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await hub.say({ type: "plugins", plugins: [...plugins, installed("reader", "読む人", { wasm: { ...wasm, daemon: "daemon.wasm" } })] });
+    await user.hover(within(card("読む人")).getByText(/^操作/));
+    expect(await screen.findByText("GitHub に書き込む")).toBeTruthy();
+    for (const name of said) expect(screen.getByText(name)).toBeTruthy();
+    await user.click(within(card("読む人")).getByRole("button", { name: "入れている" }));
+    expect(items(screen.getByRole("dialog", { name: "読む人" }))).toEqual(said);
   });
 
   test("a card's 「更新」 updates the plugin where it is", async () => {

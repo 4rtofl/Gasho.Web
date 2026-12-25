@@ -72,19 +72,25 @@ function HeadingRow({ heading, index, count, onRename, onMove, onRemove }: RowPr
 export function HeadingSettingsSection() {
   const headings = useAppSelector((s) => s.server?.headings);
   const [title, setTitle] = useState("");
+  // The name being added, still in its field: it is not sent again until the answer.
+  const [adding, setAdding] = useState<string>();
   const [error, setError] = useState<string>();
   if (!headings) return null;
-  const save = (saving: Promise<CommandResult>) => {
+  const save = async (saving: Promise<CommandResult>) => {
     setError(undefined);
-    void saving.then((r) => {
-      if (!r.ok) setError(r.error ?? "Gasho サーバーが断りました。");
-    });
+    const r = await saving;
+    if (!r.ok) setError(r.error ?? "Gasho サーバーが断りました。");
+    return r.ok;
   };
-  const add = () => {
-    const t = title.trim();
-    if (!t) return;
-    save(addHeading(t));
-    setTitle("");
+  const name = title.trim();
+  const canAdd = name !== "" && name !== adding;
+  const add = async () => {
+    if (!canAdd) return;
+    setAdding(name);
+    const added = await save(addHeading(name));
+    setAdding((a) => (a === name ? undefined : a));
+    // Refused, the name stays to be sent again; so does another typed meanwhile.
+    if (added) setTitle((t) => (t.trim() === name ? "" : t));
   };
   return (
     <SettingsSection
@@ -108,9 +114,9 @@ export function HeadingSettingsSection() {
               heading={h}
               index={i}
               count={headings.length}
-              onRename={(t) => save(renameHeading(h.id, t))}
-              onMove={(delta) => save(moveHeading(h.id, delta))}
-              onRemove={() => save(removeHeading(h.id))}
+              onRename={(t) => void save(renameHeading(h.id, t))}
+              onMove={(delta) => void save(moveHeading(h.id, delta))}
+              onRemove={() => void save(removeHeading(h.id))}
             />
           ))}
         </ol>
@@ -119,11 +125,11 @@ export function HeadingSettingsSection() {
         className="flex items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          add();
+          void add();
         }}
       >
         <input value={title} maxLength={MAX_HEADING_TITLE} onChange={(e) => setTitle(e.target.value)} placeholder="新しい見出しの名前" aria-label="新しい見出しの名前" className={FIELD} />
-        <button type="submit" disabled={!title.trim()} className={cn(BUTTON, SECONDARY)}>
+        <button type="submit" disabled={!canAdd} className={cn(BUTTON, SECONDARY)}>
           <Plus />
           見出しを足す
         </button>

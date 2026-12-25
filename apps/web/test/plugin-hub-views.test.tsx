@@ -6,7 +6,7 @@
 // `wasm.contributes`, the pages, page panels and home tiles drawn from the hub part's trees, the sidebar's lists it adds
 // to (session-categories, worktree-groupings), the pages of a plugin with no hub part drawn by its daemon parts, and what
 // shows with a Gasho server that runs no hub part.
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import type { ClientToHub, MachineInfo, PluginInfo, PluginTree } from "@gasho/protocol";
@@ -129,6 +129,58 @@ test("a home tile of the hub part is its tree, on the home screen", async () => 
   // Under the tile's title, its label.
   expect(shown.closest("[data-gasho-plugin]")?.getAttribute("data-gasho-plugin")).toBe("rewind");
   expect(screen.getByText("数")).toBeTruthy();
+});
+
+// 4rtofl/Gasho.Epic#1633
+const TILES = "gasho.homeTiles";
+/** The home's tiles, in the order they show in, by the names their handles are read out with. */
+const tiles = () =>
+  within(screen.getByRole("main"))
+    .getAllByRole("button", { name: /^「.+」を移動$/ })
+    .map((b) => b.getAttribute("aria-label")?.slice(1, -"」を移動".length));
+const moveTile = async (user: ReturnType<typeof userEvent.setup>, name: string, key: string) => {
+  screen.getByRole("button", { name: `「${name}」を移動` }).focus();
+  await user.keyboard(`{${key}}`);
+};
+
+test("a plugin's tile put first is first again once it is back, though others were moved while it did not show", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
+  await waitFor(() => expect(tiles()).toContain("数"));
+  await moveTile(user, "数", "Home");
+  expect(tiles().slice(0, 4)).toEqual(["数", "作業中", "確認待ち", "待機中"]);
+
+  await hub.say({ type: "plugins", plugins: [rewind({ enabled: false })] });
+  await waitFor(() => expect(tiles()).not.toContain("数"));
+  await moveTile(user, "待機中", "Home");
+  // Back in the default order, the plugin's place is still kept.
+  await moveTile(user, "待機中", "ArrowRight");
+  await moveTile(user, "待機中", "ArrowRight");
+  expect(tiles().slice(0, 3)).toEqual(["作業中", "確認待ち", "待機中"]);
+  await moveTile(user, "確認待ち", "Home");
+
+  await hub.say({ type: "plugins", plugins: [rewind()] });
+  await waitFor(() => expect(tiles().slice(0, 4)).toEqual(["数", "確認待ち", "作業中", "待機中"]));
+});
+
+test("the tile of a plugin removed, still in the order saved, moves none of the others", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem(TILES, JSON.stringify(["waiting", "gone.tile", "busy", "idle", "sent"]));
+  render(<App />);
+  await connectHub({ machines: [m1()] });
+  const saved = await waitFor(() => {
+    const now = tiles();
+    expect(now.slice(0, 4)).toEqual(["確認待ち", "作業中", "待機中", "送った指示"]);
+    return now;
+  });
+  await moveTile(user, "送った指示", "Home");
+  const moved = ["送った指示", ...saved.filter((t) => t !== "送った指示")];
+  expect(tiles()).toEqual(moved);
+  // As the page loaded again shows them.
+  cleanup();
+  render(<App />);
+  await waitFor(() => expect(tiles()).toEqual(moved));
 });
 
 test("a page panel of the hub part is its tree, beside the page, with the params it was opened with", async () => {
