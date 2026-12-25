@@ -10,10 +10,10 @@
 // every page without naming it, stay where they always were (State.usage).
 import { useEffect } from "react";
 import type { MachineInfo, MachineUsage, PlanLimits, SessionInfo, UsageAgent } from "@gasho/protocol";
-import { agentAccounts } from "./accounts.ts";
+import { agentAccounts, otherAccount } from "./accounts.ts";
 import { sessionAgent } from "./agents.ts";
-import { antigravityRows, codexLimitRows, latestStatusLineLimits, limitsView, shortLabel, shownPercent, type LimitRow } from "./plan-usage.ts";
-import { sendToHub, useAppSelector, usageKey } from "./store.ts";
+import { antigravityRows, codexLimitRows, latestStatusLineLimits, limitsView, shortLabel, shownPercent, type LimitRow, type LimitsView } from "./plan-usage.ts";
+import { sendToHub, useAppSelector, usageKey, type State } from "./store.ts";
 
 /** How old the usage of the accounts may be when the accounts or the launch form open (as the footer's). */
 export const ACCOUNT_USAGE_MAX_AGE_MS = 5 * 60_000;
@@ -65,6 +65,56 @@ export function accountUsageOf(
 /** The latest limits that the status line of the sessions of Claude Code with this account reported: they are its. */
 export function accountStatusLineLimits(m: MachineInfo, account: string | undefined): PlanLimits | undefined {
   return latestStatusLineLimits({ sessions: m.sessions.filter((s) => sessionAgent(s) === "claude" && sessionAccount(m, s) === account) });
+}
+
+/** The name of the model a session of Antigravity runs on, as agy names it (as its groups of models name it too). */
+const agyModelName = (machine: MachineInfo, session: SessionInfo) =>
+  session.model !== undefined ? (machine.agents?.antigravity?.models?.find((m) => m.id === session.model)?.name ?? session.model) : undefined;
+
+/** The usage limits of the plan a session runs with, and what they were told by. */
+export interface SessionLimits {
+  /** The session runs with an API connection (4rtofl/Gasho.Epic#715), which has no Claude.ai plan. */
+  api: boolean;
+  /** Claude.ai's limits are the session's. */
+  claude: boolean;
+  /** Those of its account of Antigravity are. */
+  agy: boolean;
+  /** The session's account, where the limits are read per account. */
+  account: string | undefined;
+  /** What the Gasho server knows of the usage: the account's, else the working server's. */
+  known: MachineUsage | undefined;
+  /** Claude.ai's limits, in a session of Claude Code. */
+  view: LimitsView | undefined;
+  /** Every limit of the session's: in one of Antigravity, those of its model's group. */
+  rows: LimitRow[];
+}
+
+/** The usage limits of a session, of its own agent and account: those its footer shows. */
+export function sessionLimits(st: Pick<State, "machines" | "usage" | "accountUsage">, machine: MachineInfo, session: SessionInfo): SessionLimits {
+  const agent = sessionAgent(session);
+  const api = otherAccount(machine, session)?.api !== undefined;
+  const claude = agent === "claude" && !api;
+  const agy = agent === "antigravity" && readsAntigravityUsage(machine);
+  // The limits of the session's own account, where they are read per account; else the working server's, as before.
+  const perAccount = claude && readsAccountUsage(machine);
+  const account = perAccount || agy ? sessionAccount(machine, session) : undefined;
+  const known = agy
+    ? accountUsageOf(st.usage, st.accountUsage, machine, "antigravity", account)
+    : perAccount
+      ? accountUsageOf(st.usage, st.accountUsage, machine, "claude", account)
+      : st.usage[machine.id];
+  // From the working server as the store has it: the limits are the latest that any of its sessions reported, and the
+  // session's screen keeps its working server while only the sessions of other worktrees change (views/session.tsx).
+  const latest = st.machines.find((x) => x.id === machine.id) ?? machine;
+  const view = claude ? limitsView(known?.usage, perAccount ? accountStatusLineLimits(latest, account) : latestStatusLineLimits(latest)) : undefined;
+  const rows = claude
+    ? view && view.source !== "none"
+      ? view.rows
+      : []
+    : agy
+      ? antigravityRows(known?.antigravity, agyModelName(machine, session))
+      : codexLimitRows(agent === "codex" ? session.codexLimits : undefined);
+  return { api, claude, agy, account, known, view, rows };
 }
 
 /**

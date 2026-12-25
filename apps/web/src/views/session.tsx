@@ -52,7 +52,9 @@ import { beginsTurn } from "@/lib/turns";
 import { modelLabel } from "@/lib/reply-turns";
 import { cvpModelName, cvpModelOptions, useSessionCvp } from "@/lib/cvp";
 import { defaultSendAt } from "@/lib/schedule";
+import { sessionLimits } from "@/lib/account-usage";
 import {
+  getAppState,
   loadTranscript,
   sendCommand,
   type SentResult,
@@ -627,7 +629,7 @@ function Composer({
       )}
       {pickingSendAt && (
         <SchedulePicker
-          initial={sendAt ?? defaultSendAt(s, Date.now())}
+          initial={sendAt ?? defaultSendAt(sessionLimits(getAppState(), machine, s).rows, s.model, Date.now())}
           now={Date.now()}
           onClose={() => setPickingSendAt(false)}
           onPick={(at) => {
