@@ -113,6 +113,15 @@ test.each(HOWS)("7. (%s) a notice shows its words, and its button does its actio
   await waitFor(() => expect(screen.queryByText("消しました")).toBeNull());
 });
 
+test("34. why the button of a notice did not do its action is told with the name of the plugin", async () => {
+  const { hub, ask } = await pressed("result");
+  await ask({ type: "notify", message: "消しました", tone: "success", action: { label: "元に戻す", action: "undo" } });
+  await userEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event"), 2);
+  await hub.say({ type: "plugin.view.result", requestId, error: "もうありません。" });
+  await waitFor(() => expect(failed()?.textContent).toContain("道具：もうありません。"));
+});
+
 test("7. a notice goes by itself, and one of an error stays until it is closed", async () => {
   const { ask } = await pressed("result");
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -151,7 +160,8 @@ test("7. the shell of a terminal is ended, and why it was not is told", async ()
   expect(endTerminal).toHaveBeenCalledWith({ plugin: "kit", machine: "m1", sessionId: "s2" });
   expect(failed()).toBeUndefined();
   await ask({ type: "end-terminal", machine: "m1", sessionId: "s2" });
-  expect(failed()?.textContent).toContain("開いていません。");
+  // 34. Whose notice it is is told first.
+  expect(failed()?.textContent).toContain("道具：開いていません。");
 });
 
 test("7. a message goes to the session as the person's own, and why it did not is told", async () => {
@@ -160,7 +170,7 @@ test("7. a message goes to the session as the person's own, and why it did not i
   const sent = await nth(() => hub.commands().filter((c) => c.type === "session.input"));
   expect(sent).toMatchObject({ machine: "m1", sessionId: "s2", text: "続けて", via: "kit" });
   await hub.answer({ ok: false, error: "セッションが終わっています。" }, sent as never);
-  await waitFor(() => expect(failed()?.textContent).toContain("セッションが終わっています。"));
+  await waitFor(() => expect(failed()?.textContent).toContain("道具：セッションが終わっています。"));
 });
 
 test.each(HOWS)("7. (%s) of a view closed since, the notice shows without its button, and the other screen is not left", async (how) => {

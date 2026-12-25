@@ -25,8 +25,8 @@ export const HUB_LISTS = {
 
 export type HubList = keyof typeof HUB_LISTS;
 
-/** The version of a plugin's hub part the lists go by: another one (its files changed) is asked for anew. */
-export const hubVersion = (info: PluginInfo) => `hub:${info.hash ?? ""}`;
+/** The version the lists of a hub part go by: the same for all, as its last groups stay until a new version gives others. */
+export const HUB_VERSION = "hub";
 
 /** The plugins whose hub part adds to `list` (by `wasm.contributes`), in the plugins' order (by name). */
 export function hubListPlugins(plugins: readonly PluginInfo[], list: HubList): PluginInfo[] {

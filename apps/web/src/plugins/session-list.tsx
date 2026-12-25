@@ -13,7 +13,7 @@ import { normalizeCategories, sessionKey, sessionListMode, type PublishedList, t
 import { rememberList, useRememberedList } from "@/lib/session-list-prefs";
 import { useAppSelector } from "@/lib/store";
 import { contributed } from "./contributed";
-import { hubVersion, useHubContribution, useHubListPlugins } from "./hub-lists";
+import { HUB_VERSION, useHubContribution, useHubListPlugins } from "./hub-lists";
 
 let published: PublishedList | undefined;
 const listeners = new Set<() => void>();
@@ -47,7 +47,7 @@ export function useSessionListMode(): SessionListMode {
   // The plugin's whose list is used: the first with one.
   const [hub] = useHubListPlugins("sessionCategories");
   return sessionListMode(
-    { known: synced, ...(hub ? { list: { id: hub.id, name: hub.manifest.name, version: hubVersion(hub), hideTabs: hidesTabs(hub) } } : {}) },
+    { known: synced, ...(hub ? { list: { id: hub.id, name: hub.manifest.name, version: HUB_VERSION, hideTabs: hidesTabs(hub) } } : {}) },
     list,
     remembered,
   );
@@ -67,7 +67,7 @@ export function PluginSessionListProbe({ ctx }: { ctx: SessionListContext }) {
     if (shown) rememberList({ plugin: shown, hideTabs });
     else if (forget) rememberList(undefined);
   }, [shown, hideTabs, forget]);
-  return hub ? <HubProbe key={hubVersion(hub)} info={hub} ctx={ctx} /> : null;
+  return hub ? <HubProbe key={hub.id} info={hub} ctx={ctx} /> : null;
 }
 
 /** Whether the tabs above a session leave out its worktree's sessions while the hub part's list shows (contributes). */
@@ -77,7 +77,7 @@ const hidesTabs = (info: PluginInfo) => contributed(info, "sessionCategories")[0
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: SessionListContext }) {
   const { tree, revision, error } = useHubContribution(info, "sessionCategories");
   const plugin = info.id;
-  const version = hubVersion(info);
+  const version = HUB_VERSION;
   const categories = useMemo(() => {
     if (!tree) return undefined;
     const worktrees = new Map(ctx.worktrees.map((w) => [w.key, w]));
