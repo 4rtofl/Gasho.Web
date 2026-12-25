@@ -478,10 +478,12 @@ test.each([
   ["32. ", "the Gasho server is connected"],
   ["32. ", "the working server is connected"],
   ["35. ", "the hub part runs"],
+  ["36. ", "another version of the daemon part draws the view"],
+  ["36. ", "another version of the hub part draws the view"],
 ])("%swhat shows other than the new tree has it is told once %s again", async (_, which) => {
-  const [slot, hash, kit] = which === "the hub part runs" ? ["page", "#/p/kit/list", PAGES] : ["session-panel", "#/s/m1/s1/p/kit/list", PANEL];
+  const [slot, hash, kit] = which.includes("hub part") ? ["page", "#/p/kit/list", PAGES] : ["session-panel", "#/s/m1/s1/p/kit/list", PANEL];
   const hub = await start(hash, [kit]);
-  await open(hub, slot, choices);
+  const { instance } = await open(hub, slot, choices);
   await userEvent.click(await screen.findByRole("tab", { name: "札 b" }));
   await userEvent.click(screen.getByRole("button", { name: "くわしく" }));
   await userEvent.type(screen.getByRole("textbox", { name: "語" }), "猫");
@@ -508,6 +510,18 @@ test.each([
     hub.drop();
     const sent = await hub.reopen();
     since = () => sent;
+  } else if (which.startsWith("another version")) {
+    const on = kit === PAGES ? {} : { machine: "m1" };
+    const before = hub.sent.length;
+    since = () => hub.sent.slice(before);
+    // One asked of the version before is on its way: its tree is of a view that is no more.
+    await hub.say({ type: "plugin.view.invalidate", plugin: "kit", instance, ...on });
+    const old = await nth(() => rendersOf({ sent: since() }, slot));
+    const again = hub.sent.length;
+    since = () => hub.sent.slice(again);
+    await hub.say({ type: "plugin.view.invalidate", plugin: "kit", instance, ...on, anew: true });
+    await nth(() => rendersOf({ sent: since() }, slot));
+    await give(hub, old, choices);
   } else {
     const before = hub.sent.length;
     await hub.say({ type: "plugins", plugins: [kit === PAGES ? hubStops(PAGES) : offline(PANEL)] });
