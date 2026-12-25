@@ -309,6 +309,38 @@ test("31. a session whose id of before and new id are in two groups shows in the
   expect(listed()).toEqual(["リポ", "続き s2", "別", "作業 s1"]);
 });
 
+/** What the Gasho server says of the plugin while gasho-plugin-host starts again. */
+const starting = (info: PluginInfo): PluginInfo => ({ ...info, hub: { state: "stopped" } });
+
+test.each(["", "while it is asked for them "])("35. the sidebar's sessions stay in the hub part's groups %swhile the part starts again, until it gives new ones", async (asking) => {
+  const hub = await listedBy(categoriesTree());
+  const info = rewind({}, "/test/session-list-plugin.ts");
+  const asked = () => sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories");
+  const stay = () => {
+    expect(listed()).toEqual(["リポ", "作業 s2", "作業 s1"]);
+    expect(screen.queryByText(/一覧を出せないので/)).toBeNull();
+  };
+  if (asking) {
+    await hub.say({ type: "plugin.view.refresh", plugin: "rewind" });
+    await waitFor(() => expect(asked()).toHaveLength(2));
+    // What waits for an answer is told so before the page is told that the part does not run.
+    await hub.say({ type: "plugin.view.tree", requestId: asked()[1]!.requestId, error: "gasho-plugin-host が止まりました。" });
+  }
+  await hub.say({ type: "plugins", plugins: [starting(info)] });
+  stay();
+  const before = asked().length;
+  // As a new version, too.
+  await hub.say({ type: "plugins", plugins: [{ ...info, hash: "h2" }] });
+  await waitFor(() => expect(asked().length).toBeGreaterThan(before));
+  stay();
+  const t = new TreeBuilder();
+  const s1 = t.add({ tag: "session-item", val: { machine: "m1", sessionId: "s1" } });
+  const group = t.add({ tag: "group", val: { id: "other", title: "別", collapsed: false, children: [s1] } });
+  t.add({ tag: "stack", val: { direction: "column", gap: "none", align: "stretch", spread: false, children: [group] } });
+  await hub.say({ type: "plugin.view.tree", requestId: asked().at(-1)!.requestId, revision: 1, tree: t.tree() });
+  await waitFor(() => expect(listed()).toEqual(["別", "作業 s1", "その他", "作業 s2"]));
+});
+
 test("28. a group's subtitle, tooltip and launch are its heading's in the sidebar's sessions, and 「＋」 starts a session in that worktree", async () => {
   const user = userEvent.setup();
   render(<App />);
@@ -381,6 +413,13 @@ test("the hub part's worktree-groupings are a grouping offered, and a worktree d
   });
   await hub.say({ type: "plugin.view.result", requestId: event.requestId });
   await done;
+
+  // 35. The part starts again: the groups stay, also of a new version, until it gives new ones.
+  const info = rewind({}, "/test/session-list-plugin.ts");
+  for (const plugin of [starting(info), { ...info, hash: "h2" }]) {
+    await hub.say({ type: "plugins", plugins: [plugin] });
+    expect(groupings.mode).toMatchObject({ kind: "grouped", categories: [{ title: "A" }, { title: "B" }] });
+  }
 });
 
 test("28. a group's subtitle, tooltip and launch are its heading's in a grouping of the worktrees too", async () => {
@@ -546,10 +585,10 @@ test("with a Gasho server that runs no hub part, the web part's list of sessions
 });
 
 test.each(["stopped", "failed"] as const)(
-  "while the Gasho server says the hub part is %s, the web part's sidebar items and list of sessions are used, and nothing is asked of the hub part",
+  "while the Gasho server says the hub part is %s and it did not run before, the web part's sidebar items and list of sessions are used, and nothing is asked of the hub part",
   async (state) => {
     render(<App />);
-    const hub = await connectHub({ plugins: [rewind({ hub: { state, ...(state === "failed" ? { error: "hub.wasm が読めません" } : {}) } }, "/test/session-list-plugin.ts")], machines: [m1()] });
+    const hub = await connectHub({ plugins: [rewind({ id: `rewind-${state}`, hub: { state, ...(state === "failed" ? { error: "hub.wasm が読めません" } : {}) } }, "/test/session-list-plugin.ts")], machines: [m1()] });
     expect(await within(nav()).findByText("すべて")).toBeTruthy();
     expect(within(nav()).queryByRole("button", { name: "一覧" })).toBeNull();
     expect(screen.queryByText(/一覧を出せないので/)).toBeNull();
