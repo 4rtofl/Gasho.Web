@@ -245,6 +245,63 @@ const headed = (item: "session-item" | "worktree-item") => {
   });
 };
 
+/** The working server once /clear gave s2 the id s2b; `kept`: s2 is still a session there too. */
+const cleared = (kept = false): MachineInfo =>
+  machine("m1", [inWorktree("s1", 300), { ...inWorktree("s2", 400), sessionId: "s2b", name: "続き s2", previousSessionIds: ["s2"] }, ...(kept ? [inWorktree("s2", 200)] : [])], {
+    name: "Mac",
+    canLaunch: true,
+  });
+/** The sidebar's headings 「リポ」・「別」・「その他」 and its rows' sessions, as they stand. */
+const listed = () =>
+  within(nav())
+    .getAllByRole("button")
+    .map((b) => b.textContent ?? "")
+    .flatMap((t) => ["リポ", "別", "その他", "作業 s1", "作業 s2", "続き s2"].filter((n) => t.startsWith(n)));
+/** Shows the sidebar's sessions by `tree`, the hub part's answer while s2 had its id. */
+const listedBy = async (tree: PluginTree): Promise<Hub> => {
+  render(<App />);
+  const hub = await connectHub({ plugins: [rewind()], machines: [m1()] });
+  const asked = () => sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories");
+  await waitFor(() => expect(asked()).toHaveLength(1));
+  await hub.say({ type: "plugin.view.tree", requestId: asked()[0]!.requestId, revision: 1, tree });
+  await within(nav()).findByText("リポ");
+  return hub;
+};
+
+test("31. a session /clear gave a new id stays where its id of before is in the hub part's answer, until a new one comes", async () => {
+  const hub = await listedBy(categoriesTree());
+  expect(listed()).toEqual(["リポ", "作業 s2", "作業 s1"]);
+  expect(within(nav()).getByText("feat/s2")).toBeTruthy();
+  await hub.say({ type: "machine", machine: cleared() });
+  // No answer has come since: the same place, under the same worktree's name, and nothing in 「その他」.
+  expect(sentOf(hub, "plugin.view.contributions").filter((m) => m.place === "session-categories")).toHaveLength(1);
+  expect(listed()).toEqual(["リポ", "続き s2", "作業 s1"]);
+  expect(within(nav()).getByText("feat/s2")).toBeTruthy();
+});
+
+test("31. an id of before that is still a session's keeps its place, and the session that had it goes in 「その他」", async () => {
+  const hub = await listedBy(categoriesTree());
+  await hub.say({ type: "machine", machine: cleared(true) });
+  expect(listed()).toEqual(["リポ", "作業 s2", "作業 s1", "その他", "続き s2"]);
+});
+
+test("31. a session whose id of before and new id are in two groups shows in the first only", async () => {
+  const t = new TreeBuilder();
+  const groups = [
+    { id: "repo", title: "リポ", sessions: ["s2"] },
+    { id: "other", title: "別", sessions: ["s2b", "s1"] },
+  ].map(({ id, title, sessions }) =>
+    t.add({
+      tag: "group",
+      val: { id, title, collapsed: false, children: sessions.map((sessionId) => t.add({ tag: "session-item", val: { machine: "m1", sessionId } })) },
+    }),
+  );
+  t.add({ tag: "stack", val: { direction: "column", gap: "none", align: "stretch", spread: false, children: groups } });
+  const hub = await listedBy(t.tree());
+  await hub.say({ type: "machine", machine: cleared() });
+  expect(listed()).toEqual(["リポ", "続き s2", "別", "作業 s1"]);
+});
+
 test("28. a group's subtitle, tooltip and launch are its heading's in the sidebar's sessions, and 「＋」 starts a session in that worktree", async () => {
   const user = userEvent.setup();
   render(<App />);
