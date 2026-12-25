@@ -465,9 +465,14 @@ const choices = tree2((t) =>
   ]),
 );
 
-test.each(["Gasho server", "working server"])("32. what shows other than the new tree has it is told once the %s is connected again", async (which) => {
-  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
-  await open(hub, "session-panel", choices);
+test.each([
+  ["32. ", "the Gasho server is connected"],
+  ["32. ", "the working server is connected"],
+  ["35. ", "the hub part runs"],
+])("%swhat shows other than the new tree has it is told once %s again", async (_, which) => {
+  const [slot, hash, kit] = which === "the hub part runs" ? ["page", "#/p/kit/list", PAGES] : ["session-panel", "#/s/m1/s1/p/kit/list", PANEL];
+  const hub = await start(hash, [kit]);
+  await open(hub, slot, choices);
   await userEvent.click(await screen.findByRole("tab", { name: "札 b" }));
   await userEvent.click(screen.getByRole("button", { name: "くわしく" }));
   await userEvent.type(screen.getByRole("textbox", { name: "語" }), "猫");
@@ -490,24 +495,24 @@ test.each(["Gasho server", "working server"])("32. what shows other than the new
   for (const { requestId } of sentOf(hub, "plugin.view.event")) await hub.say({ type: "plugin.view.result", requestId });
 
   let since: () => typeof hub.sent;
-  if (which === "Gasho server") {
+  if (which === "the Gasho server is connected") {
     hub.drop();
     const sent = await hub.reopen();
     since = () => sent;
   } else {
     const before = hub.sent.length;
-    await hub.say({ type: "plugins", plugins: [offline(PANEL)] });
-    await hub.say({ type: "plugins", plugins: [PANEL] });
+    await hub.say({ type: "plugins", plugins: [kit === PAGES ? hubStops(PAGES) : offline(PANEL)] });
+    await hub.say({ type: "plugins", plugins: [kit] });
     since = () => hub.sent.slice(before);
   }
-  const asked = await nth(() => rendersOf({ sent: since() }, "session-panel"));
+  const asked = await nth(() => rendersOf({ sent: since() }, slot));
   expect(told(since())).toEqual([]);
   await give(hub, asked, choices);
   await waitFor(() => expect(told(since())).toEqual(all));
   for (const { requestId } of sentOf({ sent: since() }, "plugin.view.event")) await hub.say({ type: "plugin.view.result", requestId });
   // Once: another tree is only another tree.
-  await hub.say({ type: "plugin.view.refresh", plugin: "kit", machine: "m1" });
-  await give(hub, await nth(() => rendersOf({ sent: since() }, "session-panel"), 2), choices);
+  await hub.say({ type: "plugin.view.refresh", plugin: "kit", ...(kit === PAGES ? {} : { machine: "m1" }) });
+  await give(hub, await nth(() => rendersOf({ sent: since() }, slot), 2), choices);
   await act(() => new Promise((r) => setTimeout(r, 700)));
   expect(told(since())).toEqual(all);
 });
@@ -563,6 +568,63 @@ test("32. 33. what a plugin has in the header of a session goes on in the same w
   await act(() => new Promise((r) => setTimeout(r, 600)));
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "はい" }));
   await waitFor(() => expect(errors().map((e) => e.textContent)).toEqual(["送れませんでした。working server がオフラインです。"]));
+});
+
+// ---- 35. while gasho-plugin-host starts again ----
+
+/** What the Gasho server says of a plugin whose hub part ran, until it runs again. */
+const hubStops = (info: PluginInfo): PluginInfo => ({ ...info, hub: { state: "stopped" } });
+const HUB_GONE = "プラグインが止まったので、結果が分かりません。";
+const HUB_KIT = hubKit({ page: [{ id: "list", label: "一覧" }], pagePanel: [{ id: "side", label: "くわしく" }], homeTile: [{ id: "count", label: "数" }], settings: [{ id: "more" }] });
+
+test.each([
+  ["a page", "page", "#/p/kit/list"],
+  ["a panel beside a page", "page-panel", "#/p/kit/list/p/side"],
+  ["a home tile", "home-tile", "#/"],
+  ["the settings", "settings", "#/settings/p/kit"],
+])("35. %s of the hub part keeps its tree and what was typed while the part starts again, and says why what waited has no answer", async (_, slot, hash) => {
+  const hub = await start(hash, [HUB_KIT]);
+  const first = await open(hub, slot, work("前の木"));
+  const place = () => within(screen.getByText("前の木").closest<HTMLElement>("[data-gasho-view]")!);
+  await screen.findByText("前の木");
+  const field = place().getByRole<HTMLInputElement>("textbox", { name: "コメント" });
+  await userEvent.type(field, "書きかけ");
+  const button = () => place().getByRole<HTMLButtonElement>("button", { name: "消す" });
+  await userEvent.click(button());
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event").filter((m) => m.event.action === "drop"));
+  // gasho-hub answers what waited first, then tells that the part does not run.
+  await hub.say({ type: "plugin.view.result", requestId, error: HUB_GONE });
+  await hub.say({ type: "plugins", plugins: [hubStops(HUB_KIT)] });
+  expect(place().getByText("起動しています…")).toBeTruthy();
+  expect(place().queryByText(/オフライン/)).toBeNull();
+  expect(place().getByRole("alert").textContent).toBe(HUB_GONE);
+  expect(place().getByRole("textbox", { name: "コメント" })).toBe(field);
+  expect(field.value).toBe("書きかけ");
+  expect(button().disabled).toBe(true);
+  expect(rendersOf(hub, slot)).toHaveLength(1);
+
+  // As a new version, too.
+  await hub.say({ type: "plugins", plugins: [{ ...HUB_KIT, hash: "h2" }] });
+  const again = await nth(() => rendersOf(hub, slot), 2);
+  expect(again.instance).toBe(first.instance);
+  expect(place().getByText("起動しています…")).toBeTruthy();
+  await give(hub, again, work("前の木"));
+  expect(place().queryByText("起動しています…")).toBeNull();
+  expect(place().getByRole("textbox", { name: "コメント" })).toBe(field);
+  expect(field.value).toBe("書きかけ");
+  expect(button().disabled).toBe(false);
+  expect(sentOf(hub, "plugin.view.close").filter((m) => m.instance === first.instance)).toEqual([]);
+});
+
+test("35. a page of the hub part that could not start again says why", async () => {
+  const hub = await start("#/p/kit/list", [HUB_KIT]);
+  await open(hub, "page", work("前の木"));
+  await screen.findByText("前の木");
+  await hub.say({ type: "plugins", plugins: [hubStops(HUB_KIT)] });
+  expect(screen.getByText("前の木")).toBeTruthy();
+  await hub.say({ type: "plugins", plugins: [{ ...HUB_KIT, hub: { state: "failed", error: "hub.wasm を読めませんでした。" } }] });
+  expect(screen.getByText("hub.wasm を読めませんでした。")).toBeTruthy();
+  expect(screen.queryByText("前の木")).toBeNull();
 });
 
 // ---- 15. a session that goes on under a new id (/clear) ----

@@ -32,7 +32,7 @@ import {
   type PublishedGrouping,
   type WorktreeListMode,
 } from "@/lib/worktree-groupings";
-import { HUB_LISTS, hubListLabel, hubVersion, sendHubListEvent, useHubContribution, useHubListPlugins } from "./hub-lists";
+import { HUB_LISTS, HUB_VERSION, hubListLabel, sendHubListEvent, useHubContribution, useHubListPlugins } from "./hub-lists";
 
 let published: PublishedGrouping | undefined;
 const listeners = new Set<() => void>();
@@ -104,7 +104,7 @@ export function useWorktreeGroupings(): WorktreeGroupings {
   const { options, choice, data } = useChoice(hubs);
   const mode = worktreeListMode(
     choice,
-    { known: synced, parts: hubs.map((h) => ({ id: h.id, version: hubVersion(h), name: h.manifest.name, groupings: [HUB_GROUPING] })) },
+    { known: synced, parts: hubs.map((h) => ({ id: h.id, version: HUB_VERSION, name: h.manifest.name, groupings: [HUB_GROUPING] })) },
     list,
     data,
   );
@@ -147,14 +147,14 @@ export function PluginWorktreeGroupingProbe({ ctx, off }: { ctx: WorktreeListCon
     return own && isOffered(own, data) ? <BuiltinProbe key={own.id} grouping={own} ctx={ctx} data={data} /> : null;
   }
   const hub = hubs.find((h) => h.id === choice.plugin);
-  return hub && choice.grouping === HUB_GROUPING ? <HubProbe key={hubVersion(hub)} info={hub} ctx={ctx} /> : null;
+  return hub && choice.grouping === HUB_GROUPING ? <HubProbe key={hub.id} info={hub} ctx={ctx} /> : null;
 }
 
 /** Publishes the groups a plugin's hub part gives for worktree-groupings; a worktree dropped in one goes to its on-drop. */
 function HubProbe({ info, ctx }: { info: PluginInfo; ctx: WorktreeListContext }) {
   const { tree, revision, error } = useHubContribution(info, "worktreeGroupings");
   const plugin = info.id;
-  const version = hubVersion(info);
+  const version = HUB_VERSION;
   const groups = useMemo(() => (tree ? treeGroups(tree, revision) : undefined), [tree, revision]);
   const categories = useMemo(() => groups && normalizeWorktreeCategories(worktreeCategoriesOf(groups), ctx), [groups, ctx]);
   useLayoutEffect(() => {

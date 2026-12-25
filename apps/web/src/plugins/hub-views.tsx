@@ -31,12 +31,20 @@ export type HubPlace = keyof typeof HUB_PLACES;
 /** Whether the screen may draw `info`'s views of plugin API 2 at all. */
 const usable = (info: PluginInfo) => info.enabled && info.manifest.wasm !== undefined && wasmApiSupported(info.manifest.wasm.api);
 
+/** The plugins whose hub part was seen to run, by their ids. */
+const ran = new Set<string>();
+
 /**
  * Whether the Gasho server runs the plugin's hub part, whose views the screen then draws (without `machine`): it says so
- * (PluginInfo.hub) also while the part starts or after it failed, when it answers nothing.
+ * (PluginInfo.hub) also while the part starts or after it failed, when it answers nothing. One that ran and starts again
+ * (gasho-plugin-host ended, or the plugin was updated) is as it was before, so that its views stay on the screen
+ * (views.tsx runsComponent does so for a daemon part).
  */
 export function hubRuns(info: PluginInfo): boolean {
-  return usable(info) && info.manifest.wasm?.hub !== undefined && info.hub?.state === "running";
+  const state = usable(info) && info.manifest.wasm?.hub !== undefined ? info.hub?.state : undefined;
+  if (state === "running") ran.add(info.id);
+  else if (state !== "stopped") ran.delete(info.id);
+  return ran.has(info.id);
 }
 
 /** The working servers whose gasho-daemon runs the plugin's daemon part as its component, in the order of `machines`. */
@@ -50,7 +58,7 @@ export type HubDrawer = { part: "hub" } | { part: "daemon"; machines: "pick" | "
 /**
  * Who draws the view `c` of `place`: the first of its `parts` this screen can use (it draws no "app"). Its parts are,
  * when not given, the hub part, or the daemon part for a plugin with none (WIT ui-types.view-context.slot). The hub part
- * is used while the Gasho server runs it; the daemon part while a working server runs its component.
+ * is used while the Gasho server runs it (hubRuns); the daemon part while a working server runs its component.
  */
 export function drawerOf(info: PluginInfo, c: PluginContribution, machines: readonly { id: string }[]): HubDrawer | undefined {
   const wasm = info.manifest.wasm;

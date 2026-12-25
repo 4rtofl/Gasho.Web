@@ -11,7 +11,7 @@
 // part says it changed (plugin.view.invalidate), when the plugin's views changed (plugin.view.refresh) and when the
 // connection comes back, and when what the view is told changed (its params, the session, the app: plugins/app-info.ts);
 // what the person does goes to its handle (plugins/origin.ts), whose answer may ask the screen to open something. While
-// the working server is away, the last tree stays, and takes no press.
+// the working server is away, or the hub part of a view starts again, the last tree stays, and takes no press.
 import { TriangleAlert, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { MachineInfo, PluginAnyTree, PluginContribution, PluginDaemonState, PluginInfo, PluginPartKind, PluginUiEvent, PluginViewContext, SessionInfo } from "@gasho/protocol";
@@ -111,9 +111,12 @@ function whyAway(m: MachineInfo | undefined, state: PluginDaemonState | undefine
   return state === "old" && m.pluginApi !== undefined ? OLD : STARTING;
 }
 
-/** Why the part of the plugin on `machine` cannot be told anything, while it cannot (useComponentThere). */
+/**
+ * Why the part of the plugin on `machine` (the hub part, without one) cannot be told anything, while it cannot
+ * (useComponentThere). The hub part goes with the Gasho server: it is only ever started again.
+ */
 export function useWhyAway(info: PluginInfo, machine: string | undefined): string {
-  return useAppSelector((s) => whyAway(s.machines.find((m) => m.id === machine), machine === undefined ? undefined : info.daemon?.[machine]?.state));
+  return useAppSelector((s) => (machine === undefined ? STARTING : whyAway(s.machines.find((m) => m.id === machine), info.daemon?.[machine]?.state)));
 }
 
 /**
@@ -157,13 +160,14 @@ export function useAnyDaemonViews(place: DaemonPlace): boolean {
 export type ViewWhere = Omit<PluginViewContext, "app">;
 
 /**
- * Whether `machine` is there with the plugin's component running, which is told what is done in its views. gasho-hub
- * says `wasm` of a component that starts too ("stopped"): it answers nothing yet.
+ * Whether `machine` is there with the plugin's component running, or, without one, the hub part runs: it is told what is
+ * done in its views. gasho-hub says `wasm` of a component that starts too ("stopped"): it answers nothing yet.
  */
 export function useComponentThere(info: PluginInfo, machine: string | undefined): boolean {
-  const connected = useAppSelector((s) => machine === undefined || s.machines.find((m) => m.id === machine)?.connected !== false);
-  const part = machine === undefined ? undefined : info.daemon?.[machine];
-  return connected && (machine === undefined || (part?.wasm === true && part.state !== "stopped"));
+  const connected = useAppSelector((s) => s.machines.find((m) => m.id === machine)?.connected !== false);
+  if (machine === undefined) return info.hub?.state === "running";
+  const part = info.daemon?.[machine];
+  return connected && part?.wasm === true && part.state !== "stopped";
 }
 
 /** What a view may tell a plugin of a session: the open views of the session are drawn again when it changes. */
