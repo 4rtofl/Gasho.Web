@@ -3,17 +3,20 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // Answers https://gasho.4rtofl.org/web/ with the releases of gasho-web, which live in the GitHub Releases of
-// 4rtofl/Gasho.Web (tag web-v<version>; release.yml, #8). install.sh and gasho-web (its update and its check for the
-// latest version) are only told the URLs here, so the files can move by changing this Worker alone:
+// 4rtofl/Gasho.Web (tag web-v<version>; release.yml, #8). gasho-web (its update and its check for the latest version) is
+// only told the URLs here, so the files can move by changing this Worker alone:
 //
-//   /web/install.sh                                 install.sh of the latest release (the Beta channel)
+//   /web/install.sh, /web/stable/install.sh         a script that installs nothing (retired.ts)
 //   /web/latest.json                                manifest.json of the latest release (the Beta channel)
-//   /web/stable/install.sh                          install.sh of the release stable.json names (the Stable channel)
-//   /web/stable/latest.json                         manifest.json of the release stable.json names
+//   /web/stable/latest.json                         manifest.json of the release stable.json names (the Stable channel)
 //   /web/<version>/install.sh, …/manifest.json      the files of the release web-v<version> (pre-releases too)
 //   /web/<version>/gasho-web-<platform>.tar.gz      302 to the file on GitHub (the tarballs do not pass through here)
 //
-// install.sh and the JSON are fetched from GitHub and answered with 200, kept for a few minutes in Cloudflare's cache.
+// gasho-web is retired (Gasho.Epic#1020), so it is not installed anew any more. The rest stays: the gasho-web installed
+// updates to its last version with latest.json and that version's files, and so does an update of gasho-hub up to
+// 1.128.0, which is given up when it cannot get them.
+//
+// A version's install.sh and the JSON are fetched from GitHub and answered with 200, kept for a few minutes in Cloudflare's cache.
 // Anything else is 404, and so is what GitHub has not got: the latest release while there are only pre-releases (GitHub's
 // releases/latest leaves them out), or a version not published. No token: the repository is public.
 //
@@ -24,8 +27,8 @@
 // public): {"epic": "<commit>", "daemon": "x.y.z", "hub": "x.y.z", "web": "x.y.z"}. People raise a set of versions to
 // Stable by changing it; nothing is built again. While it is not there (404) /web/stable/* are 404, and when it cannot
 // be read, or says no version of gasho-web, they are 502 (not cached). The same as /hub/stable/ of 4rtofl/Gasho.Hub's
-// Worker, except that install.sh is answered as it is: gasho-web takes its channel from gasho-hub, not from how it was
-// installed.
+// Worker, except for install.sh.
+import { RETIRED_INSTALL_SH } from "./retired.ts";
 
 /** The versions: x.y.z, the way scripts/release.ts makes them. */
 export const VERSION_RE = /^\d{1,9}\.\d{1,9}\.\d{1,9}$/;
@@ -49,19 +52,19 @@ export interface Env {
 	STABLE: string;
 }
 
-/** What a path is answered with: a file fetched from GitHub, a redirect to one, or a file of the Stable release. */
+/** What a path is answered with: a file fetched from GitHub, a redirect to one, the Stable release's manifest.json, or the
+ * install.sh that installs nothing. */
 export type Route =
 	| { kind: "fetch"; url: string; type: string }
 	| { kind: "redirect"; url: string }
-	| { kind: "stable"; file: "install.sh" | "manifest.json"; type: string };
+	| { kind: "stable" }
+	| { kind: "retired" };
 
 /** The route of the path, or null for one this Worker does not answer (404). */
 export function route(pathname: string, releases: string): Route | null {
-	const latest = `${releases}/latest/download`;
-	if (pathname === "/web/install.sh") return { kind: "fetch", url: `${latest}/install.sh`, type: TEXT };
-	if (pathname === "/web/latest.json") return { kind: "fetch", url: `${latest}/manifest.json`, type: JSON_TYPE };
-	if (pathname === "/web/stable/install.sh") return { kind: "stable", file: "install.sh", type: TEXT };
-	if (pathname === "/web/stable/latest.json") return { kind: "stable", file: "manifest.json", type: JSON_TYPE };
+	if (pathname === "/web/install.sh" || pathname === "/web/stable/install.sh") return { kind: "retired" };
+	if (pathname === "/web/latest.json") return { kind: "fetch", url: `${releases}/latest/download/manifest.json`, type: JSON_TYPE };
+	if (pathname === "/web/stable/latest.json") return { kind: "stable" };
 	const m = /^\/web\/([^/]+)\/([^/]+)$/.exec(pathname);
 	if (!m || !VERSION_RE.test(m[1]!)) return null;
 	const [, version, file] = m as unknown as [string, string, string];
@@ -109,8 +112,8 @@ export function stableVersion(text: string): string | null {
 	return typeof web === "string" && VERSION_RE.test(web) ? web : null;
 }
 
-/** Answers /web/stable/*: reads stable.json, then the file of the release it names. */
-async function fromStable(r: Extract<Route, { kind: "stable" }>, env: Env, releases: string, fetcher: typeof fetch, log: (s: string) => void): Promise<Response> {
+/** Answers /web/stable/latest.json: reads stable.json, then the manifest.json of the release it names. */
+async function fromStable(env: Env, releases: string, fetcher: typeof fetch, log: (s: string) => void): Promise<Response> {
 	let text: string;
 	try {
 		const res = await fetcher(env.STABLE, { headers: { "User-Agent": "gasho-web-install" }, redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -130,7 +133,7 @@ async function fromStable(r: Extract<Route, { kind: "stable" }>, env: Env, relea
 		log(`${env.STABLE} says no version of gasho-web`);
 		return badGateway();
 	}
-	return fromGitHub({ kind: "fetch", url: `${releases}/download/web-v${version}/${r.file}`, type: r.type }, fetcher, log);
+	return fromGitHub({ kind: "fetch", url: `${releases}/download/web-v${version}/manifest.json`, type: JSON_TYPE }, fetcher, log);
 }
 
 /** Fetches the file from GitHub (which redirects to its storage): 200 with it, 404 when GitHub has none, a 302 to it otherwise. */
@@ -167,6 +170,11 @@ export async function handle(request: Request, env: Env, deps: Deps = {}, log: (
 		res = notFound(FOUND_TTL);
 	} else if (r.kind === "redirect") {
 		res = new Response(null, { status: 302, headers: { Location: r.url, "Cache-Control": cacheControl(FOUND_TTL) } });
+	} else if (r.kind === "retired") {
+		res = new Response(RETIRED_INSTALL_SH, {
+			status: 200,
+			headers: { "Content-Type": TEXT, "Cache-Control": cacheControl(FOUND_TTL), "X-Content-Type-Options": "nosniff" },
+		});
 	} else {
 		// The query is left out of the key, so that it cannot make every request go to GitHub.
 		const key = new Request(`${url.origin}${url.pathname}`);
@@ -174,7 +182,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}, log: (
 		if (hit) {
 			res = hit;
 		} else {
-			res = r.kind === "stable" ? await fromStable(r, env, releases, fetcher, log) : await fromGitHub(r, fetcher, log);
+			res = r.kind === "stable" ? await fromStable(env, releases, fetcher, log) : await fromGitHub(r, fetcher, log);
 			if (cache && (res.status === 200 || res.status === 404)) waitUntil(cache.put(key, res.clone()));
 		}
 	}

@@ -197,9 +197,9 @@ case $(uname -s) in
   *) system=Linux ;;
 esac
 # The first sh block under 「### <system>」 of 「## gasho-web の止め方」.
-awk -v system="### $system" '
+awk -v heading="### $system" '
   /^## / { here = ($0 == "## gasho-web の止め方") }
-  here && $0 == system { found = 1; next }
+  here && $0 == heading { found = 1; next }
   found && $0 == "```sh" { inside = 1; next }
   inside && $0 == "```" { exit }
   inside { print }

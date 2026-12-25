@@ -9,6 +9,7 @@ import type { SessionListWorktree } from "@gasho/plugin-sdk";
 import type { AgentKind } from "@gasho/protocol";
 import { GasshoOverlay } from "@/components/gassho";
 import { ResizeHandle } from "@/components/resize-handle";
+import { RetirementNotice } from "@/components/retirement";
 import { SessionHeaderToggle } from "@/components/session-header-toggle";
 import { MORE_TOOLS, MoreToolsMenu, sidebarLayout, useSidebarEntries, useSidebarItemsPrefs } from "@/components/sidebar-items";
 import { PANEL_BUTTON, PanelBarContext } from "@/components/side-panel";
@@ -1136,6 +1137,7 @@ export function App() {
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col pt-(--safe-top)">
+        {!own && <RetirementNotice />}
         {/* The Gasho server serves a new build of the screen, and this page did not reload itself: something is being written in it. */}
         {outdated && (
           <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs md:px-4">

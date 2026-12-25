@@ -6,6 +6,55 @@ SPDX-License-Identifier: MPL-2.0
 
 # Gasho.Web
 
+> [!IMPORTANT]
+> Gasho.Web（gasho-web）は終了しました。これからは、パソコン用のアプリ Gasho Canary（[4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI)）を使ってください（4rtofl/Gasho.Epic#1020）。
+>
+> - アプリの入れ方：下の「[アプリへの移り方](#アプリへの移り方)」
+> - 入っている gasho-web の止め方：下の「[gasho-web の止め方](#gasho-web-の止め方)」
+> - `https://gasho.4rtofl.org/web/install.sh` は、もう何も入れません
+
+## アプリへの移り方
+
+1. [Gasho.GPUI の最新のリリース](https://github.com/4rtofl/Gasho.GPUI/releases/latest)から、パソコンに合うファイルを落とします。スマートフォン用のアプリは、まだ配っていません
+
+   | パソコン | ファイル | 開き方 |
+   |---|---|---|
+   | Mac（Apple シリコン） | [`gasho-gpui-darwin-arm64.zip`](https://github.com/4rtofl/Gasho.GPUI/releases/latest/download/gasho-gpui-darwin-arm64.zip) | 展開して、「Gasho Canary」をアプリケーションフォルダに入れて開く |
+   | Windows（x64） | [`gasho-gpui-windows-x64.zip`](https://github.com/4rtofl/Gasho.GPUI/releases/latest/download/gasho-gpui-windows-x64.zip) | 置いておくフォルダーに展開して、`gasho-gpui.exe` を開く。SmartScreen が止めたら、「詳細情報」の「実行」を押す |
+   | Linux（x64、Ubuntu 22.04 以降） | [`gasho-gpui-linux-x64.tar.gz`](https://github.com/4rtofl/Gasho.GPUI/releases/latest/download/gasho-gpui-linux-x64.tar.gz) | 置いておくフォルダーに展開して、`gasho-gpui` を動かす。`libxkbcommon-x11-0` と Vulkan のドライバーが要る |
+
+2. アプリを開き、Gasho サーバーの URL（ふつうは `http://<Gasho サーバーのマシン>:7742`）と登録コードを入力します。登録コードは、gasho-web の「端末」の画面か、Gasho サーバーのマシンで `gasho-hub pair` を流すと出ます
+
+## gasho-web の止め方
+
+アプリで使えるのを確かめてから、次の順に止めます。
+
+1. 先に、Gasho サーバー（gasho-hub）を最新の版に更新します（gasho-web の「端末」の画面から）。古い版のまま gasho-web を止めると、ポート 7740 で登録した gasho-daemon やアプリがつながらなくなります。新しい gasho-hub は、空いた 7740 を引き取ります
+2. gasho-web を動かしているマシンで、下のコマンドを流します。gasho-web が止まり、マシンを起動し直しても始まらなくなり、置いたファイルが消えます
+
+`~/.config/gasho/web.env` は消しません。`GASHO_HUB_URL` を書いてあると、gasho-hub がそれを読むためです。消したいときは、先に `GASHO_HUB_URL` の行を `~/.config/gasho/hub.env` に写してください。
+
+`GASHO_WEB_HOME`・`XDG_DATA_HOME`・`XDG_CONFIG_HOME` を変えて入れたときは、コマンドの中の場所を読み替えてください。
+
+### Linux
+
+```sh
+systemctl --user disable --now gasho-web
+rm -f ~/.config/systemd/user/gasho-web.service ~/.config/systemd/user/gasho-web.service.bak
+systemctl --user daemon-reload
+rm -rf ~/.local/share/gasho/web ~/.local/bin/gasho-web
+```
+
+### Mac
+
+```sh
+launchctl bootout gui/$(id -u)/local.gasho.web
+rm -f ~/Library/LaunchAgents/local.gasho.web.plist ~/Library/LaunchAgents/local.gasho.web.plist.bak
+rm -rf ~/.local/share/gasho/web ~/.local/bin/gasho-web ~/Library/Logs/gasho-web.log
+```
+
+## このリポジトリ
+
 [Gasho](https://github.com/4rtofl/Gasho) の画面（gasho-web）、プラグインの SDK（`@4rtofl/gasho-plugin-sdk`）、画面を実際のブラウザーで動かす E2E テストを置くリポジトリ。Gasho サーバー（gasho-hub）は 4rtofl/Gasho.Hub に、gasho-daemon は 4rtofl/Gasho.Daemon にある（もとは、どれも旧モノレポの 4rtofl/Gasho.Legacy にあった）。
 
 | 場所 | 中身 |
@@ -71,13 +120,9 @@ GASHO_WEB_DIST="$PWD/../apps/web/dist" GASHO_WEB_PORT=7750 go run ./cmd/gasho-we
 
 #### 入れ方と常駐
 
-リリースからは、gasho-hub と同じ形で install.sh で入れる。`gasho.4rtofl.org/web/` は、このリポジトリの GitHub Releases を返す Cloudflare Worker（`infra/install`。パスとデプロイの手順は `infra/install/README.md`）。
+`gasho.4rtofl.org/web/` は、このリポジトリの GitHub Releases を返す Cloudflare Worker（`infra/install`。パスとデプロイの手順は `infra/install/README.md`）。撤退したので（4rtofl/Gasho.Epic#1020）、`/web/install.sh` は何も入れず、代わりのアプリを案内して 1 で終わる。版ごとの `/web/<版>/install.sh` は残っていて、次のように動く。
 
-```sh
-curl -fsSL https://gasho.4rtofl.org/web/install.sh | sh
-```
-
-- install.sh は、このマシンの tarball（`gasho-web-darwin-arm64.tar.gz`・`gasho-web-linux-x64.tar.gz`。`gasho-web` と `web/` が並んで入る）を `<取り先>/<版>/` から取り、書き込まれた SHA-256 と合うかを確かめ、展開して `gasho-web install` を流す。取り先は `GASHO_WEB_RELEASES`（既定 `https://gasho.4rtofl.org/web`）
+- 版ごとの install.sh は、このマシンの tarball（`gasho-web-darwin-arm64.tar.gz`・`gasho-web-linux-x64.tar.gz`。`gasho-web` と `web/` が並んで入る）を `<取り先>/<版>/` から取り、書き込まれた SHA-256 と合うかを確かめ、展開して `gasho-web install` を流す。取り先は `GASHO_WEB_RELEASES`（既定 `https://gasho.4rtofl.org/web`）
 - `gasho-web install` は、`~/.local/share/gasho/web/versions/<版>/`（`GASHO_WEB_HOME` で変えられる）に置き、`current` をその版へのリンクにし、`~/.local/bin/gasho-web` をリンクし、常駐の設定を書く。常駐の設定は `current/gasho-web start` を起動する
   - Linux：systemd のユーザーのサービス `~/.config/systemd/user/gasho-web.service`
   - Mac：launchd のエージェント `~/Library/LaunchAgents/local.gasho.web.plist`（ログは `~/Library/Logs/gasho-web.log`）
