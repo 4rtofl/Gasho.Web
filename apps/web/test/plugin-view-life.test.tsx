@@ -437,8 +437,8 @@ test("32. a tree that was on its way when the connection was lost is asked for a
   await pass(20);
   expect(document.body.textContent).not.toContain("届きませんでした");
   expect(screen.getByRole("button", { name: "前" })).toBeTruthy();
-  vi.useRealTimers();
   const sent = await hub.reopen();
+  vi.useRealTimers();
   await give(hub, await nth(() => readsOf({ sent }, "session-header")), tree2((t) => t.row([t.button("次", "a")])));
   const again = await nth(() => rendersOf({ sent }, "session-panel"));
   expect(again.instance).toBe(first.instance);
@@ -528,10 +528,36 @@ test.each(["消す", "送る"])("33. when the question of 「%s」 is answered o
   await act(() => new Promise((r) => setTimeout(r, 600)));
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "はい" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  const said = screen.getByRole("alert");
-  expect(said.textContent).toBe("送れませんでした。working server がオフラインです。");
-  expect(said.closest("form") !== null).toBe(name === "送る");
+  expect(errors().map((e) => e.textContent)).toEqual(["送れませんでした。working server がオフラインです。"]);
+  expect(errors()[0]!.closest("form") !== null).toBe(name === "送る");
   expect(sentOf(hub, "plugin.view.event")).toEqual([]);
+});
+
+test("32. 33. what a plugin has in the header of a session goes on in the same way", async () => {
+  const hub = await start("#/s/m1/s1", [daemonKit({ sessionHeader: [{ id: "session-header" }] })]);
+  const head = tree2((t) =>
+    t.row([
+      t.add("select", { name: "s", label: "状態", value: "a", onChange: "pick", options: ["a", "b"].map((value) => ({ value, label: value, disabled: false })) }, "s"),
+      t.button("消す", "drop", { confirm }, "d"),
+    ]),
+  );
+  const shown = daemonKit({ sessionHeader: [{ id: "session-header" }] });
+  await give(hub, await nth(() => readsOf(hub, "session-header")), head);
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "状態" }), "b");
+  const { requestId } = await nth(() => sentOf(hub, "plugin.view.event"));
+  await hub.say({ type: "plugin.view.result", requestId });
+  hub.drop();
+  const sent = await hub.reopen();
+  await give(hub, await nth(() => readsOf({ sent }, "session-header")), head);
+  expect((await nth(() => sentOf({ sent }, "plugin.view.event"))).event).toMatchObject({ action: "pick", value: { tag: "text", val: "b" } });
+
+  await userEvent.click(screen.getByRole("button", { name: "消す" }));
+  await screen.findByRole("alertdialog");
+  await hub.say({ type: "machine", machine: m1({ connected: false }) });
+  await hub.say({ type: "plugins", plugins: [offline(shown)] });
+  await act(() => new Promise((r) => setTimeout(r, 600)));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "はい" }));
+  await waitFor(() => expect(errors().map((e) => e.textContent)).toEqual(["送れませんでした。working server がオフラインです。"]));
 });
 
 // ---- 15. a session that goes on under a new id (/clear) ----
