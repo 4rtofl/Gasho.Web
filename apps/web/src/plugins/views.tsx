@@ -120,18 +120,19 @@ export function useWhyAway(info: PluginInfo, machine: string | undefined): strin
 }
 
 /**
- * How many times the connection to the Gasho server was lost and a new tree came after that; `came` is called with each
- * tree that comes.
+ * How many times what the plugin was told may have been lost (`lose`: the connection to the Gasho server was, or the
+ * view is made anew) and a new tree came after that; `came` is called with each tree that comes.
  */
-export function useReturns(): { returns: number; came: () => void } {
+export function useReturns(): { returns: number; lose: () => void; came: () => void } {
   const lost = useRef(false);
   const [returns, setReturns] = useState(0);
-  useEffect(() => onDisconnected(() => void (lost.current = true)), []);
+  const lose = useCallback(() => void (lost.current = true), []);
+  useEffect(() => onDisconnected(lose), [lose]);
   const came = useCallback(() => {
     if (lost.current) setReturns((n) => n + 1);
     lost.current = false;
   }, []);
-  return { returns, came };
+  return { returns, lose, came };
 }
 
 export interface DaemonView {
@@ -249,7 +250,7 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
   const [answers, setAnswers] = useState(there);
   if (!there && answers) setAnswers(false);
   const offline = !answers && drawn !== undefined;
-  const { returns, came } = useReturns();
+  const { returns, lose, came } = useReturns();
 
   // The latest context, for every render: the plugin is told when it is another than before.
   const context = useRef<() => PluginViewContext>(undefined);
@@ -287,7 +288,10 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
   useEffect(() => {
     if (!there) return;
     const stopNotice = onHubMessage((m) => {
-      if (m.type === "plugin.view.invalidate" && m.plugin === plugin && m.machine === machine && m.instance === instance) void render();
+      if (m.type === "plugin.view.invalidate" && m.plugin === plugin && m.machine === machine && m.instance === instance) {
+        if (m.anew) lose();
+        void render();
+      }
       // What the plugin puts on the screen changed (as after an update of it): its open views of that part are drawn
       // anew too (without `machine`: the hub part's).
       if (m.type === "plugin.view.refresh" && m.plugin === plugin && m.machine === machine) void render();
@@ -298,7 +302,7 @@ function MadeView({ info, machine, where, quiet = false, onFrame, ownHead = fals
       stopNotice();
       stopConnected();
     };
-  }, [render, there, plugin, machine, instance]);
+  }, [render, lose, there, plugin, machine, instance]);
   // At first, once its working server is back, and when what the view is told changed; a view of the first parts is
   // told only as it is made.
   const told = `${app}\n${session}\n${shows}`;

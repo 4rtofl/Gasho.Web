@@ -21,7 +21,7 @@ export interface ViewScope {
   offline: boolean;
   /** Why it is not, while it is offline. */
   away: string | undefined;
-  /** How many times the connection the view is told over was lost, and a new tree came over the next one. */
+  /** How many times what the view was told may have been lost (views.tsx useReturns), and a new tree came after that. */
   returns: number;
 }
 
@@ -150,8 +150,8 @@ export function useTold<T>(tell: (value: T) => Promise<unknown>): (value: T) => 
 }
 
 /**
- * Calls `then` when the view may be told again, after it was offline or the connection was lost: it may know nothing of
- * what was done meanwhile, or just before.
+ * Calls `then` when the view may be told again, after it was offline, the connection was lost or it was made anew: it may
+ * know nothing of what was done meanwhile, or just before.
  */
 export function useBack(then: () => void): void {
   const { offline, returns } = useScope();

@@ -56,7 +56,7 @@ export interface TreeViewProps {
   offline?: boolean;
   /** Why it cannot, for what was confirmed just then. */
   away?: string | undefined;
-  /** How many times a new tree came after the connection was lost: what the person made of the view is told again. */
+  /** How many times a new tree came after what the view was told may have been lost: what the person made of it is told again. */
   returns?: number;
   /** Something said over the view. */
   note?: ReactNode;
