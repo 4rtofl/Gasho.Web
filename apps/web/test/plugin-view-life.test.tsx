@@ -303,7 +303,7 @@ test("12. loaded while the working server is away, a plugin of components alone 
 
   await hub.say({ type: "machine", machine: m1() });
   await hub.say({ type: "plugins", plugins: [offline(kit, "old")] });
-  expect(panel().getByText(/オフライン/)).toBeTruthy();
+  expect(panel().getByText("起動しています…")).toBeTruthy();
   await hub.say({ type: "plugins", plugins: [offline(kit, "stopped")] });
   expect(panel().getByText("起動しています…")).toBeTruthy();
   await hub.say({ type: "plugins", plugins: [kit] });
@@ -329,6 +329,209 @@ test("12. a plugin whose daemon.js runs again after the connection was lost show
   expect(screen.getByText("木")).toBeTruthy();
   await hub.say({ type: "plugins", plugins: [{ ...daemonKit({ sessionFooter: [{ id: "end" }] }), daemon: { m1: { state: "running" } } }] });
   await waitFor(() => expect(screen.queryByText("木")).toBeNull());
+});
+
+test("9. a picture that could not be loaded is loaded again once its working server, or the Gasho server, is connected again", async () => {
+  const asset = `gasho-asset:m1/${"a".repeat(64)}`;
+  const hub = await start("#/p/kit/list", [PAGES]);
+  await open(
+    hub,
+    "page",
+    tree2((t) =>
+      t.column([
+        t.add("image", { src: asset, alt: "図" }),
+        t.add("badge", { label: "名札", image: asset }),
+        t.add("markdown", { text: "![本文の図](https://example.com/a.png)", images: [["https://example.com/a.png", asset]] }),
+        t.add("image", { src: "https://example.com/b.png", alt: "外の図" }),
+      ]),
+    ),
+  );
+  await screen.findByRole("img", { name: "外の図" });
+  const pictures = () => [...document.querySelectorAll<HTMLImageElement>("[data-gasho-tree] img")];
+  const ofGasho = () => pictures().filter((i) => i.src.includes("/plugin-assets/m1/kit/"));
+  const fail = () => pictures().forEach((i) => fireEvent.error(i));
+  expect(pictures()).toHaveLength(4);
+  expect(ofGasho()).toHaveLength(3);
+  await hub.say({ type: "machine", machine: m1({ connected: false }) });
+  fail();
+  expect(pictures()).toHaveLength(0);
+  expect(screen.getByText("図")).toBeTruthy();
+  await hub.say({ type: "machine", machine: m1() });
+  // One of another place has nothing to do with the working server.
+  expect(pictures()).toHaveLength(3);
+  expect(ofGasho()).toHaveLength(3);
+
+  hub.drop();
+  fail();
+  expect(pictures()).toHaveLength(0);
+  await hub.reopen();
+  expect(ofGasho()).toHaveLength(3);
+});
+
+// ---- 29. a working server that is there, and does not run the plugin ----
+
+const OLD = "この working server の gasho-daemon は古いので、このプラグインを動かせません。gasho-daemon を更新してください。";
+
+test("29. a view left open while the plugin was updated to one its gasho-daemon is too old for says so, and keeps what was typed", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  await open(hub, "session-panel", work("前の木"));
+  const panel = () => within(screen.getByRole("region", { name: "PR" }));
+  await userEvent.type(await panel().findByRole("textbox", { name: "コメント" }), "書きかけ");
+  await hub.say({ type: "machine", machine: m1({ pluginApi: "1.23" }) });
+  await hub.say({ type: "plugins", plugins: [offline(PANEL, "old")] });
+  expect(panel().getByText(OLD)).toBeTruthy();
+  expect(panel().queryByText(/オフライン/)).toBeNull();
+  expect(panel().getByText("前の木")).toBeTruthy();
+  expect(panel().getByRole<HTMLInputElement>("textbox", { name: "コメント" }).value).toBe("書きかけ");
+  expect(panel().getByRole<HTMLButtonElement>("button", { name: "消す" }).disabled).toBe(true);
+});
+
+test("29. of a plugin of components alone, a working server that came back with an old gasho-daemon is told from one that is away and one that starts", async () => {
+  const kit = daemonKit({ sessionPanel: [{ id: "list", label: "PR" }] }, { id: "late" });
+  location.hash = "#/s/m1/s1/p/late/list";
+  render(<App />);
+  const hub = await connectHub({ plugins: [offline(kit)], machines: [m1({ connected: false })], server: serverOf() });
+  const said = () => within(screen.getByRole("region", { name: "PR" })).getByRole("status").textContent;
+  await waitFor(() => expect(said()).toBe("working server がオフラインです。つながると、続きから使えます。"));
+  // gasho-hub calls it old until gasho-daemon has said which plugins it runs.
+  await hub.say({ type: "machine", machine: m1() });
+  await hub.say({ type: "plugins", plugins: [offline(kit, "old")] });
+  expect(said()).toBe("起動しています…");
+  await hub.say({ type: "machine", machine: m1({ pluginApi: "1.23" }) });
+  expect(said()).toBe(OLD);
+});
+
+// ---- 32. while the Gasho server is not connected ----
+
+const LOST = "Gasho サーバーとの接続が切れたので、結果が分かりません。";
+
+test("32. what waited for an answer when the connection was lost says so, and can be pressed again at once", async () => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  await open(hub, "session-panel", work("木"));
+  const panel = () => within(screen.getByRole("region", { name: "PR" }));
+  const button = () => panel().getByRole<HTMLButtonElement>("button", { name: "消す" });
+  await panel().findByText("木");
+  await userEvent.click(button());
+  await nth(() => sentOf(hub, "plugin.view.event"));
+  expect(button().disabled).toBe(true);
+  hub.drop();
+  await waitFor(() => expect(button().disabled).toBe(false));
+  expect(panel().getByRole("alert").textContent).toBe(LOST);
+  // Nothing is known of the working server: it is not called away.
+  expect(panel().queryByText(/オフライン/)).toBeNull();
+});
+
+test("32. a tree that was on its way when the connection was lost is asked for again, and nothing is said of it", async () => {
+  const hub = await start("#/s/m1/s1", [daemonKit({ sessionPanel: [{ id: "list", label: "PR" }], sessionHeader: [{ id: "session-header" }] })]);
+  await give(hub, await nth(() => readsOf(hub, "session-header")), tree2((t) => t.row([t.button("前", "a")])));
+  location.hash = "#/s/m1/s1/p/kit/list";
+  const first = await open(hub, "session-panel", work("前の木"));
+  await screen.findByText("前の木");
+  await hub.say({ type: "plugin.view.refresh", plugin: "kit", machine: "m1" });
+  await nth(() => rendersOf(hub, "session-panel"), 2);
+  await nth(() => readsOf(hub, "session-header"), 2);
+  vi.useFakeTimers();
+  hub.drop();
+  // More is asked for while there is no connection.
+  await hub.say({ type: "machine", machine: m1({}, { status: "busy" }) });
+  await pass(20);
+  expect(document.body.textContent).not.toContain("届きませんでした");
+  expect(screen.getByRole("button", { name: "前" })).toBeTruthy();
+  vi.useRealTimers();
+  const sent = await hub.reopen();
+  await give(hub, await nth(() => readsOf({ sent }, "session-header")), tree2((t) => t.row([t.button("次", "a")])));
+  const again = await nth(() => rendersOf({ sent }, "session-panel"));
+  expect(again.instance).toBe(first.instance);
+  await give(hub, again, work("新しい木"));
+  expect(await screen.findByText("新しい木")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "次" })).toBeTruthy();
+});
+
+const choices = tree2((t) =>
+  t.column([
+    t.add("tabs", { tabs: ["a", "b"].map((id) => ({ id, label: `札 ${id}`, child: t.text(`中身 ${id}`) })), selected: "a", onChange: "tab" }, "t"),
+    t.add("disclosure", { summary: "くわしく", onToggle: "toggle", children: [t.text("詳細")] }, "d"),
+    t.add("field", { name: "q", label: "語", onChange: "text", onEdit: "edit" }, "f"),
+    t.add("select", { name: "s", label: "状態", value: "a", onChange: "pick", options: ["a", "b"].map((value) => ({ value, label: value, disabled: false })) }, "s"),
+    t.add("checkbox", { name: "c", label: "使う", onChange: "check" }, "c"),
+    // Not touched, or with nothing to tell: these are not told.
+    t.add("checkbox", { name: "o", label: "ほか", onChange: "other" }, "o"),
+    t.add("select", { name: "n", label: "黙る", value: "a", options: ["a", "b"].map((value) => ({ value, label: value, disabled: false })) }, "n"),
+  ]),
+);
+
+test.each(["Gasho server", "working server"])("32. what shows other than the new tree has it is told once the %s is connected again", async (which) => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  await open(hub, "session-panel", choices);
+  await userEvent.click(await screen.findByRole("tab", { name: "札 b" }));
+  await userEvent.click(screen.getByRole("button", { name: "くわしく" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "語" }), "猫");
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "状態" }), "b");
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "黙る" }), "b");
+  await userEvent.click(screen.getByRole("checkbox", { name: "使う" }));
+  const all = [
+    { action: "check", key: "c", value: { tag: "flag", val: true } },
+    { action: "edit", key: "f", value: { tag: "flag", val: true } },
+    { action: "pick", key: "s", value: { tag: "text", val: "b" } },
+    { action: "tab", key: "t", value: { tag: "text", val: "b" } },
+    { action: "text", key: "f", value: { tag: "text", val: "猫" } },
+    { action: "toggle", key: "d", value: { tag: "flag", val: true } },
+  ];
+  const told = (sent: typeof hub.sent) =>
+    sentOf({ sent }, "plugin.view.event")
+      .map((m) => m.event)
+      .sort((a, b) => a.action.localeCompare(b.action));
+  await waitFor(() => expect(told(hub.sent)).toEqual(all));
+  for (const { requestId } of sentOf(hub, "plugin.view.event")) await hub.say({ type: "plugin.view.result", requestId });
+
+  let since: () => typeof hub.sent;
+  if (which === "Gasho server") {
+    hub.drop();
+    const sent = await hub.reopen();
+    since = () => sent;
+  } else {
+    const before = hub.sent.length;
+    await hub.say({ type: "plugins", plugins: [offline(PANEL)] });
+    await hub.say({ type: "plugins", plugins: [PANEL] });
+    since = () => hub.sent.slice(before);
+  }
+  const asked = await nth(() => rendersOf({ sent: since() }, "session-panel"));
+  expect(told(since())).toEqual([]);
+  await give(hub, asked, choices);
+  await waitFor(() => expect(told(since())).toEqual(all));
+  for (const { requestId } of sentOf({ sent: since() }, "plugin.view.event")) await hub.say({ type: "plugin.view.result", requestId });
+  // Once: another tree is only another tree.
+  await hub.say({ type: "plugin.view.refresh", plugin: "kit", machine: "m1" });
+  await give(hub, await nth(() => rendersOf({ sent: since() }, "session-panel"), 2), choices);
+  await act(() => new Promise((r) => setTimeout(r, 700)));
+  expect(told(since())).toEqual(all);
+});
+
+// ---- 33. a question answered once the working server is away ----
+
+const confirm = { text: "進めますか？", button: "はい" };
+const asking = tree2((t) =>
+  t.column([
+    t.button("消す", "drop", { confirm }, "d"),
+    t.add("form", { children: [t.add("field", { name: "text", label: "コメント", value: "本文" }, "comment")], submits: [submit("送る", "send", { confirm })] }, "f"),
+  ]),
+);
+
+test.each(["消す", "送る"])("33. when the question of 「%s」 is answered once the working server is away, it says beside it that it was not sent", async (name) => {
+  const hub = await start("#/s/m1/s1/p/kit/list", [PANEL]);
+  await open(hub, "session-panel", asking);
+  await userEvent.click(await screen.findByRole("button", { name }));
+  await screen.findByRole("alertdialog");
+  await hub.say({ type: "machine", machine: m1({ connected: false }) });
+  await hub.say({ type: "plugins", plugins: [offline(PANEL)] });
+  // It takes no answer in the first half second.
+  await act(() => new Promise((r) => setTimeout(r, 600)));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "はい" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  const said = screen.getByRole("alert");
+  expect(said.textContent).toBe("送れませんでした。working server がオフラインです。");
+  expect(said.closest("form") !== null).toBe(name === "送る");
+  expect(sentOf(hub, "plugin.view.event")).toEqual([]);
 });
 
 // ---- 15. a session that goes on under a new id (/clear) ----
