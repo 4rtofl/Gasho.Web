@@ -127,8 +127,8 @@ test("the footer shows the 5-hour, the weekly and the models' limits, named shor
   assert.deepEqual(footerRows(undefined), []);
   // 0:00 on Sunday, 15 November, in Tokyo.
   const now = Date.parse("2026-11-14T15:00:00Z");
-  assert.equal(shortReset("five-hour", now + 2 * 3_600_000, now), "2:00 後");
-  assert.equal(shortReset("five-hour", now + 59_000, now), "0:01 後");
+  assert.equal(shortReset("five-hour", now + 2 * 3_600_000, now), "2h00m 後");
+  assert.equal(shortReset("five-hour", now + 59_000, now), "0h01m 後");
   assert.equal(shortReset("seven-day", Date.parse("2026-11-29T05:00:00Z"), now), "11/29 まで");
   assert.equal(shortReset("model", Date.parse("2026-11-15T08:00:00Z"), now), "17:00 まで");
 });

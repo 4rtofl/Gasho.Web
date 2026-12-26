@@ -55,10 +55,10 @@ test("Footer に接続・メモリ・コンテキスト・上限を出し、押�
       await expect(f.getByText("9.9 / 16.0 GB")).toBeVisible();
       await expect(f.getByText("72.4k / 200k")).toBeVisible();
       await expect(limits.getByText("Fable 週", { exact: true }).locator("..")).toBeInViewport({ ratio: 0.99 });
-      await expect(f.getByText("2:00 後")).toBeVisible();
+      await expect(f.getByText("2h00m 後")).toBeVisible();
       await page.screenshot({ path: test.info().outputPath("footer-1440.png") });
       await page.setViewportSize({ width: 1024, height: 768 });
-      await expect(f.getByText("2:00 後")).toBeHidden();
+      await expect(f.getByText("2h00m 後")).toBeHidden();
       await expect(limits.getByText("Fable 週", { exact: true }).locator("..")).toBeInViewport({ ratio: 0.99 });
       await page.screenshot({ path: test.info().outputPath("footer-1024.png") });
     }
@@ -218,7 +218,7 @@ test("Codex のセッションには、Codex が知らせたプランの上限�
   const limits = f.getByRole("button", { name: /上限/ });
   const opens = `${isMobile ? "" : "使用量の"}詳細を開く`;
   await expect(limits).toHaveAccessibleName(`5時間の上限 12%、週の上限 40%。${opens}`);
-  if (!isMobile) await expect(f.getByText("2:00 後")).toBeVisible();
+  if (!isMobile) await expect(f.getByText("2h00m 後")).toBeVisible();
   await limits.click();
   const panel = details(page);
   await expect(panel.getByRole("meter", { name: "5時間の上限" })).toHaveAttribute("aria-valuenow", "12");
