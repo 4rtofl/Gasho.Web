@@ -180,13 +180,13 @@ export function resetLabel(resetsAt: number, now: number): string {
 }
 
 /**
- * The footer's short word on a reset: how long until it for the 5-hour limit ("2:00 後"), the day of it for a weekly
+ * The footer's short word on a reset: how long until it for the 5-hour limit ("2h00m 後"), the day of it for a weekly
  * one ("11/29 まで"; the time when it is today).
  */
 export function shortReset(kind: LimitKind, resetsAt: number, now: number): string {
   if (kind === "five-hour") {
     const minutes = Math.max(0, Math.round((resetsAt - now) / 60_000));
-    return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")} 後`;
+    return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m 後`;
   }
   const d = toMinute(resetsAt);
   if (d.toDateString() === new Date(now).toDateString()) return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")} まで`;
