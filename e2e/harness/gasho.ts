@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The Gasho server (gasho-hub) and gasho-daemon the end-to-end tests run: the packages published from
-// 4rtofl/Gasho.Legacy (GitHub Packages), of the versions of the commit Gasho.Web was moved from (README.md), installed
+// 4rtofl/Gasho.Legacy (GitHub Packages), of the versions of the commit Gasho.Web was moved from (docs/development.md), installed
 // by npm in e2e/.gasho/<hub|daemon>-<version>/ before the tests start (installGasho, the global setup of
 // playwright.config.ts). npm reads the registry of @4rtofl and its token from the user's ~/.npmrc.
 //

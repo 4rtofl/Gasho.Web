@@ -216,7 +216,7 @@ jobs:
   # The plugin SDK (@4rtofl/gasho-plugin-sdk) to GitHub Packages, with versions of its own (scripts/release-sdk.ts:
   # released when what goes into it changed from its last tag plugin-sdk-v<version> to the gitlink's commit, which it
   # tags, pushing only the tag). Only while the Actions variable SDK_RELEASE is true: until then nothing of the SDK is
-  # looked at, not even GitHub Packages (README: the SDK's release). It runs after gasho-web's jobs, whatever they did,
+  # looked at, not even GitHub Packages (docs/release.md: the SDK's release). It runs after gasho-web's jobs, whatever they did,
   # and reads the gitlink itself (the scripts of main); it takes no part in gasho-web's release, and its failure does not
   # stop the next one.
   sdk-plan:

@@ -38,3 +38,23 @@ path = "apps/web/src/assets/clap.mp3"
 precedence = "override"
 SPDX-FileCopyrightText = "Landau00 (https://freesound.org/people/Landau00/sounds/463687/)"
 SPDX-License-Identifier = "CC0-1.0"
+
+# The README's logo: Twemoji's 🙏.
+[[annotations]]
+path = "assets/readme/logo.svg"
+precedence = "override"
+SPDX-FileCopyrightText = "2019 Twitter, Inc and other contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# The README's pictures of the screen, with that logo in them.
+[[annotations]]
+path = [
+  "assets/readme/hero-ja.webp",
+  "assets/readme/hero-en.webp",
+]
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2026 4rtofl",
+  "2019 Twitter, Inc and other contributors",
+]
+SPDX-License-Identifier = "MPL-2.0 AND CC-BY-4.0"
