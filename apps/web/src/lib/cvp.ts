@@ -5,9 +5,9 @@
 // What a session's model is called when the Cyber Verification Program (CVP) is on for it (4rtofl/Gasho.Epic#1069): 「Opus 5.5 CVP」, the same on the home screen's cards, the reply cards and
 // the chat box's model picker (each of its models), and what a pointer on it tells. Only Opus, Sonnet and Mythos get
 // it: the program's mark (Defense Access) is on those models only, not on Fable or Haiku, so the screen decides by the
-// model's name, and the mark follows the model when the session switches it. gasho-daemon decides whether it is on (SessionInfo.cvp:
-// for now the account's setting only; the state read from a refusal of the API, with its tier, comes with
-// 4rtofl/Gasho.Epic#1080); the screen only shows it.
+// model's name, and the mark follows the model when the session switches it. gasho-daemon decides whether it is on
+// (SessionInfo.cvp: for now the account's only, on when Claude Code offers it a Mythos, 4rtofl/Gasho.Epic#1442; the
+// state read from a refusal of the API, with its tier, comes with 4rtofl/Gasho.Epic#1080); the screen only shows it.
 import type { SessionCvp, SessionInfo } from "@gasho/protocol";
 import type { PromptModel } from "@/components/ui/prompt-input";
 
@@ -40,18 +40,18 @@ export const tierName = (tier: string): string | undefined => (Object.hasOwn(TIE
 
 /**
  * What a pointer on the name tells: the tier where it is known (only from a refusal of the API, 4rtofl/Gasho.Epic#1080),
- * 「CVP（Defense Access）」; else where it was known from (for now, the account's setting).
+ * 「CVP（Defense Access）」; else that CVP is on.
  */
 export function cvpTitle(cvp: SessionCvp): string {
   const tier = cvp.tier && tierName(cvp.tier);
   if (tier) return `${CVP_MARK}（${tier}）`;
-  return cvp.source === "account" ? "アカウントの設定で CVP が有効" : "CVP が有効";
+  return `${CVP_MARK} が有効`;
 }
 
 /**
  * The model's name with 「CVP」 after it, when CVP is on for the session (`cvp`, undefined when it is not) and covers the model (Opus, Sonnet and Mythos): 「Opus 5.5 CVP」. Otherwise the name as it is: also for Fable
  * 5.2 and Haiku 5.5, and for `enabled: false` (from 4rtofl/Gasho.Epic#1080 on, a refusal that says CVP is not on,
- * which goes before the account's setting).
+ * which goes before the account's state).
  */
 export function cvpModelName(name: string, cvp: SessionCvp | undefined): CvpModelName {
   if (!cvp?.enabled || !name || !cvpCovers(name)) return { name };

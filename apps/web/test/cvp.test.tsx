@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // 「CVP」 after the model's name of a session that the Cyber Verification Program is on for (4rtofl/Gasho.Epic#1069):
-// on the home screen's card, the reply card and the chat box's model picker, with what a pointer on it tells; and the
-// switch 「CVP が有効」 in the 「…」 of an account of Claude Code (unified-accounts), which sends account.cvp.set.
+// on the home screen's card, the reply card and the chat box's model picker, with what a pointer on it tells; and in the
+// row of an account of Claude Code that it is on for (unified-accounts), whose 「…」 has no switch for it: gasho-daemon
+// tells it by itself (4rtofl/Gasho.Epic#1442).
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentAccount, MachineAccounts, MachineInfo, SessionCvp, SessionInfo, TranscriptEntry } from "@gasho/protocol";
@@ -34,8 +35,8 @@ afterEach(() => {
   location.hash = "";
 });
 
-test("the name gets 「CVP」 only while CVP is on, and the pointer tells the tier or where it was known from", () => {
-  expect(cvpModelName("Opus 5.5", BY_ACCOUNT)).toEqual({ name: "Opus 5.5 CVP", title: "アカウントの設定で CVP が有効" });
+test("the name gets 「CVP」 only while CVP is on, and the pointer tells the tier where it is known", () => {
+  expect(cvpModelName("Opus 5.5", BY_ACCOUNT)).toEqual({ name: "Opus 5.5 CVP", title: "CVP が有効" });
   expect(cvpModelName("Opus 5.5", BY_REFUSAL)).toEqual({ name: "Opus 5.5 CVP", title: "CVP（Defense Access）" });
   expect(cvpModelName("Opus 5.5", NOT_BY_REFUSAL)).toEqual({ name: "Opus 5.5" });
   expect(cvpModelName("Opus 5.5", undefined)).toEqual({ name: "Opus 5.5" });
@@ -67,7 +68,7 @@ test("the home screen's card says 「Opus 5.5 CVP」 for a session that CVP is o
   await connectHub({ machines: [machine("m", sessions)] });
   render(<HomeView />);
   const on = within(await card("CVP のセッション")).getByText("Opus 5.5 CVP");
-  expect(on.getAttribute("title")).toBe("アカウントの設定で CVP が有効");
+  expect(on.getAttribute("title")).toBe("CVP が有効");
   expect(within(await card("段階つき")).getByText("Opus 5.5 CVP").getAttribute("title")).toBe("CVP（Defense Access）");
   expect(within(await card("記録で無効")).getByText("Opus 5.5").getAttribute("title")).toBeNull();
   expect(within(await card("ふつうのセッション")).queryByText(/CVP/)).toBeNull();
@@ -129,7 +130,7 @@ test("the picker's default gets 「CVP」 by the model it stands for, inside: �
     ["Opus 5.5", "CVP"],
     ["Haiku 5.5", undefined],
   ]);
-  expect(options[0]!.mark?.title).toBe("アカウントの設定で CVP が有効");
+  expect(options[0]!.mark?.title).toBe("CVP が有効");
   expect(cvpModelOptions([{ id: "default", name: "既定（Sonnet 5.5）" }], undefined)[0]!.name).toBe("既定（Sonnet 5.5）");
 });
 
@@ -179,47 +180,46 @@ const api: AgentAccount = { id: "p1", status: "available", default: false, api: 
 const codexHome: AgentAccount = { id: "home", status: "available", email: "me@example.com", plan: "plus", default: true };
 const accounts: MachineAccounts = { claude: { accounts: [claudeHome, claudeWork, api] }, codex: { accounts: [codexHome] } };
 const agents = { claude: { status: "available" as const, canLaunch: true }, codex: { status: "available" as const, canLaunch: true } };
-const linux = (extra: Partial<MachineInfo> = {}) => machine("linux", [], { name: "Linux", agents, canManageAccounts: true, canSetAccountCvp: true, accounts, ...extra });
+// canSetAccountCvp: what a gasho-daemon from before 4rtofl/Gasho.Epic#1442 sends, whose CVP a person switched.
+const older = { canSetAccountCvp: true } as Partial<MachineInfo>;
+const linux = (extra: Partial<MachineInfo> = {}) => machine("linux", [], { name: "Linux", agents, canManageAccounts: true, accounts, ...extra });
 
 const list = () => screen.getByRole("list", { name: "Linux のアカウント" });
 const row = (name: string) => within(list()).getByRole("listitem", { name });
 const openRowMenu = async (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name: `${name} の操作` }));
-const cvpItem = () => screen.queryByRole("menuitemcheckbox", { name: /CVP が有効/ });
 
-test("the 「…」 of an account of Claude Code switches CVP with account.cvp.set, and its row says 「CVP」", async () => {
+test.each([
+  ["a gasho-daemon that tells CVP by itself", {}],
+  ["an older one, which sends canSetAccountCvp", older],
+])("the 「…」 of an account of Claude Code has no 「CVP が有効」, nor a separator left over: %s", async (_, extra) => {
   const user = userEvent.setup();
+  await connectHub({ machines: [linux(extra)] });
+  render(<AccountsPanel />);
+
+  // The default, which CVP is on for: logged out only, with nothing to separate it from.
+  await openRowMenu(user, "Claude Code me@example.com");
+  let menu = within(screen.getByRole("menu"));
+  expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["ログアウト…"]);
+  expect(menu.queryByRole("menuitemcheckbox")).toBeNull();
+  expect(menu.queryByRole("separator")).toBeNull();
+  expect(menu.queryByText(/CVP/)).toBeNull();
+  await user.keyboard("{Escape}");
+
+  await openRowMenu(user, "Claude Code work@example.com");
+  menu = within(screen.getByRole("menu"));
+  expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Claude Code の既定にする", "ログアウト…"]);
+  expect(menu.queryByRole("menuitemcheckbox")).toBeNull();
+  expect(menu.getAllByRole("separator")).toHaveLength(1);
+  expect(menu.queryByText(/CVP/)).toBeNull();
+});
+
+test("the row of an account that CVP is on for says 「CVP」, and follows what gasho-daemon tells", async () => {
   const hub = await connectHub({ machines: [linux()] });
   render(<AccountsPanel />);
   expect(row("Claude Code me@example.com").textContent).toContain("Claude Code · Max · CVP");
   expect(row("Claude Code work@example.com").textContent).not.toContain("CVP");
 
-  await openRowMenu(user, "Claude Code work@example.com");
-  expect(cvpItem()!.getAttribute("aria-checked")).toBe("false");
-  await user.click(cvpItem()!);
-  expect(hub.commands().at(-1)).toMatchObject({ type: "account.cvp.set", machine: "linux", agent: "claude", account: "a1", enabled: true });
-  await hub.answer({ ok: true });
-  expect(screen.getByRole("status").textContent).toBe("work@example.com の CVP を有効にしました。このアカウントの Opus・Sonnet・Mythos のセッションで、モデル名に「CVP」と出します。");
-
-  await openRowMenu(user, "Claude Code me@example.com");
-  expect(cvpItem()!.getAttribute("aria-checked")).toBe("true");
-  await user.click(cvpItem()!);
-  expect(hub.commands().at(-1)).toMatchObject({ type: "account.cvp.set", account: "home", enabled: false });
-  await hub.answer({ ok: false, error: "切り替えられませんでした。" });
-  expect(screen.getByRole("alert").textContent).toBe("切り替えられませんでした。");
-
-  // Not for Codex, nor an API connection.
-  await openRowMenu(user, "Codex me@example.com");
-  expect(cvpItem()).toBeNull();
-  await user.keyboard("{Escape}");
-  await openRowMenu(user, "API 接続 ローカルの Qwen");
-  expect(cvpItem()).toBeNull();
-});
-
-test("no switch where gasho-daemon does not keep CVP", async () => {
-  const user = userEvent.setup();
-  await connectHub({ machines: [linux({ canSetAccountCvp: undefined })] });
-  render(<AccountsPanel />);
-  await openRowMenu(user, "Claude Code work@example.com");
-  expect(cvpItem()).toBeNull();
-  expect(screen.getByRole("menuitem", { name: "Claude Code の既定にする" })).toBeTruthy();
+  await hub.say({ type: "machine", machine: linux({ accounts: { ...accounts, claude: { accounts: [{ ...claudeHome, cvp: undefined }, { ...claudeWork, cvp: true }, api] } } }) });
+  expect(row("Claude Code me@example.com").textContent).not.toContain("CVP");
+  expect(row("Claude Code work@example.com").textContent).toContain("Claude Code · Pro · CVP");
 });
