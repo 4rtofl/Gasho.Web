@@ -139,6 +139,22 @@ test("the menu of the run shown renames, forks and removes it, and does not pin 
   await waitFor(() => expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ action: "rename", session: expect.objectContaining({ sessionId: "s2" }) })));
 });
 
+test("a tap lists the runs, and a long press opens the menu of the one shown instead", async () => {
+  const user = userEvent.setup();
+  await tabs(mac("touch", [person, reacted, reactedAgain]), "s2");
+  await user.pointer({ keys: "[TouchA>]", target: picker()! });
+  // Held: nothing opens as the finger comes down, then the menu.
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(await screen.findByRole("menuitem", { name: "名前を変更…" }, { timeout: 2000 })).toBeTruthy();
+  expect(screen.queryByRole("menuitemradio")).toBeNull();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+  await user.pointer({ keys: "[/TouchA]", target: document.body });
+  await user.pointer({ keys: "[TouchA]", target: picker()! });
+  expect(await screen.findAllByRole("menuitemradio")).toHaveLength(2);
+});
+
 // ---- On the whole screen ----
 
 const T0 = Date.parse("2026-12-15T05:00:00Z");

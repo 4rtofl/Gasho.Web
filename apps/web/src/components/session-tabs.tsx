@@ -351,15 +351,28 @@ function RunPicker({
   unread: ReadonlySet<string>;
   onAction: (request: SessionActionRequest) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  // Radix opens the list as a finger comes down, which would leave no long press for the menu: with a finger, it opens
+  // once tapped (the click) instead.
+  const touched = useRef(false);
   return (
     <div className="flex shrink-0 items-center border-b border-border px-2 py-1 md:px-4">
-      <DropdownMenu.Root>
+      <DropdownMenu.Root open={open} onOpenChange={(next) => setOpen(next && !touched.current)}>
         <SessionContextMenu machine={machine} session={current} onPick={onAction}>
           <DropdownMenu.Trigger asChild>
             <button
               type="button"
               aria-label={`Reaction の実行を選ぶ：${sessionLabel(current)}`}
               title="Reaction の実行を選ぶ"
+              onPointerDownCapture={(e) => {
+                touched.current = e.pointerType !== "mouse";
+              }}
+              onKeyDownCapture={() => {
+                touched.current = false;
+              }}
+              onClick={() => {
+                if (touched.current) setOpen(true);
+              }}
               className="flex h-8 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-xs text-foreground outline-none transition-colors hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-surface-raised"
             >
               <StatusDot {...sessionDot(machine, current, unread)} />
