@@ -18,17 +18,17 @@
 // A session's tab, pinned or not, shows 「✋質問」 under it for a
 // while when the session comes to wait for an answer (see question-bubble, 4rtofl/Gasho.Epic#958), once the tab is in
 // view.
-// The sessions a Reaction started (SessionInfo.reactionId, 4rtofl/Gasho.Epic#955) come after "＋", apart behind a line
-// (none when there are none), as short as the pinned tabs and also without their "×" (the menu's 削除 removes them),
-// before the plugins' tabs. They are dragged among themselves only, in the same order kept as the others. Short as the
-// pinned tabs are, they look pinned already: their menu does not pin them (4rtofl/Gasho.Web#328). One pinned before
-// (by an earlier version of the screen) still goes among the pinned tabs, and its menu unpins it, back before the other
-// sessions a Reaction started.
+// The sessions a Reaction started (SessionInfo.reactionId) have one tab for them all, 「Reaction」 (4rtofl/Gasho.Epic#2135):
+// after "＋", behind a line, before the plugins' tabs, and none when there are none. It shows the most pressing state of
+// them, and opens the one opened last. While one is open, a row under the tabs names it and lists them all to pick
+// another (RunPicker); its menu is that of a tab, without pinning: one pinned before is in this tab too.
 import { motion } from "framer-motion";
-import { LoaderCircle, Plus, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, Plus, Smile, X } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import type { AgentKind, MachineInfo, SessionInfo } from "@gasho/protocol";
 import { AccountMark, AgentMark } from "@/components/agent-mark";
+import { MENU, MENU_ITEM } from "@/components/dialog-styles";
 import { LaunchMenu } from "@/components/launch-menu";
 import { QuestionBubble } from "@/components/question-bubble";
 import { OutsideSessions } from "@/components/outside-sessions";
@@ -38,13 +38,13 @@ import { pinSession, removeSession, SessionContextMenu, sessionActionsUnavailabl
 import { StatusDot } from "@/components/status-badge";
 import { accountName, otherAccount } from "@/lib/accounts";
 import { launchAgentFor, launchTitle, sessionAgent, showsAgents } from "@/lib/agents";
-import { sessionLabel } from "@/lib/format";
+import { relativeTime, sessionLabel } from "@/lib/format";
 import { showNotice } from "@/lib/notice";
 import { arrangeTabs, putBack, rememberSessions, sameOrder, useSavedOrder } from "@/lib/order";
 import { go, type WorktreeView } from "@/lib/route";
 import { beginWorktreeLaunch, endWorktreeLaunch, useSessionLauncher, useWorktreeLaunching } from "@/lib/session-launch";
 import { hidesSessionTabs } from "@/lib/session-list";
-import { sessionDot, unreadSessions, workRemovalStops, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
+import { isReactionRun, reactionRuns, rememberRun, runToOpen, sessionDot, unreadSessions, workRemovalStops, worktreeDot, worktreeTitle, type WorktreeSessions } from "@/lib/sessions";
 import { useSortable, type Sortable } from "@/lib/sortable";
 import { useAppSelector } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -117,7 +117,14 @@ export function SessionTabs({
   onAction: (request: SessionActionRequest) => void;
   onAskTrust: (initial: LaunchInitial) => void;
 }) {
-  const { machine, sessions } = worktree;
+  const { machine } = worktree;
+  const sessions = worktree.sessions.filter((s) => !isReactionRun(s));
+  const runs = reactionRuns(worktree);
+  const run = runs.find((s) => s.sessionId === current);
+  const shownRun = run?.sessionId;
+  useEffect(() => {
+    if (shownRun) rememberRun(worktree.id, shownRun);
+  }, [worktree.id, shownRun]);
   const active = useRef<HTMLDivElement>(null);
   // A mouse's wheel scrolls the tabs across, when more of them than fit (lib/wheel-scroll).
   const row = useRef<HTMLElement>(null);
@@ -141,15 +148,10 @@ export function SessionTabs({
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   const [savedOrder, saveOrder] = useSavedOrder(TAB_ORDER_KEY + worktree.id);
   const isPinned = (id: string) => byId.get(id)?.pinned === true;
-  const byReaction = (id: string) => byId.get(id)?.reactionId !== undefined;
-  /** The three lists, left to right: the pinned tabs, the others, and the sessions a Reaction started (not pinned). */
-  const lists = (ids: readonly string[]) => {
-    const pinned = ids.filter(isPinned);
-    const rest = ids.filter((id) => !isPinned(id));
-    return [pinned, rest.filter((id) => !byReaction(id)), rest.filter(byReaction)] as const;
-  };
+  /** The two lists, left to right: the pinned tabs, and the others. */
+  const lists = (ids: readonly string[]) => [ids.filter(isPinned), ids.filter((id) => !isPinned(id))] as const;
   const arranged = arrangeTabs(started, savedOrder);
-  const [pinnedIds, otherIds, reactionIds] = lists(arranged);
+  const [pinnedIds, otherIds] = lists(arranged);
   const toSave = (ids: string[], saved: string[] | undefined) => (sameOrder(ids, lists(started).flat()) ? undefined : rememberSessions(ids, saved));
   const commit = (ids: string[]) => saveOrder((saved) => toSave(ids, saved));
   /** Puts the tab back among the tabs of its list, where it was in `before`; the others stay in the order saved now. */
@@ -162,22 +164,20 @@ export function SessionTabs({
     const s = byId.get(id);
     return s ? sessionLabel(s) : id;
   };
-  // Three lists dragged apart: a tab never goes from one to another.
-  const pinnedSort = useSortable({ ids: pinnedIds, mode: "row", onCommit: (ids) => commit([...ids, ...otherIds, ...reactionIds]), label });
-  const sort = useSortable({ ids: otherIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...ids, ...reactionIds]), label });
-  const reactionSort = useSortable({ ids: reactionIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...otherIds, ...ids]), label });
+  // Two lists dragged apart: a tab never goes from one to the other.
+  const pinnedSort = useSortable({ ids: pinnedIds, mode: "row", onCommit: (ids) => commit([...ids, ...otherIds]), label });
+  const sort = useSortable({ ids: otherIds, mode: "row", onCommit: (ids) => commit([...pinnedIds, ...ids]), label });
   const pin = (id: string, pinned: boolean) => {
-    // Pinned, it goes after the tabs pinned; unpinned, before the others, or before the other sessions a Reaction started
-    // if one did (pinned before: its menu no longer pins it). Saved as it is: compared with the order of the tabs
-    // started, the tab would still be pinned or not as before gasho-daemon tells otherwise. gasho-daemon sends the
-    // sessions before it answers, so the order is saved first. If gasho-daemon refuses, only this tab goes back where it
-    // was among the tabs of its list: the tabs pinned, unpinned or dragged while it waited stay as they are now.
+    // Pinned, it goes after the tabs pinned; unpinned, before the others. Saved as it is: compared with the order of
+    // the tabs started, the tab would still be pinned or not as before gasho-daemon tells otherwise. gasho-daemon sends
+    // the sessions before it answers, so the order is saved first. If gasho-daemon refuses, only this tab goes back
+    // where it was among the tabs of its list: the tabs pinned, unpinned or dragged while it waited stay as they are now.
     let before: string[] = [];
     saveOrder((saved) => {
       const now = arrangeTabs(started, saved);
       before = lists(now).flat();
-      const [p, o, r] = lists(now.filter((x) => x !== id));
-      return rememberSessions(!pinned && byReaction(id) ? [...p, ...o, id, ...r] : [...p, id, ...o, ...r], saved);
+      const [p, o] = lists(now.filter((x) => x !== id));
+      return rememberSessions([...p, id, ...o], saved);
     });
     void pinSession(machine.id, id, pinned).then((ok) => {
       if (!ok) latest.current(id, before);
@@ -188,8 +188,8 @@ export function SessionTabs({
     if (!s) return null;
     const open = s.sessionId === current;
     const p = list.item(id);
-    // Pinned, or started by a Reaction: its status and agent only.
-    const short = isPinned(id) || byReaction(id);
+    // Pinned: its status and agent only.
+    const short = isPinned(id);
     const account = otherAccount(machine, s);
     return (
       <SessionContextMenu
@@ -197,8 +197,7 @@ export function SessionTabs({
         machine={machine}
         session={s}
         onPick={onAction}
-        // A session a Reaction started is not pinned from its menu; one pinned before is still unpinned.
-        onPin={isPinned(id) || !byReaction(id) ? (on) => pin(id, on) : undefined}
+        onPin={(on) => pin(id, on)}
       >
         {/* Dragged with a mouse only: a finger still scrolls the row, and a long press still opens the menu. */}
         <motion.div
@@ -282,9 +281,36 @@ export function SessionTabs({
               </button>
             </LaunchMenu>
           )}
-          {!hidden && reactionIds.length > 0 && (
-            <div role="group" aria-label="Reaction が起動したセッション" className="flex shrink-0 gap-1 before:my-2 before:mr-1 before:w-px before:bg-border">
-              {reactionSort.order.map((id) => tab(id, reactionSort))}
+          {!hidden && runs.length > 0 && (
+            <div
+              ref={(el) => {
+                if (run) active.current = el;
+                // The bubbles 「✋質問」 of its sessions come down from it.
+                for (const s of runs) {
+                  if (el) tabEls.current.set(s.sessionId, el);
+                  else tabEls.current.delete(s.sessionId);
+                }
+              }}
+              className="flex h-9 shrink-0 before:my-2 before:mr-1 before:w-px before:bg-border"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  const s = run ? undefined : runToOpen(worktree);
+                  if (s) go({ name: "session", machine: machine.id, sessionId: s.sessionId });
+                }}
+                aria-current={run ? "page" : undefined}
+                title={`Reaction が起動したセッション（${runs.length} 件）`}
+                className={cn(
+                  "relative flex h-full items-center gap-2 px-2.5 text-xs transition-colors",
+                  "after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full",
+                  run ? "text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <StatusDot {...worktreeDot({ ...worktree, sessions: runs }, unread)} />
+                <Smile aria-hidden className="size-3.5" />
+                Reaction
+              </button>
             </div>
           )}
           <PluginWorktreeTabs worktree={worktree} open={view} />
@@ -294,15 +320,101 @@ export function SessionTabs({
             </p>
           )}
           <p className="sr-only" aria-live="polite">
-            {pinnedSort.announcement || sort.announcement || reactionSort.announcement}
+            {pinnedSort.announcement || sort.announcement}
           </p>
         </motion.nav>
         {/* Outside the tabs, so it stays in view however far they scroll. */}
         {current && <SessionHeaderToggle className="mr-2 hidden md:grid" />}
       </div>
+      {!hidden && run && <RunPicker machine={machine} runs={runs} current={run} unread={unread} onAction={onAction} />}
       {!hidden &&
-        sessions.map((s) => <QuestionBubble key={s.sessionId} machine={machine.id} sessionId={s.sessionId} label={sessionLabel(s)} tabs={tabEls} row={row} />)}
+        worktree.sessions.map((s) => <QuestionBubble key={s.sessionId} machine={machine.id} sessionId={s.sessionId} label={sessionLabel(s)} tabs={tabEls} row={row} />)}
     </>
+  );
+}
+
+/**
+ * The row under the tabs while a session a Reaction started is open (4rtofl/Gasho.Epic#2135): its name, which lists the
+ * worktree's others too, the one started last first, to open the one picked in its place. A right-click (a long press)
+ * opens the menu of the session shown.
+ */
+function RunPicker({
+  machine,
+  runs,
+  current,
+  unread,
+  onAction,
+}: {
+  machine: MachineInfo;
+  runs: SessionInfo[];
+  current: SessionInfo;
+  unread: ReadonlySet<string>;
+  onAction: (request: SessionActionRequest) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  // Radix opens the list as a finger comes down, which would leave no long press for the menu: with a finger, it opens
+  // once tapped (the click) instead.
+  const touched = useRef(false);
+  return (
+    <div className="flex shrink-0 items-center border-b border-border px-2 py-1 md:px-4">
+      <DropdownMenu.Root open={open} onOpenChange={(next) => setOpen(next && !touched.current)}>
+        <SessionContextMenu machine={machine} session={current} onPick={onAction}>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              aria-label={`Reaction の実行を選ぶ：${sessionLabel(current)}`}
+              title="Reaction の実行を選ぶ"
+              onPointerDownCapture={(e) => {
+                touched.current = e.pointerType !== "mouse";
+              }}
+              onKeyDownCapture={() => {
+                touched.current = false;
+              }}
+              onClick={() => {
+                if (touched.current) setOpen(true);
+              }}
+              className="flex h-8 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-xs text-foreground outline-none transition-colors hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-surface-raised"
+            >
+              <StatusDot {...sessionDot(machine, current, unread)} />
+              <AgentMark agent={sessionAgent(current)} />
+              <span className="truncate">{sessionLabel(current)}</span>
+              <span className="shrink-0 text-muted-foreground tabular-nums">{runs.length} 件</span>
+              <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          </DropdownMenu.Trigger>
+        </SessionContextMenu>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="start"
+            sideOffset={4}
+            collisionPadding={12}
+            // No taller than the room under the row: the list scrolls in it.
+            className={cn(MENU, "max-h-(--radix-dropdown-menu-content-available-height) w-80 max-w-[calc(100vw-24px)] overflow-y-auto")}
+          >
+            <DropdownMenu.RadioGroup
+              value={current.sessionId}
+              onValueChange={(sessionId) => {
+                if (sessionId !== current.sessionId) go({ name: "session", machine: machine.id, sessionId });
+              }}
+            >
+              {runs.map((s) => (
+                <DropdownMenu.RadioItem key={s.sessionId} value={s.sessionId} title={sessionLabel(s)} className={MENU_ITEM}>
+                  <StatusDot {...sessionDot(machine, s, unread)} />
+                  <AgentMark agent={sessionAgent(s)} />
+                  <span className="min-w-0 flex-1 truncate">{sessionLabel(s)}</span>
+                  {s.startedAt !== undefined && <span className="shrink-0 text-xs text-muted-foreground">{relativeTime(s.startedAt)}</span>}
+                  <span className="grid size-4 shrink-0 place-items-center">
+                    <DropdownMenu.ItemIndicator>
+                      <Check aria-hidden className="size-4" />
+                    </DropdownMenu.ItemIndicator>
+                  </span>
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </div>
   );
 }
 
