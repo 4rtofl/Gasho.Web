@@ -388,11 +388,25 @@ export function folderRepoName(r: FolderRepo): string {
   return repoName(r.path, undefined);
 }
 
-/** The tab to open once the open session's tab is gone: the one after it, else the one before. */
+/**
+ * Whether a Reaction started the session as it ran (SessionInfo.reactionId): not the Reaction's own conversation
+ * (automationId), nor a session this one started.
+ */
+export const isReactionRun = (s: Pick<SessionInfo, "reactionId">): boolean => s.reactionId !== undefined;
+
+/** The worktree's sessions a Reaction started, the one started last first: those of its one tab 「Reaction」 (components/session-tabs). */
+export const reactionRuns = (w: WorktreeSessions): SessionInfo[] => w.sessions.filter(isReactionRun).reverse();
+
+/**
+ * The session to open once the open one is gone: the one after it, else the one before, among the tabs, or among the
+ * sessions a Reaction started for one of these; else one of the others.
+ */
 export function tabAfterRemoval(w: WorktreeSessions, sessionId: string): SessionInfo | undefined {
-  const i = w.sessions.findIndex((s) => s.sessionId === sessionId);
-  if (i < 0) return undefined;
-  return w.sessions[i + 1] ?? w.sessions[i - 1];
+  const gone = w.sessions.find((s) => s.sessionId === sessionId);
+  if (!gone) return undefined;
+  const alike = w.sessions.filter((s) => isReactionRun(s) === isReactionRun(gone));
+  const i = alike.indexOf(gone);
+  return alike[i + 1] ?? alike[i - 1] ?? w.sessions.find((s) => s !== gone);
 }
 
 /**
@@ -409,6 +423,19 @@ const lastOpened = new Map<string, string>();
 
 export function rememberOpened(worktree: string, sessionId: string): void {
   lastOpened.set(worktree, sessionId);
+}
+
+/** The session a Reaction started that each worktree had open last, by worktreeId, while this page is open. */
+const lastRun = new Map<string, string>();
+
+export function rememberRun(worktree: string, sessionId: string): void {
+  lastRun.set(worktree, sessionId);
+}
+
+/** The session the tab 「Reaction」 opens: the one it had open last, or else the one started last. */
+export function runToOpen(w: WorktreeSessions): SessionInfo | undefined {
+  const runs = reactionRuns(w);
+  return runs.find((s) => s.sessionId === lastRun.get(w.id)) ?? runs[0];
 }
 
 /** The session to open for a worktree picked in the sidebar: the one it had open last, or else the one used last. */
