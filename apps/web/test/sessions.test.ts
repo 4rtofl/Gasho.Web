@@ -21,6 +21,7 @@ import {
   shownSessions,
   shownStatus,
   startingSession,
+  reactionRuns,
   tabAfterRemoval,
   unreadOfSession,
   unreadSessions,
@@ -441,4 +442,21 @@ test("a session whose background work runs on is shown as working, unless it is 
   // Over a session and on the home page (StatusBadge), and for its worktree.
   assert.equal(shownStatus(asleep), "idle");
   assert.equal(worktreeStatus({ machine: machine("m1", [asleep]), sessions: [asleep] }), "idle");
+});
+
+test("the sessions a Reaction started, the latest first; after one is removed, the tab of another opens, and a person's after a person's", () => {
+  const at = (id: string, startedAt: number, extra: Partial<SessionInfo> = {}) => session(id, { cwd: "/src/app", startedAt, ...extra });
+  const run = { reactionId: "review" };
+  const [w] = worktreesByLastUse([machine("mac", [at("a", 1), at("r1", 2, run), at("b", 3), at("r2", 4, { ...run, pinned: true }), at("forked", 5, { launchedBy: { sessionId: "r1", cwd: "/src/app" } })])]);
+  assert.ok(w);
+  assert.deepEqual(reactionRuns(w).map((s) => s.sessionId), ["r2", "r1"]);
+  assert.equal(tabAfterRemoval(w, "r1")?.sessionId, "r2");
+  assert.equal(tabAfterRemoval(w, "r2")?.sessionId, "r1");
+  assert.equal(tabAfterRemoval(w, "a")?.sessionId, "b");
+  assert.equal(tabAfterRemoval(w, "forked")?.sessionId, "b");
+  // The last of its kind: one of the others.
+  const [last] = worktreesByLastUse([machine("mac", [at("a", 1), at("r1", 2, run)])]);
+  assert.ok(last);
+  assert.equal(tabAfterRemoval(last, "r1")?.sessionId, "a");
+  assert.equal(tabAfterRemoval(last, "a")?.sessionId, "r1");
 });

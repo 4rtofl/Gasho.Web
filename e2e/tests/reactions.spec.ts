@@ -258,7 +258,7 @@ test("「新しい Reaction」で作ると作りかけの会話が開き、/mock
   ]);
 });
 
-test("動いた結果が会話に投稿され、開いていない Reaction には青い点が付き、開くと消える。投稿から起動したセッションを開ける", async ({ page, hub, context, browser }) => {
+test("動いた結果が会話に投稿され、開いていない Reaction には青い点が付き、開くと消える。投稿から起動したセッションを「Reaction」タブで開ける", async ({ page, hub, context, browser }) => {
   const relay = await followReactions(context);
   await startMockDaemon(hub);
   await openScreen(page, relay, "/#/automations");
@@ -297,6 +297,11 @@ test("動いた結果が会話に投稿され、開いていない Reaction に�
   // 「セッションを開く」: the session the run started, in the sample folder.
   await pane(page).getByRole("button", { name: "セッションを開く" }).click();
   await expect(page).toHaveURL(/#\/s\//);
+  // It is picked in the one tab of the sessions the Reactions started.
+  const tabs = page.getByRole("navigation", { name: "この worktree のセッション" });
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Reaction");
+  await expect(tabs.getByRole("button", { name: "Reaction", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Reaction の実行を選ぶ/ })).toBeVisible();
   // What weekly report sends.
   await expect(pane(page).getByText("今週マージした PR を一覧にして").first()).toBeVisible({ timeout: 30_000 });
   await other.context().close();

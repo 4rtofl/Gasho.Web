@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // The row above a session: the tabs of the sessions in its worktree (and their order, dragged with a mouse) and "＋",
-// the tabs of the sessions a Reaction started after it, each tab's menu (rename, fork, remove, and pinning a tab a
-// person started),
+// the one tab of the sessions a Reaction started after it, in which one of them is picked, each session's menu (rename,
+// fork, remove, and pinning a tab a person started),
 // the past conversations of the worktree, and, above the row, the conversations open in it outside Gasho. A plugin's
 // tabs in the row, and the row without the sessions' tabs while a plugin lists the sessions in the sidebar.
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
@@ -287,7 +287,11 @@ test.describe("プラグインのタブのある行", () => {
   });
 });
 
-test("Reaction が起動したセッションのタブは「＋」の右に区切って短い形で並び、ホバーで名前が出て、その中でだけ並び替わる。無い worktree には区切りが出ない", async ({ page, hub }, testInfo) => {
+const reactionTab = (page: Page) => tab(page, "Reaction");
+/** The button in the row under the tabs that lists the sessions a Reaction started, while one of them is open. */
+const runPicker = (page: Page) => page.getByRole("button", { name: /^Reaction の実行を選ぶ/ });
+
+test("Reaction が起動したセッションは、固定したものも「＋」の右の 1 つの「Reaction」タブに入り、その中で選んで切り替わる。つなぎ直しても 1 つで、無い worktree には出ない", async ({ page, hub }, testInfo) => {
   const R1 = id(5);
   const R2 = id(6);
   const OTHER = { path: "/work/other", repo: "/work/gasho", branch: "other" };
@@ -296,49 +300,56 @@ test("Reaction が起動したセッションのタブは「＋」の右に区�
       tabSession(ONE, "一つ目", 4 * HOUR),
       tabSession(R1, "PR のレビュー #1", 3 * HOUR, { reactionId: "reaction-review", status: "busy" }),
       tabSession(TWO, "二つ目", 2 * HOUR),
-      tabSession(R2, "PR のレビュー #2", 1 * HOUR, { reactionId: "reaction-review", agent: "codex" }),
+      tabSession(R2, "PR のレビュー #2", 1 * HOUR, { reactionId: "reaction-review", agent: "codex", pinned: true }),
       tabSession(id(9), "別の作業", 1 * HOUR, { cwd: OTHER.path, worktree: OTHER }),
     ],
   });
-  const reactions = tabsOf(page).getByRole("group", { name: "Reaction が起動したセッション" });
-  const names = (l: Locator) => l.getByRole("button").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim()));
-  await expect(reactions).toBeVisible();
-  expect(await names(reactions)).toEqual(["PR のレビュー #1", "PR のレビュー #2"]);
-  // The tabs a person started keep their names, before "＋".
-  await expect(tab(page, "一つ目")).toHaveText("一つ目");
-  await expect(tabsOf(page).getByRole("button", { name: "二つ目 を削除" })).toBeVisible();
+  const oneTab = async () => {
+    await expect(reactionTab(page)).toHaveCount(1);
+    await expect(tabsOf(page).getByRole("button", { name: /PR のレビュー/ })).toHaveCount(0);
+    // The tabs a person started keep their names and their "×", before "＋".
+    await expect(tab(page, "一つ目")).toHaveText("一つ目");
+    await expect(tabsOf(page).getByRole("button", { name: "二つ目 を削除" })).toBeVisible();
+  };
+  await oneTab();
+  await expect(runPicker(page)).toHaveCount(0);
   const launch = (await page.getByRole("button", { name: "この worktree で新しいセッションを起動" }).boundingBox())!;
-  const group = (await reactions.boundingBox())!;
-  expect(group.x).toBeGreaterThanOrEqual(launch.x + launch.width);
-  // Short: no name shown, the name on hover, no "×".
-  const first = tab(page, "PR のレビュー #1");
-  await expect(first).toHaveAttribute("title", "PR のレビュー #1");
-  await expect(first).not.toContainText("PR のレビュー");
-  await expect(tabsOf(page).getByRole("button", { name: "PR のレビュー #1 を削除" })).toHaveCount(0);
-  await first.hover();
-  await page.screenshot({ path: testInfo.outputPath("reaction-tabs.png") });
-  await tabsOf(page).screenshot({ path: testInfo.outputPath("reaction-tabs-row.png") });
-  // A press opens it.
-  await first.click();
-  await expect(openTab(page)).toHaveAttribute("aria-label", "PR のレビュー #1");
+  expect((await reactionTab(page).boundingBox())!.x).toBeGreaterThanOrEqual(launch.x + launch.width);
+  await page.screenshot({ path: testInfo.outputPath("reaction-tab.png") });
 
-  if (!testInfo.project.use.hasTouch) {
-    // Dragged among themselves: the order is kept, and the tabs a person started stay where they were.
-    const d = await startDrag(page, false, tab(page, "PR のレビュー #2"));
-    await d.to(await pointOn(tab(page, "PR のレビュー #1"), -((await tab(page, "PR のレビュー #1").boundingBox())!.width / 2) + 2, 0));
-    await d.drop();
-    await frames(page);
-    await expect.poll(() => names(reactions)).toEqual(["PR のレビュー #2", "PR のレビュー #1"]);
-    await page.reload();
-    await expect(reactions).toBeVisible();
-    expect(await names(reactions)).toEqual(["PR のレビュー #2", "PR のレビュー #1"]);
-    await expect(tabsOf(page).getByRole("button").filter({ hasText: /^(一つ目|二つ目)$/ })).toHaveText(["一つ目", "二つ目"]);
-  }
+  // Pressed, it opens the run started last.
+  await reactionTab(page).click();
+  await expect(page).toHaveURL(new RegExp(`/s/${daemon.machineId}/${R2}$`));
+  await expect(openTab(page)).toHaveText("Reaction");
+  await expect(runPicker(page)).toContainText("PR のレビュー #2");
+  await oneTab();
+
+  // The other is picked in the row under the tabs.
+  await runPicker(page).click();
+  const runs = page.getByRole("menu").getByRole("menuitemradio");
+  await expect(runs).toHaveText([/PR のレビュー #2/, /PR のレビュー #1/]);
+  await expect(runs.first()).toBeChecked();
+  await page.screenshot({ path: testInfo.outputPath("reaction-runs.png") });
+  await runs.nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`/s/${daemon.machineId}/${R1}$`));
+  await expect(runPicker(page)).toContainText("PR のレビュー #1");
+  await oneTab();
+
+  // Connected again, and from a person's tab: still one, which opens the run opened last.
+  await page.reload();
+  await expect(openTab(page)).toHaveText("Reaction");
+  await expect(runPicker(page)).toContainText("PR のレビュー #1");
+  await oneTab();
+  await tab(page, "一つ目").click();
+  await expect(openTab(page)).toHaveText("一つ目");
+  await expect(runPicker(page)).toHaveCount(0);
+  await reactionTab(page).click();
+  await expect(runPicker(page)).toContainText("PR のレビュー #1");
 
   // A worktree without them: nothing after "＋".
   await page.goto(`/#/s/${daemon.machineId}/${id(9)}`);
   await expect(openTab(page)).toHaveText("別の作業");
-  await expect(reactions).toHaveCount(0);
+  await expect(reactionTab(page)).toHaveCount(0);
 });
 
 /**
@@ -358,20 +369,18 @@ async function pinsTabs(context: BrowserContext): Promise<void> {
   });
 }
 
-test("Reaction が起動したセッションのタブのメニューには「タブを固定」が出ず、人が起動したセッションのタブには出る", async ({ page, hub, context }, testInfo) => {
+test("選んでいる Reaction の実行のメニューで名前の変更・フォーク・削除ができ、「タブを固定」は人が起動したセッションのタブにだけ出る", async ({ page, hub, context }, testInfo) => {
   await pinsTabs(context);
   const R1 = id(5);
   await openTabs(page, hub, {
+    open: R1,
     sessions: [tabSession(ONE, "一つ目", 3 * HOUR), tabSession(TWO, "二つ目", 2 * HOUR), tabSession(R1, "PR のレビュー #1", 1 * HOUR, { reactionId: "reaction-review" })],
   });
-  const reaction = tab(page, "PR のレビュー #1");
-  await expect(reaction).toBeVisible();
-
-  // Short as a pinned tab, it is not pinned from its menu: the other items stay.
-  const menu = await openMenu(page, reaction, testInfo);
+  await expect(runPicker(page)).toBeVisible();
+  const menu = await openMenu(page, runPicker(page), testInfo);
   await expect(menu.getByText("PR のレビュー #1", { exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem")).toHaveText(["名前を変更…", "フォーク…", "削除…"]);
-  await page.screenshot({ path: testInfo.outputPath("reaction-tab-menu.png") });
+  await page.screenshot({ path: testInfo.outputPath("reaction-run-menu.png") });
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 

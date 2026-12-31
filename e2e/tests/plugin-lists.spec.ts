@@ -82,7 +82,7 @@ test.describe("セッションの一覧（P17）", () => {
       await expect(tabs.getByRole("button", { name: "待機の作業" })).toHaveCount(0);
       await expect(tabs.getByRole("button", { name: "この worktree で新しいセッションを起動" })).toHaveCount(0);
       // Nor those a Reaction started, after "＋".
-      await expect(tabs.getByRole("group", { name: "Reaction が起動したセッション" })).toHaveCount(0);
+      await expect(tabs.getByRole("button", { name: "Reaction", exact: true })).toHaveCount(0);
     });
 
     await test.step("一覧を出しているあいだ、worktree の分け方は使わないと、プラグインの画面に出す", async () => {
