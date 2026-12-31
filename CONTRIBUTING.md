@@ -6,6 +6,9 @@ SPDX-License-Identifier: MPL-2.0
 
 # Gasho.Web への貢献
 
+> [!IMPORTANT]
+> このリポジトリは記録用で、もう変更もリリースもしません（[README](README.md)）。下に書いてあるのは、開発していたときの決まりです。
+
 貢献の決まり（Issue の立て方、ブランチ、PR、レビューとマージ、リリース）は、Gasho のすべてのリポジトリで共通で、[Gasho.Epic の CONTRIBUTING.md](https://github.com/4rtofl/Gasho.Epic/blob/main/CONTRIBUTING.md) にあります。ここには、このリポジトリだけのことを書きます。
 
 ## 必須のチェック

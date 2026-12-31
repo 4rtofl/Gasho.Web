@@ -6,6 +6,9 @@ SPDX-License-Identifier: MPL-2.0
 
 # gasho-web-install
 
+> [!IMPORTANT]
+> この Worker のコードは、記録としてこのリポジトリに置いたままにする（4rtofl/Gasho.Web#452）。リポジトリが Archive されているときに直すには、Archive を一度外し、直してデプロイしてから、Archive に戻す。
+
 gasho-web は撤退した（4rtofl/Gasho.Epic#1020）。この Worker は、新しく入れる口（`/web/install.sh`・`/web/stable/install.sh`）だけを閉じ、更新に要る `/web/latest.json`・`/web/stable/latest.json` と版ごとのファイルは、今までどおり返す。**`latest.json` と版ごとのファイルは消さない。** 次の 2 つが読むため。
 
 - 入っている gasho-web が、最後の版に更新するとき

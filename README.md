@@ -4,59 +4,15 @@ SPDX-FileCopyrightText: 2026 4rtofl
 SPDX-License-Identifier: MPL-2.0
 -->
 
-<p align="center">
-  <a href="https://gasho.app">
-    <img src="./assets/readme/logo.svg" width="76" height="76" alt="Gasho ロゴ" />
-  </a>
-</p>
+# Gasho.Web
 
-<h1 align="center">Gasho.Web</h1>
+**日本語** · [English](./README.en.md)
 
-<p align="center">
-  <strong>ブラウザーから Gasho を使う画面 gasho-web と、プラグイン向けの plugin-sdk</strong>
-</p>
+Gasho をブラウザーから使う画面 gasho-web と、プラグイン向けの plugin-sdk の記録です。**記録用のリポジトリで、今は使いません。** gasho-web は終了し（[4rtofl/Gasho.Epic#1020](https://github.com/4rtofl/Gasho.Epic/issues/1020)）、このリポジトリでは、もう変更もリリースもしません。Issue・PR・コミット・タグ・リリースは、記録としてそのまま残します。
 
-<p align="center">
-  <a href="https://github.com/4rtofl/Gasho.Web/releases"><img src="https://img.shields.io/github/v/release/4rtofl/Gasho.Web?label=release&color=08C" alt="最新リリース" /></a>
-  <img src="https://img.shields.io/badge/license-MPL--2.0-08C" alt="License: MPL-2.0" />
-  <img src="https://img.shields.io/badge/Web%20%7C%20PWA-4493F8" alt="Web / PWA" />
-  <a href="https://github.com/4rtofl/Gasho.Web"><img src="https://img.shields.io/github/stars/4rtofl/Gasho.Web?style=flat&label=%E2%98%85&color=08C" alt="GitHub stars" /></a>
-</p>
-
-<p align="center">
-  <sub><strong>日本語</strong> · <a href="./README.en.md">English</a></sub>
-</p>
-
-<p align="center">
-  <a href="https://gasho.app/download/"><strong>アプリをダウンロード</strong></a> ·
-  <a href="https://gasho.app/start/">ブラウザーで試す</a> ·
-  <a href="https://gasho.app/docs/">ドキュメント</a> ·
-  <a href="https://gasho.app">公式サイト</a> ·
-  <a href="https://github.com/4rtofl/Gasho.Epic/issues">Issues</a>
-</p>
-
-<p align="center">
-  <img src="./assets/readme/hero-ja.webp" width="100%" alt="gasho-web をブラウザーで開き、カンバンのプラグインで worktree と Pull request を列に並べた画面のイメージ" />
-</p>
-
-> [!IMPORTANT]
-> Gasho.Web（gasho-web）は終了しました。これからは、パソコン用のアプリ Gasho Canary（[4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI)）を使ってください（[4rtofl/Gasho.Epic#1020](https://github.com/4rtofl/Gasho.Epic/issues/1020)）。
->
-> - アプリの入れ方：下の「[アプリへの移り方](#アプリへの移り方)」
-> - 入っている gasho-web の止め方：下の「[gasho-web の止め方](#gasho-web-の止め方)」
-> - `https://gasho.4rtofl.org/web/install.sh` は、もう何も入れません
-
-**gasho-web** は、AI コーディングエージェントのセッションをブラウザーで見て操作する画面と、その画面を返すサーバーです。Gasho サーバー（`gasho-hub`）と組み合わせて動き、既定ではポート 7740 で画面を開けます。
-
-インストールせずに Gasho の操作を試すには、公式サイトの[ブラウザー体験](https://gasho.app/start/)を使います。見本の画面で、指示を送ってから PR ができるまでを体験できます。
-
-## 主な特徴
-
-- **ブラウザーでセッションを操作できる。** 会話を読んで指示を送り、権限の確認・質問・計画の承認にも画面から答えられます。
-- **作業フォルダーの中身を確かめられる。** セッションの画面から、ファイルとコミットグラフを開けます。
-- **プラグインの画面を開ける。** カンバンなど、[Gasho.Plugins](https://github.com/4rtofl/Gasho.Plugins) のプラグインの画面をブラウザーの中に表示します。
-- **PWA と通知に対応。** ホーム画面に追加でき、対応するブラウザーではプッシュ通知を受け取れます。
-- **プラグインを書くための SDK。** `plugin-sdk`（`@4rtofl/gasho-plugin-sdk`）に、型、Gasho の部品、ビルドのコマンド `gasho-plugin build` が入っています。
+- 画面の移り先：パソコン用のアプリ Gasho Canary（[4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI)）。入れ方は、下の「[アプリへの移り方](#アプリへの移り方)」
+- 入っている gasho-web の止め方：下の「[gasho-web の止め方](#gasho-web-の止め方)」。gasho-web を新しく入れること（`https://gasho.4rtofl.org/web/install.sh`）は、もうしないでください
+- Issue：このリポジトリではなく、[4rtofl/Gasho.Epic](https://github.com/4rtofl/Gasho.Epic/issues) に立てます
 
 ## アプリへの移り方
 
@@ -99,21 +55,30 @@ rm -f ~/Library/LaunchAgents/local.gasho.web.plist ~/Library/LaunchAgents/local.
 rm -rf ~/.local/share/gasho/web ~/.local/bin/gasho-web ~/Library/Logs/gasho-web.log
 ```
 
-## ドキュメント
+## 消してはいけないもの
 
-- [クイックスタート](https://gasho.app/docs/)：Gasho の導入から最初の指示まで
-- [アプリの基本操作](https://gasho.app/docs/usage/)：アプリに移ったあとの使い方
-- [プラグイン](https://gasho.app/plugins/)：カタログと自作の案内
-- [よくある質問](https://gasho.app/faq/) / [トラブルシューティング](https://gasho.app/docs/troubleshooting/)
+画面は終了しましたが、次の 2 つは今も使われています。
 
-## 開発・コントリビュート
+- **`web-v*` のリリースとタグ**：gasho-web の tarball・`manifest.json`・`install.sh` の置き場です
+- **`https://gasho.4rtofl.org/web/` の配信の Worker**（Cloudflare の `gasho-web-install`）：上のリリースを返します。コードは [infra/install](./infra/install/README.md) にあります
 
-Issue の管理と全リポジトリ共通の決まりは [4rtofl/Gasho.Epic](https://github.com/4rtofl/Gasho.Epic) にあります。
+公開済みの gasho-hub 1.2.0〜1.128.0 は、自分を更新するたびに `/web/latest.json` とその tarball を読み、取れないと更新をやめます。どちらかを消すと、これらの版の gasho-hub が新しい版に上がれなくなります。Worker はこのリポジトリのリリースをトークンなしで読むので、リポジトリを消すことも、非公開にすることもできません。
 
-- 貢献のルールと必須のチェック：[CONTRIBUTING.md](./CONTRIBUTING.md)
-- リポジトリの構成、ビルド、`gasho-web` の設定と更新、E2E テスト：[docs/development.md](./docs/development.md)
-- `gasho-web` のリリースとプラグインの SDK の公開：[docs/release.md](./docs/release.md)
-- 配信用の Cloudflare Worker：[infra/install/README.md](./infra/install/README.md)
+## ここに残っているもの
+
+| 場所 | 中身 |
+|---|---|
+| [`apps/web`](./apps/web) | gasho-web の画面（React と Vite）。今は [4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI) を使う |
+| [`go`](./go) | gasho-web のサーバー（Go）。ビルドした画面を返して常駐する |
+| [`packages/plugin-sdk`](./packages/plugin-sdk) | TypeScript でプラグインを書くための SDK（`@4rtofl/gasho-plugin-sdk`） |
+| [`packages/protocol`](./packages/protocol) | 画面・Gasho サーバー・gasho-daemon がやりとりする型の写し |
+| [`e2e`](./e2e) | Playwright の E2E テスト |
+| [`infra/install`](./infra/install) | 配信の Worker のコード。Worker は今も動いている（上の「[消してはいけないもの](#消してはいけないもの)」） |
+| [`scripts`](./scripts)・[`.github/workflows`](./.github/workflows) | ビルド・リリース・CI |
+| [`docs`](./docs) | 開発していたときの文書。[開発](./docs/development.md)と[リリース](./docs/release.md) |
+| [`assets/readme`](./assets/readme) | 前の README の画像 |
+
+貢献の決まりだった [CONTRIBUTING.md](./CONTRIBUTING.md) も、記録として残しています。
 
 ## ライセンス
 
