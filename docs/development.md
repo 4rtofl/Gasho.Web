@@ -6,6 +6,9 @@ SPDX-License-Identifier: MPL-2.0
 
 # 開発
 
+> [!IMPORTANT]
+> このリポジトリは記録用で、もう変更もリリースもしない（[README](../README.md)）。下に書いてあるのは、開発していたときの手順。
+
 gasho-web の版の決まりとリリース、プラグインの SDK の公開は [release.md](release.md) にある。
 
 ## このリポジトリ

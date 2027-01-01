@@ -106,3 +106,18 @@ test("the commands that stop gasho-web are README.md's", () => {
   expect(block("Mac")).toBe(STOP_COMMANDS.mac);
   expect(section).toContain("1.128.0 以前の版に戻せなくなります");
 });
+
+test("README.md begins by saying that it is a record, and where the screen and the issues went", () => {
+  const read = (file: string) => readFileSync(path.join(import.meta.dirname, "../../..", file), "utf8");
+  for (const [file, record] of [
+    ["README.md", "**記録用のリポジトリで、今は使いません。**"],
+    ["README.en.md", "**This repository is kept as a record and is no longer in use.**"],
+  ] as const) {
+    // What comes before the first section.
+    const head = read(file).split(/^## /m)[0]!;
+    expect(head).toContain(record);
+    expect(head).toContain("Gasho Canary");
+    expect(head).toContain("(https://github.com/4rtofl/Gasho.GPUI)");
+    expect(head).toContain("(https://github.com/4rtofl/Gasho.Epic/issues)");
+  }
+});

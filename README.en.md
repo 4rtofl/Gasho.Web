@@ -4,59 +4,15 @@ SPDX-FileCopyrightText: 2026 4rtofl
 SPDX-License-Identifier: MPL-2.0
 -->
 
-<p align="center">
-  <a href="https://gasho.app">
-    <img src="./assets/readme/logo.svg" width="76" height="76" alt="Gasho logo" />
-  </a>
-</p>
+# Gasho.Web
 
-<h1 align="center">Gasho.Web</h1>
+[日本語](./README.md) · **English**
 
-<p align="center">
-  <strong>The browser-based Gasho client and server (gasho-web), plus the plugin-sdk for Gasho plugins.</strong>
-</p>
+A record of gasho-web, the browser-based Gasho client, and of plugin-sdk for Gasho plugins. **This repository is kept as a record and is no longer in use.** gasho-web has been retired ([4rtofl/Gasho.Epic#1020](https://github.com/4rtofl/Gasho.Epic/issues/1020)), and nothing more will be changed or released here. The issues, pull requests, commits, tags, and releases stay as they are, as a record.
 
-<p align="center">
-  <a href="https://github.com/4rtofl/Gasho.Web/releases"><img src="https://img.shields.io/github/v/release/4rtofl/Gasho.Web?label=release&color=08C" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/license-MPL--2.0-08C" alt="License: MPL-2.0" />
-  <img src="https://img.shields.io/badge/Web%20%7C%20PWA-4493F8" alt="Web / PWA" />
-  <a href="https://github.com/4rtofl/Gasho.Web"><img src="https://img.shields.io/github/stars/4rtofl/Gasho.Web?style=flat&label=%E2%98%85&color=08C" alt="GitHub stars" /></a>
-</p>
-
-<p align="center">
-  <sub><a href="./README.md">日本語</a> · <strong>English</strong></sub>
-</p>
-
-<p align="center">
-  <a href="https://gasho.app/download/"><strong>Download the app (ja)</strong></a> ·
-  <a href="https://gasho.app/start/">Try in browser (ja)</a> ·
-  <a href="https://gasho.app/docs/">Docs (ja)</a> ·
-  <a href="https://gasho.app">Website</a> ·
-  <a href="https://github.com/4rtofl/Gasho.Epic/issues">Issues</a>
-</p>
-
-<p align="center">
-  <img src="./assets/readme/hero-en.webp" width="100%" alt="Illustration of gasho-web in a browser, with the Kanban plugin showing worktrees and pull requests in columns" />
-</p>
-
-> [!IMPORTANT]
-> Gasho.Web (gasho-web) has been retired. Please use the desktop app, Gasho Canary ([4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI)), from now on ([4rtofl/Gasho.Epic#1020](https://github.com/4rtofl/Gasho.Epic/issues/1020)).
->
-> - To install the app, see [Moving to the app](#moving-to-the-app)
-> - To stop an installed gasho-web, see [Stopping gasho-web](#stopping-gasho-web)
-> - `https://gasho.4rtofl.org/web/install.sh` no longer installs anything
-
-**gasho-web** is a browser interface for viewing and controlling AI coding agent sessions, together with the server that serves it. It works with the Gasho server (`gasho-hub`) and serves the interface on port 7740 by default.
-
-To try Gasho without installing anything, open the [browser demo](https://gasho.app/start/) (ja) on the official site. Its sample screen takes you from sending a prompt to getting a PR.
-
-## Features
-
-- **Control sessions from your browser.** Read conversations, send prompts, and respond to permission requests, questions, and plan approvals.
-- **Inspect the working folder.** Open files and the commit graph from a session.
-- **Open plugin views.** Plugins from [Gasho.Plugins](https://github.com/4rtofl/Gasho.Plugins), such as Kanban, show their views in the browser.
-- **PWA and notifications.** Add it to your home screen, and receive push notifications in supported browsers.
-- **An SDK for writing plugins.** `plugin-sdk` (`@4rtofl/gasho-plugin-sdk`) includes types, Gasho components, and the `gasho-plugin build` command.
+- Where the client went: the desktop app, Gasho Canary ([4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI)). To install it, see [Moving to the app](#moving-to-the-app)
+- To stop an installed gasho-web, see [Stopping gasho-web](#stopping-gasho-web). Please do not install gasho-web anew (`https://gasho.4rtofl.org/web/install.sh`)
+- Issues: open them in [4rtofl/Gasho.Epic](https://github.com/4rtofl/Gasho.Epic/issues), not in this repository
 
 ## Moving to the app
 
@@ -99,23 +55,32 @@ rm -f ~/Library/LaunchAgents/local.gasho.web.plist ~/Library/LaunchAgents/local.
 rm -rf ~/.local/share/gasho/web ~/.local/bin/gasho-web ~/Library/Logs/gasho-web.log
 ```
 
-## Documentation
+## What must not be deleted
 
-The official documentation is in Japanese.
+The client is retired, but these two are still in use.
 
-- [Getting Started](https://gasho.app/docs/) (ja): from installing Gasho to your first prompt
-- [Basic Usage](https://gasho.app/docs/usage/) (ja): using the app after you move to it
-- [Plugins](https://gasho.app/plugins/) (ja): the catalog and how to write your own
-- [FAQ](https://gasho.app/faq/) (ja) / [Troubleshooting](https://gasho.app/docs/troubleshooting/) (ja)
+- **The `web-v*` releases and tags**, which hold gasho-web's tarballs, `manifest.json`, and `install.sh`
+- **The Worker that serves `https://gasho.4rtofl.org/web/`** (`gasho-web-install` on Cloudflare), which returns those releases. Its code is in [infra/install](./infra/install/README.md) (ja)
 
-## Development & Contributing
+Each time a published gasho-hub from 1.2.0 to 1.128.0 updates itself, it reads `/web/latest.json` and the tarball it names, and gives up the update if it cannot get them. If either of the two is deleted, those versions of gasho-hub can no longer move to a newer one. The Worker reads this repository's releases without a token, so the repository must not be deleted or made private either.
 
-Issues and the rules shared by all repositories are in [4rtofl/Gasho.Epic](https://github.com/4rtofl/Gasho.Epic). The documents below are in Japanese.
+## What is left here
 
-- Contribution rules and required checks: [CONTRIBUTING.md](./CONTRIBUTING.md)
-- Repository layout, building, `gasho-web` settings and updates, and E2E tests: [docs/development.md](./docs/development.md)
-- Releasing `gasho-web` and publishing the plugin SDK: [docs/release.md](./docs/release.md)
-- The Cloudflare Worker for distribution: [infra/install/README.md](./infra/install/README.md)
+The documents linked below are in Japanese.
+
+| Location | Contents |
+|---|---|
+| [`apps/web`](./apps/web) | gasho-web's screens (React and Vite). Use [4rtofl/Gasho.GPUI](https://github.com/4rtofl/Gasho.GPUI) now |
+| [`go`](./go) | gasho-web's server (Go), which runs as a service and serves the built screens |
+| [`packages/plugin-sdk`](./packages/plugin-sdk) | The SDK for writing plugins in TypeScript (`@4rtofl/gasho-plugin-sdk`) |
+| [`packages/protocol`](./packages/protocol) | A copy of the types that the client, the Gasho server, and gasho-daemon exchange |
+| [`e2e`](./e2e) | Playwright E2E tests |
+| [`infra/install`](./infra/install) | The code of the Worker, which is still running (see [What must not be deleted](#what-must-not-be-deleted)) |
+| [`scripts`](./scripts), [`.github/workflows`](./.github/workflows) | Building, releasing, and CI |
+| [`docs`](./docs) | Documents from when this was developed: [development](./docs/development.md) and [releases](./docs/release.md) |
+| [`assets/readme`](./assets/readme) | Images from the previous README |
+
+[CONTRIBUTING.md](./CONTRIBUTING.md), which held the contribution rules, is also kept as a record.
 
 ## License
 
